@@ -65,7 +65,8 @@ public class TicketSaleSimulation extends Simulation {
                 orders.injectOpen(
                         rampUsersPerSec(1).to(BUYERS_PER_SECOND).during(WARM_UP),
                         constantUsersPerSec(BUYERS_PER_SECOND).during(SALE)))
-                .protocols(http.baseUrl(BASE).contentTypeHeader("application/json"))
+                // One connection for each user would use up the ports of this machine.
+                .protocols(http.baseUrl(BASE).contentTypeHeader("application/json").shareConnections())
                 .slos(
                         slo.requests().errorCount().is(0),
                         slo.request("event").responseTime().percentile(95).lt(100),

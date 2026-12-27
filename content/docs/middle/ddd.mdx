@@ -1,0 +1,108 @@
+---
+title: "Bài 3: DDD cơ bản"
+description: Đặt luật nghiệp vụ vào đúng đối tượng để không ai đi vòng qua được.
+icon: Shapes
+---
+
+## Lý thuyết
+
+**Domain-Driven Design (DDD)** là cách viết code theo lời của người làm nghiệp vụ. Người ta nói "đóng hóa đơn" thì code có method `close()`, không phải `setStatus(2)`.
+
+Bài này dùng bốn khái niệm:
+
+| Khái niệm | Nghĩa | Ví dụ |
+|---|---|---|
+| Entity | Có danh tính, thay đổi theo thời gian | Hóa đơn của bàn 7 |
+| Value object | Không có danh tính, không đổi. Giống giá trị là giống nhau | 35.000 đồng, khoảng giờ 9:00–10:00 |
+| Aggregate | Nhóm đối tượng phải luôn đúng cùng nhau. Bên ngoài chỉ chạm vào **gốc** của nhóm | Hóa đơn và các dòng của nó |
+| Domain event | Việc đã xảy ra, đặt tên ở thì quá khứ | `TabClosed` |
+
+DDD có ích khi nghiệp vụ có nhiều luật. Với màn hình chỉ thêm, sửa, xóa thì CRUD đơn giản tốt hơn.
+
+## Cơ chế hoạt động
+
+<Uml kind="class" title="Aggregate Tab" caption="Mọi thay đổi đi qua Tab. Không có repository cho TabLine, nên không ai sửa một dòng mà bỏ qua luật." code={`
+dir TB
+class repo "TabRepository" <<repository>>
+group agg "Aggregate"
+class tab "Tab" <<aggregate root>> @agg
+| - closed : boolean
+| ---
+| + add(drink, price, quantity)
+| + close()
+| + total() : Money
+class line "TabLine" <<value object>> @agg
+| drink : String
+| quantity : int
+class money "Money" <<value object>> @agg
+| amount : long
+class event "TabClosed" <<domain event>>
+repo ..> tab : lưu cả nhóm
+tab "1" *-- "0..30" line
+line *-- money
+tab ..> event : phát ra khi đóng
+`} />
+
+Ba quy tắc khi chia aggregate:
+
+1. Một transaction chỉ sửa **một** aggregate. Việc ở aggregate khác thì làm sau, nhờ sự kiện.
+2. Trỏ tới aggregate khác bằng **id**, không bằng đối tượng.
+3. Giữ aggregate nhỏ. Nó được tải và khóa cả nhóm, nên nhóm lớn thì chậm và hay đụng nhau.
+
+## Giải thích code
+
+### Value object
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tab/Money.java#money</include>
+
+Không thể tạo ra số tiền âm, nên phần code còn lại không cần kiểm tra nữa. `Math.addExact` báo lỗi khi tràn số thay vì cho ra số sai.
+
+### Aggregate
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tab/Tab.java#tab</include>
+
+- Không có setter. Mỗi method là một việc có thật trong quán và tự kiểm tra luật của nó.
+- `registerEvent` chỉ ghi nhớ sự kiện. Spring Data phát nó ra khi gọi `save()`.
+
+Service vì thế rất mỏng:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tab/TabService.java#close</include>
+
+### Kiểm thử
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/tab/TabTest.java#test</include>
+
+<Callout title="Nếu quên gọi save()">
+Trong transaction, Hibernate vẫn tự lưu thay đổi, nhưng sự kiện sẽ không được phát. Với aggregate có sự kiện, hãy luôn gọi `save()`.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Đặt bàn">
+Khách đặt bàn theo khoảng giờ. Bảng `cafe_table` và `reservation` đã có sẵn.
+
+- Số khách không vượt quá số ghế.
+- Hai lượt đặt của một bàn không được chồng giờ. Một lượt kết thúc lúc 9:00 và lượt sau bắt đầu lúc 9:00 thì được.
+- Hai người đặt cùng lúc thì chỉ một người thành công.
+
+Cái gì là gốc của aggregate: bàn hay lượt đặt?
+
+<Hint title="Gợi ý 1">Luật "không chồng giờ" cần nhìn mọi lượt đặt của một bàn. Vậy gốc phải là nơi thấy được tất cả.</Hint>
+<Hint title="Gợi ý 2">Khoảng giờ là value object, và phép so sánh hai khoảng thuộc về nó.</Hint>
+<Hint title="Gợi ý 3">`@Version` trên gốc bảo vệ cả nhóm khi có hai transaction song song.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/reservation/TimeWindow.java#window</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/reservation/CafeTable.java#table</include>
+
+Các trường hợp chồng giờ được kiểm tra không cần database:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/reservation/CafeTableTest.java#overlap</include>
+
+Còn trường hợp song song thì cần:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/reservation/CafeTableIT.java#parallel</include>
+
+Bàn có hàng nghìn lượt đặt cũ thì aggregate này tải quá nhiều. Lúc đó hãy đổi gốc thành "bàn trong một ngày", hoặc giao luật cho database bằng `EXCLUDE` constraint.
+</Solution>
+</Exercise>

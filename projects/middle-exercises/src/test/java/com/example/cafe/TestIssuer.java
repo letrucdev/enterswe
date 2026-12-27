@@ -33,7 +33,8 @@ public class TestIssuer implements AutoCloseable {
 
     /** Port 0 picks a free one. */
     public TestIssuer(int port) throws IOException, JOSEException {
-        key = new RSAKeyGenerator(2048).keyID("test").generate();
+        // A new key needs a new id. A server that remembers the old key then asks for the new one.
+        key = new RSAKeyGenerator(2048).keyIDFromThumbprint(true).generate();
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), port), 0);
         serve("/.well-known/openid-configuration", """
                 {"issuer": "%s", "jwks_uri": "%s/jwks"}""".formatted(uri(), uri()));
@@ -70,7 +71,7 @@ public class TestIssuer implements AutoCloseable {
 
     private String sign(JWTClaimsSet claims) {
         try {
-            SignedJWT token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);
+            SignedJWT token = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.getKeyID()).build(), claims);
             token.sign(new RSASSASigner(key));
             return token.serialize();
         } catch (JOSEException ex) {

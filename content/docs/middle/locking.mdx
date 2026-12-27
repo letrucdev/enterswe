@@ -1,0 +1,93 @@
+---
+title: "Bài 6: Transaction và khóa nâng cao"
+description: Mức isolation, deadlock, và dùng bảng làm hàng đợi.
+icon: Lock
+---
+
+## Lý thuyết
+
+Ở level Fresher, bạn đã dùng `UPDATE` có điều kiện và khóa một dòng. Có những luật mà một dòng không đủ để bảo vệ.
+
+**Isolation** quyết định transaction của bạn thấy gì từ những transaction chạy cùng lúc:
+
+| Mức trong PostgreSQL | Bạn thấy | Còn để lọt |
+|---|---|---|
+| `READ COMMITTED` (mặc định) | Mỗi câu lệnh thấy dữ liệu mới nhất đã commit | Hai lần đọc ra hai kết quả |
+| `REPEATABLE READ` | Cả transaction thấy một bản chụp | Write skew |
+| `SERIALIZABLE` | Như thể các transaction chạy lần lượt | Không, nhưng có thể bị từ chối và phải chạy lại |
+
+**Write skew**: hai transaction đọc cùng dữ liệu, rồi mỗi bên sửa một dòng **khác nhau**. Không dòng nào bị sửa hai lần nên không khóa nào phát hiện, nhưng luật chung đã vỡ.
+
+**Deadlock**: A giữ dòng 1 và đợi dòng 2, B giữ dòng 2 và đợi dòng 1. PostgreSQL phát hiện sau khoảng một giây và hủy một bên.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Write skew" caption="Luật là luôn có ít nhất một người trực. Mỗi bên đều kiểm tra đúng, kết quả chung vẫn sai." code={`
+control a "An xin nghỉ"
+control b "Bình xin nghỉ"
+db pg "barista"
+a -> pg : đếm người đang trực
+pg --> a : 2
+b -> pg : đếm người đang trực
+pg --> b : 2
+a -> pg : UPDATE An, COMMIT
+b -> pg : UPDATE Bình, COMMIT
+note a,pg : không còn ai trực
+`} />
+
+| Luật liên quan tới | Dùng |
+|---|---|
+| Một dòng | `UPDATE` có điều kiện, hoặc `@Version` |
+| Vài dòng biết trước | `SELECT ... FOR UPDATE`, theo một thứ tự cố định |
+| Kết quả đếm hoặc tổng của nhiều dòng | `SERIALIZABLE` kèm chạy lại, hoặc advisory lock |
+
+**Advisory lock** là khóa trên một con số do bạn chọn, không gắn với dòng nào. Dự án bán vé dùng nó cho luật "mỗi người tối đa 4 vé".
+
+## Giải thích code
+
+### Tránh deadlock
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/wallet/Wallets.java#transfer</include>
+
+Mọi nơi đều khóa theo thứ tự id tăng dần thì không thể có vòng tròn. Test này bắn 200 lượt chuyển theo hai chiều ngược nhau:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/wallet/WalletIT.java#opposite</include>
+
+### Bảng làm hàng đợi
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#queue</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/queue/BrewJobs.java#claim</include>
+
+- `SKIP LOCKED` bỏ qua dòng đang bị người khác giữ, nên nhiều worker cùng làm mà không đợi nhau.
+- `leased_until` là hạn thuê. Worker chết giữa chừng thì hết hạn, việc trở lại hàng đợi. Vì vậy một việc có thể chạy hai lần, và nó phải chịu được điều đó.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/queue/BrewJobsIT.java#skip</include>
+
+Hàng đợi trong database hợp với vài trăm việc mỗi giây và có lợi lớn: việc được ghi cùng transaction với dữ liệu. Cần nhiều hơn, hoặc nhiều nơi cùng nghe, thì dùng message broker ở bài sau.
+
+<Callout title="Giữ transaction ngắn">
+Khóa chỉ được nhả khi transaction kết thúc. Đừng gọi service bên ngoài trong transaction, và đặt câu lệnh khóa dòng nóng nhất ở cuối.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Luôn có người trực">
+Barista được xin nghỉ giữa ca, miễn là còn ít nhất một người trực. Bảng `barista` có cột `on_duty`.
+
+- Hai người cuối cùng xin nghỉ cùng lúc thì một người được, một người bị từ chối.
+- Người bị từ chối nhận đúng lý do nghiệp vụ, không phải một lỗi database.
+
+<Hint title="Gợi ý 1">Thử với mức mặc định trước và chạy test nhiều lần. `@RepeatedTest(20)` giúp bạn thấy lỗi.</Hint>
+<Hint title="Gợi ý 2">Với `SERIALIZABLE`, một bên bị hủy bằng một lỗi thuộc `ConcurrencyFailureException`. Chạy lại thì nó đọc thấy số người mới.</Hint>
+<Hint title="Gợi ý 3">Việc chạy lại phải nằm **ngoài** transaction, nên cần hai class.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/roster/Roster.java#leave</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/roster/RosterService.java#retry</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/roster/RosterIT.java#skew</include>
+
+`SERIALIZABLE` chỉ có tác dụng khi **mọi** transaction chạm vào luật này đều dùng nó. Chỗ nào sửa `on_duty` ở mức mặc định thì vẫn lọt.
+</Solution>
+</Exercise>
