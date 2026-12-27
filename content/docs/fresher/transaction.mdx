@@ -1,0 +1,108 @@
+---
+title: "Bài 8: Service và Transaction"
+description: Gộp nhiều thao tác thành một khối được cả hoặc mất cả, và lỗi self-invocation làm transaction biến mất.
+icon: ArrowLeftRight
+---
+
+## Lý thuyết
+
+**Service** chứa quy tắc nghiệp vụ. Một method công khai của service ứng với một việc của người dùng, và cũng là ranh giới tự nhiên của một transaction.
+
+**Transaction** có bốn tính chất, viết tắt là ACID:
+
+| Tính chất | Nghĩa |
+|---|---|
+| Atomicity | Mọi thao tác cùng thành công, hoặc không thao tác nào có tác dụng |
+| Consistency | Ràng buộc của database luôn đúng khi kết thúc |
+| Isolation | Transaction chạy song song không thấy dữ liệu dở dang của nhau |
+| Durability | Đã commit thì không mất |
+
+Isolation có nhiều mức. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Dự án cuối level sẽ xử lý chuyện đó bằng khóa dòng.
+
+## Cơ chế hoạt động
+
+Spring không sửa class của bạn. Nó tạo một **proxy** đứng trước bean và đưa proxy đó cho những nơi cần bean. Proxy mở transaction, gọi method thật, rồi commit hoặc rollback.
+
+<Uml kind="sequence" title="Gọi method có @Transactional" caption="Transaction do proxy mở và đóng, method thật không biết gì về nó." code={`
+actor caller "Controller"
+boundary proxy "Proxy"
+control target "DeliveryService"
+db pg "PostgreSQL"
+caller -> proxy : receive(lines)
+proxy -> pg : BEGIN
+pg --> proxy : ok
+proxy -> target : receive(lines)
+target -> pg : SELECT, UPDATE
+pg --> target : ok
+alt chạy xong
+target --> proxy : trả về
+proxy -> pg : COMMIT
+pg --> proxy : ok
+proxy --> caller : trả về
+else RuntimeException
+target --> proxy : ném exception
+proxy -> pg : ROLLBACK
+pg --> proxy : ok
+proxy --> caller : ném lại exception
+end
+`} />
+
+Từ cơ chế này suy ra ba điều hay gây lỗi:
+
+1. **Self-invocation:** gọi `this.receive()` từ trong cùng class đi thẳng tới object thật, bỏ qua proxy, nên không có transaction.
+2. **Checked exception không rollback.** Mặc định chỉ `RuntimeException` và `Error` gây rollback. Cần khác thì ghi `rollbackFor`.
+3. **Nuốt exception.** Bắt exception bên trong method rồi không ném lại thì proxy tưởng mọi việc ổn và commit.
+
+## Giải thích code
+
+Một chuyến giao hàng có nhiều dòng. Dòng nào sai thì cả chuyến phải được nhập lại:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/DeliveryService.java#receive</include>
+
+Còn đây là phiên bản hỏng, cố ý giữ lại để bạn thấy kết quả:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/DeliveryService.java#broken</include>
+
+Cả hai chạy trên cùng dữ liệu: dòng đầu nhập 5 hộp sữa, dòng sau có số lượng 0 nên bị từ chối.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#rollback</include>
+
+Bản đúng: sữa vẫn là 10. Bản hỏng: sữa đã thành 15 dù cả chuyến báo lỗi, vì mỗi lần `save` tự có transaction riêng và đã commit.
+
+Cách sửa self-invocation, theo thứ tự nên dùng:
+
+1. Đặt `@Transactional` ở method được gọi từ ngoài.
+2. Tách method cần transaction riêng sang một bean khác.
+3. Dùng `TransactionTemplate` khi chỉ một đoạn nhỏ cần transaction.
+
+<Callout title="readOnly và việc chậm">
+`@Transactional(readOnly = true)` cho method chỉ đọc giúp Hibernate bỏ dirty checking. Đừng gọi API bên ngoài hay gửi email trong transaction: kết nối database bị giữ suốt thời gian chờ, và email đã gửi thì không rollback được.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Chuyển điểm giữa hai thẻ">
+Viết `LoyaltyService.transfer(fromId, toId, points)`.
+
+- Chuyển xong, thẻ gửi giảm và thẻ nhận tăng đúng số điểm.
+- Không đủ điểm thì ném `NotEnoughPointsException`, và **không thẻ nào đổi**.
+- Số điểm phải lớn hơn 0. Thẻ không tồn tại thì báo lỗi.
+- Chứng minh rollback bằng một test chạy trên database thật.
+
+<Hint title="Gợi ý 1: quy tắc đặt ở đâu">Việc điểm không được âm thuộc về chính cái thẻ. Đặt `deposit` và `withdraw` trong entity.</Hint>
+<Hint title="Gợi ý 2: test rollback">Để test có ý nghĩa, thao tác cộng phải chạy trước thao tác trừ. Nếu trừ trước, nó thất bại khi chưa có gì để rollback. Đừng đặt `@Transactional` trên method test.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyAccount.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyService.java</include>
+
+- Không cần gọi `save`: hai thẻ đang ở trạng thái Managed nên dirty checking tự sinh `UPDATE`.
+- Service cộng trước rồi mới trừ, để test dưới đây kiểm được rollback thật.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/loyalty/LoyaltyServiceIT.java</include>
+
+Thử xóa `@Transactional` rồi chạy lại. Hai thẻ khi đó là Detached, thay đổi chỉ nằm trong bộ nhớ, nên test này vẫn đạt nhưng chuyển điểm thành công lại không được lưu. Một test cho trường hợp thành công trên database thật sẽ bắt được lỗi đó. Hãy tự viết thêm nó.
+
+Còn một giới hạn: hai lần chuyển song song từ cùng một thẻ có thể ghi đè nhau. Dự án cuối level dùng khóa dòng để xử lý.
+</Solution>
+</Exercise>

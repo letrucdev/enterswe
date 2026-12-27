@@ -1,6 +1,7 @@
 package com.example.library;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.example.library.dto.BookRequest;
 import com.example.library.dto.BookResponse;
@@ -15,6 +16,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -98,6 +100,49 @@ class LibraryFlowIT {
         }
     }
 
+    @Test
+    void aLoanCannotBeReturnedTwice() {
+        LoanResponse loan = loans.borrow(createMember("a@example.com"), createBook(1));
+        loans.returnBook(loan.id());
+
+        assertFailsWith(ErrorCode.LOAN_ALREADY_RETURNED, () -> loans.returnBook(loan.id()));
+    }
+
+    @Test
+    void aLoanReturnedLateIsNotListedAsOverdue() {
+        LoanResponse loan = loans.borrow(createMember("a@example.com"), createBook(1));
+        jdbc.sql("UPDATE loan SET borrowed_at = now() - interval '20 days', due_at = now() - interval '6 days'")
+                .update();
+
+        loans.returnBook(loan.id());
+
+        assertThat(loans.search(null, true, 0, 20).items()).isEmpty();
+        assertThat(loans.search(null, false, 0, 20).items()).hasSize(1);
+    }
+
+    @Test
+    void totalCopiesCannotDropBelowTheBorrowedCopies() {
+        Long bookId = createBook(2);
+        loans.borrow(createMember("a@example.com"), bookId);
+        loans.borrow(createMember("b@example.com"), bookId);
+
+        assertFailsWith(ErrorCode.COPIES_BELOW_BORROWED, () -> books.update(bookId, effectiveJava(1)));
+    }
+
+    @Test
+    void isbnAndEmailAreUnique() {
+        createBook(1);
+        createMember("a@example.com");
+
+        assertFailsWith(ErrorCode.ISBN_EXISTS, () -> createBook(1));
+        assertFailsWith(ErrorCode.EMAIL_EXISTS, () -> createMember("A@Example.com"));
+    }
+
+    private static void assertFailsWith(ErrorCode expected, ThrowingCallable action) {
+        assertThatThrownBy(action)
+                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.code()).isEqualTo(expected));
+    }
+
     private Callable<String> borrow(Long memberId, Long bookId) {
         return () -> {
             try {
@@ -110,7 +155,11 @@ class LibraryFlowIT {
     }
 
     private Long createBook(int copies) {
-        return books.create(new BookRequest("9780134685991", "Effective Java", "Joshua Bloch", copies)).id();
+        return books.create(effectiveJava(copies)).id();
+    }
+
+    private static BookRequest effectiveJava(int copies) {
+        return new BookRequest("9780134685991", "Effective Java", "Joshua Bloch", copies);
     }
 
     private Long createMember(String email) {

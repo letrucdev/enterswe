@@ -1,0 +1,87 @@
+---
+title: "Bài 9: Kiểm thử"
+description: Chọn đúng loại test cho từng rủi ro, và viết test nói được quy tắc nào đang được bảo vệ.
+icon: FlaskConical
+---
+
+## Lý thuyết
+
+| Loại | Chạy gì | Bắt được lỗi gì | Tốc độ |
+|---|---|---|---|
+| Unit test | Một class, phụ thuộc là mock hoặc object giả | Sai logic, sai điều kiện biên | Mili giây |
+| Web test (`@WebMvcTest`) | Controller, JSON, validation, xử lý lỗi | Sai đường dẫn, sai mã trạng thái | Vài giây lần đầu |
+| Integration test (`@SpringBootTest`) | Cả ứng dụng và database thật | Sai SQL, sai transaction, sai cấu hình | Chậm nhất |
+
+Viết nhiều unit test cho quy tắc, một số web test cho mỗi controller, và ít integration test cho những gì chỉ database thật mới chứng minh được.
+
+Một test có ba phần: chuẩn bị, hành động, kiểm tra. Tên test nói lên quy tắc, như `failsWhenPointsAreNotEnough`, không phải `testTransfer2`.
+
+## Cơ chế hoạt động
+
+<Uml kind="component" title="Phạm vi của từng loại test" caption="Phạm vi càng rộng thì càng giống thật, và càng chậm." code={`
+dir TB
+group it "SpringBootTest"
+group web "WebMvcTest" @it
+group unit "Unit test" @it
+component mvc "Spring MVC, Jackson, Validator" @web
+component ctl "Controller" @web
+component svc "Service" @unit
+component repo "Repository" @it
+db pg "PostgreSQL" @it
+mvc -> ctl
+ctl -> svc
+svc -> repo
+repo -> pg
+`} />
+
+Maven chạy hai nhóm riêng. `mvn test` chạy các class `*Test` bằng Surefire và không cần database. `mvn verify` chạy thêm các class `*IT` bằng Failsafe.
+
+Spring giữ lại context giữa các class test có cùng cấu hình. Mỗi tổ hợp `@MockitoBean` khác nhau tạo thêm một context, nên dùng tùy tiện sẽ làm bộ test chậm đi.
+
+## Giải thích code
+
+**Web test** chỉ dựng tầng web. `FloorPlan` được thay bằng mock:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/table/TableControllerTest.java#web</include>
+
+- `MockMvcTester` gửi request giả vào Spring MVC, không mở cổng thật.
+- `given(...).willReturn(...)` quy định mock trả lời gì.
+- Test kiểm tra điều client thấy: mã trạng thái và JSON.
+
+**Khi nào không cần mock.** `CheckoutTest` ở bài 2 truyền thẳng lambda. Mock hữu ích khi phụ thuộc chậm, có tác dụng phụ, hoặc khó tạo ra trạng thái lỗi. Với record hay entity, dùng object thật.
+
+**Integration test** dành cho điều mock không nói được. Mock của repository luôn trả lời như bạn dặn, kể cả khi câu JPQL thật bị sai. `SupplyIT` ở bài 7 và 8 là ví dụ.
+
+<Callout title="Dùng đúng loại database">
+Thay PostgreSQL bằng database trong bộ nhớ khiến test chạy trên một hệ thống khác với thật. Partial index, `timestamptz` và cách khóa dòng đều có thể khác nhau.
+</Callout>
+
+## Thực hành
+
+<Exercise title="1. Unit test cho chuyển điểm">
+Viết unit test cho `LoyaltyService` ở bài 8, không dùng Spring và database. Phủ bốn trường hợp: thành công, không đủ điểm, thẻ không tồn tại, số điểm bằng 0 hoặc âm.
+
+<Hint title="Gợi ý 1">`@ExtendWith(MockitoExtension.class)`, `@Mock` cho repository và `@InjectMocks` cho service.</Hint>
+<Hint title="Gợi ý 2">Trường hợp cuối là cùng một test với hai giá trị. Tìm `@ParameterizedTest`.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java</include>
+
+- Kiểm tra số điểm sau cùng của hai thẻ, không kiểm tra service đã gọi những method nào. Test như vậy vẫn đúng khi bạn đổi cách viết bên trong.
+- Trường hợp không đủ điểm dùng 11 trên 10, ngay sát biên. Dùng 1000 thì không phát hiện được lỗi viết nhầm `>` thành `>=` hay ngược lại. Muốn chắc hơn, thêm một test chuyển đúng 10 trên 10.
+</Solution>
+</Exercise>
+
+<Exercise title="2. Web test cho đăng ký thành viên">
+Viết web test cho `MemberController` ở bài 5: dữ liệu sai cả ba trường phải nêu đủ ba lỗi, và số điện thoại trùng trả 409.
+
+<Hint>`signUp` trả về `void`, nên dùng `willThrow(...).given(directory).signUp(any())`.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/member/MemberControllerTest.java</include>
+
+`containsOnlyKeys` kiểm tra đủ và không thừa. Nếu chỉ kiểm tra mã 400, test vẫn đạt khi JSON sai cú pháp, và bạn sẽ không biết validation có chạy hay không.
+</Solution>
+</Exercise>
+
+## Sẵn sàng cho dự án
+
+Bạn đã có đủ kiến thức cho [dự án Mượn trả sách](/docs/fresher/project). Đọc đặc tả trước, chưa mở source mẫu.

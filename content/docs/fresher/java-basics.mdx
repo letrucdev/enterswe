@@ -1,0 +1,88 @@
+---
+title: "Bài 1: Java cần cho Spring"
+description: Record, interface, stream và Optional, bốn thứ xuất hiện trong hầu hết code Spring hiện đại.
+icon: Coffee
+---
+
+## Lý thuyết
+
+**Record** là class chỉ để chứa dữ liệu. Compiler sinh sẵn constructor, hàm đọc, `equals`, `hashCode` và `toString`. Các trường là `final`, nên object không đổi sau khi tạo và dùng chung giữa nhiều thread mà không sợ bị sửa. Spring dùng record tốt nhất cho dữ liệu vào và ra của API.
+
+**Interface** mô tả việc cần làm, không nói cách làm. Code gọi interface thì thay được phần thực hiện phía sau. Đây là nền của Dependency Injection ở bài sau.
+
+**Stream** mô tả một chuỗi biến đổi trên tập dữ liệu: lọc, đổi, gom. Stream không sửa danh sách gốc.
+
+**`Optional`** nói thẳng trong kiểu trả về rằng kết quả có thể không có. Người gọi buộc phải nghĩ tới trường hợp đó, khác với `null` là thứ rất dễ quên. Dùng nó cho kiểu trả về, không dùng cho trường hay tham số.
+
+## Cơ chế hoạt động
+
+Một stream gồm nguồn, các bước trung gian và một bước kết thúc. Các bước trung gian chưa chạy gì khi được khai báo. Bước kết thúc mới kéo từng phần tử đi qua cả chuỗi.
+
+<Uml kind="activity" title="shifts.stream().filter().map().toList()" caption="Từng phần tử đi hết chuỗi rồi mới tới phần tử sau, không tạo danh sách tạm ở giữa." code={`
+dir TB
+start s
+action pull "toList() kéo một phần tử"
+decision f "filter: đang trong ca?"
+action m "map: lấy tên nhân viên"
+action add "Thêm vào kết quả"
+decision more "Còn phần tử?"
+end e
+s -> pull
+pull -> f
+f -> m : đúng
+m -> add
+add -> more
+f -> more : sai
+more -> pull : còn
+more -> e : hết
+`} />
+
+## Giải thích code
+
+Ca làm việc của quán là một record có kiểm tra dữ liệu:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/basics/Shift.java#record</include>
+
+Khối `public Shift { ... }` là compact constructor. Nó chạy trước khi các trường được gán, nên không bao giờ tồn tại một `Shift` có giờ kết thúc trước giờ bắt đầu.
+
+Bảng phân ca dùng stream để trả lời ba câu hỏi:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/basics/ShiftBoard.java#streams</include>
+
+- `Shift::employee` là method reference, viết gọn của `shift -> shift.employee()`.
+- `groupingBy` chia theo vai trò, `counting` đếm trong từng nhóm.
+- `reduce` bắt đầu từ `Duration.ZERO` rồi cộng dồn, nên danh sách rỗng cho kết quả 0.
+
+Tìm một người có thể không thấy, nên kiểu trả về là `Optional`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/basics/ShiftBoard.java#optional</include>
+
+Người gọi chọn cách xử lý: `orElseThrow()` khi bắt buộc phải có, `map(...)` khi muốn biến đổi tiếp, `orElse(...)` khi có giá trị thay thế. Gọi thẳng `get()` là bỏ mất lợi ích của `Optional`.
+
+## Thực hành
+
+<Exercise title="Báo cáo doanh thu">
+Viết record `SaleItem(drink, quantity, unitPrice)` và class `SalesReport` nhận một danh sách `SaleItem`.
+
+- Số lượng nhỏ hơn 1 thì ném `IllegalArgumentException`.
+- `revenue()` trả tổng doanh thu.
+- `revenueByDrink()` trả doanh thu theo từng món.
+- `bestSeller()` trả tên món có doanh thu cao nhất, và không lỗi khi chưa bán gì.
+- Sửa danh sách gốc sau khi tạo báo cáo không làm báo cáo đổi theo.
+
+<Hint title="Gợi ý 1: gom theo món">`groupingBy` nhận tham số thứ hai cho biết làm gì với mỗi nhóm. Tìm collector cộng số `long`.</Hint>
+<Hint title="Gợi ý 2: món bán chạy">Dùng lại `revenueByDrink()`, duyệt `entrySet()` và tìm `max`. Hàm `max` của stream vốn đã trả về `Optional`.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/basics/SaleItem.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/basics/SalesReport.java</include>
+
+- `List.copyOf` tạo bản sao không sửa được, đáp ứng yêu cầu cuối.
+- `mapToLong(...).sum()` tránh tạo object `Long` cho từng phần tử.
+- Tiền dùng `long` vì đồng Việt Nam không có phần lẻ. Không dùng `double` cho tiền, vì nó không biểu diễn chính xác được các số như 0,1.
+
+Test đi kèm:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/basics/SalesReportTest.java</include>
+</Solution>
+</Exercise>

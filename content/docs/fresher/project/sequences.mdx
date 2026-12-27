@@ -1,0 +1,86 @@
+---
+title: Sequence
+description: Các object gọi nhau ra sao khi mượn, khi trả, và khi hai người cùng mượn cuốn cuối.
+icon: ArrowRightLeft
+---
+
+## UC-04 Mượn sách
+
+<Uml kind="sequence" title="UC-04 Mượn sách" caption="Service khóa bạn đọc và đầu sách trước khi kiểm tra, rồi mới tạo phiếu." code={`
+actor lib "Thủ thư"
+boundary web "LoanController"
+control svc "LoanService"
+db pg "PostgreSQL"
+lib -> web : POST /api/loans
+web -> svc : borrow(memberId, bookId)
+svc -> pg : SELECT member FOR UPDATE
+pg --> svc : member
+svc -> pg : SELECT book FOR UPDATE
+pg --> svc : book
+svc ->> svc : kiểm tra BR-03, BR-09, BR-04, BR-06, BR-05
+alt vi phạm quy tắc
+svc --> web : BusinessException
+web --> lib : 409 kèm mã lỗi
+else hợp lệ
+svc -> pg : INSERT loan
+pg --> svc : id
+svc --> web : LoanResponse
+web --> lib : 201 Created
+end
+`} />
+
+Diagram rút gọn: các câu đếm phiếu nằm trong bước kiểm tra, và `ApiExceptionHandler` là nơi đổi exception thành 409.
+
+## Hai người cùng mượn cuốn cuối
+
+Không có khóa, cả hai transaction cùng đếm thấy còn một bản, rồi cùng thêm phiếu. `FOR UPDATE` buộc transaction thứ hai phải đợi.
+
+<Uml kind="sequence" title="AC-06 Hai request song song" caption="B đợi cho tới khi A commit, nên lúc B đếm thì phiếu của A đã có mặt." code={`
+control a "Transaction A"
+control b "Transaction B"
+db pg "Dòng book"
+a -> pg : SELECT ... FOR UPDATE
+pg --> a : được khóa
+b -> pg : SELECT ... FOR UPDATE
+note b,pg : B chờ
+a -> pg : đếm: còn 1 bản
+pg --> a : hợp lệ
+a -> pg : INSERT loan, COMMIT
+pg --> a : nhả khóa
+pg --> b : được khóa
+b -> pg : đếm: còn 0 bản
+pg --> b : hết
+b ->> b : BOOK_UNAVAILABLE, ROLLBACK
+`} />
+
+Mọi luồng đều khóa bạn đọc trước, sách sau. Nếu có luồng làm ngược lại, hai transaction có thể mỗi bên giữ một khóa và chờ nhau mãi, gọi là deadlock.
+
+## UC-05 Trả sách
+
+<Uml kind="sequence" title="UC-05 Trả sách" caption="Khóa phiếu mượn để hai lệnh trả song song không cùng thành công." code={`
+actor lib "Thủ thư"
+boundary web "LoanController"
+control svc "LoanService"
+entity loan "Loan"
+db pg "PostgreSQL"
+lib -> web : POST /api/loans/{id}/return
+web -> svc : returnBook(id)
+svc -> pg : SELECT loan FOR UPDATE
+pg --> svc : loan
+alt không có phiếu
+svc --> web : LOAN_NOT_FOUND
+web --> lib : 404
+else đã trả
+svc --> web : LOAN_ALREADY_RETURNED
+web --> lib : 409
+else đang mở
+svc -> loan : returnAt(now)
+loan --> svc : xong
+svc -> pg : UPDATE loan khi commit
+pg --> svc : ok
+svc --> web : LoanResponse
+web --> lib : 200 OK
+end
+`} />
+
+Không có bước nào cộng lại số bản. Phiếu đóng thì số phiếu đang mở giảm, và số bản còn lại tự tăng theo.
