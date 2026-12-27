@@ -1,0 +1,95 @@
+---
+title: "Bài 3: Spring Boot hoạt động thế nào"
+description: Starter, auto-configuration và cấu hình bên ngoài, để biết những gì diễn ra sau một dòng main.
+icon: Power
+---
+
+## Lý thuyết
+
+Spring Framework cho bạn container và các module. Spring Boot thêm ba thứ để không phải tự lắp ráp:
+
+- **Starter:** một dependency kéo theo cả nhóm thư viện đã chọn phiên bản hợp nhau. `spring-boot-starter-webmvc` mang về Spring MVC, Tomcat và Jackson.
+- **Auto-configuration:** Boot nhìn thư viện trên classpath, các bean bạn đã khai báo và cấu hình, rồi tạo nốt những bean còn thiếu.
+- **Cấu hình bên ngoài:** cùng một file jar chạy được ở nhiều môi trường, chỉ khác giá trị cấu hình.
+
+`@SpringBootApplication` gộp ba annotation: `@SpringBootConfiguration`, `@EnableAutoConfiguration` và `@ComponentScan`.
+
+## Cơ chế hoạt động
+
+<Uml kind="activity" title="SpringApplication.run()" caption="Bean của bạn được đăng ký trước. Auto-configuration chạy sau và nhường cho chúng." code={`
+dir TB
+start s
+action env "Đọc cấu hình: file, biến môi trường, tham số dòng lệnh"
+action scan "Component scan: đăng ký bean của bạn"
+action auto "Đọc danh sách auto-configuration"
+decision cond "Điều kiện đạt?"
+action add "Đăng ký bean mặc định"
+action skip "Bỏ qua"
+action create "Tạo bean, chạy Flyway"
+action server "Mở cổng HTTP"
+end e
+s -> env
+env -> scan
+scan -> auto
+auto -> cond
+cond -> add : có
+cond -> skip : không
+add -> create
+skip -> create
+create -> server
+server -> e
+`} />
+
+Điều kiện là các annotation như `@ConditionalOnClass` (có thư viện này không), `@ConditionalOnMissingBean` (bạn đã tự khai báo chưa) và `@ConditionalOnProperty` (cấu hình có bật không). Chạy ứng dụng với `--debug` để in báo cáo từng điều kiện đạt hay không và vì sao.
+
+### Thứ tự ưu tiên của cấu hình
+
+Cùng một khóa ở nhiều nơi thì nơi đứng trên thắng:
+
+1. Tham số dòng lệnh: `--server.port=8081`
+2. Biến môi trường: `SERVER_PORT=8081`
+3. `application-{profile}.yml`
+4. `application.yml`
+5. Giá trị mặc định trong code
+
+Nhờ vậy mật khẩu database của môi trường thật nằm trong biến môi trường, không nằm trong Git.
+
+## Giải thích code
+
+Máy in hóa đơn dưới đây dùng đúng cơ chế của auto-configuration. Trước hết là cấu hình có kiểu:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/receipt/ReceiptProperties.java</include>
+
+Khóa `receipt.width` được gán vào `width` và đổi sang `int`. Giá trị sai thì ứng dụng không khởi động, tốt hơn là chạy rồi in ra hóa đơn hỏng.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/receipt/ReceiptConfiguration.java</include>
+
+Test chạy một container nhỏ với từng bộ cấu hình:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/receipt/ReceiptConfigurationTest.java#conditions</include>
+
+So với đọc lẻ bằng `@Value("${receipt.width}")`, `@ConfigurationProperties` gom các khóa liên quan vào một chỗ, có kiểu và có validation.
+
+## Thực hành
+
+<Exercise title="Giờ mở cửa của quán">
+Đưa tên quán, giờ mở và giờ đóng cửa vào `application.yml` dưới khóa `cafe`.
+
+- Đọc vào một record có kiểu `LocalTime` cho giờ.
+- Thiếu tên hoặc giờ thì ứng dụng không khởi động.
+- `isOpenAt(LocalTime time)` trả `true` đúng lúc mở cửa và `false` đúng lúc đóng cửa.
+- Đổi giờ đóng cửa bằng biến môi trường, không sửa file.
+
+<Hint title="Gợi ý 1: tên khóa">`opens-at` trong YAML khớp với `opensAt` trong Java. Tên biến môi trường viết hoa, bỏ dấu gạch nối, thay dấu chấm bằng gạch dưới.</Hint>
+<Hint title="Gợi ý 2: giờ">Đặt giờ trong dấu nháy. YAML có thể hiểu `22:00` không có nháy thành một con số.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/config/CafeProperties.java</include>
+
+<include cwd lang="yaml">projects/fresher-exercises/src/main/resources/application.yml</include>
+
+- `@ConfigurationPropertiesScan` ở class chính giúp Spring tìm thấy record này.
+- Biến môi trường tương ứng là `CAFE_CLOSESAT=23:00`.
+- So sánh dùng `!time.isBefore(opensAt)` để tính cả đúng giờ mở cửa.
+- Bản này giả định quán không mở qua nửa đêm. Nếu có, phải thêm quy tắc vào đặc tả trước khi sửa code.
+</Solution>
+</Exercise>

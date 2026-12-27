@@ -1,0 +1,86 @@
+---
+title: Package và class
+description: Bốn tầng, hướng phụ thuộc một chiều, và trách nhiệm của từng class.
+icon: Boxes
+---
+
+## Package
+
+<Uml kind="package" title="com.example.library" caption="Mũi tên nghĩa là phụ thuộc vào. Không có mũi tên nào đi ngược từ dưới lên tầng web hay service. Package config chỉ được service dùng nên không vẽ." code={`
+dir TB
+package web "web"
+| controller, đổi lỗi sang HTTP
+package service "service"
+| quy tắc, transaction
+package repository "repository"
+| truy vấn, khóa dòng
+package domain "domain"
+| entity
+package dto "dto"
+| dữ liệu vào và ra
+package error "error"
+| mã lỗi
+web ..> service
+web ..> dto
+web ..> error
+service ..> repository
+service ..> error
+service ..> dto
+repository ..> domain
+repository ..> dto
+dto ..> domain
+`} />
+
+| Package | Được phép | Không được phép |
+|---|---|---|
+| `web` | Đọc request, gọi service, chọn mã HTTP | Gọi repository, chứa quy tắc nghiệp vụ |
+| `service` | Quy tắc, transaction, đổi entity sang DTO | Biết về request hay JSON |
+| `repository` | Truy vấn, khóa | Quyết định đúng sai |
+| `domain` | Dữ liệu và quy tắc của chính nó | Phụ thuộc vào tầng khác |
+| `config` | Tạo `Clock`, đọc `LoanPolicy` từ cấu hình | Chứa quy tắc nghiệp vụ |
+
+`repository` phụ thuộc `dto` vì câu tìm sách trả thẳng `BookResponse`. Đó là đánh đổi có chủ ý để lấy số bản còn lại trong một câu SQL.
+
+## Class của phần mượn trả
+
+<Uml kind="class" title="Mượn trả sách" caption="LoanService phối hợp, còn Loan tự giữ quy tắc về hạn trả và trả một lần." code={`
+dir TB
+class ctl "LoanController" <<boundary>>
+| + borrow(LoanRequest) : LoanResponse
+| + returnBook(id) : LoanResponse
+class svc "LoanService" <<service>>
+| - policy : LoanPolicy
+| - clock : Clock
+| ---
+| + borrow(memberId, bookId) : LoanResponse
+| + returnBook(loanId) : LoanResponse
+interface loans "LoanRepository" <<repository>>
+interface books "BookRepository" <<repository>>
+interface members "MemberRepository" <<repository>>
+class loan "Loan" <<entity>>
+| - borrowedAt : Instant
+| - dueAt : Instant
+| - returnedAt : Instant
+| ---
+| + returnAt(when)
+| + isOverdue(now) : boolean
+class book "Book" <<entity>>
+| - isbn : String
+| - totalCopies : int
+class member "Member" <<entity>>
+| - email : String
+| - status : MemberStatus
+| ---
+| + isLocked() : boolean
+ctl -> svc
+svc -> members
+svc -> loans
+svc -> books
+members ..> member
+loans ..> loan
+books ..> book
+loan "0..*" -> "1" member
+loan "0..*" -> "1" book
+`} />
+
+`Book` và `Member` không có danh sách `loans`. Một bạn đọc lâu năm có hàng trăm phiếu, và không chức năng nào cần tải hết. Truy vấn từ phía `Loan` là đủ.

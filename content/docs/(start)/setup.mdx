@@ -1,0 +1,79 @@
+---
+title: Cài môi trường
+description: Cài JDK, Maven, Docker và Git, rồi chạy thử bộ bài tập để chắc chắn mọi thứ hoạt động.
+icon: Wrench
+---
+
+## Cần những gì
+
+| Công cụ | Phiên bản | Dùng để | Lệnh kiểm tra |
+|---|---|---|---|
+| JDK | 21 trở lên | Biên dịch và chạy Java | `java -version` |
+| Maven | 3.9 trở lên | Tải thư viện, build, chạy test | `mvn -version` |
+| Docker | Có Compose v2 | Chạy PostgreSQL | `docker compose version` |
+| Git | Bản bất kỳ còn được hỗ trợ | Lưu lịch sử code | `git --version` |
+
+Editor nào cũng được, miễn là hỗ trợ Java. IntelliJ IDEA và VS Code với Extension Pack for Java đều dùng tốt.
+
+`mvn -version` in ra cả phiên bản Java mà Maven đang dùng. Nếu số đó nhỏ hơn 21, biến `JAVA_HOME` đang trỏ tới JDK cũ.
+
+## Các thành phần khi chạy
+
+<Uml kind="deployment" title="Máy của bạn" caption="Ứng dụng chạy trực tiếp trên máy, PostgreSQL chạy trong container và mở một cổng ra ngoài." code={`
+dir LR
+group dev "Máy của bạn"
+group docker "Docker" @dev
+component client "HTTP client" @dev
+component app "Spring Boot" @dev
+| cổng 8080
+db pg "PostgreSQL 17" @docker
+client -> app : HTTP
+app -> pg : JDBC
+`} />
+
+## Chạy thử
+
+Tải [bộ bài tập](/downloads/fresher-exercises.zip), giải nén rồi mở terminal trong thư mục đó.
+
+<Steps>
+<Step>
+
+### Bật database
+
+```bash
+docker compose up -d
+```
+
+</Step>
+<Step>
+
+### Chạy toàn bộ test
+
+```bash
+mvn verify
+```
+
+Lần đầu sẽ lâu vì Maven phải tải thư viện. Kết quả cần thấy là `BUILD SUCCESS`.
+
+</Step>
+<Step>
+
+### Chạy ứng dụng
+
+```bash
+mvn spring-boot:run
+```
+
+Mở `http://localhost:8080/api/tables`. Trình duyệt trả về một mảng JSON là môi trường đã sẵn sàng.
+
+</Step>
+</Steps>
+
+## Lỗi hay gặp
+
+| Thông báo | Nguyên nhân | Cách xử lý |
+|---|---|---|
+| `Port 8080 was already in use` | Chương trình khác đang giữ cổng | Tắt chương trình đó, hoặc thêm `-Dspring-boot.run.arguments=--server.port=8081` |
+| `Connection to localhost:5433 refused` | PostgreSQL chưa chạy | `docker compose up -d`, rồi `docker compose ps` |
+| `release version 21 not supported` | Maven đang dùng JDK cũ | Sửa `JAVA_HOME`, mở lại terminal |
+| `Unsupported Database` từ Flyway | Thiếu module cho PostgreSQL | Giữ `flyway-database-postgresql` trong `pom.xml` |

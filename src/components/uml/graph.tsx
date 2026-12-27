@@ -248,7 +248,7 @@ function endLabel(at: Point, next: Point, side: 1 | -1): Point {
   return { x: at.x + ux * 20 - uy * 13 * side, y: at.y + uy * 20 + ux * 13 * side };
 }
 
-export function layoutGraph(code: string, uid: string) {
+export function layoutGraph(code: string, uid: string, keepOrder = false) {
   const graph = parseGraph(code);
   const g = new dagre.graphlib.Graph({ compound: true, multigraph: true });
   g.setGraph({ rankdir: graph.dir, nodesep: 38, ranksep: 54, edgesep: 22, marginx: 0, marginy: 0 });
@@ -269,7 +269,7 @@ export function layoutGraph(code: string, uid: string) {
       labelpos: 'c',
     }, String(i));
   });
-  dagre.layout(g);
+  dagre.layout(g, { disableOptimalOrderHeuristic: keepOrder });
 
   const boxes = new Map(graph.nodes.map((n) => [n.id, g.node(n.id) as Box]));
   const depth = (id: string): number => {
@@ -305,7 +305,7 @@ export function layoutGraph(code: string, uid: string) {
   const xs = [...boxes.values()].flatMap((b) => [b.x - b.width / 2, b.x + b.width / 2])
     .concat(rects.flatMap((r) => [r.l, r.r]), edges.flatMap((e) => e.points.map((p) => p.x)),
       edges.flatMap((e) => (e.label ? wrap(e.label, 170).flatMap((l) => [e.at.x - textWidth(l) / 2, e.at.x + textWidth(l) / 2]) : [])));
-  const ys = [...boxes.values()].flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2]).concat(rects.flatMap((r) => [r.t, r.b]));
+  const ys = [...boxes.values()].flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2]).concat(rects.flatMap((r) => [r.t, r.b]), edges.flatMap((e) => e.points.map((p) => p.y)));
   const minX = Math.min(...xs) - PAD;
   const minY = Math.min(...ys) - PAD - HEAD;
   const width = Math.max(...xs) + PAD - minX;

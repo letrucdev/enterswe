@@ -1,0 +1,54 @@
+---
+title: Giải thích source mẫu
+description: Những đoạn đáng đọc kỹ nhất trong source mẫu và lý do chúng được viết như vậy.
+icon: FileCode
+---
+
+Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+
+## Mượn sách
+
+<include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/service/LoanService.java</include>
+
+- Class có `@Transactional(readOnly = true)`, method ghi có `@Transactional` riêng. Quên đánh dấu một method ghi thì lỗi lộ ra ngay khi test.
+- Thứ tự kiểm tra trong `requireMemberCanBorrow` theo đúng đặc tả, vì client nhận lỗi đầu tiên gặp phải.
+- `now` lấy một lần **sau khi** có khóa. Lấy trước khi khóa thì thời gian chờ làm mốc mượn bị lùi về quá khứ.
+- `LoanPolicy` đưa số 3 và 14 ngày ra cấu hình. Trong code không có con số nào phải đoán nghĩa.
+
+## Khóa dòng
+
+<include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/repository/MemberRepository.java</include>
+
+`PESSIMISTIC_WRITE` trở thành `SELECT ... FOR UPDATE`. Khóa bạn đọc là để giữ BR-04: hai lệnh mượn hai cuốn khác nhau của cùng một người không khóa chung dòng sách nào, nhưng khóa chung dòng bạn đọc.
+
+## Tìm sách không bị N+1
+
+<include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/repository/BookRepository.java</include>
+
+- `left join ... and l.returnedAt is null` đặt điều kiện trong `on`. Đặt nó ở `where` vẫn giữ được sách chưa ai mượn, nhưng làm mất những sách mà mọi phiếu đều đã trả.
+- `count(l.id)` bỏ qua dòng ghép rỗng, giống bài SQL.
+- `countQuery` viết riêng vì phân trang chỉ cần đếm sách, không cần ghép với phiếu.
+
+## Entity giữ quy tắc của mình
+
+<include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/domain/Loan.java</include>
+
+Không có setter. Cách duy nhất để đóng phiếu là `returnAt`, và nó từ chối lần thứ hai. Thời gian được truyền vào từ ngoài nên test không phụ thuộc giờ của máy.
+
+## Lỗi về một chỗ
+
+<include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/web/ApiExceptionHandler.java</include>
+
+`handleConflict` là lớp cuối. Hai request cùng tạo một ISBN có thể cùng qua bước `existsByIsbn`. Khi đó `UNIQUE` chặn một trong hai, và client nhận 409 thay vì 500.
+
+## Test chạy song song
+
+<include cwd lang="java">projects/fresher-library-api/src/test/java/com/example/library/LibraryFlowIT.java</include>
+
+Test hai thread chỉ có nghĩa trên database thật. Nó không khẳng định ai thắng, chỉ khẳng định đúng một người thắng. Muốn chắc là test bắt được lỗi, đổi `findWithLockById` thành `findById` trong `borrow` rồi chạy lại vài lần.
+
+## Tự hỏi sau khi so sánh
+
+1. Quy tắc nào bạn đặt ở controller mà source mẫu đặt ở service?
+2. Bạn có lưu số bản còn lại không? Nếu có, điều gì xảy ra khi hai lệnh trả chạy song song?
+3. Test của bạn có thất bại khi bỏ khóa không?

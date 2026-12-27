@@ -1,0 +1,140 @@
+---
+title: "Bài 6: SQL và thiết kế bảng"
+description: Khóa, ràng buộc, index và các phép ghép bảng, những thứ JPA không quyết định thay bạn được.
+icon: Database
+---
+
+## Lý thuyết
+
+Database sống lâu hơn code. Nó cũng là nơi cuối cùng có thể chặn dữ liệu sai, kể cả khi ứng dụng có lỗi hoặc ai đó sửa dữ liệu bằng tay.
+
+| Ràng buộc | Bảo đảm |
+|---|---|
+| `PRIMARY KEY` | Mỗi dòng có một định danh, không trùng, không `NULL` |
+| `FOREIGN KEY` | Dòng được trỏ tới phải tồn tại |
+| `UNIQUE` | Không có hai dòng cùng giá trị |
+| `NOT NULL` | Luôn có giá trị |
+| `CHECK` | Một điều kiện trên dòng luôn đúng |
+
+**Chuẩn hóa** là lưu mỗi sự thật ở một chỗ. Ba quy tắc thực dụng của dạng chuẩn 3:
+
+1. Mỗi ô chứa một giá trị, không chứa danh sách ngăn bằng dấu phẩy.
+2. Cột phụ thuộc vào toàn bộ khóa chính, không chỉ một phần của khóa.
+3. Cột không phụ thuộc vào một cột thường khác. Có `customer_id` rồi thì không lưu thêm số điện thoại khách.
+
+**Kiểu dữ liệu:** tiền dùng `bigint` hoặc `numeric`, không dùng `float`. Thời điểm dùng `timestamptz`. PostgreSQL lưu nó theo UTC và chỉ đổi múi giờ khi hiển thị.
+
+## Cơ chế hoạt động
+
+`JOIN` ghép từng cặp dòng thỏa điều kiện. Khác biệt nằm ở dòng không ghép được.
+
+<Uml kind="erd" title="Nhân viên và ca làm" caption="Một nhân viên có không hoặc nhiều ca. Mỗi ca thuộc về đúng một nhân viên." code={`
+dir LR
+entity employee "employee"
+| PK id : bigint
+| -- full_name : varchar(120)
+| UQ phone : varchar(16)
+entity shift "shift"
+| PK id : bigint
+| FK employee_id : bigint
+| -- started_at : timestamptz
+| -- ended_at : timestamptz
+employee ||--o{ shift : làm
+`} />
+
+Một câu `SELECT` được xử lý theo thứ tự khác với thứ tự viết:
+
+<Uml kind="flow" title="Thứ tự xử lý SELECT" caption="WHERE chạy trước khi gom nhóm nên không dùng được count(). HAVING chạy sau nên dùng được." code={`
+dir TB
+box f "FROM, JOIN"
+| ghép bảng
+box w "WHERE"
+| lọc từng dòng
+box g "GROUP BY"
+| gom nhóm
+box h "HAVING"
+| lọc từng nhóm
+box s "SELECT"
+| tính cột kết quả
+box o "ORDER BY, LIMIT"
+| sắp xếp, cắt
+f -> w
+w -> g
+g -> h
+h -> s
+s -> o
+`} />
+
+**Index** là cấu trúc sắp sẵn giúp tìm dòng mà không đọc cả bảng. Đổi lại, mỗi lần ghi phải cập nhật thêm index. PostgreSQL tự tạo index cho khóa chính và `UNIQUE`, nhưng không tự tạo cho khóa ngoại.
+
+## Giải thích code
+
+<include cwd lang="sql">projects/fresher-exercises/sql/example.sql#schema</include>
+
+- `CHECK` chặn ca kết thúc trước khi bắt đầu, giống compact constructor ở bài 1 nhưng ở tầng cuối.
+- `ON DELETE RESTRICT` không cho xóa nhân viên còn ca làm, vì mất ca là mất lịch sử lương.
+- Index trên `employee_id` phục vụ câu "các ca của một người".
+
+<include cwd lang="sql">projects/fresher-exercises/sql/example.sql#hours</include>
+
+| full_name | shifts | worked |
+|---|---|---|
+| Nhân viên A | 2 | 12:00:00 |
+| Nhân viên B | 1 | 07:00:00 |
+| Nhân viên C | 0 | 00:00:00 |
+
+- `LEFT JOIN` giữ lại nhân viên C dù chưa có ca nào. Dùng `JOIN` thì dòng này biến mất.
+- `count(s.id)` bỏ qua `NULL` nên ra 0. Dùng `count(*)` sẽ ra 1, vì dòng ghép rỗng vẫn là một dòng.
+- `sum` của không dòng nào là `NULL`, nên cần `coalesce`.
+
+Lọc theo nhóm thì dùng `HAVING`:
+
+<include cwd lang="sql">projects/fresher-exercises/sql/example.sql#having</include>
+
+## Thực hành
+
+Chạy `sql/exercise.sql` để tạo bảng và dữ liệu mẫu:
+
+```bash
+docker compose exec -T postgres psql -U cafe -d cafe < sql/exercise.sql
+```
+
+Trên PowerShell:
+
+```powershell
+docker compose cp sql/exercise.sql postgres:/tmp/exercise.sql
+docker compose exec postgres psql -U cafe -d cafe -f /tmp/exercise.sql
+```
+
+<Exercise title="1. Doanh thu theo món">
+Liệt kê tên món, số lượng đã bán và doanh thu, doanh thu cao đứng trước.
+
+<Hint>Doanh thu tính từ `unit_price` trong `sale_line`, không phải giá hiện tại trong `drink`.</Hint>
+<Solution>
+<include cwd lang="sql">projects/fresher-exercises/sql/solution.sql#q1</include>
+
+Kết quả: Trà đào 90.000, Cà phê sữa đá 87.000, Bạc xỉu 70.000. Lưu `unit_price` trong dòng bán không vi phạm chuẩn hóa: đó là giá tại lúc bán, một sự thật khác với giá hiện tại.
+</Solution>
+</Exercise>
+
+<Exercise title="2. Món chưa từng bán">
+Tìm các món chưa xuất hiện trong lần bán nào.
+
+<Hint>Món chưa bán vẫn phải có mặt trong kết quả ghép bảng.</Hint>
+<Solution>
+<include cwd lang="sql">projects/fresher-exercises/sql/solution.sql#q2</include>
+
+Kết quả là Nước cam. Dòng không ghép được có mọi cột của `sale_line` là `NULL`, và `WHERE` giữ lại đúng những dòng đó.
+</Solution>
+</Exercise>
+
+<Exercise title="3. Chi tiêu của từng khách">
+Liệt kê mọi khách và tổng tiền đã mua. Khách chưa mua gì có tổng là 0.
+
+<Hint>Cần hai lần `LEFT JOIN`. Một lần `JOIN` thường ở sau sẽ làm mất các dòng mà `LEFT JOIN` trước đã giữ.</Hint>
+<Solution>
+<include cwd lang="sql">projects/fresher-exercises/sql/solution.sql#q3</include>
+
+Khách A 132.000, Khách B 70.000, Khách C 0. Lần bán cho khách vãng lai có `customer_id` là `NULL` nên không tính cho ai. Gom theo `c.id` chứ không chỉ theo tên, vì hai khách có thể trùng tên.
+</Solution>
+</Exercise>

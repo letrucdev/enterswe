@@ -1,0 +1,100 @@
+---
+title: "Bài 2: IoC và Dependency Injection"
+description: Spring tạo object, nối chúng lại với nhau, và vì sao bạn không nên tự gọi new.
+icon: Cable
+---
+
+## Lý thuyết
+
+Giả sử `Checkout` tự viết `new HappyHourPrice()`. Khi đó nó gắn chặt với đúng một cách tính giá: đổi cách tính phải sửa `Checkout`, và test không thay được bằng cách tính giả.
+
+**Dependency Injection (DI)** là nhận thứ mình cần từ bên ngoài, thường qua constructor. **Inversion of Control (IoC)** là ý rộng hơn: việc tạo và nối object được giao cho container, không nằm trong code của bạn nữa.
+
+| Từ | Nghĩa |
+|---|---|
+| Bean | Object do Spring tạo và quản lý |
+| `ApplicationContext` | Container giữ các bean |
+| `@Component`, `@Service`, `@Repository` | Đánh dấu class để Spring tạo bean |
+| `@Configuration` và `@Bean` | Tạo bean bằng method, dùng cho class không phải của bạn |
+| Scope | Bean sống bao lâu, mặc định là singleton |
+
+Singleton nghĩa là một bean dùng chung cho mọi request. Vì vậy bean không được giữ dữ liệu riêng của một request trong trường của nó.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Khởi động container" caption="Spring đọc hết định nghĩa bean trước, rồi mới tạo object theo thứ tự phụ thuộc." code={`
+participant app "SpringApplication"
+control ctx "ApplicationContext"
+participant scan "Component scan"
+entity rule "PriceRule"
+entity checkout "Checkout"
+app -> ctx : refresh()
+ctx -> scan : quét package của ứng dụng
+scan --> ctx : danh sách định nghĩa bean
+ctx ->> rule : new RegularPrice(), new HappyHourPrice()
+ctx ->> checkout : new Checkout(regular, happyHour)
+note ctx,checkout : thiếu bean hoặc phụ thuộc vòng thì dừng ngay tại đây
+ctx --> app : sẵn sàng
+`} />
+
+Lỗi nối bean xuất hiện lúc khởi động, không đợi tới khi có request. Component scan bắt đầu từ package của class có `@SpringBootApplication`, nên class đặt ngoài package đó sẽ không được tìm thấy.
+
+## Giải thích code
+
+<Uml kind="class" title="Tính giá" caption="Checkout chỉ biết interface PriceRule." code={`
+dir TB
+class checkout "Checkout" <<service>>
+| + total(price, isHappyHour) : long
+interface rule "PriceRule" <<interface>>
+| + apply(price) : long
+class regular "RegularPrice" <<component>>
+class happy "HappyHourPrice" <<component>>
+checkout "1" -> "2" rule
+regular ..|> rule
+happy ..|> rule
+`} />
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/Checkout.java</include>
+
+- Class có một constructor thì không cần `@Autowired`.
+- Có hai bean cùng kiểu `PriceRule`. Tham số đầu nhận bean `@Primary`, tham số sau nhận đúng bean mà `@Qualifier` nêu tên. Thiếu cả hai thứ này, Spring không biết chọn bean nào và báo `NoUniqueBeanDefinitionException`.
+- Các trường là `final`, nên object luôn đủ phụ thuộc ngay khi vừa tạo.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/RegularPrice.java</include>
+
+Constructor injection có lợi ngay trong test: không cần Spring, chỉ cần truyền hai lambda.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/pricing/CheckoutTest.java#unit</include>
+
+Và đây là chính container đó, thu nhỏ còn ba bean:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/pricing/CheckoutTest.java#container</include>
+
+Dòng `isSameAs` xác nhận bean là singleton: hỏi hai lần vẫn nhận cùng một object.
+
+<Callout title="Tránh field injection">
+`@Autowired` đặt trên trường khiến class không tạo được bằng `new`, giấu đi số lượng phụ thuộc, và không cho phép `final`.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Báo món xong ra nhiều nơi">
+Khi một đơn xong, quán báo trên màn hình và trên loa. Sau này có thể báo thêm qua tin nhắn.
+
+- Tạo interface `Notifier` có `send(String message)` và hai cách thực hiện, mỗi cách ghi một dòng log.
+- `OrderAnnouncer.ready(long orderNumber)` gửi thông báo tới **mọi** `Notifier`.
+- Thêm kênh thứ ba mà không sửa `OrderAnnouncer`.
+
+<Hint>Constructor của `OrderAnnouncer` không nhất thiết nhận một `Notifier`. Thử khai báo tham số là một tập hợp.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/notify/OrderAnnouncer.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/notify/ScreenNotifier.java</include>
+
+Khi tham số là `List<Notifier>`, Spring đưa vào tất cả bean có kiểu đó. Thêm kênh mới chỉ là thêm một class có `@Component`. Đây là nguyên tắc Open/Closed: mở để thêm, đóng để sửa.
+
+Test không cần Spring và không cần thư viện mock:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/notify/OrderAnnouncerTest.java</include>
+</Solution>
+</Exercise>

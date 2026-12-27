@@ -1,0 +1,11 @@
+// Packs the committed sample source, so the site can offer it as a download.
+import { execFileSync } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+
+const OUTPUT_DIR = 'public/downloads';
+const PROJECTS = ['fresher-library-api', 'fresher-exercises'];
+
+mkdirSync(OUTPUT_DIR, { recursive: true });
+for (const name of PROJECTS) {
+  execFileSync('git', ['archive', '--format=zip', `--prefix=${name}/`, '-o', `${OUTPUT_DIR}/${name}.zip`, `HEAD:projects/${name}`], { stdio: 'inherit' });
+}

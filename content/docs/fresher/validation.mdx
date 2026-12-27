@@ -1,0 +1,92 @@
+---
+title: "Bài 5: Validation và xử lý lỗi"
+description: Chặn dữ liệu sai ngay ở cửa vào và trả mọi lỗi về theo một định dạng duy nhất.
+icon: ShieldCheck
+---
+
+## Lý thuyết
+
+Có hai loại lỗi do client gây ra, và chúng được kiểm ở hai chỗ khác nhau:
+
+| Loại | Ví dụ | Kiểm ở đâu | Mã |
+|---|---|---|---|
+| Dữ liệu sai dạng | Email thiếu `@`, số khách bằng 0 | Annotation trên request | 400 |
+| Vi phạm quy tắc nghiệp vụ | Khung giờ đã có người đặt | Service | 409 |
+
+Cách phân biệt: chỉ cần nhìn request là biết sai thì thuộc loại đầu. Phải tra dữ liệu mới biết thì thuộc loại sau.
+
+**Problem Details** (RFC 9457) là định dạng JSON chuẩn cho lỗi, gồm `status`, `title`, `detail`, `instance` và các trường bạn thêm. Trong Spring, nó là class `ProblemDetail`. Nên thêm trường `code` có giá trị ổn định để client xử lý, vì câu chữ trong `detail` có thể đổi.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Đặt bàn" caption="Dữ liệu sai dạng không bao giờ tới được controller. Exception từ service được một chỗ chung đổi thành response." code={`
+actor client "Client"
+boundary mvc "Spring MVC"
+control val "Validator"
+control ctl "Controller"
+control svc "ReservationBook"
+control adv "ControllerAdvice"
+client -> mvc : POST /api/reservations
+mvc -> val : kiểm tra @Valid
+val --> mvc : danh sách lỗi
+alt có lỗi
+mvc -> adv : MethodArgumentNotValidException
+adv --> mvc : ProblemDetail
+mvc --> client : 400
+else hợp lệ
+mvc -> ctl : reserve(request)
+ctl -> svc : reserve(request)
+svc --> ctl : SlotTakenException
+ctl --> mvc : exception đi ngược lên
+mvc -> adv : SlotTakenException
+adv --> mvc : ProblemDetail
+mvc --> client : 409
+end
+`} />
+
+## Giải thích code
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationRequest.java#request</include>
+
+- `@NotBlank` từ chối `null`, chuỗi rỗng và chuỗi toàn dấu cách. `@NotNull` chỉ từ chối `null`.
+- Hầu hết annotation khác, như `@Future`, `@Size`, `@Pattern`, coi `null` là hợp lệ. Vì vậy `arrivesAt` cần cả hai.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationController.java#controller</include>
+
+Quên `@Valid` thì các annotation trong record không có tác dụng gì, và cũng không có cảnh báo nào.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationExceptionHandler.java#advice</include>
+
+`@RestControllerAdvice` áp dụng cho mọi controller. Nhờ nó, service chỉ cần ném exception có tên rõ nghĩa và không biết gì về HTTP.
+
+<Callout title="Không để lộ chi tiết bên trong">
+Lỗi không lường trước nên trả về 500 với câu chung chung, còn stack trace ghi vào log. Tên bảng hay câu SQL trong response giúp ích cho kẻ tấn công nhiều hơn cho người dùng.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Đăng ký thành viên">
+Viết `POST /api/members` nhận `fullName`, `phone`, `birthday`.
+
+- Họ tên bắt buộc, tối đa 120 ký tự.
+- Số điện thoại bắt buộc, 10 chữ số, bắt đầu bằng 0.
+- Ngày sinh không bắt buộc, nhưng nếu có thì phải ở quá khứ.
+- Dữ liệu sai trả 400, có trường `errors` nêu **mọi** trường sai cùng thông báo.
+- Số điện thoại đã đăng ký trả 409.
+
+<Hint title="Gợi ý 1: nơi lấy lỗi">`MethodArgumentNotValidException` có `getBindingResult().getFieldErrors()`.</Hint>
+<Hint title="Gợi ý 2: exception có sẵn của Spring">Kế thừa `ResponseEntityExceptionHandler` thì mọi lỗi của Spring MVC đã ra dạng Problem Details. Bạn chỉ cần ghi đè một method.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/SignUpRequest.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/CafeExceptionHandler.java</include>
+
+- `putIfAbsent` giữ một thông báo cho mỗi trường khi trường đó sai nhiều điều kiện.
+- `TreeMap` giữ thứ tự ổn định, dễ đọc và dễ test.
+- `birthday` không có `@NotNull`, và `@Past` bỏ qua `null`, đúng yêu cầu "không bắt buộc".
+
+Kiểm tra trùng số điện thoại dùng một thao tác duy nhất là `Set.add`. Nếu viết `contains` rồi `add`, hai request song song có thể cùng lọt qua bước kiểm tra:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/MemberDirectory.java</include>
+</Solution>
+</Exercise>

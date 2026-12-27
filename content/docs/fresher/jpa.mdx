@@ -1,0 +1,118 @@
+---
+title: "Bài 7: Spring Data JPA"
+description: Entity, repository, persistence context, và cách nhận ra rồi sửa lỗi N+1.
+icon: Layers
+---
+
+## Lý thuyết
+
+| Tên | Là gì |
+|---|---|
+| JPA | Bộ đặc tả ánh xạ object với bảng |
+| Hibernate | Thư viện thực hiện JPA, sinh ra SQL |
+| Spring Data JPA | Sinh repository từ interface của bạn |
+
+**Entity** là class ứng với một bảng. Khác với record, entity có định danh và thay đổi theo thời gian, nên nó là class thường với một constructor không tham số dành cho JPA.
+
+**Repository** là interface. Spring Data tạo phần thực hiện lúc khởi động, kể cả từ tên method: `findByStockLessThanOrderByName` trở thành câu `SELECT` tương ứng.
+
+**Flyway** quản lý bảng bằng các file SQL đánh số. Để `ddl-auto: validate`, Hibernate chỉ kiểm tra entity có khớp bảng không, không tự sửa bảng.
+
+## Cơ chế hoạt động
+
+Trong một transaction, Hibernate giữ một **persistence context**: tập các entity đang theo dõi. Khi commit, nó so từng entity với bản lúc đọc và tự sinh `UPDATE` cho phần đã đổi. Cơ chế này gọi là dirty checking.
+
+<Uml kind="state" title="Vòng đời của entity" caption="Chỉ entity ở trạng thái Managed mới được theo dõi và tự lưu thay đổi." code={`
+dir TB
+start s
+state t "Transient"
+| vừa new, chưa có trong database
+state m "Managed"
+| đang được theo dõi
+state d "Detached"
+| transaction đã kết thúc
+state r "Removed"
+| sẽ bị xóa khi commit
+s -> t : new
+t -> m : save
+m -> d : hết transaction
+d -> m : save (merge)
+m -> r : delete
+`} />
+
+### N+1
+
+Quan hệ `LAZY` chưa được tải khi đọc entity. Hibernate chỉ gửi SQL khi bạn chạm vào nó. Đọc danh sách rồi chạm vào quan hệ của từng phần tử sẽ thành một câu cho danh sách và N câu cho N phần tử.
+
+<Uml kind="sequence" title="N+1 với 3 nhà cung cấp" caption="Bốn câu SQL cho một màn hình. Với 200 nhà cung cấp là 201 câu." code={`
+control svc "Service"
+control hib "Hibernate"
+db pg "PostgreSQL"
+svc -> hib : findAll()
+hib -> pg : SELECT supplier
+pg --> hib : 3 dòng
+hib --> svc : 3 Supplier
+loop với từng supplier
+svc -> hib : getIngredients()
+hib -> pg : SELECT ingredient WHERE supplier_id = ?
+pg --> hib : các dòng
+hib --> svc : danh sách
+end
+`} />
+
+Đổi quan hệ sang `EAGER` không sửa được lỗi này. `findAll` vẫn sinh thêm câu SQL, và từ đó mọi chỗ khác đều phải tải thừa. Hãy giữ `LAZY` và nói rõ ở từng câu truy vấn rằng cần tải thêm gì.
+
+## Giải thích code
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/Ingredient.java#entity</include>
+
+- `@ManyToOne` mặc định là `EAGER`, nên phải ghi `LAZY`.
+- Không có `setStock`. Số lượng chỉ đổi qua `receive`, nơi có kiểm tra.
+- `GenerationType.IDENTITY` để database cấp `id`.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/Supplier.java#entity</include>
+
+`mappedBy` nói rằng khóa ngoại nằm ở phía `Ingredient`. `Supplier` chỉ là đầu bên kia của cùng quan hệ đó.
+
+Hai kiểu truy vấn, theo tên method và bằng JPQL:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/IngredientRepository.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/SupplierRepository.java</include>
+
+JPQL viết theo tên class và trường, không theo tên bảng. `join fetch` tải nhà cung cấp và nguyên liệu trong cùng một câu.
+
+Test này đếm số câu SQL thật để chứng minh:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#n1</include>
+
+`findAll` gửi 1 + 3 câu, `findAllWithIngredients` gửi đúng 1 câu.
+
+<Callout title="LazyInitializationException">
+Chạm vào quan hệ `LAZY` sau khi transaction kết thúc sẽ gây lỗi này. Cách sửa là tải đủ dữ liệu trong transaction, rồi đổi sang DTO trước khi trả ra ngoài. Dự án mẫu tắt `open-in-view` để lỗi lộ ra sớm, không bị che bằng các câu SQL ngầm.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Đơn hàng và các dòng">
+Viết entity `CafeOrder` (tên khách) và `OrderLine` (tên món, số lượng, đơn giá). Bảng đã có trong `V1__create_cafe_tables.sql`.
+
+- `order.addLine(...)` rồi `save(order)` lưu cả đơn và các dòng.
+- `order.total()` trả tổng tiền.
+- Tìm các đơn theo tên khách, theo thứ tự `id`, rồi gọi `total()` **sau khi** transaction kết thúc mà không lỗi.
+- Chỉ dùng một câu `SELECT`.
+
+<Hint title="Gợi ý 1: lưu kèm">`cascade` trên `@OneToMany` lan thao tác lưu từ đơn sang dòng.</Hint>
+<Hint title="Gợi ý 2: một câu SQL">Ngoài `join fetch` còn có `@EntityGraph`, dùng được với truy vấn theo tên method.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/order/CafeOrder.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/order/CafeOrderRepository.java</include>
+
+- `addLine` gán cả hai phía của quan hệ. Quên gán `order` cho dòng thì `order_id` là `NULL` và database từ chối.
+- `orphanRemoval` xóa dòng khỏi database khi nó bị gỡ khỏi đơn, hợp lý vì một dòng không tồn tại độc lập.
+- `cascade` chỉ hợp khi phần tử con thuộc hẳn về cha. Đừng đặt nó từ nguyên liệu sang nhà cung cấp.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/order/CafeOrderRepositoryIT.java</include>
+</Solution>
+</Exercise>
