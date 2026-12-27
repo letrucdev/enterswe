@@ -305,7 +305,7 @@ export function layoutGraph(code: string, uid: string, keepOrder = false) {
   const xs = [...boxes.values()].flatMap((b) => [b.x - b.width / 2, b.x + b.width / 2])
     .concat(rects.flatMap((r) => [r.l, r.r]), edges.flatMap((e) => e.points.map((p) => p.x)),
       edges.flatMap((e) => (e.label ? wrap(e.label, 170).flatMap((l) => [e.at.x - textWidth(l) / 2, e.at.x + textWidth(l) / 2]) : [])));
-  const ys = [...boxes.values()].flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2]).concat(rects.flatMap((r) => [r.t, r.b]));
+  const ys = [...boxes.values()].flatMap((b) => [b.y - b.height / 2, b.y + b.height / 2]).concat(rects.flatMap((r) => [r.t, r.b]), edges.flatMap((e) => e.points.map((p) => p.y)));
   const minX = Math.min(...xs) - PAD;
   const minY = Math.min(...ys) - PAD - HEAD;
   const width = Math.max(...xs) + PAD - minX;

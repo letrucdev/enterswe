@@ -27,52 +27,36 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 ## 3. Đã xong
 
-- **Theme và khung trang:** thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
-- **Hai trang mẫu:** `/docs` và `/docs/fresher/project/spec`.
-- **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans` gồm `spec.md`, `plan.md`, `tasks.md`, `openapi.yaml`.
-- **Lời giải bài thực hành** `projects/fresher-exercises`: mỗi package một bài học, bảng đối chiếu nằm trong README của nó.
+- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), đề cương Junior, Middle, Senior.
+- **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
+- **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
+- **Tải source:** `scripts/archive.mjs` đóng gói hai dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
 ## 4. Mức độ kiểm chứng
 
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
-| Site | `pnpm build`, `types:check`, `lint` đều đạt; xem ảnh chụp sáng, tối và mobile | Hộp phóng to diagram, menu mobile, kết quả tìm kiếm tiếng Việt, `npx impeccable detect` |
-| Code Java | Mọi file được `javac` kiểm tra kiểu với source Spring Boot 4.2.1 và Spring Framework 7.1.1, không có lỗi | **Chưa build bằng Maven, chưa chạy test nào, chưa khởi động ứng dụng.** Câu JPQL, `ddl-auto: validate`, version trong `pom.xml` cũng chưa được chạy |
-| SQL | Hai migration và lời giải SQL đã chạy trên PostgreSQL 16 | Chưa chạy trên PostgreSQL 17 của `compose.yaml` |
+| Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 test ở `fresher-library-api`. Đã chạy cả hai ứng dụng và gọi API bằng tay | Chạy bằng JDK 21 |
+| Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. `git init`, commit bản này, tạo branch `feat/fresher-content`.
-2. Chạy `mvn verify` ở cả hai dự án trong `projects/` (cần `docker compose up -d`). Sửa cho đến khi đạt, trước khi viết bài.
-3. Sửa các lỗi đã biết ở mục 6.
-4. Viết phần SDD (`content/docs/sdd`): SDD là gì, quy trình spec, plan, tasks, implement, verify, và mẫu tài liệu.
-5. Viết phần Bắt đầu: cách học, cài môi trường.
-6. Viết 9 bài Fresher (`content/docs/fresher`), mỗi bài lấy lời giải từ package tương ứng:
-   1. Java cần cho Spring (`basics`)
-   2. IoC và Dependency Injection (`notify`)
-   3. Spring Boot hoạt động thế nào (`config`)
-   4. REST API (`menu`)
-   5. Validation và xử lý lỗi (`member`)
-   6. SQL và thiết kế bảng (`sql/`)
-   7. Spring Data JPA, gồm N+1 (`order`)
-   8. Service và Transaction, gồm lỗi self-invocation (`loyalty`)
-   9. Kiểm thử (`loyalty`, `member`)
-7. Viết các trang còn lại của dự án Fresher: tổng quan và tải source, user flow, package và class diagram, ERD và lý do thiết kế, sequence cho UC-04 và UC-05, API, plan, tasks, giải thích source mẫu, checklist nghiệm thu.
-8. Đề cương Junior, Middle, Senior: danh sách bài và mô tả dự án.
-9. Kiểm tra link, chụp màn hình, giao cho chủ dự án duyệt Fresher.
+1. Chủ dự án duyệt Fresher. Nội dung nằm ở branch `feat/fresher-content`, chưa merge vào `main`.
+2. Kiểm tra `compose.yaml` của hai dự án trên máy có Docker.
+3. Sau khi được duyệt, viết level Junior theo đề cương ở `content/docs/junior`.
 
 Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện, để người học không chép lời giải sang dự án.
 
-## 6. Lỗi đã biết
+## 6. Lưu ý đã biết
 
-- Thanh trên có link SDD, Junior, Middle, Senior và `/docs/fresher` nhưng các trang đó chưa có, nên đang 404.
-- Use case diagram xếp UC-06 ở trên cùng. dagre đảo thứ tự node, cần sắp lại theo thứ tự khai báo.
-- Sequence diagram: sau `else`, thanh kích hoạt của các participant bên ngoài không được khôi phục, vì nhánh đầu đã đóng chúng.
-- Diagram `dir LR` nhiều node bị thu nhỏ và phải cuộn ngang. Nên dùng `dir TB` khi có trên 5 node nối tiếp.
-- `LinkGrid` có số ô lẻ thì để lại một ô trống màu viền.
-- `/` đang chuyển hướng sang `/docs`. Chưa có trang chủ.
+- Khi build trên Windows, Next.js 16.5 xuất file prefetch vào thư mục `__next.docs/` thay vì file phẳng, nên console có lỗi 404 lúc prefetch. Chuyển trang vẫn hoạt động. Chưa thử build trên Linux.
+- Diagram `dir LR` nhiều node bị thu nhỏ. Nên dùng `dir TB` khi có trên 5 node nối tiếp.
+- dagre có thể kéo đường nối đi sau một node khác. Xem ảnh sau khi thêm diagram nhiều quan hệ, và đổi hướng hoặc bớt node nếu bị.
+- pnpm 12 từ chối gói phát hành chưa đủ 24 giờ. Khi gặp, ghim bản cũ hơn, không tắt chính sách.
 
 ## 7. Cách viết diagram
 
