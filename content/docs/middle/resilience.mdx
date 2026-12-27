@@ -1,0 +1,81 @@
+---
+title: "Bài 9: Resilience"
+description: Khi một service bên ngoài chậm hoặc hỏng, hệ thống của bạn vẫn đứng.
+icon: ShieldCheck
+---
+
+## Lý thuyết
+
+Ở level Junior bạn đã đặt timeout và thử lại. Khi tải lớn, hai thứ đó chưa đủ, và thử lại sai cách còn làm mọi việc tệ hơn.
+
+| Công cụ | Chặn được gì |
+|---|---|
+| Timeout | Đợi mãi một service bị treo |
+| Retry có backoff | Lỗi thoáng qua |
+| Circuit breaker | Tiếp tục gọi một service đang hỏng |
+| Rate limit | Một người gọi quá nhiều làm người khác bị ảnh hưởng |
+
+**Retry** cần ba điều kiện: việc đó làm lại được (idempotent), có khoảng nghỉ **tăng dần**, và khoảng nghỉ có phần **ngẫu nhiên**. Không có phần ngẫu nhiên thì nghìn client cùng thử lại vào đúng một lúc.
+
+Chỉ thử lại ở **một** tầng. Ba tầng, mỗi tầng gọi ba lần thì service cuối nhận 27 request.
+
+## Cơ chế hoạt động
+
+**Circuit breaker** đếm lỗi như cầu dao điện:
+
+<Uml kind="state" title="Circuit breaker" caption="Khi mở, lời gọi bị từ chối ngay, không đợi timeout. Service kia có thời gian hồi phục." code={`
+dir LR
+start s
+state c "Đóng"
+| gọi bình thường
+state o "Mở"
+| từ chối ngay
+state h "Nửa mở"
+| cho qua 2 lời gọi
+s -> c
+c -> o : 50% lỗi
+o -> h : sau 5 giây
+h -> c : gọi được
+h -> o : vẫn lỗi
+`} />
+
+Vì sao cần nó khi đã có timeout? Với timeout 2 giây và 100 request mỗi giây, lúc nào cũng có 200 request đang đợi một service đã chết. Chúng giữ bộ nhớ, kết nối và cả người dùng.
+
+## Giải thích code
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/supplier/BeanPrices.java#breaker</include>
+
+- `minimumNumberOfCalls` tránh việc một lỗi duy nhất lúc vắng khách đã làm cầu dao mở.
+- Phần `catch` là **fallback**. Giá cũ vẫn có ích để hiển thị. Nơi không có gì để thay, như thu tiền, thì hãy báo lỗi rõ ràng, đừng bịa ra câu trả lời.
+- Resilience4j có thêm bản dùng annotation. Gọi thẳng như trên thì thấy rõ thứ tự chạy và test không cần Spring.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/supplier/BeanPricesTest.java#open</include>
+
+Khi dùng cả retry và circuit breaker, đặt circuit breaker **bên trong**: mỗi lần thử đều được đếm, và khi đã mở thì dừng thử.
+
+Cổng thanh toán của dự án bán vé còn tính cả lời gọi **chậm** là hỏng, và bỏ qua lỗi 4xx vì đó là lỗi của chính mình:
+
+<include cwd lang="java">projects/middle-ticket-api/src/main/java/com/example/tickets/payment/PaymentConfig.java#breaker</include>
+
+## Thực hành
+
+<Exercise title="Chặn dò mã khuyến mãi">
+Ai đó thử hàng nghìn mã khuyến mãi mỗi phút. Hãy giới hạn mỗi thành viên 5 lần mỗi phút cho `POST /promos/{code}`.
+
+- Lần thứ 6 nhận 429 và header `Retry-After` cho biết phải đợi bao nhiêu giây.
+- Hai server dùng chung một bộ đếm.
+- Bộ đếm cũ tự biến mất.
+
+<Hint title="Gợi ý 1">Bộ đếm trong bộ nhớ thì mỗi server một con số. Redis có lệnh `INCR`.</Hint>
+<Hint title="Gợi ý 2">Đưa số thứ tự của phút vào khóa thì mỗi phút là một bộ đếm mới.</Hint>
+<Hint title="Gợi ý 3">`INCR` rồi mới `EXPIRE` là hai lệnh. Tắt giữa chừng thì sao?</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/promo/RequestLimit.java#limit</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/promo/PromoController.java#endpoint</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/promo/PromoIT.java#limit</include>
+
+Cách đếm theo từng phút cho phép 10 lần trong vài giây ở chỗ giao hai phút. Với việc chặn dò mã thì chấp nhận được. Cần đều hơn thì dùng thuật toán token bucket, có sẵn trong thư viện Bucket4j hoặc trong API gateway.
+</Solution>
+</Exercise>

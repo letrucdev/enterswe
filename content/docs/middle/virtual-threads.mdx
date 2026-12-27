@@ -1,0 +1,94 @@
+---
+title: "Bài 12: Virtual thread"
+description: Viết code chờ đợi theo kiểu bình thường mà vẫn phục vụ được hàng nghìn request, và biết khi nào nó không giúp gì.
+icon: Split
+---
+
+## Lý thuyết
+
+Một thread thông thường gắn với một thread của hệ điều hành và tốn khá nhiều bộ nhớ, nên Tomcat mặc định chỉ có 200. Phần lớn thời gian của một request là **chờ** database hoặc mạng. 200 request cùng chờ thì request thứ 201 phải xếp hàng, dù CPU đang rảnh.
+
+**Virtual thread** (từ Java 21) do JVM quản lý và rất nhẹ. Khi nó chờ, JVM lấy thread thật ra cho virtual thread khác dùng.
+
+| Việc | Virtual thread giúp? |
+|---|---|
+| Chờ database, HTTP, Kafka | Có |
+| Tính toán, nén, mã hóa | Không. Số nhân CPU mới là giới hạn |
+| Một request đơn lẻ chạy nhanh hơn | Không. Nó giúp phục vụ **nhiều** request hơn |
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Chờ mà không giữ thread" caption="Trong lúc virtual thread 1 chờ, thread thật chạy virtual thread 2. Vài thread thật đủ cho hàng nghìn virtual thread." code={`
+control c "Thread thật"
+participant v1 "Virtual thread 1"
+participant v2 "Virtual thread 2"
+db pg "Database"
+c -> v1 : chạy
+v1 ->> pg : gọi SQL
+v1 --> c : chờ, nhả thread thật
+c -> v2 : chạy
+v2 --> c : xong
+pg ->> v1 : có kết quả
+c -> v1 : chạy tiếp
+v1 --> c : xong
+`} />
+
+Trong Spring Boot chỉ cần một dòng: `spring.threads.virtual.enabled=true`. Request HTTP, `@Async`, `@Scheduled` và consumer của Kafka đều chạy trên virtual thread.
+
+## Giải thích code
+
+### Đo để thấy
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/dashboard/ThreadBenchmark.java#benchmark</include>
+
+Kết quả trên máy 16 nhân, JDK 25:
+
+```text
+10.000 tasks that wait 100 ms, pool of 200      5023 ms
+10.000 tasks that wait 100 ms, virtual           139 ms
+2.000 tasks that compute, pool of 200           1369 ms
+2.000 tasks that compute, virtual               1297 ms
+```
+
+Với việc chờ, pool 200 cần 50 lượt, mỗi lượt 100 ms. Virtual thread cho tất cả cùng chờ. Với việc tính toán, hai bên như nhau.
+
+### Hỏi nhiều nơi cùng lúc
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/dashboard/Dashboard.java#load</include>
+
+Không có callback, không có `CompletableFuture`. Code đọc từ trên xuống và `try` bảo đảm không thread nào bị bỏ quên. Virtual thread rẻ nên tạo mới cho mỗi việc, **đừng gom vào pool**.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/dashboard/DashboardTest.java#slowest</include>
+
+### Giới hạn mới lộ ra
+
+Trước đây 200 thread của Tomcat vô tình bảo vệ những thứ phía sau. Bỏ giới hạn đó thì:
+
+- **Connection pool** thành chỗ xếp hàng. 10.000 request chạy cùng lúc nhưng chỉ có 20 kết nối. Đặt `connection-timeout` ngắn để báo lỗi sớm.
+- **Service bên ngoài** nhận nhiều request hơn hẳn. Hãy tự đặt giới hạn, như bài thực hành dưới đây.
+- **`ThreadLocal` giữ đối tượng nặng** tốn bộ nhớ, vì giờ có hàng nghìn thread.
+
+<Callout title="Phiên bản JDK">
+Từ JDK 21 tới 23, virtual thread đang chờ bên trong khối `synchronized` sẽ giữ luôn thread thật, gọi là **pinning**. [JEP 491](https://openjdk.org/jeps/491) bỏ giới hạn này từ JDK 24. Nếu bạn chạy JDK 21, hãy dùng `ReentrantLock` ở chỗ vừa khóa vừa chờ, và cập nhật driver, thư viện lên bản mới.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Hỏi giá 500 nhà cung cấp">
+Tìm giá thấp nhất trong 500 nhà cung cấp. Mỗi lần hỏi mất vài chục mili giây.
+
+- Không hỏi lần lượt.
+- Hệ thống của họ chỉ chịu được **20** request cùng lúc.
+
+Bạn sẽ giới hạn bằng pool 20 thread hay bằng cách khác?
+
+<Hint title="Gợi ý 1">Pool dùng để tái sử dụng thứ đắt tiền. Virtual thread không đắt.</Hint>
+<Hint title="Gợi ý 2">`Semaphore` có 20 giấy phép. Nhớ trả lại giấy phép cả khi có lỗi.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/pricecheck/PriceCheck.java#lowest</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/pricecheck/PriceCheckTest.java#parallel</include>
+
+`acquire()` nằm ngoài `try`. Nếu đặt bên trong mà việc xin giấy phép thất bại, `finally` sẽ trả lại một giấy phép chưa từng được cấp.
+</Solution>
+</Exercise>

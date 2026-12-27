@@ -1,0 +1,95 @@
+---
+title: "Bài 7: Message broker"
+description: Gửi việc cho nơi khác làm sau bằng Kafka, giữ đúng thứ tự và chịu được message lặp.
+icon: MessagesSquare
+---
+
+## Lý thuyết
+
+Khi hóa đơn được trả tiền, quán cần cộng doanh thu, trừ kho, tích điểm. Gọi lần lượt từng nơi thì chậm, và một nơi hỏng là hỏng hết. **Message broker** đứng giữa: bên gửi ghi lại "hóa đơn đã trả", ai cần thì tự đọc.
+
+| Khái niệm của Kafka | Nghĩa |
+|---|---|
+| Topic | Nơi chứa một loại message, như một cuốn sổ chỉ ghi thêm |
+| Partition | Topic chia thành nhiều phần. Thứ tự chỉ được giữ **trong một partition** |
+| Key | Quyết định message vào partition nào. Cùng key thì cùng partition |
+| Offset | Số thứ tự của message trong partition |
+| Consumer group | Nhóm server cùng làm một việc. Mỗi partition chỉ giao cho một server trong nhóm |
+
+Khác với hàng đợi thông thường, message không biến mất sau khi đọc. Mỗi nhóm nhớ offset của riêng mình, nên thêm một nhóm mới là đọc lại được từ đầu.
+
+## Cơ chế hoạt động
+
+<Uml kind="component" title="Một topic, hai nhóm" caption="Mỗi nhóm nhận đủ mọi message. Trong một nhóm, các server chia nhau partition." code={`
+dir TB
+component p "SaleProducer"
+group t "Topic sales"
+artifact p0 "Partition 0" @t
+artifact p1 "Partition 1" @t
+group g1 "Nhóm branch-totals"
+component a1 "Server A" @g1
+component a2 "Server B" @g1
+group g2 "Nhóm bean-stock"
+component b1 "Server A" @g2
+p -> p0 : key q1
+p -> p1 : key q3
+p0 -> a1
+p1 -> a2
+p0 -> b1
+p1 -> b1
+`} />
+
+Số server làm việc trong một nhóm không vượt quá số partition. Server thừa sẽ ngồi chơi.
+
+**Message có thể tới hai lần.** Consumer xử lý xong nhưng tắt trước khi kịp báo offset, thì lần sau nhận lại. Vì vậy consumer phải tự nhận ra message đã làm rồi.
+
+## Giải thích code
+
+### Gửi
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/SaleProducer.java#send</include>
+
+`acks: all` trong cấu hình yêu cầu mọi bản sao đang đồng bộ nhận xong mới tính là gửi được.
+
+### Nhận, và bỏ qua message lặp
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#processed</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/BranchTotals.java#listen</include>
+
+Dòng ghi nhớ và việc cộng tiền nằm trong **một transaction**. Tách ra thì có lúc nhớ rồi mà chưa làm, hoặc làm rồi mà chưa nhớ.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/sales/SalesIT.java#repeat</include>
+
+### Khi message hỏng
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/KafkaConfig.java#config</include>
+
+Kafka giữ thứ tự, nên một message không xử lý được sẽ chặn mọi message sau nó trong partition. Sau vài lần thử, message được chuyển sang **dead letter topic** để con người xem. Lỗi kiểu JSON hỏng thì chuyển ngay, thử lại cũng vô ích.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/sales/SalesIT.java#poison</include>
+
+<Callout title="Dead letter topic cần người đọc">
+Đặt cảnh báo khi nó có message mới. Không ai xem thì nó chỉ là chỗ giấu lỗi.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Trừ kho hạt cà phê">
+Mỗi hóa đơn dùng một lượng hạt, có trong message `sales`. Viết consumer trừ vào bảng `bean_stock`.
+
+- Nhận đủ mọi message, không giành với `branch-totals`.
+- Message lặp chỉ trừ một lần.
+- Không đủ hạt thì message vào dead letter topic, và những message sau vẫn chạy.
+- Không dùng class `SalePaid` của bên gửi.
+
+<Hint title="Gợi ý 1">Nhóm khác nhau thì nhận độc lập với nhau.</Hint>
+<Hint title="Gợi ý 2">Khai báo một record chỉ có những trường bạn cần. Trường thừa trong JSON được bỏ qua.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/beans/BeanStock.java#listen</include>
+
+Khi ném exception, dòng trong `processed_message` cũng bị rollback. Nhờ vậy, sau khi nhập thêm hạt, bạn gửi lại message từ dead letter topic thì nó vẫn được xử lý.
+
+Dùng chung class giữa hai bên có vẻ tiện, nhưng khi đó đổi tên một trường là phải triển khai cả hai cùng lúc.
+</Solution>
+</Exercise>

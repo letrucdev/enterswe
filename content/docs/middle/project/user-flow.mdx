@@ -1,0 +1,83 @@
+---
+title: User flow
+description: Người mua đi từ trang sự kiện tới mã vé ra sao, và một đơn hàng đi qua những trạng thái nào.
+icon: Workflow
+---
+
+## Mua vé
+
+<Uml kind="activity" title="Người mua" caption="Đặt vé trả lời ngay. Vé tới sau khi cổng thanh toán báo kết quả. Liên quan UC-02, UC-03, UC-04." code={`
+dir TB
+start s
+action view "Xem sự kiện, số vé còn"
+action order "Chọn loại vé, đặt"
+decision ok "Kết quả?"
+action hold "Đơn PENDING, giữ 10 phút"
+action pay "Trả tiền ở cổng thanh toán"
+decision time "Tiền về khi đơn còn PENDING?"
+action ticket "Nhận mã vé"
+action refund "Được hoàn tiền"
+end e
+s -> view
+view -> order
+order -> ok
+ok -> view : 409 SOLD_OUT
+ok -> hold : 201
+hold -> pay
+pay -> time
+time -> ticket : đúng
+time -> refund : không
+ticket -> e
+refund -> e
+`} />
+
+Số vé hiển thị có thể cũ 2 giây (D-07). Vì vậy `SOLD_OUT` dù màn hình còn ghi "còn 3 vé" là chuyện bình thường. Ứng dụng nên nói "vé vừa hết", đừng nói "có lỗi".
+
+Sau khi trả tiền, ứng dụng quay về từ trang của cổng thanh toán thường **sớm hơn** vé. Hãy hiện "đang phát vé" và hỏi lại `GET /orders/{id}/tickets` sau mỗi giây hoặc hai giây.
+
+## Khi mạng chập chờn
+
+Người mua bấm "Đặt vé", mạng đứt trước khi có câu trả lời. Đơn đã được tạo hay chưa? Ứng dụng không biết, nhưng có thể an toàn gửi lại:
+
+<Uml kind="activity" title="Gửi lại với cùng khóa" caption="Khóa được tạo một lần khi người dùng bấm nút, không phải mỗi lần gửi. Liên quan BR-08." code={`
+dir TB
+start s
+action key "Tạo Idempotency-Key"
+action send "Gửi POST /orders"
+decision got "Có câu trả lời?"
+action show "Hiện đơn"
+end e
+s -> key
+key -> send
+send -> got
+got -> send : không, gửi lại cùng khóa
+got -> show : có
+show -> e
+`} />
+
+## Vòng đời của đơn hàng
+
+<Uml kind="state" title="TicketOrder" caption="Đơn đã đóng mà tiền vẫn về thì đi sang nhánh hoàn tiền, không quay lại PAID." code={`
+dir TB
+start s
+state pending "PENDING"
+| vé đang được giữ
+state paid "PAID"
+| vé được phát
+state expired "EXPIRED"
+| vé đã trả về tồn
+state cancelled "CANCELLED"
+| vé đã trả về tồn
+state due "REFUND_DUE"
+| đợi cổng thanh toán hoàn
+state refunded "REFUNDED"
+s -> pending : đặt
+pending -> paid : tiền về
+pending -> expired : quá 10 phút
+pending -> cancelled : người mua hủy
+expired -> due : tiền về muộn
+cancelled -> due : tiền về muộn
+due -> refunded : đã hoàn
+`} />
+
+Có một khoảng nhỏ giữa lúc đơn quá 10 phút và lúc việc nền đóng nó (tối đa khoảng 5 giây). Tiền về trong khoảng đó thì đơn vẫn thành `PAID`, vì vé vẫn đang được giữ cho người này.

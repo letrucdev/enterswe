@@ -1,0 +1,101 @@
+---
+title: "Bài 8: Transactional outbox"
+description: Lưu dữ liệu và gửi message mà không bao giờ có cái này mà thiếu cái kia.
+icon: Send
+---
+
+## Lý thuyết
+
+Đoạn code này trông ổn nhưng sai:
+
+```text
+lưu đơn hàng vào database
+gửi message sang Kafka
+```
+
+Database và Kafka không có transaction chung. Ứng dụng tắt giữa hai dòng thì có đơn mà không ai biết. Đổi thứ tự cũng không cứu được:
+
+| Cách làm | Hỏng ở đâu |
+|---|---|
+| Commit rồi gửi | Tắt giữa chừng thì **mất message** |
+| Gửi rồi commit | Commit lỗi thì có **message về đơn không tồn tại** |
+| Gửi bên trong transaction | Như trên, và còn giữ kết nối database trong lúc đợi Kafka |
+
+**Transactional outbox** ghi message vào một bảng trong **cùng transaction** với dữ liệu. Một việc nền đọc bảng đó và gửi đi.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Outbox" caption="Tắt ở bất kỳ bước nào cũng không mất message. Đổi lại, message có thể được gửi hai lần." code={`
+control s "PickupService"
+db pg "PostgreSQL"
+control r "OutboxRelay"
+participant k "Kafka"
+s -> pg : INSERT pickup_order
+s -> pg : INSERT outbox_message
+s -> pg : COMMIT
+loop mỗi 0,5 giây
+r -> pg : đọc message chưa gửi
+r -> k : gửi
+k --> r : đã nhận
+r -> pg : ghi sent_at, COMMIT
+end
+`} />
+
+Tắt giữa "đã nhận" và "ghi sent_at" thì lần sau gửi lại. Đây là lý do consumer ở [bài 7](/docs/middle/kafka) phải chịu được message lặp. Outbox và consumer như vậy luôn đi cùng nhau.
+
+## Giải thích code
+
+### Ghi message
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#outbox</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/PickupService.java#place</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/Outbox.java#add</include>
+
+Kafka đang ngừng thì khách vẫn đặt được món. Message đợi trong bảng.
+
+### Gửi đi
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/OutboxRelay.java#relay</include>
+
+- Mỗi lúc chỉ một server gửi. Hai server cùng gửi thì thứ tự bị xáo.
+- Bản này gửi từng message một cho dễ hiểu. Dự án bán vé gửi cả lô rồi mới đợi, nhanh hơn nhiều.
+
+### Kiểm thử
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#rollback</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#away</include>
+
+| Lựa chọn khác | Khi nào |
+|---|---|
+| Thư viện như Namastack Outbox | Muốn có sẵn việc chia tải, thử lại, dọn dòng cũ |
+| Debezium | Đọc thẳng nhật ký của database, không cần việc nền. Đổi lại phải vận hành thêm một hệ thống |
+
+<Callout title="Dọn bảng">
+Bảng outbox lớn mãi nếu không xóa dòng đã gửi. Hãy có một việc nền xóa những dòng cũ hơn vài ngày.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Phiếu chào mừng">
+Khách mới đăng ký thành viên thì nhận một phiếu chào mừng. Bảng `member` và `coupon` đã có sẵn.
+
+- Đăng ký phát message `members` qua outbox.
+- Consumer tạo phiếu. Message lặp không tạo phiếu thứ hai.
+- Đăng ký trùng email bị từ chối và không phát message nào.
+- Message không chứa email.
+
+<Hint title="Gợi ý 1">Dùng lại `Outbox` của ví dụ.</Hint>
+<Hint title="Gợi ý 2">Có cần bảng `processed_message` không? Xem các constraint của bảng `coupon`.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/member/MemberService.java#join</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/member/WelcomeCoupons.java#listen</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/member/MemberIT.java#coupon</include>
+
+Message nằm lại trong Kafka nhiều ngày và nhiều nơi đọc được, nên đừng đặt dữ liệu cá nhân vào đó.
+</Solution>
+</Exercise>

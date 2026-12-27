@@ -1,55 +1,60 @@
 ---
 title: Level Middle
-description: "Đề cương: hệ thống chịu tải, giao tiếp bằng message và đo được khi có sự cố."
+description: Hệ thống chịu tải, giao tiếp bằng message và đo được khi có sự cố.
 icon: Trees
 ---
 
-<Callout title="Đây là đề cương">Nội dung chi tiết được viết sau khi các level trước được duyệt.</Callout>
+**Cần có trước:** hoàn thành [level Junior](/docs/junior), nhất là phần khóa, constraint và Testcontainers.
 
-**Cần có trước:** hoàn thành level Junior.
+Ở Junior, bạn viết một ứng dụng đúng và an toàn. Ở Middle, ứng dụng đó có nhiều người dùng cùng lúc, chạy nhiều bản, và phụ thuộc vào những hệ thống có thể hỏng.
 
 ## Bài học
 
-| Bài | Nội dung | Học xong làm được |
-|---|---|---|
-| 1 | OAuth 2.0 và OIDC | Đăng nhập qua identity provider, API là resource server |
-| 2 | Kiến trúc module | Chia theo nghiệp vụ, giữ ranh giới bằng test |
-| 3 | Domain-Driven Design cơ bản | Aggregate, value object, domain event |
-| 4 | Cache | Cache-aside với Redis, hết hạn, xóa cache đúng lúc |
-| 5 | Hiệu năng truy vấn | Index ghép, keyset pagination, full-text search |
-| 6 | Transaction và khóa nâng cao | Mức isolation, deadlock, hàng đợi trong database |
-| 7 | Message broker | Kafka, consumer group, xử lý trùng |
-| 8 | Transactional outbox | Lưu dữ liệu và phát sự kiện không lệch nhau |
-| 9 | Resilience | Timeout, retry có backoff, circuit breaker, rate limit |
-| 10 | Observability | Metric, trace, log nối với nhau bằng trace id |
-| 11 | Kiểm thử tải | Đặt mục tiêu, đo, tìm nút cổ chai |
-| 12 | Virtual thread | Khi nào có lợi, khi nào không |
+| Bài | Học xong làm được |
+|---|---|
+| [1. OAuth 2.0 và OIDC](/docs/middle/oidc) | Đăng nhập qua identity provider, API là resource server |
+| [2. Kiến trúc module](/docs/middle/modules) | Chia theo nghiệp vụ, giữ ranh giới bằng test |
+| [3. DDD cơ bản](/docs/middle/ddd) | Aggregate, value object, domain event |
+| [4. Cache](/docs/middle/cache) | Cache-aside với Redis, chống dồn tải, xóa đúng lúc |
+| [5. Hiệu năng truy vấn](/docs/middle/query-performance) | Index ghép, keyset pagination, tìm kiếm không dấu |
+| [6. Transaction và khóa nâng cao](/docs/middle/locking) | Mức isolation, deadlock, hàng đợi trong database |
+| [7. Message broker](/docs/middle/kafka) | Kafka, consumer group, xử lý trùng |
+| [8. Transactional outbox](/docs/middle/outbox) | Lưu dữ liệu và gửi message không lệch nhau |
+| [9. Resilience](/docs/middle/resilience) | Timeout, retry có backoff, circuit breaker, rate limit |
+| [10. Observability](/docs/middle/observability) | Metric, trace, log nối với nhau bằng trace id |
+| [11. Kiểm thử tải](/docs/middle/load-testing) | Đặt mục tiêu, đo, tìm nút cổ chai |
+| [12. Virtual thread](/docs/middle/virtual-threads) | Khi nào có lợi, khi nào không |
+
+Code trong bài và lời giải nằm trong [middle-exercises.zip](/downloads/middle-exercises.zip). Package `examples` là code được giải thích, các package còn lại là lời giải, nên hãy tự làm trước khi mở. Bài 1 cần thêm [middle-idp.zip](/downloads/middle-idp.zip), một identity provider chạy trên máy của bạn.
+
+<Callout title="Trước khi bắt đầu">
+Test tự tạo PostgreSQL, Kafka và Redis bằng Testcontainers, nên máy cần [Docker](https://www.docker.com). Máy không có Docker thì xem phần "Kiểm thử" trong `README.md`: chỉ cần PostgreSQL cài sẵn.
+</Callout>
 
 ## Dự án: Bán vé sự kiện
 
-Hàng nghìn người mua vé trong cùng một phút, số vé có hạn.
+Hàng nghìn người mua vé trong cùng một phút, số vé có hạn. [Xem dự án](/docs/middle/project).
 
-<Uml kind="component" title="Bán vé sự kiện" caption="Đặt chỗ trả lời ngay, còn thanh toán và gửi vé xử lý qua message." code={`
+<Uml kind="component" title="Bán vé sự kiện" caption="Một ứng dụng, nhiều module. Đặt chỗ trả lời ngay, còn thanh toán và phát vé đi qua message." code={`
 dir TB
 component idp "Identity provider"
 component api "Ticket API"
-| sự kiện, giữ chỗ, đơn hàng
+| sự kiện, đơn hàng
+| thanh toán, phát vé
+component pay "Cổng thanh toán"
 db redis "Redis"
 db pg "PostgreSQL"
 component broker "Kafka"
-component worker "Worker"
-| thanh toán, gửi vé
-api ..> idp : kiểm tra token
+api ..> idp : lấy public key
+api -> pay : thu và hoàn tiền
 api -> redis : cache
 api -> pg : dữ liệu và outbox
-pg -> broker : outbox
-broker -> worker
-worker -> pg : cập nhật đơn
+api -> broker : gửi và nhận message
 `} />
 
 | Điểm khó | Kiến thức dùng tới |
 |---|---|
-| Không bán quá số vé | Khóa, cập nhật có điều kiện |
-| Giữ chỗ 10 phút rồi tự nhả | Hết hạn, việc nền |
-| Cổng thanh toán báo hai lần | Idempotency |
+| Không bán quá số vé | Cập nhật có điều kiện, khóa |
+| Giữ chỗ 10 phút rồi tự nhả | Việc nền, `SKIP LOCKED` |
+| Cổng thanh toán báo hai lần | Idempotency, outbox |
 | Trang sự kiện bị đọc dồn dập | Cache, chống dồn tải khi hết hạn |

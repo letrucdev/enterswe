@@ -1,0 +1,86 @@
+---
+title: Sequence
+description: Hai người giành vé cuối, cổng thanh toán báo hai lần, và tiền về khi đơn đã hết hạn.
+icon: ArrowRightLeft
+---
+
+## AC-01 Hai người giành chiếc vé cuối
+
+<Uml kind="sequence" title="AC-01 Vé cuối cùng" caption="Điều kiện nằm trong câu UPDATE. Người đến sau đợi, rồi thấy con số mới." code={`
+control a "Đơn của A"
+control b "Đơn của B"
+db pg "ticket_stock"
+a -> pg : UPDATE bớt 1 nếu available >= 1
+b -> pg : UPDATE bớt 1 nếu available >= 1
+note b,pg : B chờ khóa dòng của A
+a -> pg : COMMIT, còn 0
+pg --> a : đổi 1 dòng
+pg --> b : đổi 0 dòng
+b ->> b : SOLD_OUT, ROLLBACK
+`} />
+
+Câu này chạy **cuối cùng** trong transaction. Mọi người mua cùng loại vé phải lần lượt đi qua dòng tồn, nên dòng đó càng bị giữ ngắn thì càng bán được nhanh.
+
+## UC-04 Từ trả tiền tới có vé
+
+<Uml kind="sequence" title="UC-04 Trả tiền" caption="Cổng thanh toán nhận câu trả lời ngay sau khi database commit. Phần còn lại chạy sau." code={`
+participant g "Cổng thanh toán"
+control p "payment"
+db pg "PostgreSQL"
+participant k "Kafka"
+control o "ordering"
+control t "ticketing"
+g -> p : POST thông báo, chữ ký
+p ->> p : kiểm tra chữ ký
+p -> pg : ghi mã thông báo, SUCCEEDED, outbox
+pg --> p : COMMIT
+p --> g : 204
+pg ->> k : relay gửi PaymentSucceeded
+k ->> o : PaymentSucceeded
+o -> pg : đơn thành PAID, outbox
+pg ->> k : relay gửi OrderPaid
+k ->> t : OrderPaid
+t -> pg : INSERT vé
+`} />
+
+Mỗi bước là một transaction riêng, tự đứng được. Ứng dụng tắt ở bất kỳ mũi tên nào thì bước đó chạy lại khi khởi động.
+
+## AC-05 Một thông báo tới hai lần
+
+<Uml kind="sequence" title="AC-05 Thông báo lặp" caption="Có ba lớp chặn: mã thông báo, trạng thái của khoản thanh toán, và mã message ở consumer." code={`
+participant g "Cổng thanh toán"
+control p "PaymentService"
+db pg "PostgreSQL"
+g -> p : thông báo n-1
+p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
+pg --> p : 1 dòng
+p -> pg : CREATED thành SUCCEEDED, outbox
+p --> g : 204, nhưng mạng đứt
+g -> p : thông báo n-1 lần nữa
+p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
+pg --> p : 0 dòng
+p --> g : 204, không làm gì thêm
+`} />
+
+Lần thứ hai vẫn trả 204. Trả lỗi thì cổng thanh toán sẽ gửi mãi.
+
+## AC-07 Tiền về khi đơn đã hết hạn
+
+<Uml kind="sequence" title="AC-07 Hoàn tiền" caption="Tiền nằm ngoài database, nên không transaction nào bao được cả hai bên. Khóa idempotency lo phần còn lại." code={`
+control o "ordering"
+participant k "Kafka"
+control p "payment"
+participant g "Cổng thanh toán"
+k ->> o : PaymentSucceeded
+o ->> o : đơn EXPIRED thành REFUND_DUE
+o ->> k : OrderRefundDue
+k ->> p : OrderRefundDue
+p -> g : hoàn tiền, khóa theo mã đơn
+g --> p : đã hoàn
+p ->> p : khoản thanh toán thành REFUNDED
+p ->> k : PaymentRefunded
+k ->> o : PaymentRefunded
+o ->> o : đơn thành REFUNDED
+`} />
+
+Ứng dụng tắt sau khi hoàn tiền nhưng trước khi ghi `REFUNDED`? Message chưa được báo là xong nên sẽ tới lại, và lệnh hoàn được gửi lần hai **với cùng khóa**. Cổng thanh toán nhận ra khóa cũ và không hoàn thêm.

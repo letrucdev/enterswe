@@ -1,0 +1,86 @@
+---
+title: "Bài 10: Observability"
+description: Từ một biểu đồ xấu, tìm ra đúng request và đúng dòng log.
+icon: Activity
+---
+
+## Lý thuyết
+
+Ở level Junior, request id nối các dòng log của **một** ứng dụng. Giờ một lần mua hàng đi qua API, database, Kafka và worker.
+
+| Loại dữ liệu | Trả lời | Chi phí |
+|---|---|---|
+| Metric | Có chuyện gì không? Từ khi nào? | Rẻ, vì chỉ là con số theo thời gian |
+| Trace | Chậm hoặc hỏng ở bước nào? | Vừa, thường chỉ giữ một phần |
+| Log | Chính xác chuyện gì đã xảy ra? | Đắt nhất khi lưu nhiều |
+
+**Trace** là toàn bộ đường đi của một request. Nó gồm nhiều **span**, mỗi span là một bước có giờ bắt đầu và kết thúc. Mọi span có chung một **trace id**.
+
+## Cơ chế hoạt động
+
+Trace id đi theo request trong header chuẩn `traceparent`, qua cả HTTP lẫn Kafka:
+
+<Uml kind="sequence" title="Một trace qua ba nơi" caption="Mỗi nơi tạo span riêng nhưng giữ nguyên trace id, nên log của cả ba tìm được bằng một mã." code={`
+boundary c "Client"
+control a "API"
+participant k "Kafka"
+control w "Worker"
+c -> a : POST, traceparent 4bf9...-span1
+note a : log có trace id 4bf9
+a ->> k : message, header traceparent 4bf9...-span2
+k ->> w : message, cùng header
+note w : log có trace id 4bf9
+`} />
+
+Cách dùng khi có sự cố: metric báo tỉ lệ lỗi tăng, mở một trace bị lỗi, thấy bước nào hỏng, rồi tìm log theo trace id đó.
+
+## Giải thích code
+
+### Tự đo một việc
+
+Spring Boot đã đo sẵn request HTTP, lời gọi ra ngoài, kết nối database và Kafka. Bạn chỉ thêm phần nghiệp vụ:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/roast/Roaster.java#observe</include>
+
+Một lần đo cho ra cả metric lẫn span. Phân biệt hai loại nhãn rất quan trọng: đặt mã đơn hàng làm nhãn của metric thì mỗi đơn tạo ra một chuỗi số liệu mới, và hệ thống metric sẽ hết bộ nhớ.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/RoasterTest.java#tags</include>
+
+### Qua Kafka
+
+Cần bật `observation-enabled` cho cả bên gửi và bên nhận trong `application.yml`:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/TraceIT.java#kafka</include>
+
+Với outbox, message được gửi bởi một thread khác, vào lúc khác. Trace sẽ đứt nếu bạn không cất `traceparent` vào bảng. Dự án bán vé làm việc đó, và có test cho cả chuỗi:
+
+<include cwd lang="java">projects/middle-ticket-api/src/test/java/com/example/tickets/payment/PaymentFlowIT.java#trace</include>
+
+### Xem trên màn hình
+
+`starter-opentelemetry` gửi dữ liệu theo giao thức OTLP, công cụ nào hiểu OTLP cũng nhận được. Trong dự án bán vé, `docker compose --profile observability up -d` chạy một bộ có sẵn Grafana. Trên môi trường thật, giữ mọi trace là quá nhiều, nên `management.tracing.sampling.probability` mặc định là 0,1.
+
+<Callout title="Cảnh báo về cái gì">
+Cảnh báo về điều người dùng cảm nhận được: tỉ lệ lỗi, thời gian trả lời, đơn hàng bị kẹt. CPU cao mà người dùng vẫn ổn thì không cần gọi ai dậy lúc 3 giờ sáng.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Outbox có bị kẹt không">
+Nếu `OutboxRelay` ngừng gửi, khách vẫn đặt được món nên không ai phát hiện. Hãy thêm một metric để đặt cảnh báo.
+
+- Metric tăng dần khi có message bị kẹt.
+- Lúc đông khách, nhiều message nhưng vẫn gửi đều, thì metric không tăng.
+
+Nên đo số message đang đợi, hay thứ khác?
+
+<Hint title="Gợi ý 1">Số message đợi tăng cả khi đông khách. Tuổi của message cũ nhất thì không.</Hint>
+<Hint title="Gợi ý 2">`Gauge` nhận một hàm và gọi nó mỗi lần cần số liệu.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/outboxlag/OutboxLag.java#gauge</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/outboxlag/OutboxLagIT.java#lag</include>
+
+Cảnh báo hợp lý là "lớn hơn 60 giây, kéo dài 2 phút". Câu truy vấn chạy nhanh nhờ index chỉ chứa những message chưa gửi.
+</Solution>
+</Exercise>

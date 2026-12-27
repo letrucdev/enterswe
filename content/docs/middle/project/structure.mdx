@@ -1,0 +1,103 @@
+---
+title: Module và class
+description: Năm module nghiệp vụ phụ thuộc một chiều, và message cho chiều ngược lại.
+icon: Boxes
+---
+
+## Module
+
+<Uml kind="package" title="com.example.tickets" caption="Mũi tên là lời gọi trực tiếp. Module shared được mọi module dùng nên không vẽ mũi tên tới nó. Module config chỉ dùng shared." code={`
+dir TB
+package payment "payment"
+| cổng thanh toán, hoàn tiền
+package ticketing "ticketing"
+| phát vé
+package ordering "ordering"
+| giữ chỗ, vòng đời đơn
+package catalog "catalog"
+| sự kiện, loại vé, cache
+package messaging "messaging"
+| outbox, inbox, Kafka
+package inventory "inventory"
+| tồn vé
+payment ..> ordering
+payment ..> messaging
+ticketing ..> messaging
+ordering ..> catalog
+ordering ..> messaging
+ordering ..> inventory
+catalog ..> inventory
+`} />
+
+`payment` hỏi `ordering` xem đơn có trả được không. Còn `ordering` không biết `payment` tồn tại: kết quả thanh toán tới bằng message. `ticketing` không gọi ai cả, nó chỉ nghe.
+
+<Uml kind="component" title="Message giữa các module" caption="Khóa của mọi message là mã đơn, nên các message của một đơn luôn theo thứ tự." code={`
+dir TB
+component pay "payment"
+artifact tp "Topic payments"
+| PaymentSucceeded
+| PaymentRefunded
+component ord "ordering"
+artifact to "Topic orders"
+| OrderPaid
+| OrderRefundDue
+component tick "ticketing"
+pay -> tp
+tp -> ord
+ord -> to
+to -> tick : OrderPaid
+to -> pay : OrderRefundDue
+`} />
+
+| Module | Cửa vào cho module khác | Không làm |
+|---|---|---|
+| `inventory` | `Inventory` | Biết ai mua |
+| `catalog` | `Catalog.requireOffer` | Trừ tồn khi bán |
+| `ordering` | `PayableOrders.require` | Gọi cổng thanh toán |
+| `payment` | Không có | Đổi trạng thái đơn |
+| `ticketing` | Không có | Kiểm tra tiền |
+| `messaging` | `Outbox`, `Inbox`, `Topics` | Biết nội dung message |
+
+Ranh giới này được kiểm tra ở mỗi lần build:
+
+<include cwd lang="java">projects/middle-ticket-api/src/test/java/com/example/tickets/ModuleStructureTest.java#verify</include>
+
+## Class của phần đặt vé
+
+<Uml kind="class" title="Đặt vé" caption="TicketOrder trỏ tới sự kiện và loại vé bằng id, vì chúng thuộc module khác." code={`
+dir TB
+class ctl "OrderController" <<boundary>>
+| + place(user, key, request)
+| + cancel(user, id)
+class svc "OrderService" <<service>>
+| - policy : OrderPolicy
+| - clock : Clock
+| ---
+| + place(customerId, key, request)
+class order "TicketOrder" <<aggregate root>>
+| - status : OrderStatus
+| - idempotencyKey : UUID
+| - expiresAt : Instant
+| - eventId : Long
+| - ticketTypeId : Long
+| ---
+| + cancel()
+| + acceptPayment() : boolean
+| + refunded()
+class cat "Catalog" <<module catalog>>
+| + requireOffer(id) : TicketOffer
+class inv "Inventory" <<module inventory>>
+| + reserve(id, quantity)
+| + release(id, quantity)
+class job "OrderExpiry"
+| + expireBatch() : int
+class res "PaymentResults" <<consumer>>
+ctl -> svc
+svc -> order
+svc ..> cat
+svc ..> inv
+job ..> inv
+res -> order
+`} />
+
+`Inventory` không phải entity. Tồn vé chỉ là một con số được cộng trừ, và một câu `UPDATE` diễn tả điều đó tốt hơn việc tải lên, sửa rồi lưu.

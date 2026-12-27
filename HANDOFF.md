@@ -17,7 +17,7 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 
 | Chủ đề | Quyết định |
 |---|---|
-| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Fresher đã duyệt và merge vào `main` ngày 2026-12-27. |
+| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Fresher và Junior đã duyệt và merge vào `main`. Middle đã viết xong, đang chờ duyệt. |
 | Dự án thực hành | Mỗi level một dự án riêng |
 | Đăng nhập | Fresher chưa có, Junior dùng JWT, từ Middle dùng OIDC |
 | Database | PostgreSQL, `snake_case`, thời gian là `timestamptz` theo UTC |
@@ -30,31 +30,44 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
-- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), đề cương Middle, Senior.
+- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle (tổng quan, 12 bài, 11 trang dự án), đề cương Senior.
 - **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
 - **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
 - **Dự án Junior** `projects/junior-clinic-api`: đăng nhập JWT, phân quyền theo role và chủ sở hữu, nhắc lịch, Dockerfile, workflow CI, và `specs/001-appointments`.
 - **Bài thực hành Junior** `projects/junior-exercises`: cùng cách chia như Fresher. Bảng ánh xạ bài học với package nằm trong README của nó.
-- **Tải source:** `scripts/archive.mjs` đóng gói bốn dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
+- **Dự án Middle** `projects/middle-ticket-api`: bán vé, chia module bằng Spring Modulith, OIDC, Redis, Kafka, outbox, circuit breaker, trace, thử tải bằng Gatling, và `specs/001-ticket-sales`.
+- **Identity provider để phát triển** `projects/middle-idp`: Spring Authorization Server, cổng 9000, có trang lấy token. Dùng cho bài 1 và dự án. Không dành cho môi trường thật.
+- **Bài thực hành Middle** `projects/middle-exercises`: cùng cách chia như trên. Có thêm `sql/seed.sql` và hai kịch bản Gatling cho bài 5 và bài 11.
+- **Tải source:** `scripts/archive.mjs` đóng gói bảy dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
 ## 4. Mức độ kiểm chứng
 
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
-| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`. Đã chạy hai ứng dụng Fresher và `junior-clinic-api`, gọi API bằng tay | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng |
-| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, tức PostgreSQL cài sẵn | Đường Testcontainers mặc định, `docker build`, workflow GitHub Actions, vì máy đã dùng không có Docker và repo chưa có remote |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 2 ở `middle-idp`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng |
+| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, hai dự án Middle bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, vì máy đã dùng không có Docker và repo chưa có remote |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Chủ dự án duyệt Junior. Nội dung nằm ở branch `feat/junior-content`, chưa merge vào `main`.
-2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho hai dự án Junior, `docker build`, và `docker compose up -d` cho cả bốn dự án.
-3. Sau khi được duyệt, viết level Middle theo đề cương ở `content/docs/middle`.
+1. Chủ dự án duyệt Middle. Nội dung nằm ở branch `feat/middle-content`, chưa merge vào `main`.
+2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior và Middle, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
+3. Sau khi được duyệt, viết level Senior theo đề cương ở `content/docs/senior`.
 
-Máy không có Docker thì chạy test Junior bằng `SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://... mvn verify`. Database của `junior-clinic-api` cần quyền tạo extension `btree_gist`.
+Máy không có Docker thì chạy test bằng:
 
-Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện (Fresher) và phòng khám (Junior), để người học không chép lời giải sang dự án.
+- Junior: `SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://... mvn verify`. Database của `junior-clinic-api` cần quyền tạo extension `btree_gist`.
+- Middle: `SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://... mvn verify`. Database cần quyền tạo extension `unaccent`.
+
+Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện (Fresher), phòng khám (Junior) và bán vé (Middle), để người học không chép lời giải sang dự án.
+
+Những điều đã kiểm chứng bằng thử nghiệm khi làm Middle, trái với suy đoán thông thường:
+
+- `@Cacheable(sync = true)` không có tác dụng với Redis cache writer mặc định. Phải dùng `lockingRedisCacheWriter`.
+- `management.tracing.export.enabled=false` tắt luôn việc truyền trace. Chỉ tắt `management.tracing.export.otlp.enabled`.
+- `Clock` phải cắt tới micro giây, nếu không thì câu trả lời đầu và câu trả lời khi gửi lại khác nhau.
+- Gatling cần `shareConnections()` trên Windows, nếu không thì hết cổng mạng ở khoảng 1.000 request mỗi giây.
 
 ## 6. Lưu ý đã biết
 

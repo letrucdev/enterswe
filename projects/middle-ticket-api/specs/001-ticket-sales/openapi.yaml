@@ -1,0 +1,286 @@
+openapi: 3.1.0
+info:
+  title: Ticket API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - oidc: []
+paths:
+  /events:
+    get:
+      tags: [catalog]
+      summary: Tìm sự kiện sắp diễn ra
+      security: []
+      parameters:
+        - { name: keyword, in: query, description: Tên hoặc địa điểm, schema: { type: string, maxLength: 100, default: "" } }
+        - { name: after, in: query, description: Giá trị next của trang trước, schema: { type: string } }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Sắp theo giờ diễn, content: { application/json: { schema: { $ref: "#/components/schemas/EventPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+  /events/{id}:
+    get:
+      tags: [catalog]
+      summary: Xem một sự kiện đã công bố
+      security: []
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "404": { $ref: "#/components/responses/E404" }
+  /events/{id}/availability:
+    get:
+      tags: [catalog]
+      summary: Số vé còn lại, có thể cũ 2 giây
+      security: []
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Availability" } } } }
+        "404": { $ref: "#/components/responses/E404" }
+  /my-events:
+    post:
+      tags: [catalog]
+      summary: Tạo sự kiện nháp (vai trò ORGANIZER)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/EventRequest" } } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+  /my-events/{id}:
+    parameters: [{ $ref: "#/components/parameters/id" }]
+    get:
+      tags: [catalog]
+      summary: Xem sự kiện của mình, cả bản nháp
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+    put:
+      tags: [catalog]
+      summary: Sửa tên và địa điểm
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DescriptionRequest" } } } }
+      responses:
+        "200": { description: Đã sửa, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+  /my-events/{id}/publish:
+    post:
+      tags: [catalog]
+      summary: Công bố sự kiện
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Đã công bố, content: { application/json: { schema: { $ref: "#/components/schemas/Event" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /orders:
+    post:
+      tags: [ordering]
+      summary: Đặt vé và giữ chỗ 10 phút
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OrderRequest" } } } }
+      responses:
+        "201": { description: Đã giữ chỗ, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+        "422": { description: IDEMPOTENCY_KEY_REUSED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    get:
+      tags: [ordering]
+      summary: Đơn của mình, mới nhất trước
+      parameters:
+        - { name: before, in: query, description: Giá trị next của trang trước, schema: { type: integer, format: int64 } }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/OrderPage" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+  /orders/{id}:
+    get:
+      tags: [ordering]
+      summary: Xem một đơn của mình
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+  /orders/{id}/cancel:
+    post:
+      tags: [ordering]
+      summary: Hủy đơn chưa trả tiền
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Đã hủy, content: { application/json: { schema: { $ref: "#/components/schemas/Order" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /orders/{id}/payment:
+    post:
+      tags: [payment]
+      summary: Lấy đường dẫn thanh toán
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { type: object, required: [payUrl], properties: { payUrl: { type: string, format: uri } } } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+        "503": { description: PAYMENT_UNAVAILABLE, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /orders/{id}/tickets:
+    get:
+      tags: [ticketing]
+      summary: Vé của một đơn, rỗng khi chưa phát
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Ticket" } } } } }
+        "401": { $ref: "#/components/responses/E401" }
+  /payment-notifications:
+    post:
+      tags: [payment]
+      summary: Cổng thanh toán báo kết quả
+      security: []
+      parameters:
+        - { name: X-Signature, in: header, required: true, description: HMAC-SHA256 của thân request viết ở dạng hex, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PaymentNotification" } } } }
+      responses:
+        "204": { description: Đã nhận }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { description: Chữ ký sai }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+components:
+  securitySchemes:
+    oidc: { type: openIdConnect, openIdConnectUrl: "http://localhost:9000/.well-known/openid-configuration" }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+  responses:
+    E400: { description: Dữ liệu không hợp lệ, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E401: { description: Thiếu token hoặc token không hợp lệ }
+    E403: { description: Không đủ quyền }
+    E404: { description: Không tìm thấy, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E409: { description: Vi phạm quy tắc nghiệp vụ, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  schemas:
+    EventRequest:
+      type: object
+      required: [name, venue, startsAt, salesOpenAt, ticketTypes]
+      properties:
+        name: { type: string, maxLength: 200 }
+        venue: { type: string, maxLength: 200 }
+        startsAt: { type: string, format: date-time }
+        salesOpenAt: { type: string, format: date-time }
+        ticketTypes:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required: [name, price, capacity]
+            properties:
+              name: { type: string, maxLength: 100 }
+              price: { type: integer, format: int64, minimum: 1000, description: Đồng }
+              capacity: { type: integer, minimum: 1, maximum: 100000 }
+    DescriptionRequest:
+      type: object
+      required: [name, venue]
+      properties:
+        name: { type: string, maxLength: 200 }
+        venue: { type: string, maxLength: 200 }
+    Event:
+      type: object
+      required: [id, name, venue, startsAt, salesOpenAt, status, ticketTypes]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        venue: { type: string }
+        startsAt: { type: string, format: date-time }
+        salesOpenAt: { type: string, format: date-time }
+        status: { type: string, enum: [DRAFT, PUBLISHED] }
+        ticketTypes:
+          type: array
+          items:
+            type: object
+            required: [id, name, price, capacity]
+            properties:
+              id: { type: integer, format: int64 }
+              name: { type: string }
+              price: { type: integer, format: int64 }
+              capacity: { type: integer }
+    EventPage:
+      type: object
+      required: [items, next]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, venue, startsAt]
+            properties:
+              id: { type: integer, format: int64 }
+              name: { type: string }
+              venue: { type: string }
+              startsAt: { type: string, format: date-time }
+        next: { type: [string, "null"], description: Gửi lại ở tham số after. Null là trang cuối. }
+    Availability:
+      type: object
+      required: [ticketTypes]
+      properties:
+        ticketTypes:
+          type: array
+          items:
+            type: object
+            required: [ticketTypeId, available]
+            properties:
+              ticketTypeId: { type: integer, format: int64 }
+              available: { type: integer }
+    OrderRequest:
+      type: object
+      required: [ticketTypeId, quantity]
+      properties:
+        ticketTypeId: { type: integer, format: int64 }
+        quantity: { type: integer, minimum: 1, maximum: 4 }
+    Order:
+      type: object
+      required: [id, status, eventId, ticketTypeId, quantity, total, expiresAt]
+      properties:
+        id: { type: integer, format: int64 }
+        status: { type: string, enum: [PENDING, PAID, EXPIRED, CANCELLED, REFUND_DUE, REFUNDED] }
+        eventId: { type: integer, format: int64 }
+        ticketTypeId: { type: integer, format: int64 }
+        quantity: { type: integer }
+        total: { type: integer, format: int64 }
+        expiresAt: { type: string, format: date-time }
+    OrderPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Order" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số before. Null là trang cuối. }
+    Ticket:
+      type: object
+      required: [code, seatNo]
+      properties:
+        code: { type: string }
+        seatNo: { type: integer }
+    PaymentNotification:
+      type: object
+      required: [id, paymentRef, status, amount]
+      properties:
+        id: { type: string, description: Gửi lại cùng một thông báo thì giữ nguyên id }
+        paymentRef: { type: string }
+        status: { type: string, enum: [SUCCEEDED, FAILED] }
+        amount: { type: integer, format: int64 }
+    Problem:
+      type: object
+      required: [status, title, detail]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        detail: { type: string }
+        code: { type: string, description: Mã lỗi trong spec.md }
+        errors: { type: object, additionalProperties: { type: string }, description: Chỉ có khi VALIDATION_FAILED }

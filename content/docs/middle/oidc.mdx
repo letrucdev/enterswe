@@ -1,0 +1,101 @@
+---
+title: "Bài 1: OAuth 2.0 và OIDC"
+description: Để một nơi chuyên lo đăng nhập, còn API chỉ kiểm tra token do nơi đó phát hành.
+icon: LogIn
+---
+
+## Lý thuyết
+
+Ở level Junior, API tự giữ mật khẩu và tự phát token. Khi có thêm ứng dụng thứ hai, thứ ba, mỗi nơi một bộ tài khoản thì người dùng khổ, còn bạn phải bảo vệ nhiều kho mật khẩu.
+
+**OAuth 2.0** tách việc đăng nhập ra một server riêng. Nó trả lời câu hỏi "ứng dụng này được làm gì thay người dùng". **OpenID Connect (OIDC)** là lớp thêm vào trên OAuth 2.0 để trả lời "người dùng này là ai".
+
+| Vai trò | Trong khóa học |
+|---|---|
+| Resource owner | Người dùng |
+| Client | Ứng dụng web hoặc di động |
+| Authorization server, còn gọi là identity provider | Dự án `middle-idp` |
+| Resource server | API của bạn |
+
+| Token | Ai đọc | Dùng để |
+|---|---|---|
+| Access token | API | Gọi API. Gửi trong header `Authorization` |
+| ID token | Client | Biết ai vừa đăng nhập. **Không** gửi tới API |
+| Refresh token | Identity provider | Lấy access token mới |
+
+## Cơ chế hoạt động
+
+Luồng nên dùng cho mọi ứng dụng có người dùng là **Authorization Code với PKCE**:
+
+<Uml kind="sequence" title="Đăng nhập với PKCE" caption="Ứng dụng không bao giờ thấy mật khẩu. Kẻ lấy trộm code cũng không đổi được token vì không có verifier." code={`
+actor u "Người dùng"
+boundary c "Ứng dụng web"
+control i "Identity provider"
+control a "API"
+c -> c : tạo verifier và hash của nó
+c -> i : /authorize kèm hash
+u -> i : nhập mật khẩu
+i --> c : chuyển hướng về kèm code
+c -> i : /token với code và verifier
+i --> c : access token, ID token
+c -> a : gọi API với access token
+a --> c : dữ liệu
+`} />
+
+API kiểm tra token mà không gọi identity provider ở mỗi request. Nó tải **public key** của identity provider một lần rồi dùng lại. Địa chỉ của key nằm trong tài liệu `/.well-known/openid-configuration`.
+
+API phải kiểm tra bốn thứ: chữ ký, hạn dùng, nơi phát hành (`iss`) và **token này dành cho ai** (`aud`). Bỏ qua `aud` thì token của một ứng dụng khác cùng công ty cũng gọi được API của bạn.
+
+## Giải thích code
+
+### Cấu hình resource server
+
+<include cwd lang="yaml">projects/middle-exercises/src/main/resources/application.yml#login</include>
+
+Chỉ từ địa chỉ này, Spring Security tìm ra public key và bật cả bốn phép kiểm tra. Bạn không viết dòng nào để giải mã token.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/login/LoginSecurity.java#chain</include>
+
+Claim chứa vai trò **không có chuẩn chung**: Keycloak, Auth0 và các dịch vụ khác đặt ở những chỗ khác nhau. Vì vậy hãy gom việc đọc nó vào một chỗ như trên. Nếu chỉ cần đổi tên claim và tiền tố thì hai thuộc tính `authorities-claim-name` và `authority-prefix` là đủ, dự án bán vé dùng cách đó.
+
+### Dùng người dùng hiện tại
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/login/ShiftController.java#endpoints</include>
+
+`sub` là mã người dùng ở identity provider. Hãy lưu `sub` làm khóa, đừng lưu email: email có thể đổi và có thể được cấp lại cho người khác.
+
+### Kiểm thử
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/login/LoginIT.java#checks</include>
+
+`TestIssuer` là một identity provider vài chục dòng chạy trong test. Nhờ vậy, test đi qua đúng những phép kiểm tra của môi trường thật, gồm cả token hết hạn và token dành cho ứng dụng khác.
+
+### Thử bằng tay
+
+Chạy `mvn spring-boot:run` trong `projects/middle-idp`, mở http://localhost:9000, đăng nhập `an` với mật khẩu `an`. Trang này đi đủ các bước trong sơ đồ rồi hiện token để bạn chép:
+
+<include cwd lang="js">projects/middle-idp/src/main/resources/static/app.js#finish</include>
+
+<Callout title="Khi nào dùng cách nào">
+Một ứng dụng duy nhất, tự quản lý tài khoản: cách của level Junior vẫn ổn. Nhiều ứng dụng, cần đăng nhập một lần hoặc đăng nhập bằng Google: dùng OIDC với một sản phẩm có sẵn như Keycloak hay Auth0. Đừng tự viết identity provider cho môi trường thật.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Hồ sơ của người dùng">
+Quán muốn mỗi người có một biệt danh in trên ly. Tài khoản nằm ở identity provider, còn biệt danh nằm ở database của quán. Bảng `profile` đã có sẵn.
+
+- `GET /profile` trả về hồ sơ của người đang đăng nhập. Lần đầu vào thì hồ sơ được tạo.
+- `PUT /profile` đổi biệt danh của chính mình.
+- Ba request đầu tiên tới cùng lúc vẫn chỉ tạo một hồ sơ.
+
+<Hint title="Gợi ý 1">Identity provider không báo cho bạn khi có người mới. Lần đầu bạn biết tới họ là khi token của họ tới.</Hint>
+<Hint title="Gợi ý 2">`INSERT ... ON CONFLICT DO NOTHING` chạy bao nhiêu lần cũng được.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/profile/ProfileController.java#profile</include>
+
+Không có `userId` trên đường dẫn, nên không có cách nào sửa hồ sơ của người khác.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/profile/ProfileIT.java#first</include>
+</Solution>
+</Exercise>
