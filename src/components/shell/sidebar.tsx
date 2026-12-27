@@ -26,7 +26,8 @@ function SearchRow() {
 }
 
 function Item({ item, nested }: { item: PageTree.Item; nested?: boolean }) {
-  const active = usePathname() === item.url;
+  // The address of a page ends with a slash (trailingSlash), its URL in the page tree does not.
+  const active = usePathname().replace(/\/$/, '') === item.url;
   return (
     <Link
       href={item.url}

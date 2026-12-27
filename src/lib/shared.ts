@@ -3,6 +3,8 @@ import { createGetUrl } from 'fumadocs-core/source';
 export const appName = 'Spring Training';
 export const appDescription =
   'Lộ trình Java Spring Boot từ Fresher đến Senior, học theo Spec Driven Development.';
+/** For URLs that do not go through the Link of Next.js, which adds it by itself. */
+export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 export const docsRoute = '/docs';
 export const docsImageRoute = '/og/docs';
 

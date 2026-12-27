@@ -1,6 +1,6 @@
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
 import { llms, loader } from 'fumadocs-core/source';
-import { docsRoute } from './shared';
+import { basePath, docsRoute } from './shared';
 import { defineDocs } from 'fumadocs-mdx/macro';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
 
@@ -21,9 +21,9 @@ export const source = loader(docs.toFumadocsSource(), {
 });
 
 export const docsLlms = llms(source, {
-  renderPage: async (page) => `# ${page.data.title} (${page.url})
+  renderPage: async (page) => `# ${page.data.title} (${basePath}${page.url})
 
 ${await page.data.getText('processed')}`,
   // link to the files under `/llms.mdx`
-  renderUrl: (item) => (/^\/.*\.(md|txt)$/.test(item.url) ? `/llms.mdx${item.url}` : item.url),
+  renderUrl: (item) => (/^\/.*\.(md|txt)$/.test(item.url) ? `${basePath}/llms.mdx${item.url}` : `${basePath}${item.url}`),
 });
