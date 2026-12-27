@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import com.example.delivery.test.Api;
 import com.example.delivery.test.Infrastructure;
 import com.example.delivery.test.MutableClock;
+import com.example.delivery.test.TestIssuer;
 import com.example.delivery.test.Together;
 import com.example.platform.messaging.IncomingMessage;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -27,6 +28,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -58,6 +60,12 @@ class TrackingIT {
     private CircuitBreaker circuitBreaker;
 
     @Autowired
+    private OAuth2AuthorizedClientService clients;
+
+    @Autowired
+    private TestIssuer issuer;
+
+    @Autowired
     private MockMvcTester mvc;
 
     private Api api;
@@ -67,6 +75,7 @@ class TrackingIT {
         jdbc.sql("TRUNCATE tracking").update();
         dispatch.mode = FakeDispatch.Mode.ANSWER;
         dispatch.pause = Duration.ZERO;
+        issuer.tokenPause = Duration.ZERO;
         circuitBreaker.reset();
         api = new Api(mvc);
         // The first call opens the connection and fetches a token, which takes longer than a deadline allows.
@@ -126,6 +135,24 @@ class TrackingIT {
         assertThat(locationStatus()).isEqualTo("UNAVAILABLE");
     }
     // #endregion slow
+
+    @Test
+    void aSlowIdentityProviderDoesNotSlowDownThePage() {
+        clients.removeAuthorizedClient("dispatch", "tracking-service");
+        issuer.tokenPause = Duration.ofSeconds(1);
+
+        for (int i = 0; i < 5; i++) {
+            long start = System.nanoTime();
+            assertThat(track()).hasStatusOk();
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(300));
+        }
+
+        // The page does not wait for the token, but somebody does. The next visitors have it.
+        await().untilAsserted(() -> {
+            circuitBreaker.reset();
+            assertThat(locationStatus()).isEqualTo("AVAILABLE");
+        });
+    }
 
     @Test
     void aBrokenDispatchServiceIsLeftAloneAfterAWhile() {

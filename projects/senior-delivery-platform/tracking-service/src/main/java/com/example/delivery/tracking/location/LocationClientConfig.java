@@ -18,7 +18,6 @@ import org.springframework.grpc.client.interceptor.security.BearerTokenAuthentic
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.http.converter.FormHttpMessageConverter;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
-import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.RestClientClientCredentialsTokenResponseClient;
@@ -35,7 +34,8 @@ class LocationClientConfig {
     static final String CHANNEL = "dispatch";
 
     private static final int MAX_CONCURRENT_CALLS = 20;
-    private static final Duration TOKEN_TIMEOUT = Duration.ofMillis(500);
+    /** No visitor waits this long, see {@link ServiceToken}. */
+    private static final Duration TOKEN_TIMEOUT = Duration.ofSeconds(2);
 
     // #region limits
     /** More callers than this get an answer without a location at once, instead of a place in a queue. */
@@ -78,15 +78,12 @@ class LocationClientConfig {
         manager.setAuthorizedClientProvider(OAuth2AuthorizedClientProviderBuilder.builder()
                 .clientCredentials(credentials -> credentials.accessTokenResponseClient(tokenClient))
                 .build());
-        OAuth2AuthorizeRequest request =
-                OAuth2AuthorizeRequest.withClientRegistrationId(CHANNEL).principal("tracking-service").build();
+        ServiceToken token = new ServiceToken(manager, clients, CHANNEL, "tracking-service");
         return GrpcChannelBuilderCustomizer.matching(CHANNEL, channel -> channel.intercept(
-                new BearerTokenAuthenticationInterceptor(
-                        () -> manager.authorize(request).getAccessToken().getTokenValue())));
+                new BearerTokenAuthenticationInterceptor(token::value)));
     }
     // #endregion token
 
-    /** The deadline of gRPC starts after the token is there, so fetching it needs a limit of its own. */
     private static RestClient tokenRestClient() {
         var requests = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder().connectTimeout(TOKEN_TIMEOUT).build());

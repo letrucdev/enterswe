@@ -14,7 +14,7 @@ Trang theo dõi hiện vị trí tài xế. Vị trí đổi vài giây một l�
 
 ## Quyết định
 
-Chúng ta gọi khi cần, bằng gRPC. Lời gọi có deadline 200 ms, tối đa 20 lời gọi cùng lúc và một circuit breaker. Thất bại thì trang theo dõi trả lời mà không có vị trí.
+Chúng ta gọi khi cần, bằng gRPC. Lời gọi có deadline 200 ms, tối đa 20 lời gọi cùng lúc và một circuit breaker. Token của service được lấy ở luồng nền, và một request đợi nó tối đa 100 ms. Thất bại thì trang theo dõi trả lời mà không có vị trí.
 
 ## Hệ quả
 

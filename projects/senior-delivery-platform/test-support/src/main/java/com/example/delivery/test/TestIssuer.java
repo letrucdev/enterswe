@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
 import java.util.List;
@@ -27,6 +28,8 @@ public class TestIssuer implements AutoCloseable {
 
     private final HttpServer server;
     private final RSAKey key;
+    /** How long a service waits for its token. */
+    public volatile Duration tokenPause = Duration.ZERO;
 
     public TestIssuer() throws IOException, JOSEException {
         this(0);
@@ -44,9 +47,12 @@ public class TestIssuer implements AutoCloseable {
                 """.formatted(uri()));
         serve("/jwks", () -> new JWKSet(key.toPublicJWK()).toString());
         // Client credentials. Every client of the tests may have this scope.
-        serve("/oauth2/token", () -> """
-                {"access_token": "%s", "token_type": "Bearer", "expires_in": 300, "scope": "couriers.read"}
-                """.formatted(serviceToken("tracking-service", "couriers.read")));
+        serve("/oauth2/token", () -> {
+            pause(tokenPause);
+            return """
+                    {"access_token": "%s", "token_type": "Bearer", "expires_in": 300, "scope": "couriers.read"}
+                    """.formatted(serviceToken("tracking-service", "couriers.read"));
+        });
         server.start();
     }
 
@@ -83,6 +89,14 @@ public class TestIssuer implements AutoCloseable {
             return token.serialize();
         } catch (JOSEException ex) {
             throw new IllegalStateException(ex);
+        }
+    }
+
+    private static void pause(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
         }
     }
 
