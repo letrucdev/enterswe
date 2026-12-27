@@ -37,7 +37,7 @@ export function Exercise({ title, children }: { title: string; children: ReactNo
 
 /** Joined cells with a one pixel rule between them, like the feature grid of the reference docs. */
 export function LinkGrid({ children }: { children: ReactNode }) {
-  return <div className="not-prose my-6 grid gap-px border bg-fd-border sm:grid-cols-2">{children}</div>;
+  return <div className="not-prose my-6 grid gap-px border bg-fd-border sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>;
 }
 
 export function LinkCell({ href, title, children }: { href: string; title: string; children: ReactNode }) {

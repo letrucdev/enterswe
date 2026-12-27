@@ -36,7 +36,7 @@ export interface UmlProps {
 
 export function Uml({ kind, title, caption, code }: UmlProps) {
   const uid = `u${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
-  const { width, height, content } = kind === 'sequence' ? layoutSequence(code, uid) : layoutGraph(code, uid);
+  const { width, height, content } = kind === 'sequence' ? layoutSequence(code, uid) : layoutGraph(code, uid, kind === 'usecase');
   const tag = `${PREFIX[kind]}  ${title}`;
   const tabWidth = textWidth(tag) * 1.08 + 28;
   const w = Math.ceil(Math.max(width, tabWidth + 24));

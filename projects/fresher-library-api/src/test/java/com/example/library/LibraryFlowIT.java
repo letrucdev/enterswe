@@ -60,6 +60,13 @@ class LibraryFlowIT {
     }
 
     @Test
+    void searchIgnoresCaseOfVietnameseLetters() {
+        books.create(new BookRequest("9786041000001", "Đắc Nhân Tâm", "Dale Carnegie", 5));
+
+        assertThat(books.search("ĐẮC", 0, 20).items()).hasSize(1);
+    }
+
+    @Test
     void searchFindsOnlyOverdueLoans() {
         Long memberId = createMember("a@example.com");
         LoanResponse loan = loans.borrow(memberId, createBook(1));

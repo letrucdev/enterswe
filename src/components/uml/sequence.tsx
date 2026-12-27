@@ -114,7 +114,7 @@ export function layoutSequence(code: string, uid: string) {
   const bars: { i: number; from: number; to: number; level: number }[] = [];
   const front: ReactNode[] = [];
   const frames: ReactNode[] = [];
-  const stack: { top: number; op: string; text: string; elses: { y: number; text: string }[]; depth: number }[] = [];
+  const stack: { top: number; op: string; text: string; elses: { y: number; text: string }[]; depth: number; open: number[] }[] = [];
 
   steps.forEach((s, key) => {
     if (s.type === 'message') {
@@ -169,10 +169,16 @@ export function layoutSequence(code: string, uid: string) {
       );
       y += h + 14;
     } else if (s.type === 'open') {
-      stack.push({ top: y + 6, op: s.op, text: s.text, elses: [], depth: stack.length });
+      stack.push({ top: y + 6, op: s.op, text: s.text, elses: [], depth: stack.length, open: active.map((bars) => bars.length) });
       y += 40;
     } else if (s.type === 'else') {
-      stack[stack.length - 1].elses.push({ y: y + 8, text: s.text });
+      const f = stack[stack.length - 1];
+      f.elses.push({ y: y + 8, text: s.text });
+      // Every branch starts with the bars that were open before the fragment.
+      active.forEach((open, i) => {
+        while (open.length > f.open[i]) bars.push({ i, from: open.pop()!, to: y, level: open.length });
+        while (open.length < f.open[i]) open.push(y + 8);
+      });
       y += 40;
     } else {
       const f = stack.pop()!;
