@@ -3,11 +3,15 @@ package com.example.delivery.system;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.fabric8.kubernetes.api.model.Container;
+import io.fabric8.kubernetes.api.model.EnvVar;
 import io.fabric8.kubernetes.api.model.HasMetadata;
 import io.fabric8.kubernetes.api.model.PodSpec;
 import io.fabric8.kubernetes.api.model.Quantity;
 import io.fabric8.kubernetes.api.model.Service;
+import io.fabric8.kubernetes.api.model.ServicePort;
 import io.fabric8.kubernetes.api.model.apps.Deployment;
+import io.fabric8.kubernetes.api.model.autoscaling.v2.HorizontalPodAutoscaler;
+import io.fabric8.kubernetes.api.model.autoscaling.v2.HorizontalPodAutoscalerSpec;
 import io.fabric8.kubernetes.api.model.networking.v1.NetworkPolicy;
 import io.fabric8.kubernetes.api.model.policy.v1.PodDisruptionBudget;
 import io.fabric8.kubernetes.client.utils.KubernetesSerialization;
@@ -17,6 +21,8 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,6 +33,10 @@ class ManifestTest {
 
     private static final Path FOLDER = Path.of("../k8s");
     private static final long SPRING_SHUTDOWN_SECONDS = 20;
+    /** What PostgreSQL leaves for applications by default: 100 without the 3 for administrators. */
+    private static final int CONNECTIONS = 97;
+    /** The default of DB_POOL in every application.yml. */
+    private static final int DEFAULT_POOL = 10;
 
     private static final KubernetesSerialization YAML = new KubernetesSerialization();
     private static final List<HasMetadata> RESOURCES = load();
@@ -49,7 +59,7 @@ class ManifestTest {
     @ParameterizedTest
     @MethodSource("deployments")
     void aRolloutLosesNoRequest(Deployment deployment) {
-        assertThat(deployment.getSpec().getReplicas()).isGreaterThanOrEqualTo(2);
+        assertThat(replicas(deployment, HorizontalPodAutoscalerSpec::getMinReplicas)).isGreaterThanOrEqualTo(2);
         assertThat(deployment.getSpec().getStrategy().getRollingUpdate().getMaxUnavailable().getIntVal()).isZero();
 
         PodSpec pod = pod(deployment);
@@ -110,6 +120,41 @@ class ManifestTest {
                         .allMatch(port -> portNames.contains(port.getPort().getStrVal())));
     }
 
+    /** "kubectl apply" would set the number back in the middle of a busy hour. */
+    @ParameterizedTest
+    @MethodSource("deployments")
+    void onlyOneSideDecidesHowManyInstancesRun(Deployment deployment) {
+        assertThat(autoscaler(deployment).isPresent()).isEqualTo(deployment.getSpec().getReplicas() == null);
+    }
+
+    /** All services share one database server, so their pools must fit together, also during a rollout. */
+    @Test
+    void theDatabaseHasEnoughConnections() {
+        int connections = deployments()
+                .filter(deployment -> variable(deployment, "DB_URL").isPresent())
+                .mapToInt(deployment -> {
+                    int surge = deployment.getSpec().getStrategy().getRollingUpdate().getMaxSurge().getIntVal();
+                    int pool = variable(deployment, "DB_POOL").map(Integer::parseInt).orElse(DEFAULT_POOL);
+                    return (replicas(deployment, HorizontalPodAutoscalerSpec::getMaxReplicas) + surge) * pool;
+                })
+                .sum();
+
+        assertThat(connections).isPositive().isLessThanOrEqualTo(CONNECTIONS);
+    }
+
+    /** HTTP clients keep the address of a pod for a while. Only the gRPC client spreads its calls by itself. */
+    @Test
+    void onlyGrpcSeesTheAddressesOfThePods() {
+        assertThat(RESOURCES).filteredOn(Service.class::isInstance).map(Service.class::cast)
+                .filteredOn(service -> "None".equals(service.getSpec().getClusterIP()))
+                .isNotEmpty()
+                .allSatisfy(service -> assertThat(service.getSpec().getPorts())
+                        .extracting(ServicePort::getName).containsExactly("grpc"));
+        String target = variable(find(Deployment.class, "tracking-service"), "DISPATCH_GRPC").orElseThrow();
+        String name = target.substring(target.lastIndexOf('/') + 1, target.lastIndexOf(':'));
+        assertThat(find(Service.class, name).getSpec().getClusterIP()).isEqualTo("None");
+    }
+
     @Test
     void whatIsNotAllowedIsForbidden() {
         NetworkPolicy policy = find(NetworkPolicy.class, "default-deny");
@@ -119,6 +164,25 @@ class ManifestTest {
 
     static Stream<Deployment> deployments() {
         return RESOURCES.stream().filter(Deployment.class::isInstance).map(Deployment.class::cast);
+    }
+
+    private static int replicas(Deployment deployment, Function<HorizontalPodAutoscalerSpec, Integer> limit) {
+        return autoscaler(deployment).map(limit).orElseGet(() -> deployment.getSpec().getReplicas());
+    }
+
+    private static Optional<HorizontalPodAutoscalerSpec> autoscaler(Deployment deployment) {
+        return RESOURCES.stream()
+                .filter(HorizontalPodAutoscaler.class::isInstance)
+                .map(resource -> ((HorizontalPodAutoscaler) resource).getSpec())
+                .filter(spec -> spec.getScaleTargetRef().getName().equals(deployment.getMetadata().getName()))
+                .findFirst();
+    }
+
+    private static Optional<String> variable(Deployment deployment, String name) {
+        return app(deployment).getEnv().stream()
+                .filter(variable -> variable.getName().equals(name))
+                .map(EnvVar::getValue)
+                .findFirst();
     }
 
     private static PodSpec pod(Deployment deployment) {

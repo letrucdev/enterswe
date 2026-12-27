@@ -4,7 +4,7 @@ metadata:
   name: tracking-service
   labels: { app: tracking-service }
 spec:
-  replicas: 2
+  # No "replicas": the HorizontalPodAutoscaler below decides, and every "kubectl apply" would overrule it.
   selector:
     matchLabels: { app: tracking-service }
   strategy:
@@ -38,8 +38,10 @@ spec:
           env:
             - { name: OIDC_ISSUER, value: "https://login.example.com" }
             - { name: DB_URL, value: "jdbc:postgresql://postgres.example.internal:5432/tracking" }
+            # All services share one database server, see the limit in tracking-service.yaml.
+            - { name: DB_POOL, value: "5" }
             - { name: KAFKA_SERVERS, value: "kafka.example.internal:9092" }
-            - { name: DISPATCH_GRPC, value: "dns:///dispatch-service:9090" }
+            - { name: DISPATCH_GRPC, value: "dns:///dispatch-service-grpc:9090" }
             # Every file in this folder becomes a property. A secret in a variable would show up in dumps and in "describe".
             - { name: SPRING_CONFIG_IMPORT, value: "configtree:/etc/secrets/" }
           startupProbe:
@@ -106,7 +108,8 @@ metadata:
 spec:
   scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: tracking-service }
   minReplicas: 2
-  # Each instance opens up to 10 connections. Six of them fit the 100 of the database, also during a rollout.
+  # PostgreSQL allows 100 connections, 3 of them for administrators. With one more instance each during a rollout:
+  # order-service 4 x 10, dispatch-service 3 x 5, tracking-service 7 x 5. Together 90. ManifestTest counts them.
   maxReplicas: 6
   metrics:
     - type: Resource

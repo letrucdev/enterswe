@@ -77,8 +77,15 @@ Các file trong `k8s/` còn có:
 - **PodDisruptionBudget:** bảo trì máy thì mỗi lần chỉ một pod được rời đi.
 
 <Callout title="Nhiều pod thì nhiều kết nối">
-Mỗi pod mở tối đa 10 kết nối tới PostgreSQL. Tự động mở rộng lên 30 pod là 300 kết nối, trong khi mặc định database cho 100. Đặt `maxReplicas` theo database, không theo ước mơ.
+Mặc định mỗi pod mở tối đa 10 kết nối tới PostgreSQL. Tự động mở rộng lên 30 pod là 300 kết nối, trong khi mặc định database cho 100. Đặt `maxReplicas` theo database, không theo ước mơ. Các service chung một máy chủ database thì phải **cộng lại**, kể cả pod thêm ra trong lúc triển khai. Dự án đặt `DB_POOL` cho từng service, và tổng lớn nhất là 90.
 </Callout>
+
+Hai chỗ dễ sai trong manifest, đều có test:
+
+- **`replicas` và HorizontalPodAutoscaler.** Có cả hai thì mỗi lần `kubectl apply` kéo số pod về con số trong file, ngay giữa giờ cao điểm. Đã có HPA thì bỏ `replicas`.
+- **Headless Service.** Client gRPC cần thấy từng pod để chia đều lời gọi. Client HTTP thì nhớ địa chỉ của pod một lúc và gọi tiếp vào pod đã tắt. Vì vậy `dispatch-service` có hai Service.
+
+<include cwd lang="yaml">projects/senior-delivery-platform/k8s/dispatch-service.yaml#headless</include>
 
 ## Thực hành
 
