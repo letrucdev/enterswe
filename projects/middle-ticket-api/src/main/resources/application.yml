@@ -1,0 +1,101 @@
+spring:
+  application:
+    name: ticket-api
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5436/tickets}
+    username: ${DB_USERNAME:tickets}
+    password: ${DB_PASSWORD:tickets}
+    hikari:
+      maximum-pool-size: 20
+      # Fail in time to answer the client instead of queueing for the default 30 seconds.
+      connection-timeout: 3000
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 200ms
+      timeout: 200ms
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # A broker that is away must not hold the relay for the default two minutes.
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    consumer:
+      auto-offset-reset: earliest
+    listener:
+      observation-enabled: true
+      # The application starts even when the broker is away.
+      missing-topics-fatal: false
+    admin:
+      fail-fast: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER:http://localhost:9000}
+          audiences: ticket-api
+          authorities-claim-name: roles
+          authority-prefix: ROLE_
+  http:
+    clients:
+      connect-timeout: 1s
+      read-timeout: 2s
+
+server:
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+    export:
+      otlp:
+        # Switched on where a collector listens, see README.
+        enabled: ${OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: ${OTLP_ENABLED:false}
+        url: ${OTLP_METRICS:http://localhost:4318/v1/metrics}
+
+tickets:
+  order:
+    hold: 10m
+    max-per-customer: 4
+    expiry-interval: 5s
+    expiry-batch-size: 200
+  outbox:
+    interval: 200ms
+    batch-size: 200
+  payment:
+    # Empty: a fake gateway answers, for development.
+    gateway-url: ${PAYMENT_GATEWAY_URL:}
+    webhook-secret: ${PAYMENT_WEBHOOK_SECRET:}
