@@ -49,7 +49,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
 | Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng; chạy hệ thống Senior bằng tay theo README cùng `middle-idp` |
-| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, các dự án Middle và Senior bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, manifest trên một cluster thật, quy tắc cảnh báo bằng `promtool`, vì máy đã dùng không có Docker. Các workflow nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
+| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, các dự án Middle và Senior bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, manifest trên một cluster thật, quy tắc cảnh báo bằng `promtool`, vì máy đã dùng không có Docker. Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
 
 ## 5. Việc tiếp theo, theo thứ tự
@@ -58,6 +58,13 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior, Middle và Senior, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
 3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
 4. Cả bốn level đã có nội dung. Việc sau đó do chủ dự án quyết định, ví dụ deploy site.
+
+Deploy: `.github/workflows/pages.yml` đưa site lên https://letrucdev.github.io/spring-training/ sau mỗi lần push lên `main`.
+
+- `NEXT_PUBLIC_BASE_PATH` và `SITE_URL` lấy từ cài đặt Pages của repo, nên đổi sang tên miền riêng không phải sửa code. Máy phát triển không đặt hai biến này.
+- URL không đi qua `Link` của Next.js thì phải tự thêm `basePath` trong `src/lib/shared.ts`, như địa chỉ dữ liệu tìm kiếm.
+- Build trên Windows ghi sai tên các file tải trước `__next.*`, nên console có lỗi 404 khi thử bản `out/` trên máy. Bản build trên Linux không bị.
+- Thử đường dẫn con trong Git Bash thì đặt `MSYS2_ENV_CONV_EXCL='*'`, nếu không `/spring-training` bị đổi thành đường dẫn ổ đĩa.
 
 Máy không có Docker thì chạy test bằng:
 
