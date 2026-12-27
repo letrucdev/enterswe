@@ -6,6 +6,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
@@ -14,6 +16,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.RecoverableDataAccessException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
@@ -21,6 +26,7 @@ import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.util.backoff.ExponentialBackOff;
 import tools.jackson.core.JacksonException;
@@ -61,12 +67,18 @@ public class MessagingAutoConfiguration {
         return new OutboxRelay(jdbc, kafka, properties);
     }
 
-    /** Tries again with longer pauses, then moves the message to "topic-dlt" so the ones behind it can continue. */
+    // #region errors
+    /**
+     * Tries again with longer pauses, then moves the message to "topic-dlt" so the ones behind it can continue. While the
+     * database is away no message can be handled, so all of them wait instead.
+     */
     @Bean
     @ConditionalOnMissingBean(CommonErrorHandler.class)
     DefaultErrorHandler kafkaErrors(KafkaTemplate<String, String> kafka, MeterRegistry meters) {
         ExponentialBackOff pauses = new ExponentialBackOff(200, 3);
         pauses.setMaxAttempts(4);
+        ExponentialBackOff untilTheDatabaseIsBack = new ExponentialBackOff(200, 3);
+        untilTheDatabaseIsBack.setMaxInterval(10_000);
         Counter dead = Counter.builder("platform.messages.dead")
                 .description("Messages moved to a dead letter topic")
                 .register(meters);
@@ -76,9 +88,20 @@ public class MessagingAutoConfiguration {
             dead.increment();
         };
         DefaultErrorHandler handler = new DefaultErrorHandler(giveUp, pauses);
+        handler.setBackOffFunction((record, ex) -> isDatabaseAway(ex) ? untilTheDatabaseIsBack : pauses);
         handler.addNotRetryableExceptions(IllegalArgumentException.class, JacksonException.class);
         return handler;
     }
+
+    /** The listener wraps the exception, so its causes count too. */
+    private static boolean isDatabaseAway(Throwable ex) {
+        return Stream.iterate(ex, Objects::nonNull, Throwable::getCause)
+                .anyMatch(cause -> cause instanceof CannotCreateTransactionException
+                        || cause instanceof DataAccessResourceFailureException
+                        || cause instanceof RecoverableDataAccessException
+                        || cause instanceof TransientDataAccessException);
+    }
+    // #endregion errors
 
     /** Grows only when the relay is stuck. */
     @Bean

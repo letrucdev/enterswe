@@ -7,6 +7,7 @@ public enum OrderError implements ErrorCode {
 
     ZONE_NOT_SERVED(HttpStatus.CONFLICT, "Khu vực này chưa được phục vụ"),
     INSUFFICIENT_BALANCE(HttpStatus.CONFLICT, "Ví không đủ tiền"),
+    KEY_REUSED(HttpStatus.CONFLICT, "Idempotency-Key này đã dùng cho một số tiền khác"),
     DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy đơn giao"),
     DELIVERY_CLOSED(HttpStatus.CONFLICT, "Đơn không còn hủy được"),
     TRACKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy mã theo dõi"),

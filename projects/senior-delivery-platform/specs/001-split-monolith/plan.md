@@ -30,7 +30,7 @@ Bốn quyết định lớn có ADR đầy đủ trong `docs/adr`.
 
 **D-08. Code dùng chung nằm trong starter và chỉ có phần kỹ thuật.** Outbox, inbox, mẫu lỗi, đọc vai trò. Không có class nghiệp vụ nào dùng chung.
 
-**D-09. Schema đổi theo hai bước.** Các migration trong `db/migration` chỉ mở rộng, chạy được với ứng dụng cũ. Các migration trong `db/contract` xóa phần thừa và chỉ được bật khi không còn ai đọc nó. Mỗi file là một transaction ngắn và chỉ khóa một bảng, vì một transaction khóa nhiều bảng sẽ deadlock với request của khách.
+**D-09. Schema đổi theo hai bước.** Các migration trong `db/migration` chỉ mở rộng, chạy được với ứng dụng cũ. Các migration trong `db/contract` xóa phần thừa và chỉ được bật khi không còn ai đọc nó, bằng `FLYWAY_LOCATIONS`. Mặc định chỉ có `db/migration`: quên đặt biến thì còn thừa vài bảng, còn mặc định ngược lại thì bản mới đầu tiên xóa bảng mà các bản cũ đang đọc. Mỗi file là một transaction ngắn và chỉ khóa một bảng, vì một transaction khóa nhiều bảng sẽ deadlock với request của khách.
 
 **D-10. Kiểm tra token ở cả gateway và service.** Gateway chặn sớm. Service không tin rằng mọi request đều đi qua gateway.
 
@@ -52,7 +52,12 @@ Khóa là mã đơn. Riêng `CourierHandedOver` dùng mã tài xế.
 | 1 | Thay ứng dụng cũ bằng `order-service`, vẫn tự điều phối. Migration mở rộng chạy | Chạy lại ứng dụng cũ |
 | 2 | Chạy `tracking-service`, nạp dữ liệu, đổi hướng `/tracking` | Đổi hướng lại |
 | 3 | Chạy `dispatch-service`, bàn giao, đổi hướng `/couriers` | Không còn. Sửa tiến lên |
-| 4 | Tắt phần cũ. Lần triển khai sau đó mới chạy migration thu gọn | Khôi phục từ bản sao lưu |
+| 4 | Bỏ profile `migration` khỏi `order-service`, nên phần cũ tắt | Đặt lại profile. Bảng cũ vẫn còn |
+| 5 | Một lần triển khai riêng: thêm `db/contract` vào `FLYWAY_LOCATIONS`, migration thu gọn chạy | Khôi phục từ bản sao lưu |
+
+**Điều kiện để đổi hướng ở bước 3:** `dispatch-service` đã nhận đủ tài xế. Lệnh bàn giao trả về số tài xế, và `SELECT count(*) FROM courier` ở database `dispatch` phải bằng số đó. Đổi hướng sớm hơn thì một tài xế đang giao dở có thể bật trực và nhận đơn khác trước khi đơn cũ của họ tới. `dispatch-service` trả đơn mới đó về hàng đợi nếu tài xế chưa lấy hàng. Đã lấy hàng rồi thì không có cách tự xử lý.
+
+**Điều kiện để sang bước 5:** mọi pod của bước 4 đã chạy ổn, không còn pod nào có profile `migration`. Từ đó giữ nguyên `FLYWAY_LOCATIONS`, để Flyway luôn thấy những file nó đã chạy.
 
 Ở bước 3, API dành cho tài xế trả 503 kèm `Retry-After` từ lúc bàn giao tới lúc gateway đổi hướng. Khách không bị ảnh hưởng.
 

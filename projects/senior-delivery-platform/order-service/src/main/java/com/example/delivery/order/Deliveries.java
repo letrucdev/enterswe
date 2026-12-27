@@ -76,15 +76,27 @@ public class Deliveries {
     }
 
     // #region changes
+    /** Only once: two instances may look for a courier at the same time. */
     public Optional<Delivery> assign(long id, String courierId, String courierName, Instant at) {
+        return assignFrom("status = 'PLACED'", id, courierId, courierName, at);
+    }
+
+    /** What dispatch-service decided. It may take a delivery from one courier and give it to another. */
+    Optional<Delivery> assignedByDispatch(long id, String courierId, String courierName, Instant at) {
+        return assignFrom("status IN ('PLACED', 'ASSIGNED')", id, courierId, courierName, at);
+    }
+
+    private Optional<Delivery> assignFrom(
+            String from, long id, String courierId, String courierName, Instant at) {
         return change("status = 'ASSIGNED', courier_id = ?, courier_name = ?, assigned_at = ?",
-                "id = ? AND status = 'PLACED'", courierId, courierName, time(at), id);
+                "id = ? AND " + from, courierId, courierName, time(at), id);
     }
 
     /** Also from CANCELLING: the courier was faster, so the delivery goes on and is not refunded. */
     public Optional<Delivery> pickUp(long id, String courierId, String courierName, Instant at) {
         return change("""
-                        status = 'PICKED_UP', close_reason = NULL, courier_id = ?, courier_name = ?, picked_up_at = ?
+                        status = 'PICKED_UP', close_reason = NULL, cancelling_at = NULL, courier_id = ?,
+                        courier_name = ?, picked_up_at = ?
                         """,
                 "id = ? AND status IN ('PLACED', 'ASSIGNED', 'CANCELLING')", courierId, courierName, time(at), id);
     }
@@ -95,7 +107,8 @@ public class Deliveries {
 
     Optional<Delivery> startCancelling(long id, CloseReason reason) {
         String from = reason == CloseReason.CUSTOMER ? "status IN ('PLACED', 'ASSIGNED')" : "status = 'PLACED'";
-        return change("status = 'CANCELLING', close_reason = ?", "id = ? AND " + from, reason.name(), id);
+        return change("status = 'CANCELLING', close_reason = ?, cancelling_at = ?", "id = ? AND " + from,
+                reason.name(), time(clock.instant()), id);
     }
 
     Optional<Delivery> finishCancelling(long id, Instant at) {

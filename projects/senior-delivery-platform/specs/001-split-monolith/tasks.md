@@ -25,7 +25,7 @@ Làm theo thứ tự. Sau mỗi task, hệ thống vẫn chạy được và m�
 - [ ] **T-12** Contract test cho mọi message. (AC-10)
 - [ ] **T-13** Bàn giao. (UC-06, Bước 3)
 - [ ] **T-14** Vị trí tài xế qua gRPC: deadline, giới hạn, ngắt mạch, token riêng. (BR-13, AC-07, AC-11)
-- [ ] **T-15** Tắt phần cũ, migration thu gọn. (Bước 4)
+- [ ] **T-15** Tắt phần cũ, rồi ở lần triển khai sau mới chạy migration thu gọn. (Bước 4 và 5)
 
 ### Giai đoạn 5: Vận hành
 

@@ -2,7 +2,11 @@ package com.example.platform.messaging;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -15,7 +19,7 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Sends waiting messages in the order they were written. A crash can send some of them twice. */
+/** Sends messages with the same key in the order they were written. A crash can send some of them twice. */
 public class OutboxRelay {
 
     private static final Logger log = LoggerFactory.getLogger(OutboxRelay.class);
@@ -52,25 +56,57 @@ public class OutboxRelay {
         return sent.size();
     }
 
+    // #region rounds
+    /** In rounds: a message waits until the broker has the one before it with the same key. */
     private List<Long> sendInOrder(List<Waiting> batch) {
         List<Long> sent = new ArrayList<>();
-        try {
-            List<CompletableFuture<?>> answers = new ArrayList<>();
-            for (Waiting message : batch) {
-                answers.add(kafka.send(message.toRecord()));
+        List<Waiting> left = batch;
+        while (!left.isEmpty()) {
+            Set<Object> keys = new HashSet<>();
+            List<Waiting> round = new ArrayList<>();
+            List<Waiting> later = new ArrayList<>();
+            left.forEach(message -> (keys.add(message.order()) ? round : later).add(message));
+            List<Long> arrived = send(round);
+            sent.addAll(arrived);
+            if (arrived.size() < round.size()) {
+                log.warn("Outbox stopped after {} of {} messages", sent.size(), batch.size());
+                break;
             }
-            for (int i = 0; i < batch.size(); i++) {
-                answers.get(i).join();
-                sent.add(batch.get(i).id());
-            }
-        } catch (CompletionException | KafkaException ex) {
-            log.warn("Outbox stopped after {} of {} messages: {}", sent.size(), batch.size(), ex.getMessage());
+            left = later;
         }
         return sent;
+    }
+    // #endregion rounds
+
+    /** @return the messages the broker has */
+    private List<Long> send(List<Waiting> round) {
+        Map<Long, CompletableFuture<?>> answers = new LinkedHashMap<>();
+        try {
+            for (Waiting message : round) {
+                answers.put(message.id(), kafka.send(message.toRecord()));
+            }
+        } catch (KafkaException ex) {
+            log.warn("Kafka accepts no messages: {}", ex.getMessage());
+        }
+        List<Long> arrived = new ArrayList<>();
+        answers.forEach((id, answer) -> {
+            try {
+                answer.join();
+                arrived.add(id);
+            } catch (CompletionException ex) {
+                log.warn("Message {} did not arrive: {}", id, ex.getMessage());
+            }
+        });
+        return arrived;
     }
 
     record Waiting(
             Long id, UUID messageId, String topic, String messageKey, String type, String payload, String traceparent) {
+
+        /** Kafka keeps the order inside one partition, which the topic and the key decide. */
+        Object order() {
+            return List.of(topic, messageKey);
+        }
 
         ProducerRecord<String, String> toRecord() {
             ProducerRecord<String, String> record = new ProducerRecord<>(topic, messageKey, payload);

@@ -98,6 +98,19 @@ class MonolithIT {
     }
 
     @Test
+    void aTopUpKeyBelongsToOneCustomerAndOneAmount() {
+        String key = UUID.randomUUID().toString();
+
+        assertThat(topUp("an", 50_000, key)).hasStatusOk();
+        assertThat(topUp("binh", 50_000, key)).hasStatusOk();
+        assertThat(topUp("an", 50_000, key)).hasStatusOk();
+        assertThat(topUp("an", 70_000, key)).hasStatus(409).bodyText().contains("KEY_REUSED");
+
+        assertThat(balance("an")).isEqualTo(50_000);
+        assertThat(balance("binh")).isEqualTo(50_000);
+    }
+
+    @Test
     void withoutACourierTheMoneyComesBack() {
         topUp("an", 20_000);
         String code = read(place("an", UUID.randomUUID()), "$.code");
@@ -111,8 +124,12 @@ class MonolithIT {
     }
 
     private void topUp(String customer, long amount) {
-        assertThat(api.post("/api/v1/wallets/" + customer + "/top-ups", issuer.token("operator", "OPERATOR"),
-                "{\"amount\": %d}".formatted(amount), "Idempotency-Key", UUID.randomUUID().toString())).hasStatusOk();
+        assertThat(topUp(customer, amount, UUID.randomUUID().toString())).hasStatusOk();
+    }
+
+    private MvcTestResult topUp(String customer, long amount, String key) {
+        return api.post("/api/v1/wallets/" + customer + "/top-ups", issuer.token("operator", "OPERATOR"),
+                "{\"amount\": %d}".formatted(amount), "Idempotency-Key", key);
     }
 
     private void startShift(String courier) {

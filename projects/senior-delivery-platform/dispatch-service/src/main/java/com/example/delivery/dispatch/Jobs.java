@@ -78,6 +78,12 @@ public class Jobs {
                 .update();
         HandedOverJob job = courier.job();
         if (job != null) {
+            // The courier carries this one already, so a job they got here in the meantime goes to somebody else.
+            jdbc.sql("""
+                    UPDATE job SET status = 'WAITING', courier_id = NULL
+                    WHERE courier_id = ? AND status = 'ASSIGNED'
+                      AND NOT EXISTS (SELECT 1 FROM job known WHERE known.delivery_id = ?)
+                    """).params(courier.courierId(), job.deliveryId()).update();
             jdbc.sql("""
                     INSERT INTO job (delivery_id, code, zone, pickup_address, dropoff_address, placed_at, status,
                                      courier_id)

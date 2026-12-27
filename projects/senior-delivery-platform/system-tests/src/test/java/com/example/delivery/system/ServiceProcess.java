@@ -45,7 +45,6 @@ final class ServiceProcess implements AutoCloseable {
         Map<String, String> variables = new HashMap<>(environment);
         variables.putIfAbsent("SPRING_PROFILES_ACTIVE", "default");
         variables.put("PORT", String.valueOf(port));
-        variables.put("SERVER_PORT", String.valueOf(port));
         variables.put("GRPC_PORT", String.valueOf(grpcPort));
         variables.put("MANAGEMENT_SERVER_PORT", String.valueOf(managementPort));
         // Windows cannot ask a process to stop, so the test asks over HTTP. Production uses SIGTERM.

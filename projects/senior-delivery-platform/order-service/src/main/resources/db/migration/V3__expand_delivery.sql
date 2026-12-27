@@ -7,6 +7,7 @@ SET LOCAL lock_timeout = '3s';
 
 ALTER TABLE delivery ADD COLUMN version BIGINT NOT NULL DEFAULT 1;
 ALTER TABLE delivery ADD COLUMN courier_name VARCHAR(100);
+ALTER TABLE delivery ADD COLUMN cancelling_at TIMESTAMPTZ;
 
 -- NOT VALID: new rows are checked from now on, the existing ones in V4.
 ALTER TABLE delivery DROP CONSTRAINT ck_delivery_status;

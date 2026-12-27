@@ -62,8 +62,12 @@ public abstract class OrderTestBase {
     }
 
     protected void topUp(String customer, long amount) {
-        assertThat(api.post("/api/v1/wallets/" + customer + "/top-ups", operator(),
-                "{\"amount\": %d}".formatted(amount), "Idempotency-Key", UUID.randomUUID().toString())).hasStatusOk();
+        assertThat(topUp(customer, amount, UUID.randomUUID().toString())).hasStatusOk();
+    }
+
+    protected MvcTestResult topUp(String customer, long amount, String key) {
+        return api.post("/api/v1/wallets/" + customer + "/top-ups", operator(),
+                "{\"amount\": %d}".formatted(amount), "Idempotency-Key", key);
     }
 
     protected MvcTestResult place(String customer, UUID key) {

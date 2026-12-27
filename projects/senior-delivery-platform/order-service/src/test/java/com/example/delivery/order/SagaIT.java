@@ -9,15 +9,20 @@ import com.example.delivery.order.message.DispatchEvent.ParcelDelivered;
 import com.example.delivery.order.message.DispatchEvent.ParcelPickedUp;
 import com.example.delivery.test.MutableClock;
 import com.example.delivery.test.Together;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 /** The finished state: another service looks for couriers. */
 class SagaIT extends OrderTestBase {
+
+    @Autowired
+    private MeterRegistry meters;
 
     @Test
     void aDeliveryIsPaidAndHandedToDispatch() {
@@ -59,6 +64,39 @@ class SagaIT extends OrderTestBase {
         assertThat(balance("an")).isEqualTo(4 * FEE);
     }
 
+    @Test
+    void aTopUpKeyBelongsToOneCustomerAndOneAmount() {
+        String key = UUID.randomUUID().toString();
+
+        assertThat(topUp("an", 50_000, key)).hasStatusOk();
+        assertThat(topUp("binh", 50_000, key)).hasStatusOk();
+        assertThat(topUp("an", 50_000, key)).hasStatusOk();
+        assertThat(topUp("an", 70_000, key)).hasStatus(409).bodyText().contains("KEY_REUSED");
+
+        assertThat(balance("an")).isEqualTo(50_000);
+        assertThat(balance("binh")).isEqualTo(50_000);
+    }
+
+    /** The operator starts them on purpose, once no old instance runs any more. */
+    @Test
+    void theContractMigrationsDoNotRunByThemselves() {
+        assertThat(jdbc.sql("SELECT count(*) FROM flyway_schema_history WHERE version IN ('9', '10')")
+                .query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void theOldestCancellationIsMeasured() {
+        cancel("an", placePaid("an"));
+        clock.advance(Duration.ofMinutes(2));
+        cancel("binh", placePaid("binh"));
+        clock.advance(Duration.ofMinutes(4));
+
+        assertThat(meters.get("delivery.cancelling.oldest").gauge().value()).isEqualTo(360);
+
+        jdbc.sql("SELECT id FROM delivery").query(Long.class).list().forEach(id -> receive(new DispatchReleased(id)));
+        assertThat(meters.get("delivery.cancelling.oldest").gauge().value()).isZero();
+    }
+
     // #region timeout
     @Test
     void withoutACourierTheMoneyComesBackExactlyOnce() {
@@ -92,6 +130,16 @@ class SagaIT extends OrderTestBase {
         assertThat(statusOf(id)).isEqualTo("PICKED_UP");
         assertThat(balance("an")).isZero();
         assertThat(cancel("an", id)).hasStatus(409);
+    }
+
+    @Test
+    void dispatchMayChooseAnotherCourier() {
+        long id = placePaid("an");
+        receive(new CourierAssigned(id, "courier1", "Tài xế A", MutableClock.START));
+        receive(new CourierAssigned(id, "courier2", "Tài xế B", MutableClock.START));
+
+        assertThat(read(api.get("/api/v1/deliveries/" + id, issuer.token("an")), "$.courierName").toString())
+                .isEqualTo("Tài xế B");
     }
 
     @Test

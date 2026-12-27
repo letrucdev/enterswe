@@ -104,7 +104,8 @@ public class DeliveryService {
     public void on(DispatchEvent event) {
         long id = event.deliveryId();
         boolean changed = switch (event) {
-            case CourierAssigned e -> deliveries.assign(id, e.courierId(), e.courierName(), e.at()).isPresent();
+            case CourierAssigned e ->
+                    deliveries.assignedByDispatch(id, e.courierId(), e.courierName(), e.at()).isPresent();
             case ParcelPickedUp e -> deliveries.pickUp(id, e.courierId(), e.courierName(), e.at()).isPresent();
             case ParcelDelivered e -> deliveries.deliver(id, e.at()).isPresent();
             case DispatchReleased e -> finishCancelling(id);

@@ -32,7 +32,10 @@ public class Wallets {
 
     public long topUp(String customerId, UUID key, long amount) {
         jdbc.sql("INSERT INTO wallet (customer_id) VALUES (?) ON CONFLICT DO NOTHING").param(customerId).update();
-        credit(customerId, "top-up:" + key, amount);
+        String reference = "top-up:" + key;
+        if (!credit(customerId, reference, amount) && bookedAmount(customerId, reference) != amount) {
+            throw new BusinessException(OrderError.KEY_REUSED);
+        }
         return balance(customerId);
     }
 
@@ -51,20 +54,29 @@ public class Wallets {
         credit(customerId, "refund:" + deliveryId, fee);
     }
 
-    private void credit(String customerId, String reference, long amount) {
-        if (book(customerId, reference, amount)) {
+    private boolean credit(String customerId, String reference, long amount) {
+        boolean booked = book(customerId, reference, amount);
+        if (booked) {
             jdbc.sql("UPDATE wallet SET balance = balance + ? WHERE customer_id = ?").params(amount, customerId).update();
         }
+        return booked;
     }
 
-    /** @return false when this reference was booked before (BR-08) */
+    /** @return false when this reference of the customer was booked before (BR-08) */
     private boolean book(String customerId, String reference, long amount) {
         return jdbc.sql("""
                 INSERT INTO wallet_entry (customer_id, amount, reference, created_at) VALUES (?, ?, ?, ?)
-                ON CONFLICT (reference) DO NOTHING
+                ON CONFLICT (customer_id, reference) DO NOTHING
                 """)
                 .params(customerId, amount, reference, clock.instant().atOffset(ZoneOffset.UTC))
                 .update() == 1;
     }
     // #endregion refund
+
+    private long bookedAmount(String customerId, String reference) {
+        return jdbc.sql("SELECT amount FROM wallet_entry WHERE customer_id = ? AND reference = ?")
+                .params(customerId, reference)
+                .query(Long.class)
+                .single();
+    }
 }

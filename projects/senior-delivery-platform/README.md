@@ -49,7 +49,7 @@ curl -X POST http://localhost:8081/api/v1/wallets/an/top-ups \
 
 ## Đi lại từng bước chuyển đổi
 
-Bắt đầu với database trống (`docker compose down -v`), chạy `monolith` bằng `PORT=8081`, rồi theo bảng trong `specs/001-split-monolith/plan.md`. `order-service` ở bước 1 tới 3 chạy với `SPRING_PROFILES_ACTIVE=migration`. Gateway đổi hướng bằng `ORDER_URL`, `COURIERS_URL` và `TRACKING_URL`.
+Bắt đầu với database trống (`docker compose down -v`), chạy `monolith` bằng `PORT=8081`, rồi theo bảng trong `specs/001-split-monolith/plan.md`. `order-service` ở bước 1 tới 3 chạy với `SPRING_PROFILES_ACTIVE=migration`, ở bước 4 bỏ profile đó, và chỉ ở bước 5 mới thêm `FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/contract`. Từ đó giữ nguyên biến này. Gateway đổi hướng bằng `ORDER_URL`, `COURIERS_URL` và `TRACKING_URL`.
 
 Test `MigrationUnderTrafficIT` làm đúng các bước này.
 
@@ -63,7 +63,7 @@ mvn verify -Pload -DskipTests -DskipITs   # thử tải, kết quả trong syste
 
 Đừng thêm `-T` để build song song: các module cùng đọc và ghi thư mục `pacts`, nên contract test có thể hỏng ngẫu nhiên.
 
-Máy không có Docker thì dùng PostgreSQL cài sẵn, với tài khoản `delivery` và các database `monolith_test`, `order_test`, `dispatch_test`, `tracking_test`, `system_orders`, `system_dispatch`, `system_tracking`. Test xóa sạch ba database `system_*` mỗi lần chạy.
+Máy không có Docker thì dùng PostgreSQL cài sẵn, với tài khoản `delivery` và các database trống `monolith_test`, `order_test`, `dispatch_test`, `tracking_test`, `system_orders`, `system_dispatch`, `system_tracking`. Test xóa sạch ba database `system_*` mỗi lần chạy.
 
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_HOST=localhost:5432 mvn verify

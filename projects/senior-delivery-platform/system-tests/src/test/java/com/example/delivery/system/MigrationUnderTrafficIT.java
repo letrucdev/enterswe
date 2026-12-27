@@ -16,7 +16,8 @@ class MigrationUnderTrafficIT {
     private static final int COURIERS = 12;
     private static final long MONEY = 50_000_000;
     private static final Map<String, String> MIGRATION = Map.of("SPRING_PROFILES_ACTIVE", "migration");
-    private static final Map<String, String> BEFORE_CONTRACT = Map.of("FLYWAY_LOCATIONS", "classpath:db/migration");
+    private static final Map<String, String> CONTRACT =
+            Map.of("FLYWAY_LOCATIONS", "classpath:db/migration,classpath:db/contract");
 
     @Test
     void customersNoticeNothing() throws Exception {
@@ -64,9 +65,12 @@ class MigrationUnderTrafficIT {
             gateway.stop();
             settle();
 
-            // Step 4: first without the old code, and only then without the old tables.
-            orders = replaceOrders(platform, orders, BEFORE_CONTRACT);
-            replaceOrders(platform, orders, Map.of());
+            // Step 4: without the old code.
+            orders = replaceOrders(platform, orders, Map.of());
+            settle();
+
+            // Step 5: without the old tables. Nobody reads them any more.
+            replaceOrders(platform, orders, CONTRACT);
             settle();
 
             traffic.stopOrdering();

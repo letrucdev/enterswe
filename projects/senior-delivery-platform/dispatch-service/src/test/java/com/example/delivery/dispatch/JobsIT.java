@@ -116,6 +116,22 @@ class JobsIT extends DispatchTestBase {
     }
 
     @Test
+    void aHandedOverDeliveryGoesBeforeANewJob() {
+        startShift("courier1");
+        request(8);
+        assigner.run();
+
+        receive(new CourierHandedOver("courier1", "Tài xế A", "HOAN_KIEM", true, 21.03, 105.85, MutableClock.START,
+                new HandedOverJob(7, "code7", "HOAN_KIEM", "1 Hàng Bài", "2 Tràng Tiền", MutableClock.START,
+                        "PICKED_UP")));
+
+        assertThat(statusOf(8)).isEqualTo("WAITING");
+        assertThat(step("courier1", 7, "deliver")).hasStatus(204);
+        assigner.run();
+        assertThat(statusOf(8)).isEqualTo("ASSIGNED");
+    }
+
+    @Test
     void onlyCouriersMayUseTheApi() {
         assertThat(api.get("/api/v1/couriers/me/job", null)).hasStatus(401);
         assertThat(api.get("/api/v1/couriers/me/job", issuer.token("an"))).hasStatus(403);

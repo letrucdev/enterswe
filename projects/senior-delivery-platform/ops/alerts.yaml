@@ -22,6 +22,22 @@ groups:
           sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST", outcome="SERVER_ERROR"}[6h]))
           / sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST"}[6h]))
   # #endregion recording
+      - record: tracking:page_errors:ratio5m
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[5m]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[5m]))
+      - record: tracking:page_errors:ratio30m
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[30m]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[30m]))
+      - record: tracking:page_errors:ratio1h
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[1h]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[1h]))
+      - record: tracking:page_errors:ratio6h
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[6h]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[6h]))
 
   # #region burn
   - name: delivery-pages
@@ -42,6 +58,33 @@ groups:
           runbook: ops/runbooks/orders-fail.md
   # #endregion burn
 
+      # A service that is gone reports no errors. Its ratios above are then empty, and an empty result never fires.
+      # #region missing
+      - alert: ServiceMissing
+        expr: >-
+          absent(process_uptime_seconds{application="order-service"})
+          or absent(process_uptime_seconds{application="dispatch-service"})
+          or absent(process_uptime_seconds{application="tracking-service"})
+          or absent(process_uptime_seconds{application="gateway"})
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: No instance of {{ $labels.application }} reports numbers
+          runbook: ops/runbooks/service-missing.md
+      # #endregion missing
+
+      - alert: TrackingFailsFast
+        expr: tracking:page_errors:ratio1h > 14.4 * 0.001 and tracking:page_errors:ratio5m > 14.4 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: The tracking page burns the error budget 14 times too fast
+          runbook: ops/runbooks/tracking-fails.md
+      - alert: TrackingFailsSlowly
+        expr: tracking:page_errors:ratio6h > 6 * 0.001 and tracking:page_errors:ratio30m > 6 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: The tracking page burns the error budget 6 times too fast
+          runbook: ops/runbooks/tracking-fails.md
       - alert: TrackingSlow
         expr: >-
           sum(rate(http_server_requests_seconds_bucket{application="tracking-service", uri="/api/v1/tracking/{code}", le="0.3"}[1h]))
@@ -51,10 +94,10 @@ groups:
           summary: The tracking page is slow for too many visitors
           runbook: ops/runbooks/tracking-slow.md
 
-      # Customers wait for their money here, and no error rate shows it.
+      # Customers wait for their money here, and no error rate shows it. Only order-service is asked: the number must also
+      # be there when dispatch-service is not.
       - alert: RefundsStuck
-        expr: max(delivery_cancelling{application="order-service"}) > 0 and max(platform_outbox_oldest_seconds{application="dispatch-service"}) > 60
-        for: 5m
+        expr: max(delivery_cancelling_oldest_seconds{application="order-service"}) > 300
         labels: { severity: page }
         annotations:
           summary: Cancelled deliveries get no answer from dispatch-service
