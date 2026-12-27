@@ -25,7 +25,7 @@
 
 **D-06. Consumer nhận trùng là chuyện bình thường.** Mỗi consumer ghi mã message vào `processed_message` trong cùng transaction với việc nó làm.
 
-**D-07. Cache chi tiết sự kiện 10 phút, tồn vé 2 giây.** Chi tiết được xóa khỏi cache sau khi commit. Tồn chỉ để hiển thị nên được phép cũ 2 giây. Quyết định bán luôn dựa vào database.
+**D-07. Cache chi tiết sự kiện 10 phút, tồn vé 2 giây.** Chi tiết được xóa khỏi cache sau khi commit. Tồn chỉ để hiển thị nên được phép cũ 2 giây. Quyết định bán luôn dựa vào database. Khi một mục hết hạn giữa lúc đông người, chỉ một request đi hỏi database, những request khác đợi kết quả đó.
 
 **D-08. Gọi cổng thanh toán ngoài transaction.** Cổng thanh toán chậm không được giữ kết nối database.
 

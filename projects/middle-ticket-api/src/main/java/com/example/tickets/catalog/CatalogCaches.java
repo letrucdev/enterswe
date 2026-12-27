@@ -8,7 +8,11 @@ import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.cache.interceptor.LoggingCacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.cache.BatchStrategies;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.RedisCacheWriter;
+import org.springframework.data.redis.cache.RedisCacheWriter.TtlFunction;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext.SerializationPair;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,13 +28,23 @@ class CatalogCaches implements CachingConfigurer {
 
     // #region config
     @Bean
-    RedisCacheManagerBuilderCustomizer catalogCacheSettings(JsonMapper json) {
+    RedisCacheManagerBuilderCustomizer catalogCacheSettings(JsonMapper json, RedisConnectionFactory redis) {
         return builder -> builder
+                .cacheWriter(lockingWriter(redis))
                 .transactionAware()
                 .withCacheConfiguration(EVENTS, storing(EventDetails.class, json)
                         // Entries written together must not expire together.
                         .entryTtl((key, value) -> EVENTS_TTL.plusSeconds(ThreadLocalRandom.current().nextInt(60))))
                 .withCacheConfiguration(AVAILABILITY, storing(Availability.class, json).entryTtl(AVAILABILITY_TTL));
+    }
+
+    /**
+     * With this writer, sync = true lets one server load a missing value while the others wait. The default writer
+     * ignores sync. The lock covers a whole cache, so loading must be fast. It ends by itself when a server dies.
+     */
+    private static RedisCacheWriter lockingWriter(RedisConnectionFactory redis) {
+        return RedisCacheWriter.lockingRedisCacheWriter(
+                redis, Duration.ofMillis(10), TtlFunction.just(Duration.ofSeconds(5)), BatchStrategies.scan(1000));
     }
 
     private static <T> RedisCacheConfiguration storing(Class<T> type, JsonMapper json) {

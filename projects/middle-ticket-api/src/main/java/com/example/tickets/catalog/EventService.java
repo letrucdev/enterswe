@@ -57,7 +57,7 @@ class EventService {
     // #endregion evict
 
     // #region read
-    @Cacheable(cacheNames = CatalogCaches.EVENTS, key = "#id")
+    @Cacheable(cacheNames = CatalogCaches.EVENTS, key = "#id", sync = true)
     @Transactional(readOnly = true)
     public EventDetails getPublished(Long id) {
         return events.findByIdAndStatus(id, EventStatus.PUBLISHED)
@@ -65,7 +65,7 @@ class EventService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.EVENT_NOT_FOUND));
     }
 
-    @Cacheable(cacheNames = CatalogCaches.AVAILABILITY, key = "#id")
+    @Cacheable(cacheNames = CatalogCaches.AVAILABILITY, key = "#id", sync = true)
     @Transactional(readOnly = true)
     public Availability availability(Long id) {
         List<Long> typeIds = events.findByIdAndStatus(id, EventStatus.PUBLISHED)
