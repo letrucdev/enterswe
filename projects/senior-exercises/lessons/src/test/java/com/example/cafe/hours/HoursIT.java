@@ -60,6 +60,17 @@ class HoursIT {
         assertThat(current.of("Lò Sũ")).isEqualTo(EARLY);
     }
 
+    /** The first step is done, the copy is not. Saving a form without changing it is the case that is easy to forget. */
+    @Test
+    void theOldVersionMaySaveUnchangedHoursBeforeTheCopy() {
+        migrateTo("2");
+
+        old.save("Hàng Bài", EARLY);
+
+        assertThat(old.of("Hàng Bài")).isEqualTo(EARLY);
+        assertThat(current.of("Hàng Bài")).isEqualTo(EARLY);
+    }
+
     @Test
     void theOldVersionMustBeGoneBeforeTheLastStep() {
         migrateTo("4");

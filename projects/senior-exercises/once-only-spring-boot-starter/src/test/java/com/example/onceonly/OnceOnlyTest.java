@@ -3,6 +3,7 @@ package com.example.onceonly;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -48,6 +49,17 @@ class OnceOnlyTest {
         });
     }
 
+    /** Spring MVC asks the interceptor a second time when the result of an asynchronous method is ready. */
+    @Test
+    void anAsynchronousMethodRunsOnceToo() {
+        withMemory().run(context -> {
+            MockMvcTester mvc = tester(context.getSourceApplicationContext());
+
+            assertThat(mvc.post().uri("/later").header("Idempotency-Key", "k-1")).hasStatusOk();
+            assertThat(mvc.post().uri("/later").header("Idempotency-Key", "k-1")).hasStatus(HttpStatus.CONFLICT);
+        });
+    }
+
     @Test
     void anAnnotationThatProtectsNothingStopsTheStart() {
         runner.run(context -> assertThat(context).hasFailed());
@@ -83,6 +95,12 @@ class OnceOnlyTest {
         @OnceOnly
         @PostMapping("/pay")
         void pay() {
+        }
+
+        @OnceOnly
+        @PostMapping("/later")
+        CompletableFuture<String> later() {
+            return CompletableFuture.supplyAsync(() -> "paid");
         }
 
         @PostMapping("/free")

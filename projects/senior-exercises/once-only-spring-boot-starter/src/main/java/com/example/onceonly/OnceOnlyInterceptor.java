@@ -26,6 +26,10 @@ class OnceOnlyInterceptor implements HandlerInterceptor {
         if (!(handler instanceof HandlerMethod method) || !method.hasMethodAnnotation(OnceOnly.class)) {
             return true;
         }
+        if (request.getAttribute(TAKEN) != null) {
+            // The same request again: Spring MVC comes back when an asynchronous method has its result.
+            return true;
+        }
         String sent = request.getHeader(HEADER);
         if (sent == null || sent.isBlank() || sent.length() > MAX_LENGTH) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu header " + HEADER);
