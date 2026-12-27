@@ -6,7 +6,6 @@ import type { Metadata } from 'next';
 import './global.css';
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.SITE_URL ?? 'http://localhost:3000'),
   title: { default: appName, template: `%s | ${appName}` },
   description: appDescription,
 };

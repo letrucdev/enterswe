@@ -11,6 +11,7 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 - Quy trình hướng đến là Spec Driven Development, ưu tiên training theo hướng đó.
 - Theme theo phong cách https://better-auth.com/docs/introduction.
 - Dùng skill https://github.com/letrucdev/agent-skills (đã cài vào `.claude/skills` và `.agents/skills`).
+- Dùng thêm skill chính thức `fumadocs` (từ `fuma-nama/fumadocs`, cài cùng chỗ). Nó chạy `npx @fumadocs/cli@latest agent` để lấy hướng dẫn.
 - Không dùng tên của chủ dự án làm nhãn hoặc giá trị nhập, trừ khi được yêu cầu.
 
 ## 2. Quyết định đã chốt (không hỏi lại)
@@ -23,11 +24,13 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 | Database | PostgreSQL, `snake_case`, thời gian là `timestamptz` theo UTC |
 | Kiểm tra Java | Compile và chạy test trước khi giao |
 
-Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme tối là mặc định và có bản sáng; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu; chưa deploy.
+Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme tối là mặc định và có bản sáng; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
 
 ## 3. Đã xong
 
 - **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
+- **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử bằng model giả lập, chưa thử với model thật.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
 - **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
@@ -59,11 +62,13 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
 4. Cả bốn level đã có nội dung. Việc sau đó do chủ dự án quyết định, ví dụ deploy site.
 
-Deploy: `.github/workflows/pages.yml` đưa site lên https://letrucdev.github.io/spring-training/ sau mỗi lần push lên `main`.
+Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 
-- `NEXT_PUBLIC_BASE_PATH` và `SITE_URL` lấy từ cài đặt Pages của repo, nên đổi sang tên miền riêng không phải sửa code. Máy phát triển không đặt hai biến này.
-- URL không đi qua `Link` của Next.js thì phải tự thêm `basePath` trong `src/lib/shared.ts`, như địa chỉ dữ liệu tìm kiếm.
-- Thử đường dẫn con trong Git Bash thì đặt `MSYS2_ENV_CONV_EXCL='*'`, nếu không `/spring-training` bị đổi thành đường dẫn ổ đĩa.
+- Vercel phải build từ repo Git, vì `scripts/archive.mjs` cần lịch sử Git. `vercel deploy` từ máy không gửi thư mục `.git`.
+- Biến môi trường: `OPENROUTER_API_KEY` là bắt buộc cho Ask AI, `OPENROUTER_MODEL` để đổi model (mặc định `anthropic/claude-haiku-5.5`). Ở máy phát triển thì đặt trong `.env.local`. Thiếu key thì chat báo chưa cấu hình, phần còn lại của site vẫn chạy.
+- Cần một rule giới hạn theo IP cho `POST /api/chat` trong Vercel Firewall, vì ai vào site cũng dùng được chat. Rule này không nằm trong code.
+- `.github/workflows/site.yml` chỉ chạy lint, types và build, không deploy.
+- Chưa làm: tạo dự án trên Vercel, đặt key, đặt rule, và tắt site cũ ở https://letrucdev.github.io/spring-training/.
 
 Máy không có Docker thì chạy test bằng:
 
@@ -95,7 +100,6 @@ Khi làm Senior:
 
 ## 6. Lưu ý đã biết
 
-- Khi build trên Windows, Next.js 16.5 xuất file prefetch vào thư mục `__next.docs/` thay vì file phẳng, nên console có lỗi 404 lúc prefetch. Chuyển trang vẫn hoạt động. Bản build trên Linux của GitHub Actions không bị (đã kiểm tra trên site thật).
 - Diagram `dir LR` nhiều node bị thu nhỏ. Nên dùng `dir TB` khi có trên 5 node nối tiếp.
 - dagre có thể kéo đường nối đi sau một node khác. Xem ảnh sau khi thêm diagram nhiều quan hệ, và đổi hướng hoặc bớt node nếu bị.
 - Icon trong frontmatter phải là tên chính của lucide. Tên cũ như `History`, `ShieldAlert` không báo lỗi mà chỉ mất icon.

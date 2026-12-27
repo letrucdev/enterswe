@@ -2,7 +2,7 @@ import { Sidebar } from '@/components/shell/sidebar';
 import { TopNav } from '@/components/shell/top-nav';
 import { baseOptions } from '@/lib/layout.shared';
 import { source } from '@/lib/source';
-import { DocsLayout } from 'fumadocs-ui/layouts/docs';
+import { DocsLayout } from '@/components/ai/layout';
 import { SidebarProvider, SidebarTrigger, useSidebar } from 'fumadocs-ui/layouts/docs/slots/sidebar';
 
 export default function Layout({ children }: LayoutProps<'/docs'>) {

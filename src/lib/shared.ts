@@ -3,10 +3,10 @@ import { createGetUrl } from 'fumadocs-core/source';
 export const appName = 'Spring Training';
 export const appDescription =
   'Lộ trình Java Spring Boot từ Fresher đến Senior, học theo Spec Driven Development.';
-/** For URLs that do not go through the Link of Next.js, which adds it by itself. */
-export const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
 export const docsRoute = '/docs';
 export const docsImageRoute = '/og/docs';
+const docsMarkdownRoute = '/llms.mdx';
+const docsSourceUrl = 'https://github.com/letrucdev/spring-training/blob/main/content/docs';
 
 export const navLinks = [
   { text: 'Bắt đầu', href: '/docs', match: 'root' },
@@ -23,4 +23,12 @@ export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
   const segments = [...page.slugs, 'image.png'];
 
   return { segments, url: getImageUrl(segments, page.locale) };
+}
+
+export function getPageMarkdownUrl(page: { url: string }) {
+  return `${docsMarkdownRoute}${page.url}.md`;
+}
+
+export function getPageGithubUrl(page: { path: string }) {
+  return `${docsSourceUrl}/${encodeURI(page.path)}`;
 }
