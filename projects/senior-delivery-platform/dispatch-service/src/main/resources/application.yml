@@ -1,0 +1,86 @@
+spring:
+  application:
+    name: dispatch-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5438/dispatch}
+    username: ${DB_USERNAME:delivery}
+    password: ${DB_PASSWORD:delivery}
+    hikari:
+      maximum-pool-size: ${DB_POOL:10}
+      # Fail in time to answer the client instead of queueing for the default 30 seconds.
+      connection-timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # A broker that is away must not hold the relay for the default two minutes.
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    consumer:
+      group-id: dispatch-service
+      auto-offset-reset: earliest
+    listener:
+      observation-enabled: true
+      missing-topics-fatal: false
+    admin:
+      fail-fast: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER:http://localhost:9000}
+          audiences: delivery
+  grpc:
+    server:
+      port: ${GRPC_PORT:9090}
+      # Kubernetes asks the HTTP port. Everything else on this port needs a token.
+      health:
+        enabled: false
+      reflection:
+        enabled: false
+      shutdown:
+        grace-period: 20s
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8082}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      slo:
+        # One bucket edge must be the limit of the SLO, or the share of fast requests cannot be counted.
+        http.server.requests: 100ms,300ms,500ms,1s,3s
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+    export:
+      otlp:
+        enabled: ${OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+dispatch:
+  zones: HOAN_KIEM, CAU_GIAY, LONG_BIEN
