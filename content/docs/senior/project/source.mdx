@@ -26,6 +26,16 @@ icon: FileCode
 
 Hoàn tiền được chặn hai lớp: chỉ một câu `UPDATE` rời được khỏi `CANCELLING`, và sổ ví chỉ nhận `refund:42` một lần.
 
+## Message không vượt nhau, không bị bỏ oan
+
+<include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/messaging/OutboxRelay.java#rounds</include>
+
+Gửi cả lô một lúc thì nhanh, nhưng message đầu có thể thất bại trong khi message sau **của cùng một đơn** vẫn tới. Lần gửi lại sẽ đưa "đã lấy hàng" tới sau "đã giao". Vì vậy mỗi vòng chỉ có một message cho mỗi khóa.
+
+<include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/messaging/MessagingAutoConfiguration.java#errors</include>
+
+Bên nhận phân biệt hai kiểu thất bại. Message hỏng thì chuyển sang dead letter để message sau đi tiếp. Database tạm mất thì message nào cũng thất bại, nên đợi. Bỏ message vào dead letter lúc đó nghĩa là một khách không được hoàn tiền vì database nghỉ 30 giây.
+
 ## Giao việc cho tài xế
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/Jobs.java#assign</include>
@@ -70,7 +80,7 @@ Gateway gửi lại **một** lần khi kết nối đứt, vì một pod có th
 
 ## Chuyển đổi khi đang có tải
 
-`MigrationUnderTrafficIT` đi qua đủ bốn bước với các service thật, trong khi 6 khách đặt và theo dõi đơn, 12 tài xế giao hàng, không ai dừng lại. Kết quả một lần chạy: khoảng 1.280 request của khách, 427 đơn, không lỗi nào và không mất đơn nào.
+`MigrationUnderTrafficIT` đi qua đủ các bước với các service thật, trong khi 6 khách đặt và theo dõi đơn, 12 tài xế giao hàng, không ai dừng lại. Kết quả một lần chạy: khoảng 1.280 request của khách, 427 đơn, không lỗi nào và không mất đơn nào.
 
 Nó tìm ra những lỗi mà không test nào khác thấy:
 

@@ -48,13 +48,13 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
-| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 105 ở `senior-delivery-platform`, 56 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng; chạy hệ thống Senior bằng tay theo README cùng `middle-idp` |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng; chạy hệ thống Senior bằng tay theo README cùng `middle-idp` |
 | Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, các dự án Middle và Senior bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, manifest trên một cluster thật, quy tắc cảnh báo bằng `promtool`, vì máy đã dùng không có Docker và repo chưa có remote |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Chủ dự án duyệt Senior. Nội dung nằm ở branch `feat/senior-content`, chưa merge vào `main`.
+1. Chủ dự án duyệt Senior. Nội dung nằm ở branch `feat/senior-content`, chưa merge vào `main`. Branch đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (cần `promtool`).
 2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior, Middle và Senior, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
 3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
 4. Cả bốn level đã có nội dung. Việc sau đó do chủ dự án quyết định, ví dụ deploy site.
@@ -76,6 +76,10 @@ Những điều đã kiểm chứng bằng thử nghiệm khi làm Middle, trái
 - Gatling cần `shareConnections()` trên Windows, nếu không thì hết cổng mạng ở khoảng 1.000 request mỗi giây.
 
 Khi làm Senior:
+
+- Đổi một migration đã có thì Flyway từ chối database test cũ vì sai checksum. Tạo lại các database `*_test` trước khi chạy.
+- `application.yml` chỉ chạy `db/migration`. `db/contract` cần `FLYWAY_LOCATIONS`, và biến đó phải giữ lại về sau. Bỏ biến ra ngay sau V10 vẫn khởi động được, vì Flyway coi V9 và V10 là migration "tương lai".
+- Gửi cả lô vào Kafka rồi mới đợi thì message sau có thể tới dù message trước cùng khóa đã hết hạn, kể cả khi producer là idempotent. `OutboxRelay` gửi theo vòng, mỗi khóa một message.
 
 - `-DskipTests` không bỏ qua integration test ở bản Failsafe đang dùng. Cần thêm `-DskipITs`.
 - Không build lẻ được một module của `senior-delivery-platform`. Luôn thêm `-am`.

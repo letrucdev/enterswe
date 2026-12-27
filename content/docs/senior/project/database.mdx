@@ -18,7 +18,7 @@ entity entry "wallet_entry"
 | PK id : bigint
 | FK customer_id : varchar(64)
 | -- amount : bigint
-| UQ reference : varchar(80)
+| UQ customer_id, reference : varchar(80)
 entity d "delivery"
 | PK id : bigint
 | UQ code : varchar(32)
@@ -31,6 +31,7 @@ entity d "delivery"
 | -- courier_id : varchar(64)
 | -- courier_name : varchar(100)
 | -- version : bigint
+| -- cancelling_at : timestamptz
 | -- created_at : timestamptz
 zone ||--o{ d : giá của
 wallet ||--o{ entry : gồm
@@ -82,7 +83,7 @@ courier ||--o{ job : giữ
 | BR-01 Ví không âm | `ck_wallet_balance` |
 | BR-02 Một khóa, một đơn | `uq_delivery_key` |
 | BR-05 Mỗi tài xế một đơn | `uq_job_active_courier`, là index duy nhất có `WHERE` |
-| BR-08 Hoàn đúng một lần | `uq_wallet_entry_reference`, với giá trị `refund:42` |
+| BR-08 Hoàn đúng một lần | `uq_wallet_entry_reference` trên khách và giá trị `refund:42` |
 
 Quy tắc trải qua hai database thì không constraint nào giữ được. Đó là việc của saga.
 
@@ -98,6 +99,6 @@ Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **M�
 
 ## Đường đi: thu gọn
 
-Hai file này nằm ở thư mục khác, `db/contract`. Chúng chỉ chạy khi không còn bản nào dùng phần chuyển tiếp.
+Hai file này nằm ở thư mục khác, `db/contract`. Mặc định chúng **không** chạy. Người vận hành bật chúng bằng `FLYWAY_LOCATIONS` ở một lần triển khai riêng, khi không còn bản nào dùng phần chuyển tiếp. Nếu mặc định là chạy thì pod mới đầu tiên của một rolling update đã xóa bảng, trong khi các pod cũ vẫn đang đọc.
 
 <include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/contract/V10__drop_courier.sql</include>
