@@ -41,7 +41,7 @@ public class AppointmentService {
         this.clock = clock;
     }
 
-    // region book
+    // #region book
     @Transactional
     public AppointmentResponse book(CurrentUser patient, BookingRequest request) {
         TimeSlot slot = requireBookableSlot(request.slotId());
@@ -61,7 +61,7 @@ public class AppointmentService {
         }
         return slot;
     }
-    // endregion book
+    // #endregion book
 
     @Transactional
     public AppointmentResponse cancel(CurrentUser user, Long id) {
@@ -100,7 +100,7 @@ public class AppointmentService {
                 .map(AppointmentResponse::of));
     }
 
-    // region visible
+    // #region visible
     /** Someone else's appointment gives the same answer as a missing one, so ids cannot be probed. */
     private Appointment requireVisible(CurrentUser user, Long id) {
         Specification<Appointment> withId = (root, query, cb) -> cb.equal(root.get("id"), id);
@@ -108,5 +108,5 @@ public class AppointmentService {
                 .findOne(AppointmentAccess.visibleTo(user).and(withId))
                 .orElseThrow(() -> new BusinessException(ErrorCode.APPOINTMENT_NOT_FOUND));
     }
-    // endregion visible
+    // #endregion visible
 }

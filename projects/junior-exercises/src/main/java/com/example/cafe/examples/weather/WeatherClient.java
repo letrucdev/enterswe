@@ -15,7 +15,7 @@ public class WeatherClient {
 
     private final RestClient client;
 
-    // region client
+    // #region client
     /** The timeouts come from {@code spring.http.clients}: the injected builder already carries them. */
     public WeatherClient(RestClient.Builder builder, @Value("${cafe.weather-url}") String url) {
         client = builder.baseUrl(url).build();
@@ -34,7 +34,7 @@ public class WeatherClient {
             return OptionalDouble.empty();
         }
     }
-    // endregion client
+    // #endregion client
 
     record Weather(double temperature) {
     }

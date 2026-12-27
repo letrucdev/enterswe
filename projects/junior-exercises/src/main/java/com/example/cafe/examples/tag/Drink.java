@@ -19,14 +19,14 @@ public class Drink {
 
     private String name;
 
-    // region tags
+    // #region tags
     @ManyToMany
     @JoinTable(
             name = "drink_tag",
             joinColumns = @JoinColumn(name = "drink_id"),
             inverseJoinColumns = @JoinColumn(name = "tag_id"))
     private Set<Tag> tags = new HashSet<>();
-    // endregion tags
+    // #endregion tags
 
     protected Drink() {
         // Required by JPA.

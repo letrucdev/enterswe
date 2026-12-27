@@ -14,7 +14,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration(proxyBeanMethods = false)
 public class KitchenSecurity {
 
-    // region chain
+    // #region chain
     @Bean
     @Order(1)
     SecurityFilterChain kitchen(HttpSecurity http) throws Exception {
@@ -29,5 +29,5 @@ public class KitchenSecurity {
                 .csrf(AbstractHttpConfigurer::disable)
                 .build();
     }
-    // endregion chain
+    // #endregion chain
 }

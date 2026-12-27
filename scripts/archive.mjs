@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 
 const OUTPUT_DIR = 'public/downloads';
-const PROJECTS = ['fresher-library-api', 'fresher-exercises'];
+const PROJECTS = ['fresher-library-api', 'fresher-exercises', 'junior-clinic-api', 'junior-exercises'];
 
 mkdirSync(OUTPUT_DIR, { recursive: true });
 for (const name of PROJECTS) {

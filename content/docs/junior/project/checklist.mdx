@@ -1,0 +1,66 @@
+---
+title: Nghiệm thu
+description: Bảng bằng chứng cho từng tiêu chí và danh sách kiểm tra trước khi coi là xong.
+icon: BadgeCheck
+---
+
+## Tiêu chí và bằng chứng
+
+Cột bằng chứng là test trong source mẫu. Thay bằng test của bạn khi tự nghiệm thu.
+
+| Tiêu chí | Kiểm tra | Bằng chứng |
+|---|---|---|
+| AC-01 | Không có token: 401 | `AuthFlowIT.aRequestWithoutTokenIsRejected` |
+| AC-02 | Bệnh nhân mở khung giờ: 403 | `SlotIT.aPatientCannotOpenASlot` |
+| AC-03 | Hai người đặt cùng lúc: một 201, một 409 | `AppointmentIT.onlyOneOfTwoParallelBookingsSucceeds`, `AppointmentIT.theIndexAloneKeepsASlotFromBeingBookedTwice` |
+| AC-04 | Xem hoặc hủy lịch của người khác: 404 | `AppointmentIT.someoneElsesAppointmentLooksMissing` |
+| AC-05 | Hủy trước 13 giờ được, 11 giờ thì không | `AppointmentIT.cancellingDependsOnTheTimeLeftAndTheRole`, `AppointmentTest.aPatientCancelsUntilExactly12HoursBefore` |
+| AC-06 | Khung giờ chồng nhau: 409, đứng cạnh nhau: được | `SlotIT.slotsOfOneDoctorDoNotOverlap` |
+| AC-07 | Dùng lại refresh token: cả phiên bị hủy | `AuthFlowIT.reusingARefreshTokenEndsTheSession` |
+| AC-08 | Hai tiến trình nhắc cùng lúc: mỗi lịch một lần | `ReminderJobIT.aSecondJobSkipsWhatTheFirstIsClaiming` |
+| AC-09 | Gửi lỗi: lần sau gửi lại | `ReminderJobIT.aFailedReminderIsSentByTheNextRun` |
+| AC-10 | Ngày tính theo giờ phòng khám | `AppointmentIT.daysAreCountedAtTheClinicNotInUtc`, `SlotPolicyTest.allowsOnlyFutureSlotsWithinOpeningHours` |
+| AC-11 | Chuyển lịch đã nhắc: được nhắc lại | `ReminderJobIT.aMovedAppointmentIsRemindedAgain` |
+
+## Quy tắc chưa nằm trong tiêu chí
+
+| Quy tắc | Bằng chứng |
+|---|---|
+| BR-01 Email không phân biệt hoa thường | `AuthFlowIT.theSameEmailInAnotherCaseIsTaken` |
+| BR-02 Mật khẩu dài hơn 72 byte | `AuthFlowIT.aPasswordOver72BytesIsInvalid` |
+| BR-03 Tự gửi vai trò khi đăng ký thì bị bỏ qua | `AuthFlowIT.aRoleSentWhileRegisteringIsIgnored`, `AuthFlowIT.onlyAReceptionistCreatesStaff` |
+| BR-04 Khung giờ ngoài giờ làm việc | `SlotIT.aSlotOutsideOpeningHoursIsRejected` |
+| BR-07 Khung giờ đã bắt đầu | `AppointmentIT.aStartedSlotCannotBeBooked` |
+| BR-09, BR-10 Lịch đã đóng, chưa tới giờ khám | `AppointmentTest.aClosedAppointmentDoesNotChange`, `AppointmentTest.aResultIsRecordedOnlyAfterTheStart` |
+| BR-14 Không xóa khung từng có lịch | `SlotIT.aDoctorDeletesOnlyTheirOwnUnusedSlots` |
+| Không lưu mật khẩu, token ở dạng đọc được | `AuthFlowIT.theDatabaseHoldsNeitherPasswordNorRefreshToken` |
+| Log không chứa email | `AuthFlowIT.aConstraintErrorDoesNotLogTheEmail` |
+| Không có N+1 | `AppointmentIT.theListNeedsTheSameNumberOfQueriesForAnyPage` |
+| Thử lại với cùng khóa, không thử lại 4xx, có timeout | `HttpReminderGatewayTest` |
+
+## Kiểm tra bằng tay
+
+Chạy ứng dụng, đăng nhập ba tài khoản, gọi lần lượt và ghi lại mã trạng thái.
+
+- [ ] Lễ tân tạo tài khoản bác sĩ: 201. Bệnh nhân làm việc đó: 403
+- [ ] Bác sĩ mở khung 09:00 đến 09:30: 201. Mở khung 09:15 đến 09:45: 409 `SLOT_OVERLAP`
+- [ ] Bệnh nhân A đặt khung đó: 201. Bệnh nhân B đặt: 409 `SLOT_TAKEN`
+- [ ] Bệnh nhân B mở lịch của A bằng mã số: 404
+- [ ] Bác sĩ ghi kết quả khi chưa tới giờ: 409 `APPOINTMENT_NOT_STARTED`
+- [ ] A hủy lịch: 200. Hủy lần nữa: 409 `APPOINTMENT_CLOSED`
+- [ ] Đổi refresh token: 200. Dùng lại token cũ: 401, và token mới cũng hỏng
+- [ ] `GET /api/v1/appointments?size=51`: 400
+- [ ] Bỏ `CLINIC_JWT_SECRET` rồi khởi động: ứng dụng dừng và nêu tên `clinic.token.secret`
+
+## Chất lượng
+
+- [ ] `mvn verify` đạt trên một bản clone mới, không cần cài database
+- [ ] Pipeline xanh, và đỏ khi bạn cố ý làm hỏng một test
+- [ ] Phá thử từng khóa và constraint: có ít nhất một test đỏ
+- [ ] Không có bí mật nào trong Git, kể cả trong lịch sử commit
+- [ ] Tìm email, token, mật khẩu trong log: không thấy
+- [ ] Container không chạy bằng `root`
+- [ ] Mỗi quyết định khác với `plan.md` đã được ghi lại
+- [ ] Giải thích được từng dòng, kể cả dòng do AI viết
+
+Đạt hết thì bạn đã xong level Junior. Xem tiếp [đề cương Middle](/docs/middle).

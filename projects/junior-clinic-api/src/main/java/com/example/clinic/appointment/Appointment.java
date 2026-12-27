@@ -61,7 +61,7 @@ public class Appointment {
         this.reason = reason;
     }
 
-    // region rules
+    // #region rules
     public void cancelByPatient(Instant now, Duration minNotice) {
         requireBooked();
         if (slot.getStartsAt().isBefore(now.plus(minNotice))) {
@@ -96,7 +96,7 @@ public class Appointment {
             throw new BusinessException(ErrorCode.APPOINTMENT_CLOSED);
         }
     }
-    // endregion rules
+    // #endregion rules
 
     public Long getId() {
         return id;

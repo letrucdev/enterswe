@@ -52,7 +52,7 @@ public class LoginSessions {
         return new RefreshToken(id, secret).toString();
     }
 
-    // region rotate
+    // #region rotate
     /** Swaps the secret in one statement, so of two parallel calls only one finds the old hash. */
     @Transactional(noRollbackFor = BusinessException.class)
     public Rotation rotate(String presented) {
@@ -77,7 +77,7 @@ public class LoginSessions {
         }
         return new Rotation(accountId.get(), new RefreshToken(token.sessionId(), newSecret).toString());
     }
-    // endregion rotate
+    // #endregion rotate
 
     public void close(String presented) {
         close(parse(presented).sessionId());

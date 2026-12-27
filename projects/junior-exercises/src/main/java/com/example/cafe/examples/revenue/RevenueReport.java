@@ -18,7 +18,7 @@ public class RevenueReport {
         this.clock = clock;
     }
 
-    // region daily
+    // #region daily
     /** Days without a sale appear too, because the list of days comes first and the sales join it. */
     public List<DailyRevenue> daily(LocalDate from, LocalDate to) {
         return jdbc.sql("""
@@ -40,7 +40,7 @@ public class RevenueReport {
                 .query(DailyRevenue.class)
                 .list();
     }
-    // endregion daily
+    // #endregion daily
 
     private OffsetDateTime startOf(LocalDate day) {
         return day.atStartOfDay(clock.getZone()).toOffsetDateTime();

@@ -32,7 +32,7 @@ public class TokenSecurity {
     static final String AUDIENCE = "cafe-app";
     static final String ROLES_CLAIM = "roles";
 
-    // region chains
+    // #region chains
     /** Trades a username and password for a token. */
     @Bean
     @Order(3)
@@ -54,9 +54,9 @@ public class TokenSecurity {
                 .oauth2ResourceServer(server -> server.jwt(jwt -> jwt.jwtAuthenticationConverter(rolesFromToken())))
                 .build();
     }
-    // endregion chains
+    // #endregion chains
 
-    // region codec
+    // #region codec
     @Bean
     JwtEncoder jwtEncoder(@Value("${cafe.token-secret}") byte[] secret) {
         return NimbusJwtEncoder.withSecretKey(key(secret)).algorithm(MacAlgorithm.HS256).build();
@@ -72,7 +72,7 @@ public class TokenSecurity {
                 lifetime, new JwtIssuerValidator(ISSUER), new JwtAudienceValidator(AUDIENCE), revoked));
         return decoder;
     }
-    // endregion codec
+    // #endregion codec
 
     private static SecretKey key(byte[] secret) {
         return new SecretKeySpec(secret, "HmacSHA256");

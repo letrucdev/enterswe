@@ -18,7 +18,7 @@ class KitchenSecurityTest {
     @Autowired
     private MockMvcTester mvc;
 
-    // region answers
+    // #region answers
     @Test
     void theMenuIsPublic() {
         assertThat(mvc.get().uri("/kitchen/menu")).hasStatusOk();
@@ -38,7 +38,7 @@ class KitchenSecurityTest {
         assertThat(mvc.delete().uri("/kitchen/tickets/1").with(httpBasic("manager", "manager-pass")))
                 .hasStatus(HttpStatus.NO_CONTENT);
     }
-    // endregion answers
+    // #endregion answers
 
     @Test
     void theControllerKnowsWhoIsCalling() {

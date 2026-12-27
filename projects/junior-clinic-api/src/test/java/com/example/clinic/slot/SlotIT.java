@@ -15,7 +15,7 @@ class SlotIT extends IntegrationTest {
                 .hasStatus(HttpStatus.FORBIDDEN);
     }
 
-    // region overlap
+    // #region overlap
     @Test
     void slotsOfOneDoctorDoNotOverlap() {
         TestUser doctor = user("doctor", Role.DOCTOR);
@@ -30,7 +30,7 @@ class SlotIT extends IntegrationTest {
         assertThat(user("other", Role.DOCTOR).post("/api/v1/slots", slot("09:15", "09:45")))
                 .hasStatus(HttpStatus.CREATED);
     }
-    // endregion overlap
+    // #endregion overlap
 
     @Test
     void aSlotOutsideOpeningHoursIsRejected() {

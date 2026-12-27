@@ -104,7 +104,7 @@ class AuthFlowIT extends IntegrationTest {
         assertThat(callWith(login)).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
-    // region reuse
+    // #region reuse
     @Test
     void reusingARefreshTokenEndsTheSession() {
         postAnonymously("/api/v1/auth/register", REGISTER);
@@ -116,7 +116,7 @@ class AuthFlowIT extends IntegrationTest {
 
         assertThat(refresh(refreshTokenOf(refreshed))).hasStatus(HttpStatus.UNAUTHORIZED);
     }
-    // endregion reuse
+    // #endregion reuse
 
     @Test
     void aSessionEndsAfterSevenDaysEvenWhenRefreshed() {

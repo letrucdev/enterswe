@@ -29,7 +29,7 @@ class TicketControllerIT extends IntegrationTest {
         logger.detachAppender(events);
     }
 
-    // region log
+    // #region log
     @Test
     void theLogLineCarriesTheIdFromTheResponse() {
         MvcTestResult result = mvc.post().uri("/tickets/42/print").exchange();
@@ -41,7 +41,7 @@ class TicketControllerIT extends IntegrationTest {
             assertThat(event.getKeyValuePairs()).singleElement().hasToString("orderId=\"42\"");
         });
     }
-    // endregion log
+    // #endregion log
 
     @Test
     void theCounterIsVisible() {

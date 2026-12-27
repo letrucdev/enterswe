@@ -1,0 +1,79 @@
+---
+title: "Bài 4: Phân quyền"
+description: Đúng vai trò chưa đủ. Phần lớn lỗi lộ dữ liệu đến từ việc quên hỏi dữ liệu này của ai.
+icon: UserCheck
+---
+
+## Lý thuyết
+
+| Kiểu | Câu hỏi | Ví dụ |
+|---|---|---|
+| Theo vai trò (RBAC) | Người này là ai trong tổ chức? | Quản lý được xóa đánh giá |
+| Theo quyền sở hữu | Dữ liệu này có phải của họ không? | Khách chỉ sửa đánh giá của mình |
+
+Một ứng dụng thật cần cả hai. Lỗi phổ biến nhất là chỉ kiểm tra vai trò: khách A đăng nhập đúng, có vai trò khách, rồi đổi số trong `/gift-cards/7` thành `/gift-cards/8` và xem được thẻ của khách B. OWASP xếp nhóm lỗi này, broken access control, ở vị trí số một trong Top 10:2025.
+
+## Cơ chế hoạt động
+
+Kiểm tra vai trò không cần dữ liệu, nên làm được ngay ở filter hoặc ở đầu method. Kiểm tra sở hữu thì phải biết dữ liệu của ai, nên cần tra database. Có hai chỗ để làm:
+
+<Uml kind="flow" title="Hai chỗ kiểm tra chủ sở hữu" caption="Cách bên phải khó quên hơn, vì không có dữ liệu nào được đọc ra trước khi kiểm tra." code={`
+dir TB
+start s
+decision how "Kiểm tra ở đâu?"
+action pre "Trước method: @PreAuthorize gọi bean kiểm tra"
+action q "Trong truy vấn: WHERE code = ? AND owner = ?"
+action deny "403 Forbidden"
+action none "Không có dòng nào: 404"
+s -> how
+how -> pre : theo hành động
+how -> q : theo dữ liệu
+pre -> deny : không phải chủ
+q -> none : không phải chủ
+`} />
+
+| | `@PreAuthorize` | Điều kiện trong truy vấn |
+|---|---|---|
+| Hợp với | Hành động có tên: sửa, xóa, duyệt | Đọc một dòng, đọc danh sách |
+| Trả lời khi không được phép | 403 | 404, không lộ dữ liệu có tồn tại hay không |
+| Với danh sách | Không dùng được | Lọc ngay trong SQL |
+
+Trả 403 cho dữ liệu của người khác là đã nói với họ rằng dữ liệu đó có thật. Khi mã là số tăng dần, người ta đếm được bạn có bao nhiêu khách. Vì thế nên trả 404.
+
+## Giải thích code
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/review/ReviewService.java#rules</include>
+
+- `@PreAuthorize` cũng chạy qua proxy, nên có đúng nhược điểm của `@Transactional`: gọi `this.delete()` trong cùng class thì **không được kiểm tra**.
+- Cần `@EnableMethodSecurity`. Quên bật thì annotation nằm đó mà không có tác dụng, và không có cảnh báo nào.
+- `#id` là tham số của method, `@reviewAccess` là một bean:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/review/ReviewAccess.java</include>
+
+Quản lý xóa được nhưng không sửa được lời của khách. Test nói rõ cả điều được phép và điều bị cấm:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/review/ReviewServiceIT.java#rules</include>
+
+`@WithMockUser` đặt sẵn một người dùng vào `SecurityContext`, nhờ đó test được service mà không cần đăng nhập.
+
+## Thực hành
+
+<Exercise title="Thẻ quà tặng">
+Viết `GiftCardService` trên bảng `gift_card`:
+
+- Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ.
+- Thu ngân (vai trò `CASHIER`) thấy mọi thẻ.
+- Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**.
+- Chưa đăng nhập thì không gọi được gì.
+
+<Hint title="Gợi ý 1">Khách và thu ngân cần hai câu truy vấn khác nhau. Đừng đọc hết rồi lọc bằng Java.</Hint>
+<Hint title="Gợi ý 2">`@PreAuthorize` đặt trên class áp dụng cho mọi method của nó.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/giftcard/GiftCardService.java</include>
+
+- `find` trả `Optional` rỗng cho cả hai trường hợp, nên controller chỉ có một nhánh 404.
+- Việc chọn phạm vi nằm ở một method `seesEverything`. Khi thêm vai trò mới thì chỉ sửa một chỗ.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/giftcard/GiftCardServiceIT.java</include>
+</Solution>
+</Exercise>

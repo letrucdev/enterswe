@@ -19,7 +19,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
-    // region constraints
+    // #region constraints
     /** Two parallel requests can both pass the check in a service. The constraint then names the rule. */
     private static final Map<String, ErrorCode> CODE_BY_CONSTRAINT = Map.of(
             "uq_account_email", ErrorCode.EMAIL_EXISTS,
@@ -46,7 +46,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         }
         return "unknown";
     }
-    // endregion constraints
+    // #endregion constraints
 
     @ExceptionHandler(BusinessException.class)
     ResponseEntity<ProblemDetail> handleBusiness(BusinessException ex) {

@@ -64,7 +64,7 @@ class AppointmentIT extends IntegrationTest {
         assertFailsWith("SLOT_STARTED", patient.post(APPOINTMENTS, booking(slot)));
     }
 
-    // region race
+    // #region race
     @Test
     void onlyOneOfTwoParallelBookingsSucceeds() throws Exception {
         Long slot = openSlot(doctor, TOMORROW, "09:00", "09:30");
@@ -99,9 +99,9 @@ class AppointmentIT extends IntegrationTest {
                         () -> jdbc.sql("UPDATE appointment SET slot_id = ? WHERE id = ?").params(slot, moving).update())
                 .hasMessageContaining("uq_appointment_active_slot");
     }
-    // endregion race
+    // #endregion race
 
-    // region ownership
+    // #region ownership
     @Test
     void someoneElsesAppointmentLooksMissing() {
         Long id = book(patient, openSlot(doctor, TOMORROW, "09:00", "09:30"));
@@ -116,7 +116,7 @@ class AppointmentIT extends IntegrationTest {
         assertThat(doctor.get(APPOINTMENTS + "/" + id)).hasStatusOk();
         assertThat(receptionist.get(APPOINTMENTS + "/" + id)).hasStatusOk();
     }
-    // endregion ownership
+    // #endregion ownership
 
     @Test
     void theListShowsOnlyWhatTheUserMaySee() {
@@ -197,7 +197,7 @@ class AppointmentIT extends IntegrationTest {
         assertFailsWith("APPOINTMENT_CLOSED", receptionist.post(APPOINTMENTS + "/" + id + "/cancel", ""));
     }
 
-    // region version
+    // #region version
     @Test
     void aStaleCopyCannotOverwriteANewerOne() {
         Long id = book(patient, openSlot(doctor, TOMORROW, "09:00", "09:30"));
@@ -209,7 +209,7 @@ class AppointmentIT extends IntegrationTest {
                 }))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     }
-    // endregion version
+    // #endregion version
 
     private static void assertFailsWith(String code, MvcTestResult result) {
         assertThat(result)

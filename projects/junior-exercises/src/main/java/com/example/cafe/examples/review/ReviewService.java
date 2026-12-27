@@ -13,7 +13,7 @@ public class ReviewService {
         this.reviews = reviews;
     }
 
-    // region rules
+    // #region rules
     /** Only the author may change the words. Not even the manager. */
     @PreAuthorize("@reviewAccess.isAuthor(#id, authentication)")
     @Transactional
@@ -26,5 +26,5 @@ public class ReviewService {
     public void delete(Long id) {
         reviews.deleteById(id);
     }
-    // endregion rules
+    // #endregion rules
 }

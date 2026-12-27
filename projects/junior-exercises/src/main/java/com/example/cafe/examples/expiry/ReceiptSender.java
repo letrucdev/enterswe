@@ -11,12 +11,12 @@ public class ReceiptSender {
 
     private static final Logger log = LoggerFactory.getLogger(ReceiptSender.class);
 
-    // region async
+    // #region async
     /** Runs on another thread, and only once the payment is committed. */
     @Async
     @TransactionalEventListener
     public void send(SalePaid event) {
         log.info("Receipt for sale {} sent by {}", event.saleId(), Thread.currentThread().getName());
     }
-    // endregion async
+    // #endregion async
 }

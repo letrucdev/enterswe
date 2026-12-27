@@ -17,7 +17,7 @@ class TopUpIT extends IntegrationTest {
         jdbc.sql("INSERT INTO gift_card (code, owner, balance) VALUES ('THE-1', 'an', 50000)").update();
     }
 
-    // region repeat
+    // #region repeat
     @Test
     void theSameKeyAddsTheMoneyOnce() throws Exception {
         UUID key = UUID.randomUUID();
@@ -31,7 +31,7 @@ class TopUpIT extends IntegrationTest {
                 .isEqualTo(150_000));
         assertThat(balance()).isEqualTo(150_000);
     }
-    // endregion repeat
+    // #endregion repeat
 
     @Test
     void anotherKeyAddsTheMoneyAgain() {

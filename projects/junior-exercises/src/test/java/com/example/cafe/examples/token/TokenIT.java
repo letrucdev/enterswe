@@ -21,7 +21,7 @@ class TokenIT extends IntegrationTest {
                 .hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
-    // region tamper
+    // #region tamper
     @Test
     void aChangedPayloadBreaksTheSignature() throws Exception {
         String[] parts = login().split("\\.");
@@ -31,7 +31,7 @@ class TokenIT extends IntegrationTest {
 
         assertThat(myShift(String.join(".", parts))).hasStatus(HttpStatus.UNAUTHORIZED);
     }
-    // endregion tamper
+    // #endregion tamper
 
     @Test
     void aTokenExpires() throws Exception {

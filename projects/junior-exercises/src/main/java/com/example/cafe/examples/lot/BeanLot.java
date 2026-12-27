@@ -10,19 +10,19 @@ import jakarta.persistence.Version;
 @Entity
 public class BeanLot {
 
-    // region id
+    // #region id
     /** Hibernate takes 50 ids at a time from the sequence, so it can send the inserts as one batch. */
     @Id
     @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "bean_lot_seq")
     @SequenceGenerator(name = "bean_lot_seq", sequenceName = "bean_lot_seq", allocationSize = 50)
     private Long id;
-    // endregion id
+    // #endregion id
 
     private String origin;
 
     private int grams;
 
-    // region version
+    // #region version
     @Version
     private int version;
 
@@ -32,7 +32,7 @@ public class BeanLot {
         }
         grams -= amount;
     }
-    // endregion version
+    // #endregion version
 
     protected BeanLot() {
         // Required by JPA.

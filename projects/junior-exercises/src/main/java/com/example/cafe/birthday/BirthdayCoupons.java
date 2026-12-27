@@ -20,7 +20,7 @@ public class BirthdayCoupons {
         this.lastRun = clock.instant();
     }
 
-    // region give
+    // #region give
     /** The primary key (customer_id, year) decides who already has a coupon, not a check in Java. */
     @Scheduled(cron = "${cafe.birthday-cron}", zone = "${cafe.time-zone}")
     public int giveToday() {
@@ -39,7 +39,7 @@ public class BirthdayCoupons {
         lastRun = clock.instant();
         return given;
     }
-    // endregion give
+    // #endregion give
 
     public Instant lastRun() {
         return lastRun;

@@ -13,7 +13,7 @@ import org.springframework.boot.restclient.test.autoconfigure.RestClientTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 
-// region test
+// #region test
 @RestClientTest({WeatherClient.class, DrinkSuggestion.class})
 class WeatherClientTest {
 
@@ -42,4 +42,4 @@ class WeatherClientTest {
         assertThat(suggestion.forCity("Vinh")).isEqualTo("Cà phê sữa");
     }
 }
-// endregion test
+// #endregion test

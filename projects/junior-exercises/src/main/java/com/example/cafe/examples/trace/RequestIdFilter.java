@@ -16,7 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestIdFilter extends OncePerRequestFilter {
 
-    // region filter
+    // #region filter
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -26,5 +26,5 @@ public class RequestIdFilter extends OncePerRequestFilter {
             chain.doFilter(request, response);
         }
     }
-    // endregion filter
+    // #endregion filter
 }

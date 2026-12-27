@@ -23,12 +23,12 @@ public class TicketController {
                 .register(meters);
     }
 
-    // region log
+    // #region log
     @PostMapping("/tickets/{orderId}/print")
     @ResponseStatus(HttpStatus.ACCEPTED)
     void print(@PathVariable long orderId) {
         printed.increment();
         log.atInfo().addKeyValue("orderId", orderId).log("Ticket printed");
     }
-    // endregion log
+    // #endregion log
 }

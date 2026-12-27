@@ -16,7 +16,7 @@ public class TopUpService {
         this.jdbc = jdbc;
     }
 
-    // region topup
+    // #region topup
     @Transactional
     public TopUpReceipt topUp(UUID key, TopUpRequest request) {
         // A second request with this key waits here until the first one commits, then inserts nothing.
@@ -53,5 +53,5 @@ public class TopUpService {
         }
         return first;
     }
-    // endregion topup
+    // #endregion topup
 }

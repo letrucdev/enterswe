@@ -17,7 +17,7 @@ class BranchControllerTest {
     @Autowired
     private MockMvcTester mvc;
 
-    // region versions
+    // #region versions
     @Test
     void aClientWithoutTheHeaderKeepsGettingVersion1() {
         assertThat(mvc.get().uri("/branches"))
@@ -38,5 +38,5 @@ class BranchControllerTest {
     void anUnknownVersionIsRejected() {
         assertThat(mvc.get().uri("/branches").header("API-Version", "9")).hasStatus(HttpStatus.BAD_REQUEST);
     }
-    // endregion versions
+    // #endregion versions
 }

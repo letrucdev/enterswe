@@ -14,12 +14,12 @@ public class RoastingService {
         this.lots = lots;
     }
 
-    // region roast
+    // #region roast
     /** Each retry starts a new transaction and reads the lot again. */
     @Retryable(includes = OptimisticLockingFailureException.class, maxRetries = 5, delay = 20, jitter = 20)
     @Transactional
     public void roast(Long lotId, int grams) {
         lots.findById(lotId).orElseThrow().take(grams);
     }
-    // endregion roast
+    // #endregion roast
 }

@@ -1,0 +1,82 @@
+---
+title: Package và class
+description: Chia package theo chức năng, và một chỗ duy nhất quyết định ai thấy lịch nào.
+icon: Boxes
+---
+
+## Package
+
+Dự án Fresher chia theo tầng: `web`, `service`, `repository`. Ở đây có năm chức năng. Chia theo tầng thì sửa một chức năng phải mở năm package. Chia theo chức năng thì chỉ mở một.
+
+<Uml kind="package" title="com.example.clinic" caption="Mũi tên nghĩa là phụ thuộc vào. Package reminder đứng riêng. Các package dùng chung error, common và config không vẽ." code={`
+dir TB
+package reminder "reminder"
+| nhận việc, gửi lời nhắc
+package appointment "appointment"
+| đặt, hủy, chuyển, ghi kết quả
+package slot "slot"
+| khung giờ của bác sĩ
+package auth "auth"
+| đăng nhập, token, filter chain
+package account "account"
+| người dùng, vai trò
+appointment ..> slot
+appointment ..> auth
+appointment ..> account
+slot ..> auth
+slot ..> account
+auth ..> account
+`} />
+
+| Package | Chịu trách nhiệm | Không làm |
+|---|---|---|
+| `account` | Tài khoản, vai trò, băm mật khẩu | Phát token |
+| `auth` | Đổi mật khẩu lấy token, `SecurityFilterChain` | Biết về lịch khám |
+| `slot` | BR-04, BR-05, BR-14 | Biết ai đã đặt |
+| `appointment` | BR-06 đến BR-11 | Gửi tin nhắn |
+| `reminder` | BR-12 | Đổi trạng thái lịch |
+
+Hai chỗ phụ thuộc không hiện thành `import`. `reminder` đọc và sửa bảng `appointment` bằng SQL. Còn câu tìm khung trống trong `slot` có nhắc tới `Appointment` bên trong chuỗi JPQL, vì khung trống nghĩa là khung không có lịch còn hiệu lực.
+
+## Class của phần lịch khám
+
+<Uml kind="class" title="Lịch khám" caption="Service chỉ lấy được lịch qua AppointmentAccess, còn Appointment tự giữ quy tắc của mình." code={`
+dir TB
+class ctl "AppointmentController" <<boundary>>
+| + book(token, BookingRequest)
+| + cancel(token, id)
+| + move(token, id, MoveRequest)
+| + complete(token, id, ResultRequest)
+class svc "AppointmentService" <<service>>
+| - policy : AppointmentPolicy
+| - clock : Clock
+| ---
+| - requireVisible(user, id) : Appointment
+class access "AppointmentAccess"
+| + visibleTo(user) : Specification
+interface repo "AppointmentRepository" <<repository>>
+class app "Appointment" <<entity>>
+| - status : AppointmentStatus
+| - remindedAt : Instant
+| - version : int
+| ---
+| + cancelByPatient(now, minNotice)
+| + cancelByReceptionist()
+| + moveTo(newSlot)
+| + complete(note, now)
+class slot "TimeSlot" <<entity>>
+| - startsAt : Instant
+| - endsAt : Instant
+class acc "Account" <<entity>>
+| - email : String
+| - role : Role
+ctl -> svc
+svc -> access
+svc -> repo
+repo ..> app
+app "0..*" -> "1" slot
+app "0..*" -> "1" acc : bệnh nhân
+slot "0..*" -> "1" acc : bác sĩ
+`} />
+
+Quyền chia làm hai nửa. *Vai trò* đặt ở controller bằng `@PreAuthorize`, vì chỉ cần nhìn token. *Phạm vi dữ liệu* đặt trong truy vấn, vì cần nhìn vào dòng.

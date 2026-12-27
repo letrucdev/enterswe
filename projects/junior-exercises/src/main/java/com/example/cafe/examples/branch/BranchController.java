@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/branches")
 public class BranchController {
 
-    // region versions
+    // #region versions
     /** Old clients read the address as one text. */
     @GetMapping(version = "1")
     List<BranchV1> listV1() {
@@ -20,7 +20,7 @@ public class BranchController {
     List<BranchV2> listV2() {
         return List.of(new BranchV2("Quận 1", new Address("12 Lê Lợi", "Quận 1")));
     }
-    // endregion versions
+    // #endregion versions
 
     record BranchV1(String name, String address) {
     }

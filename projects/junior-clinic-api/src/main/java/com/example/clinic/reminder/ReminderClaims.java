@@ -23,7 +23,7 @@ public class ReminderClaims {
         this.clock = clock;
     }
 
-    // region claim
+    // #region claim
     /**
      * Marks the reminders of tomorrow as sent and returns them. SKIP LOCKED lets a second instance take other rows
      * instead of waiting. The version changes too, so an entity loaded earlier cannot write the old value back.
@@ -60,7 +60,7 @@ public class ReminderClaims {
                         row.getObject("starts_at", OffsetDateTime.class).toInstant()))
                 .list();
     }
-    // endregion claim
+    // #endregion claim
 
     /** Gives a failed reminder back to the next run, unless the appointment changed in the meantime. */
     public void release(Reminder reminder) {

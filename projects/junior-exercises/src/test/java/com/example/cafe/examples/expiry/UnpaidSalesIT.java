@@ -17,7 +17,7 @@ class UnpaidSalesIT extends IntegrationTest {
     @Autowired
     private UnpaidSales sales;
 
-    // region expire
+    // #region expire
     @Test
     void twoRunsAtOnceExpireEachSaleOnce() throws Exception {
         insertSale("2027-03-01T07:29", "UNPAID", 30_000);
@@ -26,7 +26,7 @@ class UnpaidSalesIT extends IntegrationTest {
 
         assertThat(twice(sales::expire)).containsExactlyInAnyOrder(1, 0);
     }
-    // endregion expire
+    // #endregion expire
 
     @Test
     void theReceiptIsSentByAnotherThread(CapturedOutput output) {

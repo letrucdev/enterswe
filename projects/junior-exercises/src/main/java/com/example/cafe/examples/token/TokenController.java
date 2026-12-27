@@ -31,7 +31,7 @@ public class TokenController {
         this.clock = clock;
     }
 
-    // region issue
+    // #region issue
     @PostMapping("/token")
     String issue(Authentication user) {
         Instant now = clock.instant();
@@ -51,7 +51,7 @@ public class TokenController {
         JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
         return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
-    // endregion issue
+    // #endregion issue
 
     @GetMapping("/shifts/mine")
     String myShift(@AuthenticationPrincipal Jwt token) {

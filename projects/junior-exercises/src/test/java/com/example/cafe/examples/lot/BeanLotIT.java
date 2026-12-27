@@ -24,7 +24,7 @@ class BeanLotIT extends IntegrationTest {
     @Autowired
     private EntityManagerFactory entityManagers;
 
-    // region stale
+    // #region stale
     @Test
     void theSecondOfTwoStaleCopiesFails() {
         Long id = lots.save(new BeanLot("Cầu Đất", 1000)).getId();
@@ -38,7 +38,7 @@ class BeanLotIT extends IntegrationTest {
         assertThatThrownBy(() -> lots.save(second)).isInstanceOf(ObjectOptimisticLockingFailureException.class);
         assertThat(lots.findById(id).orElseThrow().getGrams()).isEqualTo(700);
     }
-    // endregion stale
+    // #endregion stale
 
     @Test
     void aRetryKeepsBothChanges() throws Exception {
@@ -52,7 +52,7 @@ class BeanLotIT extends IntegrationTest {
         assertThat(lots.findById(id).orElseThrow().getGrams()).isEqualTo(400);
     }
 
-    // region batch
+    // #region batch
     @Test
     void fiftyInsertsBecomeOneBatch() {
         Statistics statistics = entityManagers.unwrap(SessionFactory.class).getStatistics();
@@ -64,7 +64,7 @@ class BeanLotIT extends IntegrationTest {
         // A few calls to the sequence and one INSERT, instead of 50 INSERTs.
         assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(3);
     }
-    // endregion batch
+    // #endregion batch
 
     @Test
     void summarizesByOrigin() {

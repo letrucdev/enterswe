@@ -24,7 +24,7 @@ public class UnpaidSales {
         this.clock = clock;
     }
 
-    // region expire
+    // #region expire
     /** One guarded UPDATE: running it twice, or on two servers at once, changes each sale once. */
     @Scheduled(cron = "${cafe.expire-cron}")
     public int expire() {
@@ -32,9 +32,9 @@ public class UnpaidSales {
                 .param(clock.instant().minus(PAYMENT_LIMIT).atOffset(ZoneOffset.UTC))
                 .update();
     }
-    // endregion expire
+    // #endregion expire
 
-    // region pay
+    // #region pay
     @Transactional
     public boolean pay(Long saleId) {
         boolean paid = jdbc.sql("UPDATE sale SET status = 'PAID' WHERE id = ? AND status = 'UNPAID'")
@@ -46,5 +46,5 @@ public class UnpaidSales {
         }
         return paid;
     }
-    // endregion pay
+    // #endregion pay
 }

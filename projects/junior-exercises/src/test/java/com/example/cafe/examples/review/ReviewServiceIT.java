@@ -25,7 +25,7 @@ class ReviewServiceIT extends IntegrationTest {
         id = reviews.save(new Review("an", "Ngon")).getId();
     }
 
-    // region rules
+    // #region rules
     @Test
     @WithMockUser("an")
     void theAuthorRewritesAReview() {
@@ -50,5 +50,5 @@ class ReviewServiceIT extends IntegrationTest {
         assertThatThrownBy(() -> service.rewrite(id, "Dở")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.delete(id)).isInstanceOf(AccessDeniedException.class);
     }
-    // endregion rules
+    // #endregion rules
 }

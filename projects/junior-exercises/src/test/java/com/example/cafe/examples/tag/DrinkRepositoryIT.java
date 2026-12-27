@@ -11,7 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.context.annotation.Import;
 
-// region slice
+// #region slice
 /** Starts only JPA, Flyway and the database. Each test runs in a transaction that is rolled back. */
 @DataJpaTest
 @Import(TestcontainersConfiguration.class)
@@ -40,4 +40,4 @@ class DrinkRepositoryIT {
                 .containsExactly("Trà đào");
     }
 }
-// endregion slice
+// #endregion slice

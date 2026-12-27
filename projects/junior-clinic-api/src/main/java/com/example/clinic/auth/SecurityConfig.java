@@ -37,7 +37,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 public class SecurityConfig {
 
-    // region chain
+    // #region chain
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http) throws Exception {
         return http
@@ -62,9 +62,9 @@ public class SecurityConfig {
         converter.setJwtGrantedAuthoritiesConverter(roles);
         return converter;
     }
-    // endregion chain
+    // #endregion chain
 
-    // region jwt
+    // #region jwt
     @Bean
     JwtEncoder jwtEncoder(TokenProperties properties) {
         return NimbusJwtEncoder.withSecretKey(properties.signingKey()).algorithm(MacAlgorithm.HS256).build();
@@ -82,9 +82,9 @@ public class SecurityConfig {
                 lifetime, new JwtIssuerValidator(properties.issuer()), new JwtAudienceValidator(properties.audience())));
         return decoder;
     }
-    // endregion jwt
+    // #endregion jwt
 
-    // region password
+    // #region password
     @Bean
     PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
@@ -103,5 +103,5 @@ public class SecurityConfig {
         provider.setPasswordEncoder(passwords);
         return new ProviderManager(provider);
     }
-    // endregion password
+    // #endregion password
 }
