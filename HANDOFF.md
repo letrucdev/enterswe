@@ -80,7 +80,6 @@ Khi làm Senior:
 - Đổi một migration đã có thì Flyway từ chối database test cũ vì sai checksum. Tạo lại các database `*_test` trước khi chạy.
 - `application.yml` chỉ chạy `db/migration`. `db/contract` cần `FLYWAY_LOCATIONS`, và biến đó phải giữ lại về sau. Bỏ biến ra ngay sau V10 vẫn khởi động được, vì Flyway coi V9 và V10 là migration "tương lai".
 - Gửi cả lô vào Kafka rồi mới đợi thì message sau có thể tới dù message trước cùng khóa đã hết hạn, kể cả khi producer là idempotent. `OutboxRelay` gửi theo vòng, mỗi khóa một message.
-
 - `-DskipTests` không bỏ qua integration test ở bản Failsafe đang dùng. Cần thêm `-DskipITs`.
 - Không build lẻ được một module của `senior-delivery-platform`. Luôn thêm `-am`.
 - Không dùng `mvn -T` với `senior-delivery-platform`: các module cùng dùng thư mục `pacts`, contract test có thể hỏng ngẫu nhiên.
