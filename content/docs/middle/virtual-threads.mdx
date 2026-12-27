@@ -18,19 +18,19 @@ Một thread thông thường gắn với một thread của hệ điều hành 
 
 ## Cơ chế hoạt động
 
-<Uml kind="flow" title="Chờ mà không giữ thread" caption="Vài thread thật đủ cho hàng nghìn virtual thread, miễn là chúng chủ yếu ngồi chờ." code={`
-dir LR
-action v1 "Virtual thread 1"
-| chạy
-action w "Chờ database"
-| rời khỏi thread thật
-component c "Thread thật"
-action v2 "Virtual thread 2"
-| chạy
-v1 -> c : dùng
-v1 -> w : gọi SQL
-w -> v2 : nhường chỗ
-v2 -> c : dùng
+<Uml kind="sequence" title="Chờ mà không giữ thread" caption="Trong lúc virtual thread 1 chờ, thread thật chạy virtual thread 2. Vài thread thật đủ cho hàng nghìn virtual thread." code={`
+control c "Thread thật"
+participant v1 "Virtual thread 1"
+participant v2 "Virtual thread 2"
+db pg "Database"
+c -> v1 : chạy
+v1 ->> pg : gọi SQL
+v1 --> c : chờ, nhả thread thật
+c -> v2 : chạy
+v2 --> c : xong
+pg ->> v1 : có kết quả
+c -> v1 : chạy tiếp
+v1 --> c : xong
 `} />
 
 Trong Spring Boot chỉ cần một dòng: `spring.threads.virtual.enabled=true`. Request HTTP, `@Async`, `@Scheduled` và consumer của Kafka đều chạy trên virtual thread.
