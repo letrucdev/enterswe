@@ -30,7 +30,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 - **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
-- **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử bằng model giả lập, chưa thử với model thật.
+- **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
 - **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
@@ -71,7 +71,8 @@ Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Ver
 - Dự án Vercel `spring-training` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview (phải đăng nhập Vercel mới xem được).
 - Remote dùng host SSH riêng nên `vercel git connect` báo lỗi trong thư mục này. Chạy nó từ thư mục khác, kèm `--project` và URL HTTPS.
 - Rule "Limit Ask AI per IP" (10 request mỗi phút cho `POST /api/chat`) đã áp dụng. Xem bằng `vercel firewall rules list --expand`.
-- Chưa làm: đặt `OPENROUTER_API_KEY` trên Vercel, và tắt site cũ ở https://letrucdev.github.io/spring-training/.
+- `OPENROUTER_API_KEY` mới đặt cho Production. Preview chưa có key nên chat ở đó báo chưa cấu hình.
+- Chưa làm: tắt site cũ ở https://letrucdev.github.io/spring-training/.
 
 Máy không có Docker thì chạy test bằng:
 
