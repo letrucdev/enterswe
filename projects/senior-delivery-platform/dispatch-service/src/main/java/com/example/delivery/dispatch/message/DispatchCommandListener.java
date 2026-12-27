@@ -1,6 +1,6 @@
 package com.example.delivery.dispatch.message;
 
-import com.example.delivery.dispatch.Jobs;
+import com.example.delivery.dispatch.JobService;
 import com.example.delivery.dispatch.message.DispatchCommand.CourierHandedOver;
 import com.example.delivery.dispatch.message.DispatchCommand.DispatchCancelled;
 import com.example.delivery.dispatch.message.DispatchCommand.DispatchRequested;
@@ -22,9 +22,9 @@ public class DispatchCommandListener {
 
     private final Inbox inbox;
     private final JsonMapper json;
-    private final Jobs jobs;
+    private final JobService jobs;
 
-    DispatchCommandListener(Inbox inbox, JsonMapper json, Jobs jobs) {
+    DispatchCommandListener(Inbox inbox, JsonMapper json, JobService jobs) {
         this.inbox = inbox;
         this.json = json;
         this.jobs = jobs;

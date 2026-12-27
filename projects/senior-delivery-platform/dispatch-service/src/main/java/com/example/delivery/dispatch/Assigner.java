@@ -9,9 +9,9 @@ public class Assigner {
 
     private static final int MAX_PER_RUN = 500;
 
-    private final Jobs jobs;
+    private final JobService jobs;
 
-    Assigner(Jobs jobs) {
+    Assigner(JobService jobs) {
         this.jobs = jobs;
     }
 

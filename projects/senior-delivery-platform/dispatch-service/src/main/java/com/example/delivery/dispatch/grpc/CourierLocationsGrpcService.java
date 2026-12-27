@@ -1,7 +1,7 @@
 package com.example.delivery.dispatch.grpc;
 
-import com.example.delivery.dispatch.Couriers;
-import com.example.delivery.dispatch.Couriers.Location;
+import com.example.delivery.dispatch.CourierService;
+import com.example.delivery.dispatch.Location;
 import com.example.delivery.dispatch.api.CourierLocationsGrpc.CourierLocationsImplBase;
 import com.example.delivery.dispatch.api.GetLocationRequest;
 import com.example.delivery.dispatch.api.GetLocationResponse;
@@ -15,9 +15,9 @@ import org.springframework.grpc.server.service.GrpcService;
 @GrpcService
 class CourierLocationsGrpcService extends CourierLocationsImplBase {
 
-    private final Couriers couriers;
+    private final CourierService couriers;
 
-    CourierLocationsGrpcService(Couriers couriers) {
+    CourierLocationsGrpcService(CourierService couriers) {
         this.couriers = couriers;
     }
 

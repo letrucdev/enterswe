@@ -7,7 +7,7 @@
 | Trao đổi bất đồng bộ | Kafka, outbox và inbox trong starter chung | Đã quen từ level Middle |
 | Trao đổi đồng bộ | gRPC | Hợp đồng chặt, có deadline sẵn |
 | Contract test | Pact | Mỗi bên nhận tự ghi điều nó cần, bên gửi kiểm tra khi build |
-| Đọc ghi database | `JdbcClient` | Mọi thay đổi trạng thái là một câu `UPDATE` có điều kiện |
+| Đọc ghi database | `JdbcClient`, không dùng JPA | Mọi thay đổi trạng thái là một câu `UPDATE` có điều kiện (D-11) |
 | Triển khai | Kubernetes | Nhiều service, cần thay từng bản mà không dừng |
 
 ## Quyết định thiết kế
@@ -33,6 +33,19 @@ Bốn quyết định lớn có ADR đầy đủ trong `docs/adr`.
 **D-09. Schema đổi theo hai bước.** Các migration trong `db/migration` chỉ mở rộng, chạy được với ứng dụng cũ. Các migration trong `db/contract` xóa phần thừa và chỉ được bật khi không còn ai đọc nó, bằng `FLYWAY_LOCATIONS`. Mặc định chỉ có `db/migration`: quên đặt biến thì còn thừa vài bảng, còn mặc định ngược lại thì bản mới đầu tiên xóa bảng mà các bản cũ đang đọc. Mỗi file là một transaction ngắn và chỉ khóa một bảng, vì một transaction khóa nhiều bảng sẽ deadlock với request của khách.
 
 **D-10. Kiểm tra token ở cả gateway và service.** Gateway chặn sớm. Service không tin rằng mọi request đều đi qua gateway.
+
+**D-11. `JdbcClient` thay cho JPA, và SQL chỉ nằm trong repository.** JPA hợp với việc đọc một đối tượng, sửa vài trường rồi lưu, như ở các level trước. Ở đây phần lớn thao tác là "đổi trạng thái nếu nó đang đúng như tôi nghĩ", và nhiều bản chạy cùng lúc:
+
+| Cần gì | Cách phù hợp |
+|---|---|
+| CRUD, form nhiều trường, quan hệ giữa các entity | JPA |
+| Hai người cùng sửa một đối tượng, người sau được báo lỗi | JPA với `@Version` |
+| Đổi trạng thái có điều kiện, hai bên tranh nhau, một bên thắng | Một câu `UPDATE ... WHERE status = ...` |
+| `ON CONFLICT`, `FOR UPDATE SKIP LOCKED`, `RETURNING` | SQL của PostgreSQL, qua `JdbcClient` |
+
+JPA vẫn gọi được SQL riêng bằng native query. Nhưng khi gần như câu nào cũng là native query thì entity và persistence context chỉ còn là thứ phải để ý thêm. Một service dùng cả hai cách cũng được, miễn là mỗi bảng có một cách ghi rõ ràng.
+
+Phân chia trong code: repository chứa SQL và trả lời "có đổi được không". Service quyết định điều đó nghĩa là gì, giữ transaction, phát message và chọn mã lỗi. `monolith` và package `legacy` không theo quy tắc này: một bên là điểm xuất phát, một bên sẽ bị xóa.
 
 ## Message
 

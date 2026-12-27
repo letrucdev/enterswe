@@ -1,6 +1,5 @@
 package com.example.delivery.dispatch;
 
-import com.example.delivery.dispatch.Jobs.Job;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -26,10 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('COURIER')")
 class CourierController {
 
-    private final Couriers couriers;
-    private final Jobs jobs;
+    private final CourierService couriers;
+    private final JobService jobs;
 
-    CourierController(Couriers couriers, Jobs jobs) {
+    CourierController(CourierService couriers, JobService jobs) {
         this.couriers = couriers;
         this.jobs = jobs;
     }

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,14 +23,14 @@ public class DeliveryService {
     private static final Logger log = LoggerFactory.getLogger(DeliveryService.class);
     private static final int LIST_SIZE = 50;
 
-    private final JdbcClient jdbc;
+    private final ZoneFees fees;
     private final Deliveries deliveries;
     private final Wallets wallets;
     private final Dispatch dispatch;
     private final Clock clock;
 
-    DeliveryService(JdbcClient jdbc, Deliveries deliveries, Wallets wallets, Dispatch dispatch, Clock clock) {
-        this.jdbc = jdbc;
+    DeliveryService(ZoneFees fees, Deliveries deliveries, Wallets wallets, Dispatch dispatch, Clock clock) {
+        this.fees = fees;
         this.deliveries = deliveries;
         this.wallets = wallets;
         this.dispatch = dispatch;
@@ -40,7 +39,8 @@ public class DeliveryService {
 
     // #region place
     public Delivery place(String customerId, UUID key, DeliveryRequest request) {
-        long fee = feeFor(request.zone());
+        long fee = fees.find(request.zone())
+                .orElseThrow(() -> new BusinessException(OrderError.ZONE_NOT_SERVED));
         return deliveries.add(customerId, key, request, fee, clock.instant())
                 .map(delivery -> {
                     wallets.charge(customerId, delivery.id(), fee);
@@ -116,12 +116,4 @@ public class DeliveryService {
         }
     }
     // #endregion events
-
-    private long feeFor(String zone) {
-        return jdbc.sql("SELECT fee FROM zone_fee WHERE zone = ?")
-                .param(zone)
-                .query(Long.class)
-                .optional()
-                .orElseThrow(() -> new BusinessException(OrderError.ZONE_NOT_SERVED));
-    }
 }
