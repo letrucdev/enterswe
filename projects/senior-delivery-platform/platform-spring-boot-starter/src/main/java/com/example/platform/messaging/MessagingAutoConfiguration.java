@@ -1,5 +1,6 @@
 package com.example.platform.messaging;
 
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.binder.MeterBinder;
@@ -16,6 +17,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.CommonErrorHandler;
+import org.springframework.kafka.listener.ConsumerRecordRecoverer;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -62,10 +64,18 @@ public class MessagingAutoConfiguration {
     /** Tries again with longer pauses, then moves the message to "topic-dlt" so the ones behind it can continue. */
     @Bean
     @ConditionalOnMissingBean(CommonErrorHandler.class)
-    DefaultErrorHandler kafkaErrors(KafkaTemplate<String, String> kafka) {
+    DefaultErrorHandler kafkaErrors(KafkaTemplate<String, String> kafka, MeterRegistry meters) {
         ExponentialBackOff pauses = new ExponentialBackOff(200, 3);
         pauses.setMaxAttempts(4);
-        DefaultErrorHandler handler = new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafka), pauses);
+        Counter dead = Counter.builder("platform.messages.dead")
+                .description("Messages moved to a dead letter topic")
+                .register(meters);
+        DeadLetterPublishingRecoverer deadLetters = new DeadLetterPublishingRecoverer(kafka);
+        ConsumerRecordRecoverer giveUp = (record, ex) -> {
+            deadLetters.accept(record, ex);
+            dead.increment();
+        };
+        DefaultErrorHandler handler = new DefaultErrorHandler(giveUp, pauses);
         handler.addNotRetryableExceptions(IllegalArgumentException.class, JacksonException.class);
         return handler;
     }

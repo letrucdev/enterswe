@@ -8,12 +8,16 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
 import java.time.Duration;
 import java.util.UUID;
 import java.util.function.Supplier;
 
-/** Calls the system like the app of a customer: when a connection breaks, it sends the same request once more. */
+/** Calls the system like the app of a customer: when a connection breaks, it sends the same request again. */
 record Client(HttpClient http, Supplier<String> baseUrl) {
+
+    private static final int ATTEMPTS = 3;
+    private static final int RESEND_PAUSE_MILLIS = 100;
 
     record Answer(int status, String body) {
 
@@ -46,6 +50,22 @@ record Client(HttpClient http, Supplier<String> baseUrl) {
                 """.formatted(zone));
     }
 
+    /** An idle connection may close just when it is used again, and a client keeps several of them. */
+    private HttpResponse<String> send(HttpRequest request, int attempts) throws Exception {
+        try {
+            return http.send(request, BodyHandlers.ofString());
+        } catch (HttpTimeoutException ex) {
+            throw ex;
+        } catch (IOException ex) {
+            if (attempts == 1) {
+                throw ex;
+            }
+            // At once, it would probably get the next connection that is closing.
+            Thread.sleep(RESEND_PAUSE_MILLIS);
+            return send(request, attempts - 1);
+        }
+    }
+
     private Answer send(String method, String path, String token, String body, String key) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl.get() + path))
                 .timeout(Duration.ofSeconds(10))
@@ -57,12 +77,7 @@ record Client(HttpClient http, Supplier<String> baseUrl) {
         if (key != null) {
             request.header("Idempotency-Key", key);
         }
-        HttpResponse<String> response;
-        try {
-            response = http.send(request.build(), BodyHandlers.ofString());
-        } catch (IOException ex) {
-            response = http.send(request.build(), BodyHandlers.ofString());
-        }
+        HttpResponse<String> response = send(request.build(), ATTEMPTS);
         return new Answer(response.statusCode(), response.body());
     }
 }

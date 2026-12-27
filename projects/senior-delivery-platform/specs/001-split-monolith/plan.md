@@ -26,7 +26,7 @@ Bốn quyết định lớn có ADR đầy đủ trong `docs/adr`.
 
 **D-06. Trạng thái `CANCELLING`.** Khi hủy, `order-service` chưa biết tài xế đã lấy hàng hay chưa. Trạng thái trung gian nói thật điều đó thay vì đoán.
 
-**D-07. Địa chỉ chỉ nằm trong `DispatchRequested`.** Bên theo dõi không cần địa chỉ nên không nhận. Topic lệnh giữ message 1 ngày.
+**D-07. Địa chỉ chỉ nằm trong `DispatchRequested`.** Bên theo dõi không cần địa chỉ nên không nhận. Topic lệnh giữ message 3 ngày.
 
 **D-08. Code dùng chung nằm trong starter và chỉ có phần kỹ thuật.** Outbox, inbox, mẫu lỗi, đọc vai trò. Không có class nghiệp vụ nào dùng chung.
 

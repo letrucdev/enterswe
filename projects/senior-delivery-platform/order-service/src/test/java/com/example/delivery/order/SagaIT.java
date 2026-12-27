@@ -54,7 +54,8 @@ class SagaIT extends OrderTestBase {
 
         List<Integer> ids = Together.run(Collections.<Callable<Integer>>nCopies(5, () -> read(place("an", key), "$.id")));
 
-        assertThat(ids).containsOnly(1);
+        // Not "is 1": a call that loses still uses up a number of the sequence.
+        assertThat(ids).containsOnly(ids.getFirst());
         assertThat(balance("an")).isEqualTo(4 * FEE);
     }
 

@@ -1,9 +1,9 @@
 package com.example.delivery.system;
 
-import java.io.File;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -20,6 +20,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 final class ServiceProcess implements AutoCloseable {
 
     private static final Duration START_LIMIT = Duration.ofSeconds(60);
+    /** The folder of this module, wherever Maven was started. */
+    private static final Path MODULE = folder();
     private static final AtomicInteger NUMBER = new AtomicInteger();
 
     private final HttpClient http = HttpClient.newHttpClient();
@@ -34,12 +36,12 @@ final class ServiceProcess implements AutoCloseable {
     ServiceProcess(String module, Map<String, String> environment, String operatorToken) throws IOException {
         name = module + "-" + NUMBER.incrementAndGet();
         token = operatorToken;
-        log = Files.createDirectories(Path.of("target", "logs")).resolve(name + ".log");
+        log = Files.createDirectories(MODULE.resolve("target/logs")).resolve(name + ".log");
         ProcessBuilder builder = new ProcessBuilder(
                 ProcessHandle.current().info().command().orElse("java"),
                 "-Xmx256m",
                 "-jar",
-                new File("../" + module + "/target/" + module + "-1.0.0.jar").getPath());
+                MODULE.resolveSibling(module).resolve("target/" + module + "-1.0.0.jar").toString());
         Map<String, String> variables = new HashMap<>(environment);
         variables.putIfAbsent("SPRING_PROFILES_ACTIVE", "default");
         variables.put("PORT", String.valueOf(port));
@@ -98,6 +100,15 @@ final class ServiceProcess implements AutoCloseable {
     @Override
     public void close() {
         process.destroyForcibly();
+    }
+
+    private static Path folder() {
+        try {
+            URI classes = ServiceProcess.class.getProtectionDomain().getCodeSource().getLocation().toURI();
+            return Path.of(classes).getParent().getParent();
+        } catch (URISyntaxException ex) {
+            throw new IllegalStateException(ex);
+        }
     }
 
     private static int freePort() {

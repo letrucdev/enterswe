@@ -17,7 +17,7 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 
 | Chủ đề | Quyết định |
 |---|---|
-| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Fresher và Junior đã duyệt và merge vào `main`. Middle đã viết xong, đang chờ duyệt. |
+| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Fresher, Junior và Middle đã duyệt và merge vào `main`. Senior đã viết xong, đang chờ duyệt. |
 | Dự án thực hành | Mỗi level một dự án riêng |
 | Đăng nhập | Fresher chưa có, Junior dùng JWT, từ Middle dùng OIDC |
 | Database | PostgreSQL, `snake_case`, thời gian là `timestamptz` theo UTC |
@@ -30,7 +30,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
-- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle (tổng quan, 12 bài, 11 trang dự án), đề cương Senior.
+- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
 - **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
 - **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
 - **Dự án Junior** `projects/junior-clinic-api`: đăng nhập JWT, phân quyền theo role và chủ sở hữu, nhắc lịch, Dockerfile, workflow CI, và `specs/001-appointments`.
@@ -38,29 +38,35 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Dự án Middle** `projects/middle-ticket-api`: bán vé, chia module bằng Spring Modulith, OIDC, Redis, Kafka, outbox, circuit breaker, trace, thử tải bằng Gatling, và `specs/001-ticket-sales`.
 - **Identity provider để phát triển** `projects/middle-idp`: Spring Authorization Server, cổng 9000, có trang lấy token. Dùng cho bài 1 và dự án. Không dành cho môi trường thật.
 - **Bài thực hành Middle** `projects/middle-exercises`: cùng cách chia như trên. Có thêm `sql/seed.sql` và hai kịch bản Gatling cho bài 5 và bài 11.
-- **Tải source:** `scripts/archive.mjs` đóng gói bảy dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
+- **Dự án Senior** `projects/senior-delivery-platform`: một project Maven nhiều module gồm ứng dụng cũ, ba service, gateway, starter, hợp đồng Pact, manifest Kubernetes, cảnh báo và runbook, ADR, và `specs/001-split-monolith`. Module `system-tests` chạy các file jar thật: chuyển đổi khi có tải, gây lỗi, thử tải.
+- **Bài thực hành Senior** `projects/senior-exercises`: hai starter, module `lessons`, và các file `docs`, `k8s`, `ops`. Bài 5 tới bài 9 còn giải thích code của dự án.
+- **`middle-idp`** có thêm audience `delivery`, tài xế, nhân viên vận hành và client `tracking-service` cho level Senior.
+- **Tải source:** `scripts/archive.mjs` đóng gói chín dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
 ## 4. Mức độ kiểm chứng
 
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
-| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 2 ở `middle-idp`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng |
-| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, hai dự án Middle bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, vì máy đã dùng không có Docker và repo chưa có remote |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 105 ở `senior-delivery-platform`, 56 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng; chạy hệ thống Senior bằng tay theo README cùng `middle-idp` |
+| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, các dự án Middle và Senior bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, manifest trên một cluster thật, quy tắc cảnh báo bằng `promtool`, vì máy đã dùng không có Docker và repo chưa có remote |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Chủ dự án duyệt Middle. Nội dung nằm ở branch `feat/middle-content`, chưa merge vào `main`.
-2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior và Middle, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
-3. Sau khi được duyệt, viết level Senior theo đề cương ở `content/docs/senior`.
+1. Chủ dự án duyệt Senior. Nội dung nằm ở branch `feat/senior-content`, chưa merge vào `main`.
+2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior, Middle và Senior, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
+3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
+4. Cả bốn level đã có nội dung. Việc sau đó do chủ dự án quyết định, ví dụ deploy site.
 
 Máy không có Docker thì chạy test bằng:
 
 - Junior: `SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://... mvn verify`. Database của `junior-clinic-api` cần quyền tạo extension `btree_gist`.
 - Middle: `SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://... mvn verify`. Database cần quyền tạo extension `unaccent`.
 
-Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện (Fresher), phòng khám (Junior) và bán vé (Middle), để người học không chép lời giải sang dự án.
+- Senior: như Middle, nhưng `senior-delivery-platform` dùng `TEST_DB_HOST=localhost:5432` và bảy database nêu trong README của nó. Test xóa sạch ba database `system_*`.
+
+Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện (Fresher), phòng khám (Junior), bán vé (Middle) và giao hàng (Senior), để người học không chép lời giải sang dự án.
 
 Những điều đã kiểm chứng bằng thử nghiệm khi làm Middle, trái với suy đoán thông thường:
 
@@ -69,11 +75,21 @@ Những điều đã kiểm chứng bằng thử nghiệm khi làm Middle, trái
 - `Clock` phải cắt tới micro giây, nếu không thì câu trả lời đầu và câu trả lời khi gửi lại khác nhau.
 - Gatling cần `shareConnections()` trên Windows, nếu không thì hết cổng mạng ở khoảng 1.000 request mỗi giây.
 
+Khi làm Senior:
+
+- `-DskipTests` không bỏ qua integration test ở bản Failsafe đang dùng. Cần thêm `-DskipITs`.
+- Không build lẻ được một module của `senior-delivery-platform`. Luôn thêm `-am`.
+- Không dùng `mvn -T` với `senior-delivery-platform`: các module cùng dùng thư mục `pacts`, contract test có thể hỏng ngẫu nhiên.
+- Gateway: bộ lọc `Retry` có `cacheBody` vẫn gửi request rỗng nếu thiếu `AdaptCachedBody` đứng sau nó.
+- `DROP TABLE` và bỏ khóa ngoại khóa cả bảng ở đầu kia của khóa ngoại, nên có thể deadlock với request đang chạy. Chỉ thấy khi test có tải.
+- Pact gửi thống kê sử dụng ra ngoài theo mặc định. Đã tắt bằng `pact_do_not_track`.
+
 ## 6. Lưu ý đã biết
 
 - Khi build trên Windows, Next.js 16.5 xuất file prefetch vào thư mục `__next.docs/` thay vì file phẳng, nên console có lỗi 404 lúc prefetch. Chuyển trang vẫn hoạt động. Chưa thử build trên Linux.
 - Diagram `dir LR` nhiều node bị thu nhỏ. Nên dùng `dir TB` khi có trên 5 node nối tiếp.
 - dagre có thể kéo đường nối đi sau một node khác. Xem ảnh sau khi thêm diagram nhiều quan hệ, và đổi hướng hoặc bớt node nếu bị.
+- Icon trong frontmatter phải là tên chính của lucide. Tên cũ như `History`, `ShieldAlert` không báo lỗi mà chỉ mất icon.
 - pnpm 12 từ chối gói phát hành chưa đủ 24 giờ. Khi gặp, ghim bản cũ hơn, không tắt chính sách.
 
 ## 7. Cách viết diagram

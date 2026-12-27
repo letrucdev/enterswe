@@ -1,35 +1,41 @@
 ---
 title: Level Senior
-description: "Đề cương: ra quyết định kiến trúc, tách và vận hành nhiều service, dẫn dắt kỹ thuật."
+description: Ra quyết định kiến trúc, tách và vận hành nhiều service, dẫn dắt kỹ thuật.
 icon: Mountain
 ---
 
-<Callout title="Đây là đề cương">Nội dung chi tiết được viết sau khi các level trước được duyệt.</Callout>
+**Cần có trước:** hoàn thành [level Middle](/docs/middle), nhất là outbox, resilience và observability.
 
-**Cần có trước:** hoàn thành level Middle.
+Ở Middle, bạn làm một ứng dụng chịu được tải. Ở Senior, bạn quyết định hệ thống **nên có hình dạng nào**, đưa nó từ hiện tại tới đó mà không dừng, và giúp cả đội làm được điều đó.
 
 ## Bài học
 
-| Bài | Nội dung | Học xong làm được |
-|---|---|---|
-| 1 | Kiến trúc và đánh đổi | Viết ADR, chọn monolith, module hay microservice có lý do |
-| 2 | Xác định ranh giới service | Bounded context, context map |
-| 3 | Dữ liệu phân tán | Saga, nhất quán cuối, bù trừ |
-| 4 | CQRS và event sourcing | Biết khi nào đáng dùng và khi nào không |
-| 5 | Hợp đồng giữa các service | REST, gRPC, sự kiện, contract test |
-| 6 | Bảo mật hệ thống | Threat model, quản lý secret, bảo mật giữa các service |
-| 7 | Kubernetes cho ứng dụng Spring | Probe, giới hạn tài nguyên, tắt êm |
-| 8 | Triển khai không gián đoạn | Rolling, canary, đổi schema theo nhiều bước |
-| 9 | SLO và vận hành | Error budget, cảnh báo, viết postmortem |
-| 10 | JVM và hiệu năng | GC, profiling, native image |
-| 11 | Mở rộng Spring | Viết starter và auto-configuration cho cả công ty |
-| 12 | Dẫn dắt kỹ thuật | Review, chuẩn chung, đưa SDD vào một đội |
+| Bài | Học xong làm được |
+|---|---|
+| [1. Kiến trúc và đánh đổi](/docs/senior/architecture) | Viết ADR, chọn monolith, module hay microservice có lý do |
+| [2. Xác định ranh giới service](/docs/senior/service-boundaries) | Bounded context, context map, lớp dịch |
+| [3. Dữ liệu phân tán](/docs/senior/saga) | Saga, nhất quán cuối, bù trừ |
+| [4. CQRS và event sourcing](/docs/senior/event-sourcing) | Biết khi nào đáng dùng và khi nào không |
+| [5. Hợp đồng giữa các service](/docs/senior/contracts) | REST, gRPC, sự kiện, contract test |
+| [6. Bảo mật hệ thống](/docs/senior/system-security) | Threat model, đổi secret, bảo mật giữa các service |
+| [7. Kubernetes cho ứng dụng Spring](/docs/senior/kubernetes) | Probe, giới hạn tài nguyên, tắt êm |
+| [8. Triển khai không gián đoạn](/docs/senior/zero-downtime) | Rolling, canary, đổi schema theo nhiều bước |
+| [9. SLO và vận hành](/docs/senior/slo) | Error budget, cảnh báo, postmortem |
+| [10. JVM và hiệu năng](/docs/senior/jvm) | GC, profiling, AOT cache, native image |
+| [11. Mở rộng Spring](/docs/senior/starters) | Viết starter và auto-configuration cho cả công ty |
+| [12. Dẫn dắt kỹ thuật](/docs/senior/leadership) | Review, chuẩn chung, đưa SDD vào một đội |
+
+Code trong bài và lời giải nằm trong [senior-exercises.zip](/downloads/senior-exercises.zip). Bài 5 tới bài 9 còn giải thích code của dự án. Đọc được code lạ cũng là một kỹ năng của level này.
+
+<Callout title="Trước khi bắt đầu">
+Máy cần [Docker](https://www.docker.com). Không cần cài Kubernetes: manifest được kiểm tra bằng test Java. Muốn chạy thử thật thì dùng [kind](https://kind.sigs.k8s.io) hoặc Docker Desktop.
+</Callout>
 
 ## Dự án: Nền tảng giao hàng
 
-Tách một monolith có sẵn thành các service, mà hệ thống vẫn chạy trong suốt quá trình.
+Tách một ứng dụng đang có khách thành ba service, và hệ thống vẫn chạy trong suốt quá trình. [Xem dự án](/docs/senior/project).
 
-<Uml kind="component" title="Kiến trúc đích" caption="Mỗi service có database riêng và trao đổi bằng sự kiện." code={`
+<Uml kind="component" title="Kiến trúc đích" caption="Mỗi service có database riêng và trao đổi bằng message." code={`
 dir TB
 component gw "API gateway"
 component order "Order service"
@@ -40,10 +46,10 @@ db odb "Order DB"
 db ddb "Dispatch DB"
 db tdb "Tracking DB"
 gw -> order
+gw -> dispatch
 gw -> tracking
-order -> broker : OrderPlaced
+order -> broker
 broker -> dispatch
-dispatch -> broker : CourierAssigned
 broker -> tracking
 order -> odb
 dispatch -> ddb
@@ -53,6 +59,6 @@ tracking -> tdb
 | Điểm khó | Kiến thức dùng tới |
 |---|---|
 | Đơn đã trả tiền nhưng không có tài xế | Saga và bù trừ |
-| Tách bảng dùng chung mà không dừng hệ thống | Strangler, đổi schema nhiều bước |
+| Tách bảng dùng chung mà không dừng hệ thống | Tách dần, đổi schema nhiều bước |
 | Một service chậm kéo theo cả hệ thống | Cách ly, giới hạn, suy giảm có kiểm soát |
 | Chứng minh hệ thống đạt SLO | Đo, thử tải, thử gây lỗi |

@@ -1,0 +1,100 @@
+---
+title: "Bài 11: Mở rộng Spring"
+description: Viết starter và auto-configuration để cả công ty dùng chung một cách làm đúng.
+icon: Package
+---
+
+## Lý thuyết
+
+Mười service đều cần ghi log request giống nhau. Chép code thì có mười bản khác nhau sau một năm. **Starter** đóng gói nó: thêm một dependency là chạy.
+
+Spring Boot tự cấu hình bằng đúng cơ chế bạn sắp dùng:
+
+1. Khi khởi động, Boot đọc file `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` trong mọi jar.
+2. Mỗi class trong đó có các **điều kiện**. Đúng hết thì các `@Bean` của nó được tạo.
+3. Bean của ứng dụng được xét **trước**. Vì vậy `@ConditionalOnMissingBean` nghĩa là "ứng dụng chưa tự làm thì tôi làm".
+
+| Điều kiện | Nghĩa |
+|---|---|
+| `@ConditionalOnClass` | Thư viện này có trong classpath |
+| `@ConditionalOnMissingBean` | Ứng dụng chưa khai báo bean loại này |
+| `@ConditionalOnBean` | Đã có bean này. Nhớ khai báo thứ tự bằng `after` |
+| `@ConditionalOnBooleanProperty` | Cấu hình đang bật |
+
+Ba quy tắc cho starter tử tế:
+
+- Chạy được mà **không cần cấu hình**, và thay được **từng phần**.
+- Tên bắt đầu bằng tên của bạn: `acme-spring-boot-starter`. Dạng `spring-boot-starter-*` dành cho Spring.
+- Chỉ chứa **code kỹ thuật**. Class nghiệp vụ trong thư viện chung buộc mọi service phải triển khai cùng nhau.
+
+## Cơ chế hoạt động
+
+<Uml kind="activity" title="Có tạo RequestLogFormat không?" caption="Bất kỳ điều kiện nào sai thì starter đứng yên, không báo lỗi." code={`
+dir TB
+action file "Đọc file imports"
+decision web "Là ứng dụng web?"
+decision on "enabled = true?"
+decision own "Ứng dụng có format riêng?"
+action skip "Không làm gì"
+action use "Dùng bean của ứng dụng"
+action make "Tạo bean mặc định"
+file -> web
+web -> skip : không
+web -> on : có
+on -> skip : không
+on -> own : có
+own -> use : có
+own -> make : không
+`} />
+
+Muốn biết vì sao một bean có hoặc không có: chạy ứng dụng với `--debug` và đọc bảng "CONDITIONS EVALUATION REPORT".
+
+## Giải thích code
+
+<include cwd lang="java">projects/senior-exercises/request-log-spring-boot-starter/src/main/java/com/example/requestlog/RequestLogAutoConfiguration.java#configuration</include>
+
+File `AutoConfiguration.imports` chỉ có một dòng là tên class đó. **Đừng** để class này nằm trong package mà ứng dụng quét, nếu không các điều kiện chạy sai lúc.
+
+<include cwd lang="java">projects/senior-exercises/request-log-spring-boot-starter/src/main/java/com/example/requestlog/RequestLogProperties.java</include>
+
+Thêm `spring-boot-configuration-processor` thì IDE gợi ý được `cafe.request-log.slow` kèm mô tả lấy từ Javadoc.
+
+### Kiểm thử
+
+`ApplicationContextRunner` dựng một context nhỏ trong vài chục mili giây, nên thử được từng tổ hợp điều kiện:
+
+<include cwd lang="java">projects/senior-exercises/request-log-spring-boot-starter/src/test/java/com/example/requestlog/RequestLogTest.java#runner</include>
+
+Dự án giao hàng dùng starter cho outbox. `FilteredClassLoader` giả vờ một thư viện không có mặt:
+
+<include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/test/java/com/example/platform/StarterTest.java#conditions</include>
+
+<Callout title="Starter là một sản phẩm">
+Mỗi lỗi trong đó là lỗi của mọi service. Nó cần đánh số phiên bản, ghi chú thay đổi và người chịu trách nhiệm. Chỉ hai service cần thì chép 30 dòng vẫn rẻ hơn.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Chặn bấm hai lần">
+Nhiều API của quán bị gọi hai lần vì khách bấm nút hai lần. Viết starter `once-only` cho phép ghi `@OnceOnly` lên một method của controller.
+
+- Thiếu header `Idempotency-Key`: 400. Khóa đã dùng: 409.
+- Request thất bại thì khóa được trả lại để gửi lần nữa.
+- Mặc định lưu khóa trong database. Ứng dụng tự thay được bằng cách khác.
+- Không có chỗ nào để lưu khóa thì ứng dụng **không khởi động**.
+
+<Hint title="Gợi ý 1">`HandlerInterceptor` có `preHandle` và `afterCompletion`.</Hint>
+<Hint title="Gợi ý 2">Hai request cùng khóa tới cùng lúc: để database chọn người thắng.</Hint>
+<Hint title="Gợi ý 3">Vì sao "không có chỗ lưu" phải là lỗi, trong khi các điều kiện khác chỉ đứng yên?</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/main/java/com/example/onceonly/OnceOnlyInterceptor.java#interceptor</include>
+
+<include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/main/java/com/example/onceonly/JdbcSeenKeys.java#take</include>
+
+<include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/main/java/com/example/onceonly/OnceOnlyAutoConfiguration.java#configuration</include>
+
+<include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/test/java/com/example/onceonly/OnceOnlyTest.java#behaviour</include>
+
+Một annotation bảo vệ mà âm thầm không làm gì thì nguy hiểm hơn không có. Giới hạn của bản này: ứng dụng tắt đột ngột giữa chừng thì khóa bị giữ luôn, và khách nhận 409 thay vì kết quả cũ. Cần chắc hơn thì ghi khóa trong cùng transaction với nghiệp vụ, như phần đặt đơn của dự án giao hàng.
+</Solution>
+</Exercise>

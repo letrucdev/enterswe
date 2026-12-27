@@ -2,6 +2,7 @@ package com.example.idp;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
@@ -50,6 +51,22 @@ class IdpTest {
         assertThat(exchange(codeFor("an"), "x".repeat(43))).hasStatus(400);
     }
     // #endregion stolen
+
+    @Test
+    void aServiceGetsATokenOfItsOwn() throws Exception {
+        MvcTestResult answer = mvc.post().uri("/oauth2/token")
+                .with(httpBasic("tracking-service", "tracking-service"))
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .param("grant_type", "client_credentials")
+                .param("scope", "couriers.read")
+                .exchange();
+
+        Jwt token = decoder.decode(JsonPath.read(answer.getResponse().getContentAsString(), "$.access_token"));
+        assertThat(token.getSubject()).isEqualTo("tracking-service");
+        assertThat(token.getAudience()).contains("delivery");
+        assertThat(token.getClaimAsStringList("scope")).containsExactly("couriers.read");
+        assertThat(token.getClaimAsStringList("roles")).isEmpty();
+    }
 
     private String codeFor(String name) throws Exception {
         byte[] hash = MessageDigest.getInstance("SHA-256").digest(VERIFIER.getBytes(StandardCharsets.US_ASCII));

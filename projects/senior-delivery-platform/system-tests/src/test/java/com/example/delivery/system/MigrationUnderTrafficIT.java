@@ -54,12 +54,14 @@ class MigrationUnderTrafficIT {
             ServiceProcess dispatch = platform.dispatchService().awaitReady();
             platform.dispatch.to(dispatch.port);
             platform.dispatchGrpc.to(dispatch.grpcPort);
+            ServiceProcess nextGateway = platform.gateway(platform.tracking, platform.dispatch).awaitReady();
             Answer handover = platform.operators.post(
                     "/api/v1/operations/dispatch-handover", platform.operator(), "");
             assertThat(handover.status()).isEqualTo(200);
             assertThat((int) handover.read("$.couriers")).isEqualTo(COURIERS);
             await().atMost(Duration.ofSeconds(20)).until(() -> couriersAt(platform) == COURIERS);
-            switchGateway(platform, gateway, platform.tracking, platform.dispatch);
+            platform.gateway.to(nextGateway.port);
+            gateway.stop();
             settle();
 
             // Step 4: first without the old code, and only then without the old tables.
