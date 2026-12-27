@@ -63,7 +63,6 @@ Deploy: `.github/workflows/pages.yml` đưa site lên https://letrucdev.github.i
 
 - `NEXT_PUBLIC_BASE_PATH` và `SITE_URL` lấy từ cài đặt Pages của repo, nên đổi sang tên miền riêng không phải sửa code. Máy phát triển không đặt hai biến này.
 - URL không đi qua `Link` của Next.js thì phải tự thêm `basePath` trong `src/lib/shared.ts`, như địa chỉ dữ liệu tìm kiếm.
-- Build trên Windows ghi sai tên các file tải trước `__next.*`, nên console có lỗi 404 khi thử bản `out/` trên máy. Bản build trên Linux không bị.
 - Thử đường dẫn con trong Git Bash thì đặt `MSYS2_ENV_CONV_EXCL='*'`, nếu không `/spring-training` bị đổi thành đường dẫn ổ đĩa.
 
 Máy không có Docker thì chạy test bằng:
