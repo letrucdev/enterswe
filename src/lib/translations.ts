@@ -1,0 +1,21 @@
+/** Vietnamese texts of the Fumadocs UI. The keys come from Fumadocs and must stay in English. */
+export const uiTexts: Record<string, string> = {
+  'Close Search(search dialog)(aria-label)': 'Đóng tìm kiếm',
+  'Copied Anchor Link(heading anchor)(aria-label)': 'Đã chép liên kết',
+  'Copy Anchor Link(heading anchor)(aria-label)': 'Chép liên kết đến mục này',
+  'Copied Markdown(page actions)': 'Đã chép',
+  'Copy Markdown(page actions)': 'Chép Markdown',
+  'Copied Text(code block)(aria-label)': 'Đã chép',
+  'Copy Text(code block)(aria-label)': 'Chép code',
+  'Next Page(pagination)': 'Bài tiếp theo',
+  'Previous Page(pagination)': 'Bài trước',
+  'No Headings(table of contents)': 'Không có mục nào',
+  'No results found(search dialog)': 'Không tìm thấy kết quả',
+  'On this page(table of contents)': 'Trong trang này',
+  'Search failed(search dialog)': 'Tìm kiếm bị lỗi',
+  'Search(search dialog)': 'Tìm kiếm',
+  'Search(search trigger)': 'Tìm kiếm',
+  'Skip to Content(skip link)': 'Đến nội dung chính',
+  'Page Not Found(404 not found page)': 'Không tìm thấy trang',
+  'Back to Home(404 not found page)': 'Về trang chủ',
+};

@@ -1,0 +1,76 @@
+---
+title: Đặc tả yêu cầu
+description: Phạm vi, quy tắc nghiệp vụ, use case và tiêu chí nghiệm thu của hệ thống mượn trả sách.
+icon: FileText
+---
+
+<Uml kind="usecase" title="Hệ thống mượn trả sách" caption="Thủ thư là tác nhân duy nhất. Mượn sách luôn kèm bước kiểm tra điều kiện mượn." code={`
+dir LR
+system sys "Library API"
+actor lib "Thủ thư"
+usecase uc1 "UC-01 Quản lý đầu sách" @sys
+usecase uc2 "UC-02 Tìm sách" @sys
+usecase uc3 "UC-03 Quản lý bạn đọc" @sys
+usecase uc4 "UC-04 Mượn sách" @sys
+usecase uc5 "UC-05 Trả sách" @sys
+usecase uc6 "UC-06 Xem phiếu mượn" @sys
+usecase chk "Kiểm tra điều kiện mượn" @sys
+lib -- uc1
+lib -- uc2
+lib -- uc3
+lib -- uc4
+lib -- uc5
+lib -- uc6
+uc4 ..> chk : «include»
+`} />
+
+<Uml kind="erd" title="Library" caption="Một bạn đọc và một đầu sách đều có thể có nhiều phiếu mượn." code={`
+dir LR
+entity member "member"
+| PK id : bigint
+| -- full_name : varchar(120)
+| UQ email : varchar(254)
+| -- status : varchar(10)
+| -- created_at : timestamptz
+entity loan "loan"
+| PK id : bigint
+| FK book_id : bigint
+| FK member_id : bigint
+| -- borrowed_at : timestamptz
+| -- due_at : timestamptz
+| -- returned_at : timestamptz
+entity book "book"
+| PK id : bigint
+| UQ isbn : varchar(13)
+| -- title : varchar(200)
+| -- author : varchar(120)
+| -- total_copies : integer
+| -- created_at : timestamptz
+member ||--o{ loan : mượn
+loan }o--|| book : của
+`} />
+
+<Uml kind="sequence" title="UC-04 Mượn sách" caption="Service khóa bạn đọc và đầu sách trước khi kiểm tra, rồi mới tạo phiếu." code={`
+actor lib "Thủ thư"
+boundary web "LoanController"
+control svc "LoanService"
+db pg "PostgreSQL"
+lib -> web : POST /api/loans
+web -> svc : borrow(memberId, bookId)
+svc -> pg : SELECT member FOR UPDATE
+pg --> svc : member
+svc -> pg : SELECT book FOR UPDATE
+pg --> svc : book
+svc ->> svc : kiểm tra BR-03, BR-09, BR-04, BR-06, BR-05
+alt vi phạm quy tắc
+svc --> web : BusinessException
+web --> lib : 409 kèm mã lỗi
+else hợp lệ
+svc -> pg : INSERT loan
+pg --> svc : id
+svc --> web : LoanResponse
+web --> lib : 201 Created
+end
+`} />
+
+<include cwd>projects/fresher-library-api/specs/001-library-loans/spec.md</include>
