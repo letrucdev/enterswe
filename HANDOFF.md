@@ -17,7 +17,7 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 
 | Chủ đề | Quyết định |
 |---|---|
-| Phạm vi đợt này | Làm xong trọn Fresher, ba level sau chỉ có đề cương. Chờ duyệt rồi mới làm tiếp. |
+| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Fresher đã duyệt và merge vào `main` ngày 2026-12-27. |
 | Dự án thực hành | Mỗi level một dự án riêng |
 | Đăng nhập | Fresher chưa có, Junior dùng JWT, từ Middle dùng OIDC |
 | Database | PostgreSQL, `snake_case`, thời gian là `timestamptz` theo UTC |
@@ -30,26 +30,31 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
-- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), đề cương Junior, Middle, Senior.
+- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), đề cương Middle, Senior.
 - **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
 - **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
-- **Tải source:** `scripts/archive.mjs` đóng gói hai dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
+- **Dự án Junior** `projects/junior-clinic-api`: đăng nhập JWT, phân quyền theo role và chủ sở hữu, nhắc lịch, Dockerfile, workflow CI, và `specs/001-appointments`.
+- **Bài thực hành Junior** `projects/junior-exercises`: cùng cách chia như Fresher. Bảng ánh xạ bài học với package nằm trong README của nó.
+- **Tải source:** `scripts/archive.mjs` đóng gói bốn dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
 ## 4. Mức độ kiểm chứng
 
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
-| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 test ở `fresher-library-api`. Đã chạy cả hai ứng dụng và gọi API bằng tay | Chạy bằng JDK 21 |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`. Đã chạy hai ứng dụng Fresher và `junior-clinic-api`, gọi API bằng tay | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng |
+| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, tức PostgreSQL cài sẵn | Đường Testcontainers mặc định, `docker build`, workflow GitHub Actions, vì máy đã dùng không có Docker và repo chưa có remote |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Chủ dự án duyệt Fresher. Nội dung nằm ở branch `feat/fresher-content`, chưa merge vào `main`.
-2. Kiểm tra `compose.yaml` của hai dự án trên máy có Docker.
-3. Sau khi được duyệt, viết level Junior theo đề cương ở `content/docs/junior`.
+1. Chủ dự án duyệt Junior. Nội dung nằm ở branch `feat/junior-content`, chưa merge vào `main`.
+2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho hai dự án Junior, `docker build`, và `docker compose up -d` cho cả bốn dự án.
+3. Sau khi được duyệt, viết level Middle theo đề cương ở `content/docs/middle`.
 
-Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện, để người học không chép lời giải sang dự án.
+Máy không có Docker thì chạy test Junior bằng `SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://... mvn verify`. Database của `junior-clinic-api` cần quyền tạo extension `btree_gist`.
+
+Tên miền của các bài thực hành là quán cà phê, còn dự án là thư viện (Fresher) và phòng khám (Junior), để người học không chép lời giải sang dự án.
 
 ## 6. Lưu ý đã biết
 
@@ -95,3 +100,5 @@ Lấy code từ file thật thay vì chép: `<include cwd lang="java">projects/.
 - Bài học lấy code từ `projects/` để nội dung không lệch với source đã test.
 - Số liệu theme đo từ Better Auth: nền `#000`, h1 28px/600, h2 24px/600, chữ phụ `rgb(153,153,153)`, sidebar 300px, thanh trên 44px, góc vuông. Không dùng logo, tên hay nội dung của họ.
 - Spring Boot 4 đổi tên một số phần so với 3.x: `spring-boot-starter-webmvc`, `spring-boot-starter-flyway`, `@MockitoBean`, và `WebMvcTest` ở `org.springframework.boot.webmvc.test.autoconfigure`.
+- Region đánh dấu bằng `// #region ten` và `// #endregion ten`. Đặt test có tên trong bảng nghiệm thu thì đổi tên test phải sửa cả bảng.
+- Với test về chạy song song, bỏ khóa rồi chạy lại một lần để chắc test có đỏ. Test nhắc lịch từng đạt cả khi không có khóa.

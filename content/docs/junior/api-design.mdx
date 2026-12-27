@@ -1,0 +1,109 @@
+---
+title: "Bài 1: Thiết kế API tốt hơn"
+description: Đổi API mà không làm hỏng client cũ, trả danh sách theo trang, và nhận một yêu cầu hai lần mà chỉ làm một lần.
+icon: Route
+---
+
+## Lý thuyết
+
+Một API đã có người dùng thì không còn là của riêng bạn. Đổi tên một trường là client cũ hỏng.
+
+| Thay đổi | Client cũ có hỏng không |
+|---|---|
+| Thêm trường vào phản hồi | Không, nếu client bỏ qua trường lạ |
+| Thêm tham số không bắt buộc | Không |
+| Đổi tên, đổi kiểu, bỏ trường | Có |
+| Thêm tham số bắt buộc | Có |
+
+Hai dòng đầu cứ làm. Hai dòng sau cần một **phiên bản** mới chạy song song với bản cũ.
+
+**Danh sách** luôn phải có giới hạn. Ba phần đi cùng nhau:
+
+- **Phân trang:** có kích thước mặc định và kích thước tối đa. Không có mức tối đa thì `size=1000000` làm sập server.
+- **Sắp xếp:** client chọn trong một danh sách cho phép, không gửi tên cột tùy ý. Thứ tự phải kết thúc bằng một cột không trùng như `id`, nếu không hai trang có thể lặp hoặc sót dòng.
+- **Lọc:** làm trong câu SQL, không tải hết về rồi lọc bằng Java.
+
+**Idempotent** nghĩa là gọi một lần hay nhiều lần đều cho cùng kết quả. `GET`, `PUT`, `DELETE` vốn được định nghĩa như vậy. `POST` thì không, và đó là chỗ sinh ra lỗi trừ tiền hai lần.
+
+## Cơ chế hoạt động
+
+Mạng có thể đứt sau khi server đã làm xong nhưng trước khi client nhận trả lời. Client không biết yêu cầu có thành công không, nên gửi lại. **Idempotency key** là một mã do client tạo, giữ nguyên khi gửi lại, để server nhận ra yêu cầu cũ.
+
+<Uml kind="sequence" title="Nạp tiền khi mạng đứt" caption="Lần gửi thứ hai nhận lại đúng kết quả của lần đầu, tiền chỉ cộng một lần." code={`
+actor app "Client"
+control svc "TopUpService"
+db pg "PostgreSQL"
+app -> svc : POST, key = K1
+svc -> pg : INSERT top_up(K1)
+pg --> svc : thêm được 1 dòng
+svc -> pg : cộng tiền, COMMIT
+pg --> svc : số dư 150.000
+note app,svc : trả lời bị mất trên đường về
+app -> svc : POST lại, key = K1
+svc -> pg : INSERT top_up(K1)
+pg --> svc : thêm được 0 dòng
+svc -> pg : đọc kết quả cũ của K1
+pg --> svc : số dư 150.000
+svc --> app : 200, số dư 150.000
+`} />
+
+Khóa và khoản tiền phải nằm **trong cùng một transaction**. Tách ra hai transaction thì ứng dụng chết ở giữa sẽ để lại khóa mà không có tiền, hoặc ngược lại.
+
+## Giải thích code
+
+### Hai phiên bản cùng chạy
+
+Spring Framework 7 có sẵn API versioning. Cấu hình nói phiên bản nằm ở đâu và mặc định là gì:
+
+```yaml title="application.yml"
+spring:
+  mvc:
+    apiversion:
+      use:
+        header: API-Version
+      default: "1"
+```
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/branch/BranchController.java#versions</include>
+
+Client cũ không gửi header nào vẫn nhận phiên bản 1. Phiên bản không tồn tại thì nhận 400:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/branch/BranchControllerTest.java#versions</include>
+
+### Nạp tiền với idempotency key
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/topup/TopUpService.java#topup</include>
+
+- `ON CONFLICT DO NOTHING` để database quyết định ai tới trước. Viết `SELECT` kiểm tra rồi `INSERT` thì hai yêu cầu song song cùng thấy "chưa có".
+- Khi hai yêu cầu cùng khóa chạy song song, câu `INSERT` thứ hai **đợi** transaction đầu kết thúc. Vì vậy `replay` luôn đọc được kết quả đã xong.
+- Cùng khóa nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ.
+
+Test gửi hai yêu cầu cùng lúc:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/topup/TopUpIT.java#repeat</include>
+
+## Thực hành
+
+<Exercise title="Danh sách lần bán">
+Viết `GET /sales` trên bảng `sale` trong `V1__create_cafe_tables.sql`.
+
+- Lọc theo `status`, không gửi thì lấy tất cả.
+- `sort` nhận `NEWEST` hoặc `HIGHEST_TOTAL`. Giá trị khác trả 400.
+- Mặc định 20 phần tử, tối đa 100. Quá thì trả 400.
+- Hai lần bán có cùng giờ hoặc cùng tổng tiền vẫn có thứ tự cố định.
+- Phản hồi có tổng số phần tử và tổng số trang.
+
+<Hint title="Gợi ý 1: sắp xếp">Khai báo `sort` là một enum. Spring tự trả 400 khi giá trị không khớp, và mỗi hằng của enum giữ sẵn một `Sort`.</Hint>
+<Hint title="Gợi ý 2: trả trang">Đừng trả thẳng `Page` của Spring Data ra JSON. Tạo record chỉ gồm những gì bạn cam kết với client.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/sale/SaleSort.java</include>
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/sale/SaleController.java</include>
+
+- Danh sách cho phép nằm trong kiểu dữ liệu, nên không có chỗ nào ghép tên cột từ request vào SQL.
+- `id` ở cuối mỗi `Sort` giữ thứ tự ổn định giữa các trang.
+- Controller gọi thẳng repository vì ở đây chưa có quy tắc nghiệp vụ nào. Khi có thì chuyển vào service.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/sale/SaleControllerIT.java</include>
+</Solution>
+</Exercise>

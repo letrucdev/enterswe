@@ -1,0 +1,59 @@
+spring:
+  application:
+    name: clinic-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5434/clinic}
+    username: ${DB_USERNAME:clinic}
+    password: ${DB_PASSWORD:clinic}
+    hikari:
+      data-source-properties:
+        # The detail of a constraint error quotes the row, and Hibernate logs it: emails would reach the log.
+        logServerErrorDetail: false
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  http:
+    clients:
+      connect-timeout: 1s
+      read-timeout: 2s
+
+server:
+  shutdown: graceful
+
+logging:
+  pattern:
+    # Shown between the thread and the logger in the plain format. The JSON format adds it by itself.
+    correlation: "[%X{requestId:-}] "
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+clinic:
+  time-zone: Asia/Ho_Chi_Minh
+  token:
+    issuer: clinic-api
+    audience: clinic-app
+    # Empty when unset, and then the application refuses to start. Never put a real default here.
+    secret: ${CLINIC_JWT_SECRET:}
+    access-lifetime: 15m
+    session-lifetime: 7d
+  slot:
+    opens-at: "07:00"
+    closes-at: "19:00"
+    min-length: 15m
+    max-length: 60m
+  appointment:
+    min-cancel-notice: 12h
+  reminder:
+    cron: "0 0 9-18 * * *"
+    batch-size: 50
+    # Empty: reminders only go to the log.
+    gateway-url: ${CLINIC_REMINDER_GATEWAY_URL:}

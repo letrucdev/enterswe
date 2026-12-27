@@ -1,0 +1,93 @@
+---
+title: "Bài 2: Spring Security"
+description: Request đi qua những filter nào trước khi tới controller, và vì sao có lúc nhận 401, có lúc nhận 403.
+icon: ShieldCheck
+---
+
+## Lý thuyết
+
+| Khái niệm | Câu hỏi | Khi thất bại |
+|---|---|---|
+| Authentication (xác thực) | Bạn là ai? | 401 Unauthorized |
+| Authorization (phân quyền) | Bạn được làm việc này không? | 403 Forbidden |
+
+Tên của 401 gây hiểu lầm. Nó nghĩa là "chưa biết bạn là ai", và đăng nhập lại có thể giải quyết. Còn 403 nghĩa là "biết bạn là ai, và không được", đăng nhập lại cũng vô ích.
+
+**Nguyên tắc từ chối mặc định:** liệt kê những gì được phép, còn lại chặn hết. Làm ngược lại thì mỗi endpoint mới quên khai báo sẽ thành một lỗ hổng.
+
+## Cơ chế hoạt động
+
+Spring Security là một chuỗi **filter** đứng trước `DispatcherServlet`. Request bị chặn ở đây thì controller không hề chạy.
+
+<Uml kind="sequence" title="Một request qua filter chain" caption="Xác thực trước, phân quyền sau, rồi mới tới controller." code={`
+actor c "Client"
+boundary p "FilterChainProxy"
+control a "Filter xác thực"
+control z "AuthorizationFilter"
+control ctl "Controller"
+c -> p : DELETE /kitchen/tickets/1
+p ->> p : chọn chain khớp đường dẫn
+p -> a : request
+alt sai mật khẩu
+a --> c : 401
+else đúng hoặc không gửi
+a ->> a : ghi vào SecurityContext
+a -> z : request
+alt chưa đăng nhập mà cần đăng nhập
+z --> c : 401
+else thiếu vai trò
+z --> c : 403
+else được phép
+z -> ctl : request
+ctl --> c : 204
+end
+end
+`} />
+
+Ba điều rút ra:
+
+1. **Mỗi request chỉ đi qua một chain**, là chain đầu tiên khớp đường dẫn. `@Order` quyết định thứ tự xét.
+2. **Trong một chain, luật đầu tiên khớp sẽ thắng.** Đặt `anyRequest()` ở cuối cùng.
+3. `SecurityContext` giữ người dùng hiện tại theo thread. Đó là lý do controller nhận được `Principal`.
+
+## Giải thích code
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/kitchen/KitchenSecurity.java#chain</include>
+
+- `securityMatcher` nói chain này lo những đường dẫn nào. `requestMatchers` là luật bên trong nó.
+- `hasRole("MANAGER")` so với quyền tên `ROLE_MANAGER`. Spring tự thêm tiền tố `ROLE_`.
+- `STATELESS` là không tạo session, mỗi request tự mang thông tin đăng nhập.
+
+<Callout title="Khi nào được tắt CSRF">
+CSRF lợi dụng việc trình duyệt **tự động** gửi kèm cookie hoặc thông tin HTTP Basic. API nhận token trong header `Authorization` do code của client gắn vào thì không bị, và có thể tắt. Nếu đăng nhập bằng cookie thì phải để bật. Chain ở trên dùng HTTP Basic và chỉ dành cho công cụ dòng lệnh, không dành cho trình duyệt.
+</Callout>
+
+Tài khoản mẫu:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/staff/StaffUsers.java</include>
+
+Test nên có đủ ba loại người gọi: chưa đăng nhập, sai quyền, đúng quyền.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/kitchen/KitchenSecurityTest.java#answers</include>
+
+`@WebMvcTest` không tự nạp cấu hình bảo mật của bạn. Phải `@Import` nó, nếu không test sẽ chạy với cấu hình mặc định và không chứng minh được gì.
+
+## Thực hành
+
+<Exercise title="Kho hàng">
+Tạo `/warehouse/items` với ba method, và một chain riêng cho `/warehouse/**`:
+
+- `GET`: pha chế và quản lý đều xem được.
+- `POST`: chỉ quản lý.
+- `DELETE`: controller đã có, nhưng chưa ai chốt quyền. Phải bị chặn với **mọi** người, kể cả quản lý.
+
+<Hint title="Gợi ý 1: chặn phần còn lại">Ngoài `authenticated()` còn có `denyAll()`.</Hint>
+<Hint title="Gợi ý 2: chain không chạy">Nếu mọi request đều lọt, xem lại `@Order`. Chain bắt mọi đường dẫn phải đứng cuối.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/warehouse/WarehouseSecurity.java</include>
+
+`anyRequest().denyAll()` khiến endpoint chưa có luật trả 403. Dùng `authenticated()` ở đó thì bất kỳ pha chế nào cũng xóa được kho.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/warehouse/WarehouseSecurityTest.java</include>
+</Solution>
+</Exercise>

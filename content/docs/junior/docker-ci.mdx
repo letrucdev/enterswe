@@ -1,0 +1,77 @@
+---
+title: "Bài 11: Docker và CI"
+description: Đóng gói ứng dụng thành image nhỏ, build nhanh, và để máy chạy test ở mỗi lần push.
+icon: Container
+---
+
+## Lý thuyết
+
+**Image** chứa ứng dụng cùng mọi thứ nó cần: JRE, thư viện, file jar. **Container** là một image đang chạy. Cùng một image chạy ở máy bạn, máy đồng nghiệp và server, nên không còn chuyện "máy tôi chạy được".
+
+**CI** (continuous integration) là mỗi lần push, một máy sạch tải code về, biên dịch và chạy mọi test. Máy đó không có file bạn quên commit, không có biến môi trường riêng của bạn. Nó trả lời một câu: code trong Git có thật sự chạy được không?
+
+## Cơ chế hoạt động
+
+Image gồm nhiều **lớp** xếp chồng. Docker dùng lại lớp cũ khi đầu vào của nó không đổi, và một lớp đổi thì mọi lớp sau nó phải làm lại.
+
+<Uml kind="flow" title="Sửa một dòng code" caption="Thư viện chiếm gần hết dung lượng nhưng ít đổi, nên phải đứng trước code của bạn." code={`
+dir TB
+box base "Lớp nền: JRE"
+| dùng lại
+box deps "Lớp thư viện, hàng chục MB"
+| dùng lại
+box load "Lớp loader của Spring Boot"
+| dùng lại
+box app "Lớp code của bạn, vài trăm KB"
+| làm lại
+base -> deps
+deps -> load
+load -> app
+`} />
+
+Chép cả file jar vào một lớp thì sửa một dòng cũng phải đẩy lại hàng chục MB.
+
+## Giải thích code
+
+<include cwd lang="dockerfile">projects/junior-exercises/Dockerfile</include>
+
+- **Hai giai đoạn.** Giai đoạn `build` có Maven và JDK. Image cuối chỉ lấy kết quả, nên không chứa source, Maven hay trình biên dịch.
+- `COPY pom.xml` đứng trước `COPY src`. Chưa đổi `pom.xml` thì không phải tải lại thư viện.
+- `-Djarmode=tools ... extract --layers` là lệnh có sẵn trong jar của Spring Boot, tách jar theo mức độ hay thay đổi.
+- `USER` chuyển sang tài khoản thường. Mặc định container chạy bằng `root`, và kẻ xấu chiếm được ứng dụng thì có luôn quyền đó.
+- `ENTRYPOINT` dạng mảng để Java nhận trực tiếp tín hiệu dừng. Nhờ vậy ứng dụng làm nốt request đang dở rồi mới tắt.
+- `-DskipTests` vì test chạy ở CI trước đó. Testcontainers cũng không chạy được bên trong bước build image.
+
+Bí mật không được nằm trong image. Ai tải image về cũng đọc được mọi lớp, kể cả file đã xóa ở lớp sau. Truyền chúng lúc chạy:
+
+```bash
+docker build -t cafe-junior .
+docker run -p 8080:8080 -e DB_URL -e DB_USERNAME -e DB_PASSWORD cafe-junior
+```
+
+`-e DB_PASSWORD` không kèm giá trị sẽ lấy từ biến môi trường của máy, nên mật khẩu không nằm trong lịch sử lệnh.
+
+## Thực hành
+
+<Exercise title="Pipeline cho project bài tập">
+Viết một workflow GitHub Actions:
+
+- Chạy khi push vào `main` và ở mọi pull request.
+- Chạy đủ unit test và integration test với Java 21.
+- Build được image, để biết `Dockerfile` chưa hỏng.
+- Lần sau chạy nhanh hơn nhờ giữ lại thư viện Maven.
+- Chỉ có quyền đọc code.
+
+<Hint title="Gợi ý 1: database">Máy `ubuntu-latest` có sẵn Docker. Integration test của bạn cần gì thêm không?</Hint>
+<Hint title="Gợi ý 2: cache">`actions/setup-java` có tham số `cache`.</Hint>
+<Solution>
+<include cwd lang="yaml">projects/junior-exercises/.github/workflows/ci.yml</include>
+
+- Không phải khai báo PostgreSQL trong workflow. Testcontainers tự lo, giống hệt trên máy bạn.
+- `mvn verify` chứ không phải `mvn test`. Dùng `test` thì mọi class `*IT` bị bỏ qua mà pipeline vẫn xanh.
+- `permissions: contents: read` giới hạn token của pipeline. Một thư viện bị cài mã độc cũng không sửa được repo.
+- `timeout-minutes` chặn test bị treo chạy hàng giờ.
+
+GitHub chỉ đọc `.github/workflows` ở gốc repo, nên hãy đặt project này thành một repo riêng khi thử. Sau đó bật branch protection để không ai merge được khi pipeline đỏ.
+</Solution>
+</Exercise>

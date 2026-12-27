@@ -1,0 +1,295 @@
+openapi: 3.1.0
+info:
+  title: Clinic API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearer: []
+paths:
+  /auth/register:
+    post:
+      tags: [auth]
+      summary: Bệnh nhân tự đăng ký
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RegisterRequest" } } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Account" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "409": { $ref: "#/components/responses/E409" }
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Đăng nhập
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } } } }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Tokens" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      summary: Đổi refresh token lấy cặp token mới
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RefreshRequest" } } } }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Tokens" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /auth/logout:
+    post:
+      tags: [auth]
+      summary: Hủy phiên đăng nhập
+      security: []
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/RefreshRequest" } } } }
+      responses:
+        "204": { description: Đã xong, không có thân }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /staff:
+    post:
+      tags: [account]
+      summary: Lễ tân tạo tài khoản nhân viên
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/StaffRequest" } } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Account" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "409": { $ref: "#/components/responses/E409" }
+  /doctors:
+    get:
+      tags: [account]
+      summary: Danh sách bác sĩ
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Doctor" } } } } }
+        "401": { $ref: "#/components/responses/E401" }
+  /slots:
+    get:
+      tags: [slot]
+      summary: Khung giờ còn trống của một bác sĩ trong một ngày
+      parameters:
+        - { name: doctorId, in: query, required: true, schema: { type: integer, format: int64 } }
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Slot" } } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+    post:
+      tags: [slot]
+      summary: Bác sĩ mở khung giờ
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/SlotRequest" } } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Slot" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "409": { $ref: "#/components/responses/E409" }
+  /slots/{id}:
+    delete:
+      tags: [slot]
+      summary: Bác sĩ xóa khung giờ chưa từng có lịch
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+      responses:
+        "204": { description: Đã xong, không có thân }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /appointments:
+    get:
+      tags: [appointment]
+      summary: Lịch khám mà người gọi được phép thấy
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [BOOKED, CANCELLED, COMPLETED] } }
+        - { name: from, in: query, schema: { type: string, format: date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+        - { name: page, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/AppointmentPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+    post:
+      tags: [appointment]
+      summary: Bệnh nhân đặt lịch
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BookingRequest" } } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /appointments/{id}:
+    get:
+      tags: [appointment]
+      summary: Chi tiết một lịch khám
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+  /appointments/{id}/cancel:
+    post:
+      tags: [appointment]
+      summary: Hủy lịch
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /appointments/{id}/move:
+    post:
+      tags: [appointment]
+      summary: Lễ tân chuyển lịch
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MoveRequest" } } } }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /appointments/{id}/complete:
+    post:
+      tags: [appointment]
+      summary: Bác sĩ ghi kết quả khám
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/ResultRequest" } } } }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Appointment" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+  responses:
+    E400: { description: Dữ liệu sai, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E401: { description: "Thiếu token, token sai, hoặc đăng nhập thất bại" }
+    E403: { description: Vai trò không được phép }
+    E404: { description: Không tồn tại hoặc không thuộc về người gọi, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E409: { description: Vi phạm quy tắc nghiệp vụ, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, format: password, minLength: 8, description: Tối đa 72 byte UTF-8 }
+        fullName: { type: string, maxLength: 120 }
+    StaffRequest:
+      type: object
+      required: [email, password, fullName, role]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, format: password, minLength: 8, description: Tối đa 72 byte UTF-8 }
+        fullName: { type: string, maxLength: 120 }
+        role: { type: string, enum: [DOCTOR, RECEPTIONIST] }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string }
+        password: { type: string, format: password }
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken: { type: string }
+    Tokens:
+      type: object
+      required: [accessToken, expiresInSeconds, refreshToken]
+      properties:
+        accessToken: { type: string }
+        expiresInSeconds: { type: integer }
+        refreshToken: { type: string }
+    Account:
+      type: object
+      required: [id, email, fullName, role]
+      properties:
+        id: { type: integer, format: int64 }
+        email: { type: string }
+        fullName: { type: string }
+        role: { type: string, enum: [PATIENT, DOCTOR, RECEPTIONIST] }
+    Doctor:
+      type: object
+      required: [id, fullName]
+      properties:
+        id: { type: integer, format: int64 }
+        fullName: { type: string }
+    SlotRequest:
+      type: object
+      required: [startsAt, endsAt]
+      properties:
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    Slot:
+      type: object
+      required: [id, doctorId, startsAt, endsAt]
+      properties:
+        id: { type: integer, format: int64 }
+        doctorId: { type: integer, format: int64 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+    BookingRequest:
+      type: object
+      required: [slotId, reason]
+      properties:
+        slotId: { type: integer, format: int64 }
+        reason: { type: string, maxLength: 500 }
+    MoveRequest:
+      type: object
+      required: [slotId]
+      properties:
+        slotId: { type: integer, format: int64 }
+    ResultRequest:
+      type: object
+      required: [resultNote]
+      properties:
+        resultNote: { type: string, maxLength: 2000 }
+    Appointment:
+      type: object
+      required: [id, status, slotId, startsAt, endsAt, doctorName, patientName, reason, resultNote]
+      properties:
+        id: { type: integer, format: int64 }
+        status: { type: string, enum: [BOOKED, CANCELLED, COMPLETED] }
+        slotId: { type: integer, format: int64 }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time }
+        doctorName: { type: string }
+        patientName: { type: string }
+        reason: { type: string }
+        resultNote: { type: [string, "null"] }
+    AppointmentPage:
+      type: object
+      required: [items, page, size, totalItems, totalPages]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Appointment" } }
+        page: { type: integer }
+        size: { type: integer }
+        totalItems: { type: integer }
+        totalPages: { type: integer }
+    Problem:
+      type: object
+      required: [title, status, detail]
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        errors: { type: object, additionalProperties: { type: string } }

@@ -1,0 +1,74 @@
+---
+title: User flow
+description: Bệnh nhân đặt và hủy lịch ra sao, và một lịch khám đi qua những trạng thái nào.
+icon: Workflow
+---
+
+## Đặt lịch
+
+<Uml kind="activity" title="Bệnh nhân đặt lịch" caption="Hết chỗ trong ngày hoặc bị người khác đặt trước đều quay lại bước chọn ngày. Liên quan UC-01, UC-04." code={`
+dir TB
+start s
+action login "Đăng nhập"
+action day "Chọn bác sĩ và ngày"
+decision free "Còn khung giờ trống?"
+action pick "Chọn khung giờ, ghi lý do khám"
+decision ok "Kết quả?"
+action done "Nhận xác nhận kèm giờ khám"
+end e
+s -> login
+login -> day
+day -> free
+free -> day : không
+free -> pick : có
+pick -> ok
+ok -> done : 201
+ok -> day : 409 SLOT_TAKEN
+done -> e
+`} />
+
+Danh sách khung trống chỉ đúng tại lúc nó được đọc. Giữa lúc xem và lúc bấm, người khác có thể đã đặt. Ứng dụng phải coi `SLOT_TAKEN` là chuyện bình thường và mời chọn khung khác, không hiện nó như một lỗi hệ thống.
+
+## Hủy lịch
+
+<Uml kind="activity" title="Hủy lịch" caption="Cùng một thao tác, vai trò khác nhau thì luật khác nhau. Liên quan UC-05, BR-08." code={`
+dir TB
+start s
+action open "Mở lịch khám"
+decision who "Ai hủy?"
+decision time "Còn ít nhất 12 giờ?"
+action call "Gọi cho lễ tân"
+action cancel "Lịch chuyển sang CANCELLED"
+action free "Khung giờ trống trở lại"
+end e
+s -> open
+open -> who
+who -> time : bệnh nhân
+who -> cancel : lễ tân
+time -> cancel : còn
+time -> call : không
+call -> cancel : lễ tân hủy giúp
+cancel -> free
+free -> e
+`} />
+
+## Vòng đời của lịch khám
+
+<Uml kind="state" title="Appointment" caption="Hai trạng thái cuối không đi tiếp được đâu nữa. Đặt lại sau khi hủy là tạo một lịch mới." code={`
+dir TB
+start s
+state booked "BOOKED"
+| hủy, chuyển được
+state done "COMPLETED"
+| có kết quả khám
+state cancelled "CANCELLED"
+| trả lại khung giờ
+end e
+s -> booked : đặt
+booked -> done : bác sĩ ghi kết quả
+booked -> cancelled : hủy
+done -> e
+cancelled -> e
+`} />
+
+Lịch đã hủy không bị xóa. Phòng khám cần biết ai hay hủy sát giờ, và khung giờ từng có lịch thì không xóa được nữa (BR-14).

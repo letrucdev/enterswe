@@ -1,0 +1,49 @@
+package com.example.cafe.menu;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.example.cafe.IntegrationTest;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+
+class MenuServiceIT extends IntegrationTest {
+
+    @Autowired
+    private MenuService service;
+
+    @Autowired
+    private MenuItemRepository items;
+
+    private MenuItem latte;
+
+    @BeforeEach
+    void createItems() {
+        latte = items.save(new MenuItem("Latte", 45_000));
+        items.saveAll(List.of(new MenuItem("Cà phê sữa", 30_000), new MenuItem("Cà phê đen", 25_000)));
+    }
+
+    @Test
+    void theSecondEditorOfTheSameVersionIsStopped() {
+        service.changePrice(latte.getId(), 49_000, latte.getVersion());
+
+        assertThatThrownBy(() -> service.changePrice(latte.getId(), 39_000, latte.getVersion()))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        assertThat(items.findById(latte.getId()).orElseThrow().getPrice()).isEqualTo(49_000);
+    }
+
+    @Test
+    void everyFilterIsOptionalAndTheyCombine() {
+        assertNames(new MenuFilter(null, null, null), "Cà phê sữa", "Cà phê đen", "Latte");
+        assertNames(new MenuFilter("CÀ PHÊ", null, null), "Cà phê sữa", "Cà phê đen");
+        assertNames(new MenuFilter("cà phê", 26_000L, 45_000L), "Cà phê sữa");
+        assertNames(new MenuFilter(null, 45_000L, null), "Latte");
+    }
+
+    private void assertNames(MenuFilter filter, String... names) {
+        assertThat(service.search(filter)).extracting(MenuItem::getName).containsExactlyInAnyOrder(names);
+    }
+}

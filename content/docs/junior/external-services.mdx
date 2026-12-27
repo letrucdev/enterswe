@@ -1,0 +1,97 @@
+---
+title: "Bài 7: Gọi service bên ngoài"
+description: Service bên kia sẽ có lúc chậm, lỗi hoặc im lặng. Timeout, thử lại, và cách test những lúc đó.
+icon: Globe
+---
+
+## Lý thuyết
+
+Gọi một service khác khác hẳn gọi một method. Nó có thể chậm, có thể lỗi, và có thể đã làm xong mà trả lời bị mất.
+
+**Timeout** có hai loại. *Connect timeout* là thời gian chờ mở kết nối. *Read timeout* là thời gian chờ dữ liệu. Không đặt timeout thì một service treo sẽ giữ hết thread của bạn, và ứng dụng của bạn treo theo.
+
+**Thử lại** chỉ đúng khi lỗi có thể tự hết:
+
+| Kết quả | Thử lại không | Vì sao |
+|---|---|---|
+| Không kết nối được, hết thời gian chờ | Có | Có thể do mạng chập chờn |
+| 5xx | Có | Lỗi phía họ, có thể tạm thời |
+| 4xx | Không | Request của bạn sai, gửi lại vẫn sai |
+| Thao tác tạo mới, không có idempotency key | Không | Có thể tạo hai lần |
+
+Giữa các lần thử cần nghỉ, lần sau lâu hơn lần trước, cộng một khoảng ngẫu nhiên. Một nghìn client cùng thử lại đúng một thời điểm sẽ làm sập service vừa mới hồi phục.
+
+**Fallback** là câu trả lời tạm khi không gọi được. Chỉ dùng khi câu trả lời tạm có nghĩa: gợi ý món mặc định thì được, đoán số dư tài khoản thì không.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Ba lần gọi, hai lần lỗi" caption="Người gọi chỉ thấy một lần gọi chậm hơn bình thường, không biết là đã có lỗi." code={`
+control svc "Người gọi"
+boundary proxy "Proxy @Retryable"
+control cli "DeliveryClient"
+participant ext "Service giao hàng"
+svc -> proxy : quote("Quận 3")
+proxy -> cli : lần 1
+cli -> ext : GET /quotes
+ext --> cli : 503
+cli --> proxy : HttpServerErrorException
+note proxy,cli : nghỉ 50 ms
+proxy -> cli : lần 2
+cli -> ext : GET /quotes
+ext --> cli : 503
+cli --> proxy : HttpServerErrorException
+note proxy,cli : nghỉ 50 ms
+proxy -> cli : lần 3
+cli -> ext : GET /quotes
+ext --> cli : 200
+cli --> proxy : 15.000
+proxy --> svc : 15.000
+`} />
+
+Tính trước thời gian xấu nhất. Read timeout 2 giây, thử 3 lần là hơn 6 giây người dùng phải chờ. Và đừng gọi service ngoài khi đang giữ transaction: suốt thời gian chờ đó, bạn giữ một kết nối database.
+
+## Giải thích code
+
+Timeout đặt một lần cho mọi `RestClient`:
+
+```yaml title="application.yml"
+spring:
+  http:
+    clients:
+      connect-timeout: 1s
+      read-timeout: 2s
+```
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/WeatherClient.java#client</include>
+
+- Nhận `RestClient.Builder` từ Spring, đừng gọi `RestClient.create()`. Bản tự tạo không có timeout ở trên.
+- `{city}` để Spring mã hóa ký tự đặc biệt. Ghép chuỗi thì tên có dấu cách hoặc dấu `&` sẽ làm hỏng URL.
+- `OptionalDouble` buộc người gọi phải nghĩ tới trường hợp không có nhiệt độ.
+
+`@RestClientTest` thay phần mạng bằng một server giả, nên test chạy nhanh và dựng được cả lúc lỗi:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/weather/WeatherClientTest.java#test</include>
+
+Server giả này không kiểm tra được timeout thật, vì không có kết nối nào được mở. Dự án cuối level dùng một HTTP server nhỏ có sẵn trong JDK để làm việc đó.
+
+## Thực hành
+
+<Exercise title="Báo giá giao hàng">
+Viết `DeliveryClient.quote(district)` gọi `GET /quotes?district=...`, nhận `{"fee": 15000}`.
+
+- Lỗi 5xx hoặc lỗi kết nối: thử tối đa 3 lần, cách nhau 50 ms.
+- 404 nghĩa là không giao tới quận đó: ném `DistrictNotServedException`, **không** thử lại.
+- Test phải chứng minh đúng số lần gọi.
+
+<Hint title="Gợi ý 1: 3 lần gọi">`maxRetries` là số lần gọi **thêm** sau lần đầu.</Hint>
+<Hint title="Gợi ý 2: đổi 404 thành lỗi của mình">`retrieve()` có `onStatus` để xử lý riêng một mã.</Hint>
+<Hint title="Gợi ý 3: test không thử lại">`@RestClientTest` chỉ nạp phần HTTP. Cấu hình có `@EnableResilientMethods` phải được `@Import`.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/delivery/DeliveryClient.java</include>
+
+- `includes` liệt kê đúng hai loại lỗi đáng thử lại. Bỏ trống thì `@Retryable` thử lại với mọi exception, kể cả 404.
+- Không có fallback. Báo sai phí giao hàng thì quán chịu lỗ, nên để người gọi quyết định.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/delivery/DeliveryClientTest.java</include>
+</Solution>
+</Exercise>

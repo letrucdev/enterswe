@@ -1,0 +1,94 @@
+---
+title: "Bài 5: JPA nâng cao"
+description: Hai người sửa cùng một dòng, đọc đúng những cột cần, lọc theo điều kiện tùy chọn, và ghi hàng loạt.
+icon: GitMerge
+---
+
+## Lý thuyết
+
+**Lost update** là khi hai người cùng đọc một dòng, cùng sửa, rồi người ghi sau đè mất phần của người ghi trước mà không ai hay biết.
+
+| Cách chống | Ý tưởng | Hợp khi |
+|---|---|---|
+| Pessimistic lock | Khóa dòng ngay lúc đọc, người khác phải đợi | Hay va chạm. Đã học ở dự án Fresher |
+| Optimistic lock | Không khóa. Lúc ghi mới kiểm tra dòng có bị ai đổi chưa | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
+| Một câu `UPDATE` có điều kiện | `SET grams = grams - 300 WHERE grams >= 300` | Phép tính đủ đơn giản để viết trong SQL |
+
+**Projection** là đọc thẳng vài cột vào một record, không tạo entity. Dùng cho màn hình chỉ xem.
+
+**Specification** là một điều kiện `WHERE` viết thành object, ghép được với nhau. Dùng khi bộ lọc có nhiều phần tùy chọn.
+
+## Cơ chế hoạt động
+
+Trường có `@Version` khiến Hibernate thêm số phiên bản vào điều kiện của câu `UPDATE`:
+
+<Uml kind="sequence" title="Optimistic locking" caption="Người ghi sau không tìm thấy phiên bản mình đã đọc, nên biết là có người đã sửa." code={`
+control a "Transaction A"
+control b "Transaction B"
+db pg "bean_lot"
+a -> pg : SELECT, version = 3
+pg --> a : 1000 g
+b -> pg : SELECT, version = 3
+pg --> b : 1000 g
+a -> pg : UPDATE ... SET version = 4 WHERE version = 3
+pg --> a : 1 dòng
+b -> pg : UPDATE ... SET version = 4 WHERE version = 3
+pg --> b : 0 dòng
+b ->> b : ObjectOptimisticLockingFailureException
+`} />
+
+Không có bên nào phải đợi. Đổi lại, bên thua phải làm lại: hoặc máy tự thử lại, hoặc báo cho người dùng.
+
+## Giải thích code
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#version</include>
+
+Không có dòng nào so sánh `version`. Hibernate lo việc đó:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/lot/BeanLotIT.java#stale</include>
+
+Khi phép tính vẫn đúng trên dữ liệu mới, máy tự thử lại được:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/RoastingService.java#roast</include>
+
+`@Retryable` nằm **ngoài** `@Transactional`, nên mỗi lần thử là một transaction mới và đọc lại từ đầu. Tài liệu của Spring Framework nêu rõ thứ tự này. `jitter` thêm một khoảng chờ ngẫu nhiên để hai bên không va nhau lần nữa.
+
+### Projection
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLotRepository.java</include>
+
+### Ghi hàng loạt
+
+`saveAll` với 50 entity mặc định vẫn gửi 50 câu `INSERT` riêng. Muốn gộp cần hai điều:
+
+1. `hibernate.jdbc.batch_size: 50` trong cấu hình.
+2. Khóa chính lấy từ **sequence**, không phải `IDENTITY`. Với `IDENTITY`, Hibernate phải chèn từng dòng mới biết `id`, nên không gộp được.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#id</include>
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/lot/BeanLotIT.java#batch</include>
+
+`allocationSize` phải bằng `INCREMENT BY` của sequence trong migration. Lệch nhau thì hoặc trùng khóa, hoặc phí số.
+
+## Thực hành
+
+<Exercise title="Sửa giá trong menu">
+Hai quản lý cùng mở màn hình sửa giá. Người thứ nhất lưu 49.000. Năm phút sau người thứ hai lưu 39.000 mà không biết giá đã đổi.
+
+1. Viết `changePrice` để người thứ hai bị từ chối. Client gửi kèm phiên bản mà họ đã nhìn thấy.
+2. Viết `search` lọc theo từ khóa, giá thấp nhất, giá cao nhất. Phần nào không gửi thì bỏ qua. Tìm không phân biệt hoa thường.
+
+<Hint title="Gợi ý 1: vì sao @Version chưa đủ">Transaction của người thứ hai đọc dòng sau khi người thứ nhất đã lưu, nên nó thấy phiên bản mới nhất. Phiên bản cũ chỉ có trên màn hình.</Hint>
+<Hint title="Gợi ý 2: điều kiện rỗng">`Specification.unrestricted()` là điều kiện không lọc gì.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/menu/MenuService.java</include>
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/menu/MenuFilter.java</include>
+
+- So `seenVersion` bắt trường hợp năm phút. `@Version` bắt trường hợp hai lệnh lưu cách nhau vài mili giây. Cần cả hai.
+- Ở đây **không** tự thử lại. Máy không biết 39.000 có còn đúng ý người dùng không, nên phải hỏi lại họ.
+- Viết ba điều kiện tùy chọn bằng tên method sẽ cần tám method. Specification chỉ cần ba.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/menu/MenuServiceIT.java</include>
+</Solution>
+</Exercise>
