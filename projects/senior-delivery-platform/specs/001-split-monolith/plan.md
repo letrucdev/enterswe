@@ -30,7 +30,7 @@ Bốn quyết định lớn có ADR đầy đủ trong `docs/adr`.
 
 **D-08. Code dùng chung nằm trong starter và chỉ có phần kỹ thuật.** Outbox, inbox, mẫu lỗi, đọc vai trò. Không có class nghiệp vụ nào dùng chung.
 
-**D-09. Schema đổi theo hai bước.** `V2` chỉ thêm, chạy được với ứng dụng cũ. `V3` xóa phần thừa và chỉ được bật khi không còn ai đọc nó.
+**D-09. Schema đổi theo hai bước.** Các migration trong `db/migration` chỉ mở rộng, chạy được với ứng dụng cũ. Các migration trong `db/contract` xóa phần thừa và chỉ được bật khi không còn ai đọc nó. Mỗi file là một transaction ngắn và chỉ khóa một bảng, vì một transaction khóa nhiều bảng sẽ deadlock với request của khách.
 
 **D-10. Kiểm tra token ở cả gateway và service.** Gateway chặn sớm. Service không tin rằng mọi request đều đi qua gateway.
 
@@ -49,12 +49,14 @@ Khóa là mã đơn. Riêng `CourierHandedOver` dùng mã tài xế.
 | Bước | Việc | Quay lui |
 |---|---|---|
 | 0 | Đặt gateway trước ứng dụng cũ | Trỏ client về ứng dụng cũ |
-| 1 | Thay ứng dụng cũ bằng `order-service`, vẫn tự điều phối. `V2` chạy | Chạy lại ứng dụng cũ |
+| 1 | Thay ứng dụng cũ bằng `order-service`, vẫn tự điều phối. Migration mở rộng chạy | Chạy lại ứng dụng cũ |
 | 2 | Chạy `tracking-service`, nạp dữ liệu, đổi hướng `/tracking` | Đổi hướng lại |
 | 3 | Chạy `dispatch-service`, bàn giao, đổi hướng `/couriers` | Không còn. Sửa tiến lên |
-| 4 | Tắt phần cũ, chạy `V3` | Khôi phục từ bản sao lưu |
+| 4 | Tắt phần cũ. Lần triển khai sau đó mới chạy migration thu gọn | Khôi phục từ bản sao lưu |
 
 Ở bước 3, API dành cho tài xế trả 503 kèm `Retry-After` từ lúc bàn giao tới lúc gateway đổi hướng. Khách không bị ảnh hưởng.
+
+Giữa bước 2 và bước 3, trang theo dõi mới chưa có nơi để hỏi vị trí tài xế, nên nó trả lời mà không có vị trí.
 
 ## Điều chưa giải quyết
 

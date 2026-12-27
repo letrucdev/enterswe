@@ -18,7 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.context.TestPropertySource;
 
-/** The state between the old application and the finished split. It has its own schema, because V3 has not run. */
+/** The state between the old application and the finished split. It has its own schema, because the contract migrations have not run. */
 @TestPropertySource(properties = {
         "spring.profiles.include=migration",
         "spring.flyway.default-schema=migration", "spring.datasource.hikari.schema=migration"})

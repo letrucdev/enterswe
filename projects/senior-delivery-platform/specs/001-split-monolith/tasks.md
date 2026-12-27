@@ -10,7 +10,7 @@ Làm theo thứ tự. Sau mỗi task, hệ thống vẫn chạy được và m�
 
 - [ ] **T-04** Gateway đứng trước ứng dụng cũ. (Bước 0)
 - [ ] **T-05** Starter: outbox, inbox, mẫu lỗi, vai trò. (D-08)
-- [ ] **T-06** `order-service` thay ứng dụng cũ, migration `V2`. (Bước 1, D-09)
+- [ ] **T-06** `order-service` thay ứng dụng cũ, migration mở rộng. (Bước 1, D-09)
 
 ### Giai đoạn 3: Tách phần theo dõi
 
@@ -25,7 +25,7 @@ Làm theo thứ tự. Sau mỗi task, hệ thống vẫn chạy được và m�
 - [ ] **T-12** Contract test cho mọi message. (AC-10)
 - [ ] **T-13** Bàn giao. (UC-06, Bước 3)
 - [ ] **T-14** Vị trí tài xế qua gRPC: deadline, giới hạn, ngắt mạch, token riêng. (BR-13, AC-07, AC-11)
-- [ ] **T-15** Tắt phần cũ, migration `V3`. (Bước 4)
+- [ ] **T-15** Tắt phần cũ, migration thu gọn. (Bước 4)
 
 ### Giai đoạn 5: Vận hành
 
