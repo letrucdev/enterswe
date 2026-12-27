@@ -1,0 +1,82 @@
+---
+title: "Bài 1: Kiến trúc và đánh đổi"
+description: Chọn monolith, module hay microservice có lý do, và viết lại lý do đó để người sau không phải đoán.
+icon: Scale
+---
+
+## Lý thuyết
+
+Kiến trúc là những quyết định **khó đổi về sau**. Không có lựa chọn nào tốt ở mọi mặt. Mỗi lựa chọn mua một thứ và trả bằng một thứ khác. Việc của bạn là biết mình đang trả gì.
+
+| | Mua được | Phải trả |
+|---|---|---|
+| Monolith | Một lần triển khai, một transaction, dễ tìm lỗi | Mọi người sửa chung một chỗ, lớn lên cùng nhau |
+| Monolith chia module | Như trên, thêm ranh giới rõ | Phải có kỷ luật và test giữ ranh giới |
+| Microservice | Đội độc lập, triển khai và mở rộng riêng | Mạng, dữ liệu phân tán, vận hành nhiều hệ thống |
+
+Lý do tốt để tách service là **con người và nhịp thay đổi**: hai đội cản nhau, một phần cần triển khai mỗi ngày, một phần chịu tải khác hẳn. "Công ty lớn làm vậy" không phải lý do. Chưa chắc thì bắt đầu bằng monolith chia module. Tách một module sạch dễ hơn gộp hai service sai ranh giới.
+
+**ADR** (Architecture Decision Record) là một trang ghi một quyết định: bối cảnh, quyết định, những lựa chọn đã bỏ, hệ quả. Nó nằm trong git cùng code. Không sửa ADR cũ. Đổi ý thì viết ADR mới thay thế nó.
+
+## Cơ chế hoạt động
+
+<Uml kind="activity" title="Có nên tách service?" caption="Phần lớn câu hỏi dừng ở module. Đó là kết quả tốt." code={`
+dir TB
+action need "Vấn đề cụ thể là gì?"
+decision module "Chia module có giải quyết không?"
+action stay "Chia module, viết ADR"
+decision team "Có đội lo và vận hành được?"
+action wait "Chưa tách"
+action split "Tách một phần, viết ADR"
+need -> module
+module -> stay : có
+module -> team : không
+team -> wait : không
+team -> split : có
+`} />
+
+## Giải thích code
+
+Một quán cà phê muốn xem doanh thu theo ngày. Đội viết quyết định này:
+
+<include cwd lang="md">projects/senior-exercises/docs/adr/0001-report-stays-in-the-application.md</include>
+
+Ba điều làm nên một ADR có ích:
+
+- **Bối cảnh có con số.** "4 giây", "ba người". Khi con số đổi, người đọc biết quyết định đã hết hạn.
+- **Lựa chọn bị bỏ có lý do.** Không ai phải đề xuất lại nó sau sáu tháng.
+- **Hệ quả có cả điều xấu.** ADR chỉ toàn ưu điểm là quảng cáo.
+
+ADR nói module báo cáo chỉ biết một sự kiện:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/report/DailyRevenue.java#listen</include>
+
+Lời hứa trong tài liệu sẽ bị quên. Test thì không:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/ArchitectureTest.java#rule</include>
+
+Test kiểu này gọi là **fitness function**: nó đo xem kiến trúc còn đúng như đã quyết không.
+
+<Callout title="Đo trước khi chọn">
+"Hệ thống phải nhanh" không chọn được kiến trúc. "Trang theo dõi có 2.000 lượt đọc mỗi giây, đặt đơn có 20" thì chọn được.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Gợi ý món">
+Quán muốn gợi ý món dựa trên giỏ hàng hiện tại.
+
+- Đội dữ liệu viết phần này bằng Python và thay mô hình mỗi ngày.
+- Ứng dụng bán hàng viết bằng Java, triển khai hai tuần một lần.
+- Thiếu gợi ý thì khách vẫn mua được.
+
+Hãy chọn và viết một ADR. Nêu ít nhất hai lựa chọn bị bỏ và một dấu hiệu cho biết khi nào cần xem lại.
+
+<Hint title="Gợi ý 1">So với ADR báo cáo: ai viết, và họ cần triển khai bao lâu một lần?</Hint>
+<Hint title="Gợi ý 2">Nếu bạn tách, trang bán hàng làm gì khi service gợi ý chậm hoặc hỏng?</Hint>
+<Solution>
+<include cwd lang="md">projects/senior-exercises/docs/adr/0002-suggestions-become-a-service.md</include>
+
+Cùng một công ty, hai câu trả lời ngược nhau. Khác biệt không nằm ở kỹ thuật mà ở đội và nhịp thay đổi. ADR của bạn chọn cách khác vẫn đúng, miễn là phần hệ quả nói thật.
+</Solution>
+</Exercise>

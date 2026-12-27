@@ -1,0 +1,85 @@
+---
+title: User flow
+description: Khách và tài xế đi qua hệ thống ra sao, và một đơn giao đi qua những trạng thái nào.
+icon: Workflow
+---
+
+## Khách gửi hàng
+
+<Uml kind="activity" title="Khách" caption="Đặt đơn trả lời ngay. Khách không phải đợi tìm được tài xế. Liên quan UC-01, UC-02, UC-04, UC-05." code={`
+dir TB
+start s
+action place "Đặt đơn, trừ ví"
+decision ok "Kết quả?"
+action top "Nạp thêm tiền"
+action track "Mở trang theo dõi"
+decision found "Có tài xế trong 5 phút?"
+action wait "Theo dõi tới khi giao"
+action back "Đơn hủy, tiền về ví"
+end e
+s -> place
+place -> ok
+ok -> top : 409 INSUFFICIENT_BALANCE
+top -> place
+ok -> track : 201, mã theo dõi
+track -> found
+found -> wait : có
+found -> back : không
+wait -> e
+back -> e
+`} />
+
+Khách bấm hủy thì thấy "đang hủy" trong chốc lát. Hệ thống phải hỏi bên điều phối xem tài xế đã lấy hàng chưa. Đừng hiện "đã hủy" trước khi có câu trả lời: vài trường hợp đơn sẽ đi tiếp.
+
+## Tài xế
+
+<Uml kind="activity" title="Tài xế" caption="Ứng dụng của tài xế hỏi lại sau mỗi vài giây. Liên quan UC-03." code={`
+dir TB
+start s
+action on "Bật trực ở một khu vực"
+action loc "Gửi vị trí, hỏi việc"
+decision job "Có việc?"
+action pick "Lấy hàng"
+decision still "Đơn còn không?"
+action deliver "Giao hàng"
+end e
+s -> on
+on -> loc
+loc -> job
+job -> loc : 204
+job -> pick : 200
+pick -> still
+still -> loc : 409 NO_SUCH_JOB
+still -> deliver : 204
+deliver -> e
+`} />
+
+`NO_SUCH_JOB` khi lấy hàng nghĩa là khách vừa hủy trước đó một chút. Ứng dụng nói "Đơn đã bị hủy", rồi quay về hỏi việc mới.
+
+## Vòng đời của đơn giao
+
+<Uml kind="state" title="Delivery" caption="CANCELLING có hai lối ra. Câu trả lời của bên điều phối quyết định lối nào." code={`
+dir TB
+start s
+state placed "PLACED"
+| đã trừ tiền, đang tìm tài xế
+state assigned "ASSIGNED"
+| tài xế đang tới
+state picked "PICKED_UP"
+| không hủy được nữa
+state delivered "DELIVERED"
+state cancelling "CANCELLING"
+| đợi bên điều phối trả lời
+state cancelled "CANCELLED"
+| đã hoàn tiền
+s -> placed : đặt
+placed -> assigned : có tài xế
+assigned -> picked : lấy hàng
+picked -> delivered : giao xong
+placed -> cancelling : hủy, quá 5 phút
+assigned -> cancelling : khách hủy
+cancelling -> cancelled : đã nhả
+cancelling -> picked : tài xế nhanh hơn
+`} />
+
+Hai trạng thái cuối là `DELIVERED` và `CANCELLED`. Mỗi đơn đã trả tiền đều phải tới một trong hai.

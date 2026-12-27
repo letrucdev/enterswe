@@ -1,0 +1,92 @@
+spring:
+  application:
+    name: gateway
+  threads:
+    virtual:
+      enabled: true
+  http:
+    clients:
+      connect-timeout: 1s
+      # Longer than any limit inside the services, so they answer first.
+      read-timeout: 4s
+  # #region routes
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          routes:
+            - id: tracking
+              uri: ${TRACKING_URL:http://localhost:8083}
+              predicates:
+                - Path=/api/v1/tracking/**
+              filters: &once-more
+                # An instance may leave while we use its connection. Every call behind these routes is safe to repeat.
+                # An answer, even a bad one, is passed on. A timeout is repeated too, hence only one retry.
+                - name: Retry
+                  args:
+                    retries: 1
+                    exceptions: org.springframework.web.client.ResourceAccessException
+                    series: ""
+                    cacheBody: true
+                # Retry only stores the body. This one sends it. Without it the service receives an empty request.
+                - AdaptCachedBody
+            - id: couriers
+              uri: ${COURIERS_URL:http://localhost:8082}
+              predicates:
+                - Path=/api/v1/couriers/me/**
+              filters: *once-more
+            - id: orders
+              uri: ${ORDER_URL:http://localhost:8081}
+              predicates:
+                - Path=/api/v1/deliveries/**,/api/v1/wallet
+              filters: *once-more
+  # #endregion routes
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER:http://localhost:9000}
+          audiences: delivery
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+platform:
+  security:
+    public-paths: /api/v1/tracking/*
+
+management:
+  server:
+    port: ${MANAGEMENT_PORT:8090}
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        http.server.requests: 100ms,300ms,500ms,1s,3s
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+    export:
+      otlp:
+        enabled: ${OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false

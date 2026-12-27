@@ -1,0 +1,172 @@
+openapi: 3.1.0
+info:
+  title: Delivery platform
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - oidc: []
+paths:
+  /deliveries:
+    post:
+      tags: [order]
+      summary: Đặt đơn và trừ ví
+      parameters: [{ $ref: "#/components/parameters/key" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DeliveryRequest" } } } }
+      responses:
+        "201": { description: Đã đặt. Gửi lại cùng khóa thì nhận lại đơn cũ, content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "409": { description: "ZONE_NOT_SERVED, INSUFFICIENT_BALANCE", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    get:
+      tags: [order]
+      summary: 50 đơn mới nhất của tôi
+      parameters: [{ name: before, in: query, description: Mã đơn nhỏ nhất của trang trước, schema: { type: integer, format: int64 } }]
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Delivery" } } } } }
+        "401": { $ref: "#/components/responses/E401" }
+  /deliveries/{id}:
+    get:
+      tags: [order]
+      summary: Xem một đơn của tôi
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+  /deliveries/{id}/cancel:
+    post:
+      tags: [order]
+      summary: Yêu cầu hủy đơn. Gọi nhiều lần cũng như một lần
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: "CANCELLING: đang chờ bên điều phối trả lời", content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { description: DELIVERY_CLOSED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /wallet:
+    get:
+      tags: [order]
+      summary: Số dư ví của tôi
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { type: object, properties: { balance: { type: integer, format: int64 } } } } } }
+        "401": { $ref: "#/components/responses/E401" }
+  /tracking/{code}:
+    get:
+      tags: [tracking]
+      summary: Theo dõi đơn bằng mã
+      security: []
+      parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Tracking" } } } }
+        "404": { $ref: "#/components/responses/E404" }
+  /couriers/me/shift:
+    put:
+      tags: [dispatch]
+      summary: Bắt đầu trực ở một khu vực
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, zone], properties: { name: { type: string, maxLength: 100 }, zone: { type: string, example: HOAN_KIEM } } } } } }
+      responses:
+        "204": { description: Đang trực }
+        "403": { $ref: "#/components/responses/E403" }
+        "409": { description: ZONE_NOT_SERVED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    delete:
+      tags: [dispatch]
+      summary: Nghỉ
+      responses:
+        "204": { description: Đã nghỉ }
+        "403": { $ref: "#/components/responses/E403" }
+        "409": { description: JOB_IN_PROGRESS, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /couriers/me/location:
+    put:
+      tags: [dispatch]
+      summary: Gửi vị trí hiện tại
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [latitude, longitude], properties: { latitude: { type: number }, longitude: { type: number } } } } } }
+      responses:
+        "204": { description: Đã nhận }
+        "403": { $ref: "#/components/responses/E403" }
+  /couriers/me/job:
+    get:
+      tags: [dispatch]
+      summary: Đơn tôi đang giữ
+      responses:
+        "200": { description: Có đơn, content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } } }
+        "204": { description: Chưa có đơn }
+        "403": { $ref: "#/components/responses/E403" }
+  /couriers/me/jobs/{id}/pick-up:
+    post:
+      tags: [dispatch]
+      summary: Đã lấy hàng
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Đã ghi nhận. Gọi lại cũng nhận 204 }
+        "403": { $ref: "#/components/responses/E403" }
+        "409": { description: NO_SUCH_JOB, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  /couriers/me/jobs/{id}/deliver:
+    post:
+      tags: [dispatch]
+      summary: Đã giao hàng
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "204": { description: Đã ghi nhận. Gọi lại cũng nhận 204 }
+        "403": { $ref: "#/components/responses/E403" }
+        "409": { description: NO_SUCH_JOB, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+components:
+  securitySchemes:
+    oidc: { type: openIdConnect, openIdConnectUrl: http://localhost:9000/.well-known/openid-configuration }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    key: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+  responses:
+    E400: { description: VALIDATION_FAILED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E401: { description: Thiếu token hoặc token không hợp lệ }
+    E403: { description: Không phải tài xế }
+    E404: { description: "DELIVERY_NOT_FOUND, TRACKING_NOT_FOUND", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  schemas:
+    DeliveryRequest:
+      type: object
+      required: [zone, pickupAddress, dropoffAddress]
+      properties:
+        zone: { type: string, maxLength: 20, example: HOAN_KIEM }
+        pickupAddress: { type: string, maxLength: 300 }
+        dropoffAddress: { type: string, maxLength: 300 }
+    Delivery:
+      type: object
+      properties:
+        id: { type: integer, format: int64 }
+        code: { type: string }
+        customerId: { type: string }
+        zone: { type: string }
+        pickupAddress: { type: string }
+        dropoffAddress: { type: string }
+        fee: { type: integer, format: int64 }
+        status: { type: string, enum: [PLACED, ASSIGNED, PICKED_UP, DELIVERED, CANCELLING, CANCELLED] }
+        closeReason: { type: [string, "null"], enum: [CUSTOMER, NO_COURIER, null] }
+        courierName: { type: [string, "null"] }
+        createdAt: { type: string, format: date-time }
+    Tracking:
+      type: object
+      properties:
+        status: { type: string }
+        courierName: { type: [string, "null"] }
+        placedAt: { type: string, format: date-time }
+        assignedAt: { type: [string, "null"], format: date-time }
+        pickedUpAt: { type: [string, "null"], format: date-time }
+        closedAt: { type: [string, "null"], format: date-time }
+        location: { type: [object, "null"], properties: { latitude: { type: number }, longitude: { type: number }, at: { type: string, format: date-time } } }
+        locationStatus: { type: string, enum: [AVAILABLE, NOT_APPLICABLE, UNAVAILABLE] }
+    Job:
+      type: object
+      properties:
+        deliveryId: { type: integer, format: int64 }
+        code: { type: string }
+        zone: { type: string }
+        pickupAddress: { type: string }
+        dropoffAddress: { type: string }
+        status: { type: string, enum: [ASSIGNED, PICKED_UP] }
+    Problem:
+      type: object
+      properties:
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string }
+        errors: { type: object, additionalProperties: { type: string } }

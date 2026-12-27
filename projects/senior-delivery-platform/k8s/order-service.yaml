@@ -1,0 +1,108 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: order-service
+  labels: { app: order-service }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: order-service }
+  # #region rolling
+  strategy:
+    rollingUpdate:
+      # Never fewer instances than needed: a new one must be ready before an old one leaves.
+      maxUnavailable: 0
+      maxSurge: 1
+  # #endregion rolling
+  template:
+    metadata:
+      labels: { app: order-service }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      # Longer than preStop (5 s) plus the time Spring gives running requests (20 s).
+      terminationGracePeriodSeconds: 35
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: order-service }
+      containers:
+        - name: app
+          image: registry.example.com/delivery/order-service:1.0.0
+          ports:
+            - { name: http, containerPort: 8081 }
+          env:
+            - { name: OIDC_ISSUER, value: "https://login.example.com" }
+            - { name: DB_URL, value: "jdbc:postgresql://postgres.example.internal:5432/orders" }
+            # All services share one database server, see the limit in tracking-service.yaml.
+            - { name: DB_POOL, value: "10" }
+            # The last step of the migration, in a rollout of its own (plan.md, step 5). Keep it afterwards.
+            # - { name: FLYWAY_LOCATIONS, value: "classpath:db/migration,classpath:db/contract" }
+            - { name: KAFKA_SERVERS, value: "kafka.example.internal:9092" }
+            # Every file in this folder becomes a property. A secret in a variable would show up in dumps and in "describe".
+            - { name: SPRING_CONFIG_IMPORT, value: "configtree:/etc/secrets/" }
+          # #region probes
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 2
+            # Up to two minutes for the migrations. Until then the other probes wait.
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              # Other nodes need a moment to stop sending requests here. Only then does the application get SIGTERM.
+              sleep: { seconds: 5 }
+          # #endregion probes
+          # #region resources
+          resources:
+            requests: { cpu: 500m, memory: 768Mi }
+            # No limit for the CPU: it would slow the start and every peak down. Memory cannot be shared, so it is exact.
+            limits: { memory: 768Mi }
+          # #endregion resources
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: secrets, mountPath: /etc/secrets, readOnly: true }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: secrets
+          secret:
+            # Created outside this repository, see README.
+            secretName: order-service
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: order-service
+spec:
+  selector: { app: order-service }
+  ports:
+    - { name: http, port: 8081, targetPort: http }
+---
+# How many instances may leave at once when a node is emptied.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: order-service
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: order-service }

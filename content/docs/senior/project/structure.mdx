@@ -1,0 +1,123 @@
+---
+title: Service và class
+description: Hệ thống trước, trong và sau khi tách, và trách nhiệm của từng service.
+icon: Boxes
+---
+
+## Trước khi tách
+
+<Uml kind="component" title="Ứng dụng cũ" caption="Bốn phần, ba nhóm, một bảng delivery. Trang theo dõi chậm thì đặt đơn cũng chậm." code={`
+dir TB
+component order "Đặt đơn, ví"
+component dispatch "Tìm tài xế"
+component tracking "Theo dõi"
+db d "Bảng delivery"
+order -> d
+dispatch -> d
+tracking -> d
+`} />
+
+## Sau khi tách
+
+<Uml kind="component" title="Đích đến" caption="Mỗi service một database. Mũi tên qua Kafka không cần bên kia đang chạy." code={`
+dir TB
+component gw "gateway"
+component order "order-service"
+component dispatch "dispatch-service"
+component tracking "tracking-service"
+artifact cmd "dispatch-commands"
+artifact evt "dispatch-events"
+artifact del "delivery-events"
+db odb "orders"
+db ddb "dispatch"
+db tdb "tracking"
+gw -> order
+gw -> dispatch
+gw -> tracking
+order -> cmd
+cmd -> dispatch
+dispatch -> evt
+evt -> order
+order -> del
+del -> tracking
+tracking -> dispatch : gRPC, vị trí
+order -> odb
+dispatch -> ddb
+tracking -> tdb
+`} />
+
+| Service | Sở hữu | Không làm |
+|---|---|---|
+| `order-service` | Đơn, ví, thời hạn 5 phút, quá trình saga | Chọn tài xế |
+| `dispatch-service` | Tài xế, việc, vị trí | Hoàn tiền, tự bỏ cuộc |
+| `tracking-service` | Bản sao để đọc | Đổi trạng thái đơn |
+| `gateway` | Bảng đường dẫn | Biết nghiệp vụ |
+
+Starter `platform-spring-boot-starter` có outbox, inbox, mẫu lỗi, vai trò và đồng hồ. Nó không có class nghiệp vụ nào. Mỗi bên nhận tự khai báo record cho message của mình.
+
+## Trong lúc tách
+
+`order-service` có hai cách điều phối. Cách nào chạy do **một dòng trong database** quyết định, không phải do cấu hình:
+
+<Uml kind="class" title="Phần chuyển tiếp" caption="Package legacy được gom một chỗ để xóa một lần sau bước 4." code={`
+dir TB
+class svc "DeliveryService" <<saga>>
+| + place()
+| + cancel()
+| + giveUp(id)
+| + on(DispatchEvent)
+interface dis "Dispatch"
+| + request(delivery)
+| + release(delivery) : boolean
+class remote "RemoteDispatch"
+| gửi message
+class legacy "LegacyDispatch" <<legacy>>
+| hỏi chủ rồi chọn cách
+class owner "DispatchOwner" <<legacy>>
+| + isLocal() : boolean
+| + handOver() : boolean
+class hand "Handover" <<legacy>>
+| + run()
+class del "Deliveries"
+| - change()
+svc -> dis
+svc -> del
+remote ..|> dis
+legacy ..|> dis
+legacy -> remote
+legacy -> owner
+hand -> owner
+hand -> remote
+`} />
+
+`release` trả về `true` khi tài xế đã được nhả ngay, và `false` khi phải đợi câu trả lời. Nhờ vậy `DeliveryService` không cần biết việc điều phối đang nằm ở đâu.
+
+## Triển khai
+
+<Uml kind="deployment" title="Kubernetes" caption="Chỉ gateway có đường vào từ internet. Mọi đường khác phải được NetworkPolicy cho phép." code={`
+dir TB
+component ing "Ingress"
+component gw "gateway"
+| 2 pod
+component o "order-service"
+| 3 pod
+component d "dispatch-service"
+| 2 pod
+component t "tracking-service"
+| 2 tới 6 pod
+artifact k "Kafka"
+db pg "PostgreSQL"
+ing -> gw
+gw -> o
+gw -> d
+gw -> t
+t -> d : gRPC
+o -> k
+d -> k
+k -> t
+o -> pg
+d -> pg
+t -> pg
+`} />
+
+Chỉ `tracking-service` tự mở rộng, vì lượng đọc tăng theo số người xem.

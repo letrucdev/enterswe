@@ -1,0 +1,104 @@
+---
+title: Database
+description: Một bảng dùng chung thành ba database, và những bước nhỏ ở giữa.
+icon: Database
+---
+
+## Đích đến
+
+<Uml kind="erd" title="orders" caption="Database của order-service. Đây là database của ứng dụng cũ, sau khi bỏ phần tài xế." code={`
+dir TB
+entity zone "zone_fee"
+| PK zone : varchar(20)
+| -- fee : bigint
+entity wallet "wallet"
+| PK customer_id : varchar(64)
+| -- balance : bigint
+entity entry "wallet_entry"
+| PK id : bigint
+| FK customer_id : varchar(64)
+| -- amount : bigint
+| UQ customer_id, reference : varchar(80)
+entity d "delivery"
+| PK id : bigint
+| UQ code : varchar(32)
+| -- customer_id : varchar(64)
+| -- idempotency_key : uuid
+| FK zone : varchar(20)
+| -- fee : bigint
+| -- status : varchar(10)
+| -- close_reason : varchar(10)
+| -- courier_id : varchar(64)
+| -- courier_name : varchar(100)
+| -- version : bigint
+| -- cancelling_at : timestamptz
+| -- created_at : timestamptz
+zone ||--o{ d : giá của
+wallet ||--o{ entry : gồm
+`} />
+
+<Uml kind="erd" title="dispatch và tracking" caption="Hai database riêng. Không có khóa ngoại nào đi qua ranh giới, chỉ có cùng mã đơn." code={`
+dir TB
+entity courier "courier"
+| PK id : varchar(64)
+| -- name : varchar(100)
+| -- zone : varchar(20)
+| -- online : boolean
+| -- latitude : double
+| -- longitude : double
+| -- located_at : timestamptz
+entity job "job"
+| PK delivery_id : bigint
+| -- status : varchar(9)
+| -- zone : varchar(20)
+| -- pickup_address : varchar(300)
+| -- dropoff_address : varchar(300)
+| -- placed_at : timestamptz
+| FK courier_id : varchar(64)
+entity track "tracking"
+| PK delivery_id : bigint
+| -- version : bigint
+| UQ code : varchar(32)
+| -- status : varchar(20)
+| -- courier_name : varchar(100)
+courier ||--o{ job : giữ
+`} />
+
+`orders` và `dispatch` còn có `outbox_message` và `processed_message`.
+
+## Quyết định
+
+**`courier_name` được chép sang ba nơi.** Mỗi service trả lời được mà không cần hỏi service khác. Giá phải trả: tài xế đổi tên thì đơn cũ vẫn ghi tên cũ, và ở đây điều đó đúng ý.
+
+**`tracking` không có địa chỉ và phí.** Dữ liệu không được chép sang thì không thể lộ ra từ đó.
+
+**`job` xóa địa chỉ khi đơn kết thúc.** Constraint `ck_job_details` cho phép thiếu địa chỉ chỉ khi đơn đã đóng.
+
+**Không service nào đọc database của service khác.** Khi triển khai, mỗi service chỉ có tài khoản của database mình. Trên máy phát triển, `compose.yaml` dùng chung một tài khoản cho gọn. Cần dữ liệu thì nghe message hoặc gọi API.
+
+## Quy tắc nào được database bảo vệ
+
+| Quy tắc | Ràng buộc |
+|---|---|
+| BR-01 Ví không âm | `ck_wallet_balance` |
+| BR-02 Một khóa, một đơn | `uq_delivery_key` |
+| BR-05 Mỗi tài xế một đơn | `uq_job_active_courier`, là index duy nhất có `WHERE` |
+| BR-08 Hoàn đúng một lần | `uq_wallet_entry_reference` trên khách và giá trị `refund:42` |
+
+Quy tắc trải qua hai database thì không constraint nào giữ được. Đó là việc của saga.
+
+## Đường đi: mở rộng
+
+Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **Mỗi file là một transaction ngắn và khóa một bảng.** Bước nào buộc phải khóa hai bảng thì chờ ngắn rồi thử lại.
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V3__expand_delivery.sql#expand</include>
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V5__fill_courier_name.sql#trigger</include>
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V7__drop_courier_foreign_key.sql#retry</include>
+
+## Đường đi: thu gọn
+
+Hai file này nằm ở thư mục khác, `db/contract`. Mặc định chúng **không** chạy. Người vận hành bật chúng bằng `FLYWAY_LOCATIONS` ở một lần triển khai riêng, khi không còn bản nào dùng phần chuyển tiếp. Nếu mặc định là chạy thì pod mới đầu tiên của một rolling update đã xóa bảng, trong khi các pod cũ vẫn đang đọc.
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/contract/V10__drop_courier.sql</include>

@@ -1,0 +1,94 @@
+---
+title: "Bài 2: Xác định ranh giới service"
+description: Tìm chỗ cắt bằng ngôn ngữ của người dùng, và giữ cho từ ngữ của hệ thống khác không tràn vào hệ thống của bạn.
+icon: Split
+---
+
+## Lý thuyết
+
+Cắt sai chỗ thì mỗi tính năng phải sửa ba service và triển khai cùng lúc. Đó là **distributed monolith**: có mọi chi phí của microservice mà không có lợi ích nào.
+
+**Bounded context** là vùng mà một từ chỉ có một nghĩa. "Đơn" với quầy là món và tiền. "Đơn" với bếp là việc cần pha. "Đơn" với kế toán là một dòng doanh thu. Ba nghĩa, ba context, ba class khác nhau. Cố dùng chung một class `Order` thì nó phình ra và ai cũng sợ sửa.
+
+Dấu hiệu tìm ranh giới:
+
+- Cùng một từ nhưng hai nhóm người hiểu khác nhau.
+- Hai phần đổi vì hai lý do khác nhau, do hai người khác nhau yêu cầu.
+- Dữ liệu phải đúng **cùng lúc** thì ở chung. Dữ liệu được phép lệch vài giây thì tách được.
+
+Đừng cắt theo tầng kỹ thuật ("service database", "service validate") hay theo bảng ("service khách hàng" mà ai cũng gọi).
+
+**Context map** vẽ các context và quan hệ giữa chúng. Những quan hệ hay gặp:
+
+| Quan hệ | Nghĩa |
+|---|---|
+| Customer/Supplier | Bên dùng được đề nghị, bên cung cấp có nghe |
+| Conformist | Bên dùng phải theo nguyên mẫu của bên kia |
+| Anticorruption Layer | Bên dùng dịch sang ngôn ngữ của mình ngay tại cửa |
+| Open Host Service | Một API công khai cho nhiều bên |
+| Shared Kernel | Hai bên dùng chung một ít code, sửa phải hỏi nhau |
+| Separate Ways | Không tích hợp |
+
+## Cơ chế hoạt động
+
+<Uml kind="component" title="Context map của quán" caption="Hai hệ thống bên ngoài không đổi theo ý ta, nên cửa vào có lớp dịch." code={`
+dir TB
+component till "Máy tính tiền cũ"
+component partner "Đối tác giao hàng"
+component acl1 "Lớp dịch"
+component acl2 "Lớp dịch"
+component sales "Bán hàng"
+component kitchen "Pha chế"
+component report "Báo cáo"
+till -> acl1
+partner -> acl2
+acl1 -> sales
+acl2 -> kitchen
+sales -> kitchen : OrderPlaced
+sales -> report : SaleClosed
+`} />
+
+## Giải thích code
+
+Máy tính tiền mua năm 2009 gửi dữ liệu thế này:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillSale.java#foreign</include>
+
+`tt` là gì? "9" nghĩa là gì? Để những thứ này lọt vào trong thì mọi class đều phải biết. **Anticorruption layer** dịch một lần, ở một chỗ:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillTranslator.java#translate</include>
+
+- `OldTillSale` không phải `public`. Ngoài package này không ai dùng được nó.
+- Hóa đơn đã hủy không có bản dịch. Bên trong không cần biết khái niệm đó.
+- Mã lạ thì báo lỗi. Đoán bừa thì sai số liệu trong im lặng.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/till/OldTillTranslatorTest.java#till</include>
+
+<Callout title="Thử ranh giới trên giấy">
+Lấy mười yêu cầu gần nhất của khách hàng. Với mỗi yêu cầu, đếm số service phải sửa. Phần lớn là 1 thì ranh giới tốt. Phần lớn là 3 thì nên gộp lại.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Đối tác giao hàng">
+Đối tác báo tình trạng người giao tới lấy món. Mỗi message có `orderRef` dạng `CAFE-42`, mã trạng thái, tên và số điện thoại người giao, và giờ dự kiến tính bằng giây.
+
+| Mã của họ | Nghĩa |
+|---|---|
+| 100 | Đang tìm người giao |
+| 200, 210 | Đang tới |
+| 300 | Đã tới quán |
+| 900, 910, 999 | Bỏ đơn vì ba lý do khác nhau |
+
+Bếp chỉ cần biết: người giao đang tới, đã tới, hay bỏ đơn. Hãy viết lớp dịch và test.
+
+<Hint title="Gợi ý 1">Thiết kế record của phía mình trước, đừng nhìn message của họ.</Hint>
+<Hint title="Gợi ý 2">Bếp có cần số điện thoại người giao không? Không cần thì đừng cho vào.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/partner/PartnerTranslator.java#translate</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/partner/PartnerTranslatorTest.java#partner</include>
+
+Đổi đối tác thì chỉ viết lại một class. Dữ liệu cá nhân dừng ngay ở cửa.
+</Solution>
+</Exercise>

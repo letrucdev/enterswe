@@ -1,0 +1,40 @@
+# Cafe exercises, Senior
+
+Code của level Senior. Package `examples` là code được giải thích trong bài, các package còn lại là lời giải bài thực hành. Bài 5 tới bài 9 còn dùng code của dự án `senior-delivery-platform`.
+
+| Bài học | Code trong bài | Lời giải |
+|---|---|---|
+| Kiến trúc và đánh đổi | `docs/adr/0001`, `examples/report` | `docs/adr/0002` |
+| Ranh giới service | `examples/till` | `partner` |
+| Dữ liệu phân tán | `examples/catering` | `workshop` |
+| CQRS và event sourcing | `examples/giftcard` | `cardreport` |
+| Hợp đồng giữa các service | `senior-delivery-platform` | `pricefeed` |
+| Bảo mật hệ thống | `senior-delivery-platform` | `signing` |
+| Kubernetes | `senior-delivery-platform` | `k8s` |
+| Triển khai không gián đoạn | `senior-delivery-platform` | `hours`, `db/hours` |
+| SLO và vận hành | `senior-delivery-platform` | `slo`, `docs/postmortem.md` |
+| JVM và hiệu năng | `examples/profiling` | `stocktake` |
+| Mở rộng Spring | `request-log-spring-boot-starter` | `once-only-spring-boot-starter` |
+| Dẫn dắt kỹ thuật | `examples/points` | `points`, `docs/review-points.md` |
+
+```bash
+mvn test      # không cần database
+mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL
+```
+
+Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `cafe_senior_test` và tài khoản `cafe`:
+
+```bash
+SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe_senior_test mvn verify
+```
+
+## Bảng của once-only-spring-boot-starter
+
+```sql
+CREATE TABLE seen_key (
+    key     VARCHAR(400) PRIMARY KEY,
+    seen_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+```
+
+Ứng dụng không dùng database thì tự khai báo một bean `SeenKeys`.

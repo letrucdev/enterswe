@@ -22,7 +22,7 @@ export default function HomePage() {
           <LinkCell href="/docs/fresher" title="Fresher">REST API có validation, database, transaction và test.</LinkCell>
           <LinkCell href="/docs/junior" title="Junior">Mười một bài học về đăng nhập, phân quyền, truy vấn, CI, và dự án đặt lịch khám.</LinkCell>
           <LinkCell href="/docs/middle" title="Middle">Cache, message và hệ thống đo được.</LinkCell>
-          <LinkCell href="/docs/senior" title="Senior">Kiến trúc và vận hành nhiều service. Mới có đề cương.</LinkCell>
+          <LinkCell href="/docs/senior" title="Senior">Kiến trúc, tách và vận hành nhiều service.</LinkCell>
         </LinkGrid>
       </div>
     </main>

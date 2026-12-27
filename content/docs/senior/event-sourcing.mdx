@@ -1,0 +1,86 @@
+---
+title: "Bài 4: CQRS và event sourcing"
+description: Hai ý tưởng hay bị dùng chung và dùng nhầm. Biết khi nào đáng dùng, và khi nào không.
+icon: ScrollText
+---
+
+## Lý thuyết
+
+**CQRS** tách mô hình **ghi** khỏi mô hình **đọc**. Bên ghi giữ quy tắc. Bên đọc là một bản sao được xếp sẵn cho đúng một câu hỏi. Dạng nhẹ nhất bạn đã làm ở bài 1: bảng `daily_revenue` trong cùng database.
+
+**Event sourcing** không lưu trạng thái hiện tại. Nó lưu **mọi sự việc đã xảy ra**, và tính trạng thái từ đó. Sổ kế toán làm vậy từ hàng trăm năm: không ai tẩy một dòng, sai thì ghi thêm dòng sửa.
+
+Hai thứ độc lập. CQRS không cần event sourcing. Event sourcing thì gần như luôn cần CQRS, vì không thể truy vấn "thẻ nào còn trên 100.000" từ một đống sự kiện.
+
+| | Nên dùng | Không nên dùng |
+|---|---|---|
+| CQRS | Đọc và ghi khác hẳn nhau về hình dạng hoặc tải | Màn hình thêm, sửa, xóa thông thường |
+| Event sourcing | Lịch sử **là** nghiệp vụ: tiền, kho, pháp lý | Chỉ cần biết ai sửa gì. Một bảng audit là đủ |
+
+Giá của event sourcing: sự kiện cũ phải đọc được **mãi mãi**, thay đổi mô hình khó hơn, và quyền được xóa dữ liệu cá nhân xung đột với lịch sử không xóa được. Đừng đặt tên hay số điện thoại vào sự kiện.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Tiêu thẻ quà tặng" caption="Bên ghi quyết định dựa trên lịch sử. Bên đọc tới sau." code={`
+control s "GiftCards"
+db e "card_event"
+control p "CardSpending"
+db r "card_spending"
+s -> e : đọc mọi sự kiện của thẻ
+s ->> s : tính số dư, kiểm tra
+s -> e : INSERT Spent, version 4
+alt có người ghi version 4 trước
+e --> s : trùng khóa chính
+s -> e : đọc lại từ đầu
+end
+p -> e : sự kiện sau vị trí 120
+p -> r : cộng dồn, lưu vị trí
+`} />
+
+## Giải thích code
+
+### Sự kiện và trạng thái
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvent.java#events</include>
+
+Tên sự kiện ở thì quá khứ. Nó đã xảy ra, không ai từ chối được nữa.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/GiftCard.java#replay</include>
+
+### Ghi
+
+Khóa chính `(card, version)` là khóa lạc quan. Hai quầy cùng đọc version 3 thì chỉ một bên ghi được version 4:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/GiftCards.java#spend</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvents.java#append</include>
+
+Khóa toàn cục làm mọi lần ghi xếp hàng. Vài trăm lần ghi mỗi giây vẫn chịu được. Cần nhiều hơn thì dùng một hệ thống chuyên cho việc này.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/giftcard/GiftCardIT.java#race</include>
+
+<Callout title="Thẻ có 10.000 sự kiện thì sao?">
+Lưu thêm **snapshot**: trạng thái tại version 9.900, rồi chỉ đọc 100 sự kiện sau đó. Snapshot là bản sao, xóa đi vẫn tính lại được. Chưa chậm thì chưa cần.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Báo cáo chi tiêu bằng thẻ">
+Quản lý muốn xem mỗi ngày khách tiêu bao nhiêu bằng thẻ quà tặng. Hoàn tiền thì trừ lại. Bảng `card_spending` và `projection_position` đã có sẵn.
+
+- Viết `catchUp()` đọc các sự kiện mới và cộng dồn.
+- Hai server cùng chạy `catchUp()` thì mỗi sự kiện vẫn chỉ tính một lần.
+- Viết cách dựng lại báo cáo từ đầu khi công thức thay đổi.
+
+<Hint title="Gợi ý 1">Lưu vị trí đã đọc ở đâu để ứng dụng tắt giữa chừng mà không đếm hai lần?</Hint>
+<Hint title="Gợi ý 2">Dòng chứa vị trí cũng là thứ tốt để khóa.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java#catchup</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java#rebuild</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/cardreport/CardSpendingIT.java#once</include>
+
+Trong lúc dựng lại, báo cáo thiếu số. Bảng lớn thì dựng vào một bảng mới bên cạnh, xong rồi đổi tên.
+</Solution>
+</Exercise>

@@ -1,0 +1,106 @@
+spring:
+  application:
+    name: tracking-service
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5438/tracking}
+    username: ${DB_USERNAME:delivery}
+    password: ${DB_PASSWORD:delivery}
+    hikari:
+      maximum-pool-size: ${DB_POOL:10}
+      # Fail in time to answer the client instead of queueing for the default 30 seconds.
+      connection-timeout: 3000
+  kafka:
+    bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      properties:
+        # A broker that is away must not hold the relay for the default two minutes.
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
+    consumer:
+      group-id: tracking-service
+      auto-offset-reset: earliest
+      properties:
+        # When an instance dies without a word, the others take over its messages after this time. The default is 45 s.
+        session.timeout.ms: 10000
+    listener:
+      observation-enabled: true
+      missing-topics-fatal: false
+    admin:
+      fail-fast: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${OIDC_ISSUER:http://localhost:9000}
+          audiences: delivery
+      client:
+        registration:
+          dispatch:
+            provider: idp
+            client-id: tracking-service
+            client-secret: ${DISPATCH_CLIENT_SECRET:}
+            authorization-grant-type: client_credentials
+            scope: couriers.read
+        provider:
+          idp:
+            token-uri: ${OIDC_TOKEN_URI:${OIDC_ISSUER:http://localhost:9000}/oauth2/token}
+  # #region channel
+  grpc:
+    client:
+      channel:
+        dispatch:
+          target: ${DISPATCH_GRPC:static://localhost:9090}
+          default:
+            deadline: 200ms
+            # Spreads the calls over all instances. One HTTP/2 connection alone would stay with one of them.
+            load-balancing-policy: round_robin
+  # #endregion channel
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+server:
+  port: ${PORT:8083}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      slo:
+        # One bucket edge must be the limit of the SLO, or the share of fast requests cannot be counted.
+        http.server.requests: 100ms,300ms,500ms,1s,3s
+  tracing:
+    sampling:
+      probability: ${TRACE_SAMPLING:0.1}
+    export:
+      otlp:
+        enabled: ${OTLP_ENABLED:false}
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          endpoint: ${OTLP_TRACES:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        enabled: false
+
+platform:
+  security:
+    public-paths: /api/v1/tracking/*
+  messaging:
+    outbox-enabled: false

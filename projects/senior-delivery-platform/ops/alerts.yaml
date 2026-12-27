@@ -1,0 +1,122 @@
+# Rules for Prometheus. The numbers come from the table for a 99.9 % SLO in the Google SRE Workbook,
+# chapter "Alerting on SLOs". Every alert that wakes somebody up links to a runbook.
+groups:
+  # #region recording
+  - name: delivery-slo
+    rules:
+      # Share of failed orders in a window. One rule per window keeps the alerts below readable.
+      - record: order:place_errors:ratio5m
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST", outcome="SERVER_ERROR"}[5m]))
+          / sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST"}[5m]))
+      - record: order:place_errors:ratio30m
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST", outcome="SERVER_ERROR"}[30m]))
+          / sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST"}[30m]))
+      - record: order:place_errors:ratio1h
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST", outcome="SERVER_ERROR"}[1h]))
+          / sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST"}[1h]))
+      - record: order:place_errors:ratio6h
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST", outcome="SERVER_ERROR"}[6h]))
+          / sum(rate(http_server_requests_seconds_count{application="order-service", uri="/api/v1/deliveries", method="POST"}[6h]))
+  # #endregion recording
+      - record: tracking:page_errors:ratio5m
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[5m]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[5m]))
+      - record: tracking:page_errors:ratio30m
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[30m]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[30m]))
+      - record: tracking:page_errors:ratio1h
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[1h]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[1h]))
+      - record: tracking:page_errors:ratio6h
+        expr: >-
+          sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}", outcome="SERVER_ERROR"}[6h]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[6h]))
+
+  # #region burn
+  - name: delivery-pages
+    rules:
+      # 14.4 times the allowed speed uses 2 % of the budget of 28 days in one hour. The short window ends the alert soon
+      # after the problem is over.
+      - alert: OrdersFailFast
+        expr: order:place_errors:ratio1h > 14.4 * 0.001 and order:place_errors:ratio5m > 14.4 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: Placing deliveries burns the error budget 14 times too fast
+          runbook: ops/runbooks/orders-fail.md
+      - alert: OrdersFailSlowly
+        expr: order:place_errors:ratio6h > 6 * 0.001 and order:place_errors:ratio30m > 6 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: Placing deliveries burns the error budget 6 times too fast
+          runbook: ops/runbooks/orders-fail.md
+  # #endregion burn
+
+      # A service that is gone reports no errors. Its ratios above are then empty, and an empty result never fires.
+      # #region missing
+      - alert: ServiceMissing
+        expr: >-
+          absent(process_uptime_seconds{application="order-service"})
+          or absent(process_uptime_seconds{application="dispatch-service"})
+          or absent(process_uptime_seconds{application="tracking-service"})
+          or absent(process_uptime_seconds{application="gateway"})
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: No instance of {{ $labels.application }} reports numbers
+          runbook: ops/runbooks/service-missing.md
+      # #endregion missing
+
+      - alert: TrackingFailsFast
+        expr: tracking:page_errors:ratio1h > 14.4 * 0.001 and tracking:page_errors:ratio5m > 14.4 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: The tracking page burns the error budget 14 times too fast
+          runbook: ops/runbooks/tracking-fails.md
+      - alert: TrackingFailsSlowly
+        expr: tracking:page_errors:ratio6h > 6 * 0.001 and tracking:page_errors:ratio30m > 6 * 0.001
+        labels: { severity: page }
+        annotations:
+          summary: The tracking page burns the error budget 6 times too fast
+          runbook: ops/runbooks/tracking-fails.md
+      - alert: TrackingSlow
+        expr: >-
+          sum(rate(http_server_requests_seconds_bucket{application="tracking-service", uri="/api/v1/tracking/{code}", le="0.3"}[1h]))
+          / sum(rate(http_server_requests_seconds_count{application="tracking-service", uri="/api/v1/tracking/{code}"}[1h])) < 1 - 14.4 * 0.01
+        labels: { severity: page }
+        annotations:
+          summary: The tracking page is slow for too many visitors
+          runbook: ops/runbooks/tracking-slow.md
+
+      # Customers wait for their money here, and no error rate shows it. Only order-service is asked: the number must also
+      # be there when dispatch-service is not.
+      - alert: RefundsStuck
+        expr: max(delivery_cancelling_oldest_seconds{application="order-service"}) > 300
+        labels: { severity: page }
+        annotations:
+          summary: Cancelled deliveries get no answer from dispatch-service
+          runbook: ops/runbooks/refunds-stuck.md
+
+  - name: delivery-tickets
+    rules:
+      - alert: TrackingStale
+        expr: >-
+          sum(rate(tracking_delay_seconds_bucket{application="tracking-service", le="5.0"}[1h]))
+          / sum(rate(tracking_delay_seconds_count{application="tracking-service"}[1h])) < 0.99
+        for: 15m
+        labels: { severity: ticket }
+        annotations:
+          summary: More than 1 % of changes need over five seconds to reach the tracking page
+          runbook: ops/runbooks/tracking-slow.md
+      - alert: MessagesGivenUp
+        expr: sum by (application) (increase(platform_messages_dead_total{}[1h])) > 0
+        labels: { severity: ticket }
+        annotations:
+          summary: A message was moved to a dead letter topic
+          runbook: ops/runbooks/dead-letters.md

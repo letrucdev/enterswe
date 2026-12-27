@@ -1,6 +1,6 @@
 # Dev IdP
 
-Nhà cung cấp danh tính nhỏ cho level Middle, viết bằng Spring Authorization Server. Chỉ dùng khi phát triển: người dùng nằm trong bộ nhớ, mật khẩu trùng tên, khóa ký đổi mỗi lần chạy.
+Nhà cung cấp danh tính nhỏ cho level Middle và Senior, viết bằng Spring Authorization Server. Chỉ dùng khi phát triển: người dùng nằm trong bộ nhớ, mật khẩu trùng tên, khóa ký đổi mỗi lần chạy.
 
 ## Chạy
 
@@ -18,6 +18,10 @@ Mở http://localhost:9000, đăng nhập rồi bấm "Lấy token".
 | `binh` | `binh` | |
 | `organizer` | `organizer` | `ORGANIZER` |
 | `manager` | `manager` | `MANAGER` |
+| `courier1`, `courier2` | trùng tên | `COURIER` |
+| `operator` | `operator` | `OPERATOR` |
+
+Client `tracking-service` (secret trùng tên) lấy token cho chính nó bằng `client_credentials`, scope `couriers.read`.
 
 ## Thay bằng nhà cung cấp khác
 

@@ -1,0 +1,109 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  labels: { app: gateway }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: gateway }
+  strategy:
+    rollingUpdate:
+      # Never fewer instances than needed: a new one must be ready before an old one leaves.
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels: { app: gateway }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      # Longer than preStop (5 s) plus the time Spring gives running requests (20 s).
+      terminationGracePeriodSeconds: 35
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels: { app: gateway }
+      containers:
+        - name: app
+          image: registry.example.com/delivery/gateway:1.0.0
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: management, containerPort: 8090 }
+          env:
+            - { name: OIDC_ISSUER, value: "https://login.example.com" }
+            - { name: ORDER_URL, value: "http://order-service:8081" }
+            - { name: COURIERS_URL, value: "http://dispatch-service:8082" }
+            - { name: TRACKING_URL, value: "http://tracking-service:8083" }
+          startupProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 2
+            # Up to two minutes for the migrations. Until then the other probes wait.
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            periodSeconds: 5
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 6
+          lifecycle:
+            preStop:
+              # Other nodes need a moment to stop sending requests here. Only then does the application get SIGTERM.
+              sleep: { seconds: 5 }
+          resources:
+            requests: { cpu: 500m, memory: 512Mi }
+            # No limit for the CPU: it would slow the start and every peak down. Memory cannot be shared, so it is exact.
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gateway
+spec:
+  selector: { app: gateway }
+  ports:
+    - { name: http, port: 8080, targetPort: http }
+---
+# How many instances may leave at once when a node is emptied.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels: { app: gateway }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gateway
+spec:
+  tls:
+    - hosts: [api.example.com]
+      secretName: api-example-com-tls
+  rules:
+    - host: api.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: gateway, port: { name: http } } }
