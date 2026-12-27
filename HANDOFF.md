@@ -68,7 +68,10 @@ Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Ver
 - Biến môi trường: `OPENROUTER_API_KEY` là bắt buộc cho Ask AI, `OPENROUTER_MODEL` để đổi model (mặc định `anthropic/claude-haiku-5.5`). Ở máy phát triển thì đặt trong `.env.local`. Thiếu key thì chat báo chưa cấu hình, phần còn lại của site vẫn chạy.
 - Cần một rule giới hạn theo IP cho `POST /api/chat` trong Vercel Firewall, vì ai vào site cũng dùng được chat. Rule này không nằm trong code.
 - `.github/workflows/site.yml` chỉ chạy lint, types và build, không deploy.
-- Chưa làm: tạo dự án trên Vercel, đặt key, đặt rule, và tắt site cũ ở https://letrucdev.github.io/spring-training/.
+- Dự án Vercel `spring-training` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview (phải đăng nhập Vercel mới xem được).
+- Remote dùng host SSH riêng nên `vercel git connect` báo lỗi trong thư mục này. Chạy nó từ thư mục khác, kèm `--project` và URL HTTPS.
+- Rule "Limit Ask AI per IP" (10 request mỗi phút) mới ở dạng nháp. Chạy `vercel firewall publish` để áp dụng.
+- Chưa làm: đặt `OPENROUTER_API_KEY` trên Vercel, áp dụng rule, và tắt site cũ ở https://letrucdev.github.io/spring-training/.
 
 Máy không có Docker thì chạy test bằng:
 
