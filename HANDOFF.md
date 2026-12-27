@@ -17,7 +17,7 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 
 | Chủ đề | Quyết định |
 |---|---|
-| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Fresher, Junior và Middle đã duyệt và merge vào `main`. Senior đã viết xong, đang chờ duyệt. |
+| Phạm vi | Làm từng level. Xong một level thì chờ duyệt rồi mới làm level sau. Cả bốn level đã duyệt và merge vào `main`. |
 | Dự án thực hành | Mỗi level một dự án riêng |
 | Đăng nhập | Fresher chưa có, Junior dùng JWT, từ Middle dùng OIDC |
 | Database | PostgreSQL, `snake_case`, thời gian là `timestamptz` theo UTC |
@@ -54,7 +54,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Chủ dự án duyệt Senior. Nội dung nằm ở branch `feat/senior-content`, chưa merge vào `main`. Branch đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (cần `promtool`).
+1. Senior đã duyệt và merge vào `main`, chưa push. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (cần `promtool`).
 2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior, Middle và Senior, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
 3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
 4. Cả bốn level đã có nội dung. Việc sau đó do chủ dự án quyết định, ví dụ deploy site.
