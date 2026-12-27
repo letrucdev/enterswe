@@ -95,7 +95,7 @@ Khi làm Senior:
 
 ## 6. Lưu ý đã biết
 
-- Khi build trên Windows, Next.js 16.5 xuất file prefetch vào thư mục `__next.docs/` thay vì file phẳng, nên console có lỗi 404 lúc prefetch. Chuyển trang vẫn hoạt động. Chưa thử build trên Linux.
+- Khi build trên Windows, Next.js 16.5 xuất file prefetch vào thư mục `__next.docs/` thay vì file phẳng, nên console có lỗi 404 lúc prefetch. Chuyển trang vẫn hoạt động. Bản build trên Linux của GitHub Actions không bị (đã kiểm tra trên site thật).
 - Diagram `dir LR` nhiều node bị thu nhỏ. Nên dùng `dir TB` khi có trên 5 node nối tiếp.
 - dagre có thể kéo đường nối đi sau một node khác. Xem ảnh sau khi thêm diagram nhiều quan hệ, và đổi hướng hoặc bớt node nếu bị.
 - Icon trong frontmatter phải là tên chính của lucide. Tên cũ như `History`, `ShieldAlert` không báo lỗi mà chỉ mất icon.
