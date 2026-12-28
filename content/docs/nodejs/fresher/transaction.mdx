@@ -1,0 +1,88 @@
+---
+title: "Bài 8: Transaction và khóa"
+seoTitle: "Transaction và khóa dòng trong Node.js với TypeORM"
+description: "Transaction trong Node.js với TypeORM: rollback, dùng đúng manager, khóa dòng FOR UPDATE, thứ tự khóa và cách tránh deadlock."
+icon: Lock
+---
+
+## Lý thuyết
+
+**Transaction** gom nhiều câu lệnh thành một việc: thành công hết, hoặc không có gì xảy ra. Nhưng nó không tự ngăn hai transaction cùng đọc một con số rồi cùng quyết định sai.
+
+| Vấn đề | Công cụ |
+|---|---|
+| Lỗi giữa chừng để lại dữ liệu dở dang | Transaction |
+| Hai request cùng giành món cuối | Khóa dòng `FOR UPDATE` |
+| Hai request cùng tạo một ISBN | Ràng buộc `UNIQUE` |
+
+## Cơ chế hoạt động
+
+[Bài 2](/docs/nodejs/fresher/event-loop) cho thấy hai lời gọi xen kẽ nhau ở mỗi `await`. Với database cũng vậy. `SELECT ... FOR UPDATE` khóa dòng vừa đọc, transaction khác muốn khóa dòng đó phải đợi tới khi bạn commit hoặc rollback.
+
+<Uml kind="sequence" title="Hai người mượn cuốn cuối" caption="B đợi A commit, nên lúc B đếm thì phiếu của A đã có mặt." code={`
+control a "Request A"
+control b "Request B"
+db pg "Dòng book"
+a -> pg : SELECT ... FOR UPDATE
+pg --> a : được khóa
+b -> pg : SELECT ... FOR UPDATE
+note b,pg : B chờ
+a -> pg : đếm: còn 1 bản
+pg --> a : hợp lệ
+a -> pg : INSERT loan, COMMIT
+pg --> a : nhả khóa
+pg --> b : được khóa
+b -> pg : đếm: còn 0 bản
+pg --> b : hết sách
+b ->> b : ROLLBACK, trả 409
+`} />
+
+**Deadlock** xảy ra khi A giữ dòng 1 chờ dòng 2, còn B giữ dòng 2 chờ dòng 1. PostgreSQL phát hiện và hủy một bên. Cách tránh: mọi nơi khóa theo **cùng một thứ tự**.
+
+## Giải thích code
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#borrow</include>
+
+- Hàm ném lỗi thì TypeORM rollback. Hàm xong thì commit.
+- Luôn khóa bạn đọc trước, sách sau.
+- Khóa bạn đọc để giữ giới hạn ba cuốn: hai lệnh mượn hai sách khác nhau không chung dòng sách nào, nhưng chung dòng bạn đọc.
+- `now` lấy **sau khi** có khóa, để thời gian chờ không làm lùi giờ mượn.
+
+### Lỗi hay gặp nhất: dùng sai manager
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#broken</include>
+
+Mỗi transaction gắn với một kết nối, và chỉ `manager` được truyền vào mới dùng kết nối đó. `dataSource.getRepository(...)` mượn một kết nối khác, nên phần ghi được commit ngay và không rollback. TypeScript không báo lỗi gì.
+
+<Callout title="Giữ transaction ngắn">
+Đừng gọi API bên ngoài hay gửi email trong transaction. Kết nối và khóa bị giữ suốt lúc chờ, và email đã gửi thì không rollback được.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Chuyển điểm giữa hai thẻ">
+Thẻ tích điểm:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-account.ts</include>
+
+Viết `transfer(dataSource, fromId, toId, points)`.
+
+- Không đủ điểm thì báo lỗi, và **không thẻ nào đổi**.
+- Từ chối số điểm không phải số nguyên dương, và chuyển cho chính mình.
+- Hai người chuyển ngược chiều cho nhau cùng lúc không gây deadlock và không mất điểm.
+
+<Hint title="Gợi ý 1: test rollback">Cho thao tác cộng ghi xuống trước, rồi mới trừ. Nếu trừ trước, nó lỗi khi chưa có gì để rollback và test không chứng minh được gì.</Hint>
+<Hint title="Gợi ý 2: deadlock">Khóa theo `id` tăng dần, không theo thứ tự gửi và nhận.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#transfer</include>
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts</include>
+
+Thử xóa dòng `lock` rồi chạy lại `npm run test:integration`. Khi chúng tôi thử, PostgreSQL báo `deadlock detected`: hai lệnh `UPDATE` tự khóa dòng, theo thứ tự ngược nhau.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [TypeORM: Transactions](https://typeorm.io/docs/advanced-topics/transactions)
+- [PostgreSQL 17: Explicit locking](https://www.postgresql.org/docs/17/explicit-locking.html)

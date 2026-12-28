@@ -1,0 +1,93 @@
+---
+title: "Bài 5: Xử lý lỗi"
+seoTitle: "Xử lý lỗi trong Express 5: error handler tập trung"
+description: "Xử lý lỗi trong Express 5 ở một chỗ: lỗi nghiệp vụ, lỗi dữ liệu, lỗi bất ngờ, định dạng Problem Details và điều không được lộ."
+icon: CircleX
+---
+
+## Lý thuyết
+
+Chia lỗi theo câu hỏi: **client làm gì được với nó?**
+
+| Loại | Ví dụ | Trả lời |
+|---|---|---|
+| Client gửi sai | Thiếu trường, JSON hỏng | 400, nói rõ sai ở đâu |
+| Trái quy tắc nghiệp vụ | Sách đã hết | 404 hoặc 409, kèm mã lỗi |
+| Bất ngờ | Mất kết nối database, lỗi code | 500, chi tiết chỉ ghi vào log |
+
+Loại thứ ba không được kèm thông báo gốc. Nó có thể chứa địa chỉ server, câu SQL hoặc mật khẩu.
+
+**Problem Details** (RFC 9457) là định dạng lỗi chung: `status`, `title`, `detail`, `instance`, và các trường bạn thêm. Client dựa vào `code`, không dựa vào câu chữ trong `detail`, vì câu chữ có thể đổi.
+
+## Cơ chế hoạt động
+
+Service chỉ ném lỗi nghiệp vụ, không biết gì về HTTP. Một hàm duy nhất ở cuối ứng dụng đổi mọi lỗi thành response.
+
+<Uml kind="activity" title="errorHandler quyết định thế nào" caption="Lỗi không nhận ra được thì luôn là 500, và được ghi vào log." code={`
+dir TB
+start s
+decision biz "BusinessError?"
+action a1 "404 hoặc 409 kèm code"
+decision zod "ZodError?"
+action a2 "400 kèm lỗi từng trường"
+decision db "Vi phạm ràng buộc?"
+action a3 "409 DATA_CONFLICT"
+decision http "Lỗi 4xx của Express?"
+action a4 "Giữ mã đó"
+action a5 "Ghi log, trả 500"
+s -> biz
+biz -> a1 : đúng
+biz -> zod : không
+zod -> a2 : đúng
+zod -> db : không
+db -> a3 : đúng
+db -> http : không
+http -> a4 : đúng
+http -> a5 : không
+`} />
+
+## Giải thích code
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/error/business-error.ts</include>
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/web/error-handler.ts</include>
+
+- Express nhận ra error handler nhờ **đủ bốn tham số**. Bỏ `next` đi thì nó thành middleware thường và không bao giờ được gọi khi có lỗi.
+- `res.headersSent` đúng khi response đã gửi một phần. Lúc đó không đổi mã trạng thái được nữa, nên giao lại cho Express đóng kết nối.
+- `error` có kiểu `unknown`, vì JavaScript cho ném bất cứ thứ gì. Mỗi nhánh kiểm tra rồi mới dùng.
+- Mã `23` là nhóm lỗi vi phạm ràng buộc của PostgreSQL. [Bài 8](/docs/nodejs/fresher/transaction) nói vì sao nó xảy ra dù service đã kiểm tra trước.
+
+<Callout title="Đừng bắt lỗi rồi bỏ qua">
+`catch {}` rỗng biến một lỗi rõ ràng thành dữ liệu sai âm thầm. Chỉ bắt khi bạn có việc cụ thể để làm, còn lại để nó đi tới `errorHandler`.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Dùng mã giảm giá">
+Viết `POST /api/coupons/:code/redeem`:
+
+| Tình huống | Kết quả |
+|---|---|
+| Mã hợp lệ | 200 kèm `percent`, và mã thành đã dùng |
+| Không có mã | 404 `COUPON_NOT_FOUND` |
+| Đã dùng | 409 `COUPON_USED` |
+| Hết hạn | 409 `COUPON_EXPIRED` |
+| Hàm tìm mã bị lỗi | 500, không lộ thông báo gốc, có ghi log |
+
+`createCouponApp(findCoupon, clock)` nhận hàm tìm mã và đồng hồ từ ngoài.
+
+<Hint title="Gợi ý 1">Hàm xử lý mã giảm giá không nhận `req` hay `res`. Nó trả về phần trăm, hoặc ném lỗi.</Hint>
+<Hint title="Gợi ý 2: test lỗi 500">Truyền một `findCoupon` luôn lỗi, với thông báo có địa chỉ server giả, rồi kiểm tra response không chứa địa chỉ đó.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/coupon-app.ts</include>
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/coupon-app.test.ts</include>
+
+Lời giải này giữ mã trong bộ nhớ. Khi mã nằm trong database, hai người gửi cùng lúc có thể cùng dùng được một mã. Hãy quay lại nghĩ về nó sau bài 8.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Express: Error handling](https://expressjs.com/en/guide/error-handling.html)
+- [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457)

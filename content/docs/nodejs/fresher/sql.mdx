@@ -1,0 +1,87 @@
+---
+title: "Bài 6: SQL và migration"
+seoTitle: "PostgreSQL với Node.js: SQL injection và migration"
+description: "Dùng PostgreSQL từ Node.js: ràng buộc bảo vệ dữ liệu, tham số chống SQL injection, LEFT JOIN trong báo cáo và migration viết tay."
+icon: Database
+---
+
+## Lý thuyết
+
+Database là nơi cuối cùng chặn được dữ liệu sai, kể cả khi code có lỗi hoặc ai đó sửa bằng tay.
+
+| Ràng buộc | Bảo đảm |
+|---|---|
+| `PRIMARY KEY` | Mỗi dòng có một định danh, không trùng |
+| `FOREIGN KEY` | Dòng được trỏ tới phải tồn tại |
+| `UNIQUE` | Không có hai dòng cùng giá trị |
+| `NOT NULL` | Luôn có giá trị |
+| `CHECK` | Một điều kiện trên dòng luôn đúng |
+
+Ba quy tắc chọn kiểu: tiền dùng số nguyên hoặc `numeric`, không dùng số thực. Thời điểm dùng `timestamptz`. Mỗi sự thật lưu ở một chỗ.
+
+Chưa quen `JOIN`, `GROUP BY` thì đọc [bài SQL bên Spring Boot](/docs/spring-boot/fresher/sql) trước. Bài đó không cần biết Java, trừ phần lời giải.
+
+## Cơ chế hoạt động
+
+### Tham số, không ghép chuỗi
+
+Đoạn này cố ý viết sai:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/sql/find-drinks.ts#unsafe</include>
+
+Người dùng nhập `' OR 1=1 --`. Dấu nháy đóng chuỗi sớm, phần còn lại trở thành SQL, và điều kiện luôn đúng. Đó là **SQL injection**.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/sql/find-drinks.ts#safe</include>
+
+Ở bản đúng, câu lệnh và giá trị đi riêng tới PostgreSQL. Giá trị không bao giờ được đọc như SQL.
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/sql.test.ts#injection</include>
+
+Tham số chỉ thay được giá trị. Tên bảng, tên cột hay `ASC`, `DESC` thì không, nên hãy chọn từ một danh sách cho phép.
+
+### Pool
+
+Mở kết nối tới PostgreSQL khá tốn, nên ứng dụng giữ sẵn một nhóm kết nối gọi là **pool**. Mỗi câu lệnh mượn một kết nối rồi trả lại. Mặc định `pg` mở tối đa 10. Khi cả 10 đang bận, request sau phải đợi.
+
+## Giải thích code
+
+**Migration** là file ghi lại từng bước đổi schema. Mọi máy chạy cùng các bước theo cùng thứ tự nên có cùng bảng.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/database/migrations/1767225600000-create-library-tables.ts</include>
+
+- Mỗi ràng buộc có tên. Khi vi phạm, lỗi nói rõ `uq_book_isbn` thay vì một tên tự sinh.
+- `uq_loan_open_member_book` có `WHERE returned_at IS NULL`: chỉ cấm trùng giữa các phiếu đang mở, nên mượn lại sách đã trả vẫn được.
+- Số cuối tên class là thời điểm tạo, TypeORM dùng nó để xếp thứ tự.
+- **Migration đã chạy thì không sửa.** Máy khác đã ghi nhận là chạy rồi và sẽ không chạy lại. Muốn đổi thì thêm file mới.
+
+## Thực hành
+
+<Exercise title="Báo cáo doanh thu theo món">
+Bảng của quán:
+
+<include cwd lang="sql">projects/node-fresher-exercises/src/sql/schema.sql</include>
+
+Viết `salesByDrink(pool, from, to)` trả về mỗi món một dòng gồm `name`, `cups`, `revenue`.
+
+- Món không bán được ly nào vẫn có mặt, với số 0.
+- Tính từ `from`, và **không** tính đúng thời điểm `to`.
+- Doanh thu cao đứng trước.
+
+<Hint title="Gợi ý 1: món mất tích">Bạn dùng `LEFT JOIN` mà món không bán được vẫn biến mất? Xem điều kiện ngày đang nằm ở `ON` hay `WHERE`.</Hint>
+<Hint title="Gợi ý 2: null">`sum` của không dòng nào là `NULL`, không phải 0.</Hint>
+<Hint title="Gợi ý 3: kiểu">`sum` của số nguyên là `bigint`, và `pg` trả `bigint` về dạng chuỗi.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/sql/sales-report.ts</include>
+
+- Điều kiện ngày nằm trong `ON`. Đặt ở `WHERE` thì dòng không ghép được có `sold_at` là `NULL` và bị loại.
+- Khoảng thời gian lấy đầu, bỏ cuối. Báo cáo ngày 1 và ngày 2 ghép lại không đếm trùng dòng nào.
+
+Báo cáo này nhân với giá **hiện tại**. Quán đổi giá thì doanh thu cũ cũng đổi theo. Sửa bảng thế nào để tránh?
+
+Lưu giá lúc bán vào `sale`. Đó không phải là lưu trùng, vì giá lúc bán và giá hiện tại là hai sự thật khác nhau.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [node-postgres: Queries](https://node-postgres.com/features/queries)
