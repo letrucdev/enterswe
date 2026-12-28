@@ -1,8 +1,8 @@
 import { Provider } from '@/components/provider';
 import { appDescription, appName, blogFeedRoute } from '@/lib/shared';
 import { siteUrl } from '@/lib/site-url';
-import '@fontsource-variable/geist';
-import '@fontsource-variable/geist-mono';
+import '@fontsource-variable/inter';
+import '@fontsource-variable/jetbrains-mono';
 import type { Metadata } from 'next';
 import './global.css';
 
