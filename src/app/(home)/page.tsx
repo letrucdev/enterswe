@@ -1,5 +1,4 @@
 import { BackgroundRippleEffect } from '@/components/aceternity/background-ripple-effect';
-import { ContainerScroll } from '@/components/aceternity/container-scroll';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { LevelTimeline } from '@/components/home/level-timeline';
 import { RequestDemo } from '@/components/home/request-demo';
@@ -11,10 +10,16 @@ export default function HomePage() {
   return (
     <main className="relative w-full">
       <div aria-hidden className={cn(COLUMN, 'pointer-events-none absolute inset-0 border-x')} />
-      <section className="relative isolate overflow-hidden pt-16 pb-12 md:pt-24">
-        <BackgroundRippleEffect className="-z-10" />
-        {/* Clicks beside the text reach the cells behind it. */}
-        <div className={cn(COLUMN, COLUMN_PADDING, 'pointer-events-none *:pointer-events-auto')}>
+      <section className="border-b">
+        {/* The ratio keeps the cells whole: 8 rows of 6, 12 or 18. Clicks beside the text reach the cells behind it. */}
+        <div
+          className={cn(
+            COLUMN,
+            COLUMN_PADDING,
+            'pointer-events-none relative isolate flex aspect-[6/8] flex-col justify-center py-10 *:pointer-events-auto md:aspect-[12/8] lg:aspect-[18/8]',
+          )}
+        >
+          <BackgroundRippleEffect className="-z-10 mask-[radial-gradient(ellipse_60%_65%_at_center,rgb(0_0_0/0.1)_45%,#000)]" />
           <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
             Học backend theo từng mảng, từ nền tảng tới vận hành
           </h1>
@@ -29,8 +34,8 @@ export default function HomePage() {
               Học Spring Boot
             </Link>
           </div>
-          <div className="mt-14"><ContainerScroll><RequestDemo /></ContainerScroll></div>
         </div>
+        <div className="border-t"><div className={cn(COLUMN, 'px-px')}><RequestDemo /></div></div>
       </section>
 
       <div className={cn(COLUMN, COLUMN_PADDING, 'relative pb-20')}>

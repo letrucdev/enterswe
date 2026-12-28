@@ -10,7 +10,7 @@ import { usePathname } from 'next/navigation';
 import { Brand } from './brand';
 import { ThemeToggle } from './theme-toggle';
 
-const LINK = 'group relative flex h-full items-center gap-1.5 px-3 text-sm font-medium focus-visible:-outline-offset-8! lg:px-4';
+const LINK = 'group relative flex h-full items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-8! lg:px-4';
 const ACTIVE = 'after:absolute after:inset-x-3 after:-bottom-px after:h-px after:bg-fd-foreground lg:after:inset-x-4';
 
 /** The inverted copy wipes in from the left on hover and stays while the menu is open. */
