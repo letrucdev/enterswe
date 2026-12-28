@@ -3,6 +3,8 @@ import { createGetUrl } from 'fumadocs-core/source';
 export const appName = 'Enter SWE';
 export const appDescription =
   'Bước vào thế giới software engineering: từ nền tảng, backend, frontend tới vận hành và AI.';
+/** Ask AI is locked for now. Set to true to bring back the button and the API. */
+export const askAiEnabled: boolean = false;
 export const docsRoute = '/docs';
 export const blogRoute = '/blog';
 export const newsRoute = '/news';

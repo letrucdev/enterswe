@@ -9,7 +9,7 @@ pnpm build      # build bản production
 pnpm start      # chạy bản đã build
 ```
 
-Ask AI cần `OPENROUTER_API_KEY` trong `.env.local`. Không có key thì phần còn lại của site vẫn chạy.
+Ask AI đang tạm khóa bằng `askAiEnabled` trong `src/lib/shared.ts`. Khi mở lại, nó cần `OPENROUTER_API_KEY` trong `.env.local`. Không có key thì phần còn lại của site vẫn chạy.
 
 Site chạy trên Vercel. Các bước cài đặt nằm trong `HANDOFF.md`.
 

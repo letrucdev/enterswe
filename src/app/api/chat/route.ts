@@ -11,7 +11,7 @@ import {
   type InferToolOutput,
 } from 'ai';
 import { z } from 'zod';
-import { appName } from '@/lib/shared';
+import { appName, askAiEnabled } from '@/lib/shared';
 import { blogSource, source } from '@/lib/source';
 import { allTracks, isOpen, type Track } from '@/lib/tracks';
 import { Document, type DocumentData } from 'flexsearch';
@@ -91,6 +91,7 @@ const systemPrompt = [
 ].join('\n');
 
 export async function POST(req: Request) {
+  if (!askAiEnabled) return new Response('Hỏi AI đang tạm khóa.', { status: 503 });
   if (!process.env.OPENROUTER_API_KEY) return new Response('Ask AI chưa được cấu hình.', { status: 503 });
 
   const body: unknown = await req.json().catch(() => null);
