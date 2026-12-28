@@ -5,6 +5,7 @@ export const appDescription =
   'Bước vào thế giới software engineering: từ nền tảng, backend, frontend tới vận hành và AI.';
 export const docsRoute = '/docs';
 export const blogRoute = '/blog';
+export const newsRoute = '/news';
 export const docsImageRoute = '/og/docs';
 export const blogFeedRoute = `${blogRoute}/rss.xml`;
 export const blogAuthor = { name: 'letrucdev', url: 'https://github.com/letrucdev' };

@@ -7,8 +7,10 @@ import { LinkCell, LinkGrid } from '../lesson';
 
 const dateFormat = new Intl.DateTimeFormat('vi', { dateStyle: 'long', timeZone: 'UTC' });
 
+export const formatDate = (date: Date) => dateFormat.format(date);
+
 export function PostDate({ date, className }: { date: Date; className?: string }) {
-  return <time dateTime={date.toISOString()} className={className}>{dateFormat.format(date)}</time>;
+  return <time dateTime={date.toISOString()} className={className}>{formatDate(date)}</time>;
 }
 
 export function DraftMark() {

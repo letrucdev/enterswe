@@ -1,7 +1,7 @@
 'use client';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { cn } from '@/lib/cn';
-import { blogRoute, docsRoute } from '@/lib/shared';
+import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
 import { isActive } from '@/lib/urls';
 import { findTrack, isInTrack, openGroups, type OpenTrack } from '@/lib/tracks';
 import { NavigationMenu } from '@base-ui/react/navigation-menu';
@@ -11,8 +11,14 @@ import { usePathname } from 'next/navigation';
 import { Brand } from './brand';
 import { ThemeToggle } from './theme-toggle';
 
-const LINK = 'group relative flex h-full items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-8! lg:px-4';
-const ACTIVE = 'after:absolute after:inset-x-3 after:-bottom-px after:h-px after:bg-fd-foreground lg:after:inset-x-4';
+/** Next to the tracks in the menu. */
+const PAGES = [
+  { title: 'Blog', href: blogRoute },
+  { title: 'Tin tức', href: newsRoute },
+];
+
+const LINK = 'group relative flex h-full items-center gap-1.5 px-2 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-8! max-[22rem]:px-1 sm:px-3 lg:px-4';
+const ACTIVE = 'after:absolute after:inset-x-2 after:-bottom-px after:h-px after:bg-fd-foreground max-[22rem]:after:inset-x-1 sm:after:inset-x-3 lg:after:inset-x-4';
 
 /** The inverted copy wipes in from the left on hover and stays while the menu is open. */
 function Label({ children }: { children: string }) {
@@ -50,7 +56,6 @@ function TrackLink({ track, active }: { track: OpenTrack; active: boolean }) {
 function Menu() {
   const pathname = usePathname();
   const onRoadmap = pathname.startsWith(docsRoute) && !findTrack(pathname);
-  const onBlog = isActive(blogRoute, pathname, true);
   return (
     <NavigationMenu.Root aria-label="Điều hướng chính" className="h-full">
       <NavigationMenu.List className="flex h-full">
@@ -76,11 +81,16 @@ function Menu() {
             </NavigationMenu.Content>
           </NavigationMenu.Item>
         ))}
-        <NavigationMenu.Item>
-          <NavigationMenu.Link active={onBlog} render={<Link href={blogRoute} />} className={cn(LINK, onBlog && ACTIVE)}>
-            <Label>Blog</Label>
-          </NavigationMenu.Link>
-        </NavigationMenu.Item>
+        {PAGES.map(({ title, href }) => {
+          const active = isActive(href, pathname, true);
+          return (
+            <NavigationMenu.Item key={href}>
+              <NavigationMenu.Link active={active} render={<Link href={href} />} className={cn(LINK, active && ACTIVE)}>
+                <Label>{title}</Label>
+              </NavigationMenu.Link>
+            </NavigationMenu.Item>
+          );
+        })}
       </NavigationMenu.List>
       <NavigationMenu.Portal>
         <NavigationMenu.Positioner align="start" collisionPadding={16} className="z-50">

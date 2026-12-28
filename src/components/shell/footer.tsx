@@ -1,6 +1,6 @@
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { cn } from '@/lib/cn';
-import { appDescription, blogAuthor, blogFeedRoute, blogRoute, docsRoute, repositoryUrl } from '@/lib/shared';
+import { appDescription, blogAuthor, blogFeedRoute, blogRoute, docsRoute, newsRoute, repositoryUrl } from '@/lib/shared';
 import { trackGroups } from '@/lib/tracks';
 import Link from 'next/link';
 import { Brand } from './brand';
@@ -13,6 +13,7 @@ const SECTIONS = [
       { title: 'Lộ trình', href: docsRoute },
       { title: 'Cách học', href: `${docsRoute}/how-to-learn` },
       { title: 'Blog', href: blogRoute },
+      { title: 'Tin tức', href: newsRoute },
     ],
   },
   {
