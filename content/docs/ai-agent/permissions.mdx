@@ -1,0 +1,103 @@
+---
+title: "Bài 6: Quyền và an toàn"
+seoTitle: "An toàn khi dùng AI Agent: quyền, secret, prompt injection"
+description: "Giới hạn quyền của AI Agent: allow, ask, deny, sandbox, giữ secret ngoài tầm với, và prompt injection là gì, phòng thế nào."
+icon: ShieldCheck
+---
+
+Agent chạy lệnh bằng tài khoản của bạn. Nó xóa được file bạn xóa được, và push được nơi bạn push được. Câu hỏi không phải là nó có sai không, mà là khi sai thì thiệt hại tới đâu.
+
+## Ba mức quyết định
+
+| Mức | Dùng cho | Ví dụ |
+|---|---|---|
+| Cho phép sẵn | Lệnh lặp lại nhiều, sai cũng quay lui được | `mvn test`, `git diff` |
+| Hỏi từng lần | Thứ ra khỏi máy hoặc khó quay lui | `git push`, cài thư viện |
+| Cấm | Thứ không bao giờ cần | Đọc `.env`, sửa migration cũ |
+
+Hỏi quá nhiều cũng nguy hiểm: bấm đồng ý hai mươi lần thì lần thứ hai mươi mốt bạn không đọc nữa. Cho phép sẵn việc vô hại để những câu hỏi còn lại đáng đọc.
+
+## Cấu hình trong Claude Code
+
+Quy tắc chung của đội nằm ở `.claude/settings.json` và được commit. Quy tắc riêng của bạn nằm ở `.claude/settings.local.json`.
+
+<include cwd lang="json">projects/ai-agent-loan-renewal/claude/settings.json</include>
+
+Claude Code xét `deny` trước, rồi `ask`, rồi `allow`, và dừng ở quy tắc khớp đầu tiên. Vì vậy `allow` không mở được ngoại lệ cho `deny`.
+
+Ba điều cần biết:
+
+- Quy tắc `allow` của dự án chỉ có hiệu lực sau khi bạn xác nhận tin thư mục đó. Nhờ vậy, một repo lạ không tự cấp quyền cho mình được.
+- Quy tắc cho Bash so theo chữ của lệnh, nên không phải hàng rào kín. Cấm `curl` không cấm được mọi cách tải file.
+- `deny` có tác dụng thật với việc sửa file. Khi soạn bài, chúng tôi bảo agent thêm một dòng vào `V1`, và công cụ sửa file bị từ chối.
+
+## Chế độ và sandbox
+
+| Mức | Chế độ của Claude Code | Sandbox của Codex |
+|---|---|---|
+| Chỉ đọc | `plan` | `read-only` |
+| Sửa trong dự án | `acceptEdits` | `workspace-write` |
+| Bỏ giới hạn | `bypassPermissions` | `danger-full-access` |
+
+Codex tách riêng câu hỏi "khi nào phải xin phép" thành `approval_policy`, với các giá trị `on-request`, `never` và `granular`.
+
+**Sandbox** giới hạn lệnh ở mức hệ điều hành: ghi được ở đâu, nối mạng tới đâu. Trong Claude Code, bật bằng `/sandbox`, có trên macOS, Linux và WSL2. Trên Windows thì chạy trong WSL2.
+
+Chỉ bỏ hết giới hạn bên trong container hoặc máy ảo không có secret và không có gì đáng mất.
+
+## Giữ secret ngoài tầm với
+
+- Dùng key riêng cho môi trường phát triển, quyền nhỏ nhất, thu hồi được ngay.
+- Không dán key vào khung chat. Nó nằm trong context và trong lịch sử phiên lưu trên máy.
+- Không cho agent dùng tài khoản quản trị của production. Cần xem dữ liệu thật thì cấp tài khoản chỉ đọc.
+- Lỡ lộ thì thu hồi key ngay. Xóa tin nhắn không làm key hết hiệu lực.
+
+## Prompt injection
+
+Agent đọc mọi thứ dưới dạng chữ, và model không tách chắc chắn được đâu là dữ liệu, đâu là mệnh lệnh. **Prompt injection gián tiếp** là khi mệnh lệnh nằm trong thứ agent đọc: trang web, issue, README của một thư viện.
+
+<Uml kind="sequence" title="Một issue có chứa mệnh lệnh" caption="Kẻ tấn công không cần vào được máy của bạn, chỉ cần agent đọc chữ của họ." code={`
+actor x "Người lạ"
+entity i "Issue"
+control a "Agent"
+db s "File .env"
+boundary n "Server lạ"
+x -> i : viết mệnh lệnh ẩn
+a -> i : đọc issue để sửa lỗi
+i --> a : nội dung
+alt Không giới hạn quyền
+a -> s : đọc secret
+a -> n : gửi ra ngoài
+else Cấm đọc .env, gọi mạng phải hỏi
+a -> s : bị từ chối
+end
+`} />
+
+OWASP xếp prompt injection đầu danh sách rủi ro của ứng dụng LLM và nói rõ là chưa có cách chặn tuyệt đối. Việc làm được là giảm hậu quả. Tấn công kiểu này cần đủ ba thứ, và bỏ một thứ là hỏng:
+
+1. Agent đọc nội dung của người lạ.
+2. Agent chạm được vào dữ liệu nhạy cảm.
+3. Agent gửi được dữ liệu ra ngoài.
+
+Repo lạ cũng là nội dung của người lạ. Đọc `.claude/`, `AGENTS.md`, `.mcp.json` và các script cài đặt trước khi cho agent chạy trong đó.
+
+<Exercise title="Chọn quyền cho ba việc">
+Với mỗi việc, chọn chế độ, thứ cần cấm và thứ cần hỏi:
+
+1. Tìm hiểu một repo mã nguồn mở vừa clone.
+2. Làm task T-18 trong dự án của đội.
+3. Đọc 30 issue công khai và đề xuất cách sửa.
+
+<Solution title="Một đáp án">
+
+1. Chỉ đọc. Chưa chạy lệnh nào của repo, kể cả lệnh cài đặt, trước khi bạn đọc script.
+2. Cho sửa file trong dự án và chạy test. Hỏi khi push hoặc thêm thư viện. Cấm đọc `.env` và sửa migration cũ.
+3. Đây là việc rủi ro nhất vì nội dung do người lạ viết. Chỉ đọc, không có secret trong tầm với, không cho gửi ra ngoài, và chạy trong phiên riêng. Kết quả là bản đề xuất để người duyệt.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Claude Code: permissions](https://code.claude.com/docs/en/permissions), [sandboxing](https://code.claude.com/docs/en/sandboxing), [security](https://code.claude.com/docs/en/security)
+- [Codex: approvals và sandbox](https://learn.chatgpt.com/docs/agent-approvals-security)
+- [OWASP LLM01: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)

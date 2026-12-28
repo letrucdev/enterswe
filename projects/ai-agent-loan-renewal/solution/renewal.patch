@@ -1,0 +1,382 @@
+diff --git a/specs/001-library-loans/openapi.yaml b/specs/001-library-loans/openapi.yaml
+index 4e35e9b..f782486 100644
+--- a/specs/001-library-loans/openapi.yaml
++++ b/specs/001-library-loans/openapi.yaml
+@@ -135,6 +135,15 @@ paths:
+         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Loan' } } } }
+         '404': { $ref: '#/components/responses/Problem' }
+         '409': { $ref: '#/components/responses/Problem' }
++  /api/loans/{id}/renew:
++    parameters: [{ $ref: '#/components/parameters/id' }]
++    post:
++      summary: Gia hạn phiếu mượn
++      operationId: renewLoan
++      responses:
++        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Loan' } } } }
++        '404': { $ref: '#/components/responses/Problem' }
++        '409': { $ref: '#/components/responses/Problem' }
+ components:
+   parameters:
+     id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+@@ -186,6 +195,7 @@ components:
+         borrowedAt: { type: string, format: date-time }
+         dueAt: { type: string, format: date-time }
+         returnedAt: { type: [string, 'null'], format: date-time }
++        renewalCount: { type: integer, minimum: 0 }
+         overdue: { type: boolean }
+     Page:
+       type: object
+diff --git a/src/main/java/com/example/library/config/LoanPolicy.java b/src/main/java/com/example/library/config/LoanPolicy.java
+index 34e66ec..dd7518e 100644
+--- a/src/main/java/com/example/library/config/LoanPolicy.java
++++ b/src/main/java/com/example/library/config/LoanPolicy.java
+@@ -2,11 +2,12 @@ package com.example.library.config;
+ 
+ import jakarta.validation.constraints.NotNull;
+ import jakarta.validation.constraints.Positive;
++import jakarta.validation.constraints.PositiveOrZero;
+ import java.time.Duration;
+ import org.springframework.boot.context.properties.ConfigurationProperties;
+ import org.springframework.validation.annotation.Validated;
+ 
+ @Validated
+ @ConfigurationProperties("library.loan")
+-public record LoanPolicy(@Positive int maxOpenLoans, @NotNull Duration period) {
++public record LoanPolicy(@Positive int maxOpenLoans, @NotNull Duration period, @PositiveOrZero int maxRenewals) {
+ }
+diff --git a/src/main/java/com/example/library/domain/Loan.java b/src/main/java/com/example/library/domain/Loan.java
+index ba5d911..1c66540 100644
+--- a/src/main/java/com/example/library/domain/Loan.java
++++ b/src/main/java/com/example/library/domain/Loan.java
+@@ -34,6 +34,9 @@ public class Loan {
+ 
+     private Instant returnedAt;
+ 
++    @Column(nullable = false)
++    private int renewalCount;
++
+     protected Loan() {
+         // Required by JPA.
+     }
+@@ -52,6 +55,12 @@ public class Loan {
+         this.returnedAt = when;
+     }
+ 
++    /** The new due date counts from the old one, so renewing early loses no days. */
++    public void renew(Duration period) {
++        this.dueAt = dueAt.plus(period);
++        this.renewalCount++;
++    }
++
+     public boolean isReturned() {
+         return returnedAt != null;
+     }
+@@ -83,4 +92,8 @@ public class Loan {
+     public Instant getReturnedAt() {
+         return returnedAt;
+     }
++
++    public int getRenewalCount() {
++        return renewalCount;
++    }
+ }
+diff --git a/src/main/java/com/example/library/dto/LoanResponse.java b/src/main/java/com/example/library/dto/LoanResponse.java
+index 9c0172b..7a75970 100644
+--- a/src/main/java/com/example/library/dto/LoanResponse.java
++++ b/src/main/java/com/example/library/dto/LoanResponse.java
+@@ -12,6 +12,7 @@ public record LoanResponse(
+         Instant borrowedAt,
+         Instant dueAt,
+         Instant returnedAt,
++        int renewalCount,
+         boolean overdue) {
+ 
+     public static LoanResponse of(Loan loan, Instant now) {
+@@ -24,6 +25,7 @@ public record LoanResponse(
+                 loan.getBorrowedAt(),
+                 loan.getDueAt(),
+                 loan.getReturnedAt(),
++                loan.getRenewalCount(),
+                 loan.isOverdue(now));
+     }
+ }
+diff --git a/src/main/java/com/example/library/error/ErrorCode.java b/src/main/java/com/example/library/error/ErrorCode.java
+index 94b10eb..b0ed742 100644
+--- a/src/main/java/com/example/library/error/ErrorCode.java
++++ b/src/main/java/com/example/library/error/ErrorCode.java
+@@ -18,6 +18,8 @@ public enum ErrorCode {
+     BOOK_ALREADY_BORROWED(HttpStatus.CONFLICT, "Bạn đọc đang mượn cuốn sách này"),
+     BOOK_UNAVAILABLE(HttpStatus.CONFLICT, "Sách đã được mượn hết"),
+     LOAN_ALREADY_RETURNED(HttpStatus.CONFLICT, "Phiếu mượn đã được trả"),
++    LOAN_OVERDUE(HttpStatus.CONFLICT, "Phiếu mượn đã quá hạn"),
++    RENEWAL_LIMIT_REACHED(HttpStatus.CONFLICT, "Phiếu mượn đã hết lượt gia hạn"),
+     DATA_CONFLICT(HttpStatus.CONFLICT, "Dữ liệu vừa bị thay đổi, hãy thử lại");
+ 
+     private final HttpStatus status;
+diff --git a/src/main/java/com/example/library/service/LoanService.java b/src/main/java/com/example/library/service/LoanService.java
+index f564246..c0d0cdc 100644
+--- a/src/main/java/com/example/library/service/LoanService.java
++++ b/src/main/java/com/example/library/service/LoanService.java
+@@ -67,6 +67,18 @@ public class LoanService {
+         return LoanResponse.of(loan, now);
+     }
+ 
++    @Transactional
++    public LoanResponse renew(Long loanId) {
++        Loan loan = loans.findWithLockById(loanId)
++                .orElseThrow(() -> new BusinessException(ErrorCode.LOAN_NOT_FOUND));
++        Instant now = clock.instant();
++
++        requireRenewable(loan, now);
++
++        loan.renew(policy.period());
++        return LoanResponse.of(loan, now);
++    }
++
+     public PageResponse<LoanResponse> search(Long memberId, boolean overdueOnly, int page, int size) {
+         Instant now = clock.instant();
+         return PageResponse.of(loans
+@@ -89,6 +101,21 @@ public class LoanService {
+         }
+     }
+ 
++    private void requireRenewable(Loan loan, Instant now) {
++        if (loan.isReturned()) {
++            throw new BusinessException(ErrorCode.LOAN_ALREADY_RETURNED);
++        }
++        if (loan.getMember().isLocked()) {
++            throw new BusinessException(ErrorCode.MEMBER_LOCKED);
++        }
++        if (loan.isOverdue(now)) {
++            throw new BusinessException(ErrorCode.LOAN_OVERDUE);
++        }
++        if (loan.getRenewalCount() >= policy.maxRenewals()) {
++            throw new BusinessException(ErrorCode.RENEWAL_LIMIT_REACHED);
++        }
++    }
++
+     private void requireCopyAvailable(Book book) {
+         if (loans.countByBookIdAndReturnedAtIsNull(book.getId()) >= book.getTotalCopies()) {
+             throw new BusinessException(ErrorCode.BOOK_UNAVAILABLE);
+diff --git a/src/main/java/com/example/library/web/LoanController.java b/src/main/java/com/example/library/web/LoanController.java
+index 7d2fe22..b80138f 100644
+--- a/src/main/java/com/example/library/web/LoanController.java
++++ b/src/main/java/com/example/library/web/LoanController.java
+@@ -38,6 +38,11 @@ public class LoanController {
+         return service.returnBook(id);
+     }
+ 
++    @PostMapping("/{id}/renew")
++    LoanResponse renew(@PathVariable Long id) {
++        return service.renew(id);
++    }
++
+     @GetMapping
+     PageResponse<LoanResponse> search(
+             @RequestParam(required = false) Long memberId,
+diff --git a/src/main/resources/application.yml b/src/main/resources/application.yml
+index ff1825e..3f09bb8 100644
+--- a/src/main/resources/application.yml
++++ b/src/main/resources/application.yml
+@@ -14,3 +14,4 @@ library:
+   loan:
+     max-open-loans: 3
+     period: 14d
++    max-renewals: 1
+diff --git a/src/main/resources/db/migration/V2__add_loan_renewal.sql b/src/main/resources/db/migration/V2__add_loan_renewal.sql
+new file mode 100644
+index 0000000..d4b46a7
+--- /dev/null
++++ b/src/main/resources/db/migration/V2__add_loan_renewal.sql
+@@ -0,0 +1,4 @@
++-- BR-14: how many times a loan was renewed. Loans made before this version were never renewed.
++ALTER TABLE loan
++    ADD COLUMN renewal_count INTEGER NOT NULL DEFAULT 0,
++    ADD CONSTRAINT ck_loan_renewal_count CHECK (renewal_count >= 0);
+diff --git a/src/test/java/com/example/library/LibraryFlowIT.java b/src/test/java/com/example/library/LibraryFlowIT.java
+index 1f0809f..69b06da 100644
+--- a/src/test/java/com/example/library/LibraryFlowIT.java
++++ b/src/test/java/com/example/library/LibraryFlowIT.java
+@@ -12,6 +12,7 @@ import com.example.library.error.ErrorCode;
+ import com.example.library.service.BookService;
+ import com.example.library.service.LoanService;
+ import com.example.library.service.MemberService;
++import java.time.Duration;
+ import java.util.concurrent.Callable;
+ import java.util.concurrent.ExecutorService;
+ import java.util.concurrent.Executors;
+@@ -100,6 +101,37 @@ class LibraryFlowIT {
+         }
+     }
+ 
++    @Test
++    void renewalIsStoredAndKeepsTheCopyOut() {
++        Long bookId = createBook(1);
++        Long memberId = createMember("a@example.com");
++        LoanResponse loan = loans.borrow(memberId, bookId);
++        assertThat(loan.renewalCount()).isZero();
++
++        loans.renew(loan.id());
++
++        assertThat(loans.search(memberId, false, 0, 20).items())
++                .singleElement()
++                .satisfies(found -> {
++                    assertThat(Duration.between(found.borrowedAt(), found.dueAt())).isEqualTo(Duration.ofDays(28));
++                    assertThat(found.renewalCount()).isEqualTo(1);
++                });
++        assertThat(books.get(bookId).availableCopies()).isZero();
++    }
++
++    @Test
++    void onlyOneOfTwoParallelRenewalsSucceeds() throws Exception {
++        Long loanId = loans.borrow(createMember("a@example.com"), createBook(1)).id();
++
++        try (ExecutorService pool = Executors.newFixedThreadPool(2)) {
++            Future<String> a = pool.submit(renew(loanId));
++            Future<String> b = pool.submit(renew(loanId));
++
++            assertThat(new String[] {a.get(), b.get()})
++                    .containsExactlyInAnyOrder("OK", ErrorCode.RENEWAL_LIMIT_REACHED.name());
++        }
++    }
++
+     @Test
+     void aLoanCannotBeReturnedTwice() {
+         LoanResponse loan = loans.borrow(createMember("a@example.com"), createBook(1));
+@@ -144,9 +176,17 @@ class LibraryFlowIT {
+     }
+ 
+     private Callable<String> borrow(Long memberId, Long bookId) {
++        return outcomeOf(() -> loans.borrow(memberId, bookId));
++    }
++
++    private Callable<String> renew(Long loanId) {
++        return outcomeOf(() -> loans.renew(loanId));
++    }
++
++    private static Callable<String> outcomeOf(Runnable action) {
+         return () -> {
+             try {
+-                loans.borrow(memberId, bookId);
++                action.run();
+                 return "OK";
+             } catch (BusinessException ex) {
+                 return ex.code().name();
+diff --git a/src/test/java/com/example/library/domain/LoanTest.java b/src/test/java/com/example/library/domain/LoanTest.java
+index 2352d8e..f92074f 100644
+--- a/src/test/java/com/example/library/domain/LoanTest.java
++++ b/src/test/java/com/example/library/domain/LoanTest.java
+@@ -36,6 +36,14 @@ class LoanTest {
+         assertThat(loan.isOverdue(loan.getDueAt().plus(PERIOD))).isFalse();
+     }
+ 
++    @Test
++    void renewalCountsFromTheOldDueDate() {
++        loan.renew(PERIOD);
++
++        assertThat(loan.getDueAt()).isEqualTo(Instant.parse("2026-01-29T02:00:00Z"));
++        assertThat(loan.getRenewalCount()).isEqualTo(1);
++    }
++
+     @Test
+     void cannotBeReturnedTwice() {
+         loan.returnAt(BORROWED.plusSeconds(60));
+diff --git a/src/test/java/com/example/library/service/LoanServiceTest.java b/src/test/java/com/example/library/service/LoanServiceTest.java
+index ffaab02..75fafea 100644
+--- a/src/test/java/com/example/library/service/LoanServiceTest.java
++++ b/src/test/java/com/example/library/service/LoanServiceTest.java
+@@ -36,6 +36,8 @@ class LoanServiceTest {
+ 
+     private static final long MEMBER_ID = 1L;
+     private static final long BOOK_ID = 2L;
++    private static final long LOAN_ID = 3L;
++    private static final Duration PERIOD = Duration.ofDays(14);
+     private static final Instant NOW = Instant.parse("2026-01-01T02:00:00Z");
+ 
+     @Mock
+@@ -56,7 +58,7 @@ class LoanServiceTest {
+     void setUp() {
+         ReflectionTestUtils.setField(member, "id", MEMBER_ID);
+         ReflectionTestUtils.setField(book, "id", BOOK_ID);
+-        LoanPolicy policy = new LoanPolicy(3, Duration.ofDays(14));
++        LoanPolicy policy = new LoanPolicy(3, PERIOD, 1);
+         service = new LoanService(books, members, loans, policy, Clock.fixed(NOW, ZoneOffset.UTC));
+     }
+ 
+@@ -118,6 +120,76 @@ class LoanServiceTest {
+         assertBorrowFailsWith(ErrorCode.BOOK_UNAVAILABLE);
+     }
+ 
++    @Test
++    void renewMovesTheDueDateBy14Days() {
++        Loan loan = givenLoanBorrowedAt(NOW.minus(Duration.ofDays(10)));
++
++        LoanResponse renewed = service.renew(LOAN_ID);
++
++        assertThat(renewed.dueAt()).isEqualTo(loan.getBorrowedAt().plus(PERIOD).plus(PERIOD));
++        assertThat(renewed.renewalCount()).isEqualTo(1);
++    }
++
++    @Test
++    void renewIsAllowedAtTheDueInstant() {
++        givenLoanBorrowedAt(NOW.minus(PERIOD));
++
++        assertThat(service.renew(LOAN_ID).renewalCount()).isEqualTo(1);
++    }
++
++    @Test
++    void renewFailsWhenLoanDoesNotExist() {
++        given(loans.findWithLockById(LOAN_ID)).willReturn(Optional.empty());
++
++        assertRenewFailsWith(ErrorCode.LOAN_NOT_FOUND);
++    }
++
++    @Test
++    void renewReportsReturnedBeforeEveryOtherRule() {
++        Loan loan = givenLoanBorrowedAt(NOW.minus(PERIOD).minusSeconds(1));
++        loan.returnAt(NOW);
++        member.changeStatus(MemberStatus.LOCKED);
++
++        assertRenewFailsWith(ErrorCode.LOAN_ALREADY_RETURNED);
++    }
++
++    @Test
++    void renewReportsLockedMemberBeforeOverdue() {
++        givenLoanBorrowedAt(NOW.minus(PERIOD).minusSeconds(1));
++        member.changeStatus(MemberStatus.LOCKED);
++
++        assertRenewFailsWith(ErrorCode.MEMBER_LOCKED);
++    }
++
++    @Test
++    void renewReportsOverdueBeforeTheLimit() {
++        Loan loan = givenLoanBorrowedAt(NOW.minus(PERIOD).minus(PERIOD).minusSeconds(1));
++        loan.renew(PERIOD);
++
++        assertRenewFailsWith(ErrorCode.LOAN_OVERDUE);
++    }
++
++    @Test
++    void renewFailsTheSecondTime() {
++        Loan loan = givenLoanBorrowedAt(NOW);
++        loan.renew(PERIOD);
++        Instant dueAt = loan.getDueAt();
++
++        assertRenewFailsWith(ErrorCode.RENEWAL_LIMIT_REACHED);
++        assertThat(loan.getDueAt()).isEqualTo(dueAt);
++    }
++
++    private Loan givenLoanBorrowedAt(Instant borrowedAt) {
++        Loan loan = new Loan(book, member, borrowedAt, PERIOD);
++        given(loans.findWithLockById(LOAN_ID)).willReturn(Optional.of(loan));
++        return loan;
++    }
++
++    private void assertRenewFailsWith(ErrorCode expected) {
++        assertThatThrownBy(() -> service.renew(LOAN_ID))
++                .isInstanceOfSatisfying(BusinessException.class, ex -> assertThat(ex.code()).isEqualTo(expected));
++    }
++
+     private void givenMemberAndBookExist() {
+         given(members.findWithLockById(MEMBER_ID)).willReturn(Optional.of(member));
+         given(books.findWithLockById(BOOK_ID)).willReturn(Optional.of(book));
