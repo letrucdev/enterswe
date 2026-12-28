@@ -143,7 +143,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
      - `smoke-test.sh` ở bài 12 đã chạy với image đúng và ba image cố ý làm hỏng.
      - `docs.nestjs.com` trả 200 cho mọi đường dẫn. Muốn kiểm tra link thì đối chiếu với các file `*.routes.ts` của repo `nestjs/docs.nestjs.com`.
      - Workflow CI của dự án mẫu chưa chạy trên GitHub.
-   - **Level Middle: Đấu giá trực tuyến.** Chủ dự án đã chốt ngày 2026-12-29, chưa viết code hay bài, làm trên branch `feat/node-middle`:
+   - **Level Middle: Đấu giá trực tuyến.** Chủ dự án đã chốt ngày 2026-12-29, làm trên branch `feat/node-middle`:
      - **Phạm vi**: người bán mở phiên, nhiều người trả giá, giá hiện ngay, phiên tự đóng, người thắng được chốt và trả tiền. Có người trả giá trong 2 phút cuối thì phiên kéo dài thêm. Không làm trả giá tự động.
      - **Tiền cọc**: phải đặt cọc mới được trả giá, mức cọc là 10% giá khởi điểm. Phiên đóng thì người thua được hoàn, người thắng được trừ cọc vào tiền mua. Người thắng không trả trong 24 giờ thì mất cọc cho người bán, và người trả giá cao thứ hai được mời một lần với giá của họ, cũng có 24 giờ. Người này từ chối thì không mất cọc, phiên kết thúc không thành.
      - **Phân quyền**: ai đăng nhập cũng bán và mua được, chỉ sửa được phiên của mình, không trả giá cho phiên của mình. Vai trò `ADMIN` lấy từ Keycloak, được hủy phiên vi phạm.
@@ -164,7 +164,14 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
        - **Trace**: `instrumentation-nestjs-core` 0.74.0 đã ghi được span trên NestJS 12, tài liệu NestJS chưa cập nhật chỗ này. Ứng dụng ESM phải chạy với `--experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./dist/otel.js`; thiếu cờ đầu thì span bị thiếu và consumer Kafka không có trace.
        - Trace đứt ở outbox vì relay gửi sự kiện ở ngoài request. Cách nối: lưu `traceparent` vào `headers` khi gọi `outbox.add`, rồi bọc `publish` của transport bằng `context.with(propagation.extract(...))`. BullMQ dùng `bullmq-otel` 2.0.2, truyền cho cả queue lẫn `@Processor`. Làm vậy thì request, job BullMQ và consumer Kafka nằm chung một trace. Các lần relay đọc outbox tạo rất nhiều trace nhỏ, cần lọc bớt.
        - Chưa thử: hiển thị trace trong Grafana, span của Socket.IO, đăng nhập bằng trình duyệt với Keycloak (mới lấy token bằng password grant để thử; bài học phải dùng Authorization Code với PKCE), chạy trên Linux.
-     - Chưa chốt: bước giá tối thiểu, kéo dài thêm bao lâu và tối đa mấy lần, hoàn cọc thất bại thì sao, có giá sàn hay không. Đề xuất trong `spec.md` rồi cho chủ dự án duyệt.
+     - **Đặc tả đã viết ngày 2026-12-29, đang đợi chủ dự án duyệt**: `spec.md`, `openapi.yaml` và `realtime.md` trong `projects/node-middle-auction-api/specs/001-auctions/`. Chưa có `plan.md`, `tasks.md`, code hay bài. Các điểm mình đề xuất, chưa được duyệt:
+       - Bước giá do người bán đặt, từ 1.000 đồng đến bằng giá khởi điểm. Giá khởi điểm là bội số của 10.000 đồng để tiền cọc 10% luôn chẵn nghìn.
+       - Gia hạn thành đúng 2 phút sau lượt trả giá, tổng cộng không quá 30 phút. Không giới hạn theo số lần, vì một lượt lúc còn 1 phút 59 giây chỉ dời được 1 giây mà vẫn mất một lần.
+       - Không có giá sàn. Hoàn tiền lỗi thì thử lại 5 lần, sau đó quản trị viên cho chạy lại.
+       - Cọc của người kế tiếp được giữ tới khi người thắng trả tiền, tối đa 24 giờ. Những người thua khác được hoàn ngay.
+       - Người bán chỉ hủy được trước giờ mở. Đợi thêm 5 phút cho thông báo thanh toán tới trễ.
+       - Người khác chỉ thấy số thứ tự của người trả giá. Theo dõi trực tiếp phải đăng nhập, xem bằng REST thì không cần.
+       - Tin báo nằm trong ứng dụng, không gửi email. Tiền của người bán chỉ được ghi nhận, không chuyển.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 
