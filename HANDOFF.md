@@ -173,7 +173,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
        - Máy của chủ dự án có chương trình khác giữ cổng 8080 và 8081. Khi chạy thử phải đổi `PORT` và địa chỉ của client `auction-web`.
        - `kafkajs` đợi topic có sẵn mới subscribe được. Server khởi động khi Kafka ngừng vẫn nhận trả giá, consumer thử lại mỗi 5 giây.
        - Giới hạn còn lại nằm ở cuối `plan.md`. Workflow CI chưa chạy trên GitHub.
-     - **Mười bốn bài và các trang dự án đã viết xong ngày 2026-12-29** trong `content/docs/nodejs/middle`, chưa đưa lên production, đợi chủ dự án duyệt.
+     - **Mười bốn bài và các trang dự án đã viết xong ngày 2026-12-29** trong `content/docs/nodejs/middle`, chủ dự án đã duyệt đưa lên production.
        - Lời giải bài tập nằm ở `projects/node-middle-exercises` (47 test, Testcontainers). Bảng bài học và file nằm trong README của nó. Đã thử phá 14 chỗ trong lời giải: mỗi chỗ đều có test đỏ.
        - Số đo trong bài 7 lấy từ `sql/explain.sql`, bài 14 lấy từ `event-loop/blocking.ts` và `load/` của dự án. Sửa các file đó thì đo lại rồi sửa bài.
        - Test kế hoạch truy vấn cần dữ liệu giống thật: với ba món, PostgreSQL chọn một index khác và đọc thừa hai vạn dòng.
