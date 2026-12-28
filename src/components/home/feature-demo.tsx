@@ -57,7 +57,7 @@ function useReducedMotion() {
 
 function LogLine({ shown, source, children }: { shown: boolean; source: string; children: string }) {
   return (
-    <p className={cn('grid grid-cols-[4.5rem_1fr] gap-2 transition-opacity motion-reduce:transition-none', !shown && 'opacity-0')}>
+    <p className={cn('grid grid-cols-[4.5rem_minmax(0,1fr)] gap-2 transition-opacity motion-reduce:transition-none', !shown && 'opacity-0')}>
       <span className="text-fd-muted-foreground">{source}</span>
       <span className="break-words">{children}</span>
     </p>

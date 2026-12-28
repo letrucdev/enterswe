@@ -1,3 +1,4 @@
+import { LayoutTextFlip } from '@/components/aceternity/layout-text-flip';
 import { CharacterField } from '@/components/home/character-field';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { FeatureDemo } from '@/components/home/feature-demo';
@@ -7,17 +8,21 @@ import { TrackGrid } from '@/components/home/track-grid';
 import { cn } from '@/lib/cn';
 import Link from 'next/link';
 
+/** The name of the subject, then the fields of the site, all about as wide as the first. */
+const SUBJECTS = ['software engineering', 'backend engineering', 'frontend engineering', 'DevOps engineering', 'AI agent engineering'];
+
 export default function HomePage() {
   return (
     <>
       <section className="border-b">
         <div className={cn(COLUMN, COLUMN_PADDING, 'relative isolate py-16 md:py-28')}>
           <CharacterField className="-z-10" />
-          <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
-            Học software engineering theo từng mảng
+          <h1 className="text-center text-[clamp(1.5rem,8vw,2.25rem)] leading-tight font-semibold tracking-tight md:text-6xl md:leading-[1.15]">
+            Bước vào thế giới <span className="sr-only">{SUBJECTS[0]}</span>
+            <span className="mt-2 block md:mt-3"><LayoutTextFlip words={SUBJECTS} /></span>
           </h1>
-          <p className="mx-auto mt-6 max-w-xl text-center lg:max-w-2xl text-pretty text-fd-muted-foreground md:text-lg">
-            Từ nền tảng, backend, frontend tới vận hành và AI. Học qua diagram, code đã được test, bài thực hành và lời giải.
+          <p className="mx-auto mt-6 max-w-xl text-center lg:max-w-2xl text-balance text-fd-muted-foreground md:text-lg">
+            Từ nền tảng, backend, frontend tới vận hành và AI. Nhìn thấu từng cơ chế qua diagram, chạm tay vào code đã được test, rồi tự mình chinh phục bài thực hành.
           </p>
           <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 text-sm font-medium">
             <Link href="/docs" className="flex h-11 items-center bg-fd-primary px-5 text-fd-primary-foreground transition-opacity hover:opacity-85">
@@ -36,11 +41,6 @@ export default function HomePage() {
         <p className="mt-3 max-w-2xl text-fd-muted-foreground">Chọn một mảng để xem nội dung và thứ tự nên học.</p>
         <TrackGrid />
 
-        <h2 className="mt-24 text-3xl font-semibold tracking-tight md:text-4xl">Cách học một bài</h2>
-        <p className="mt-3 mb-6 max-w-2xl text-fd-muted-foreground">
-          Bài học của các mảng kỹ thuật đi qua sáu phần theo cùng một thứ tự.{' '}
-          <Link href="/docs/how-to-learn" className="text-fd-foreground underline underline-offset-4">Đọc trang Cách học</Link>
-        </p>
         <LessonSteps />
 
         <LatestPosts />

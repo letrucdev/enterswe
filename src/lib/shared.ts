@@ -2,7 +2,7 @@ import { createGetUrl } from 'fumadocs-core/source';
 
 export const appName = 'Enter SWE';
 export const appDescription =
-  'Học software engineering theo từng mảng: nền tảng, backend, frontend, vận hành và AI.';
+  'Bước vào thế giới software engineering: từ nền tảng, backend, frontend tới vận hành và AI.';
 export const docsRoute = '/docs';
 export const blogRoute = '/blog';
 export const docsImageRoute = '/og/docs';
