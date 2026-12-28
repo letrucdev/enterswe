@@ -1,0 +1,100 @@
+---
+title: "Bài 2: Viết skill đầu tiên"
+seoTitle: "Cách viết SKILL.md: tạo skill cho Claude Code, Codex"
+description: "Tạo skill đầu tiên: cấu trúc SKILL.md, đặt vào thư mục nào cho Claude Code và Codex, và nên viết điều gì để skill có ích."
+icon: FilePen
+---
+
+Skill nhỏ nhất là một thư mục và một file:
+
+```text
+add-migration/
+└── SKILL.md
+```
+
+## Hai trường bắt buộc
+
+```md title="SKILL.md"
+---
+name: add-migration
+description: Writes a Flyway migration for the library database. Use before writing or changing anything in db/migration.
+---
+
+# Add a migration
+
+1. ...
+```
+
+| Trường | Quy tắc |
+|---|---|
+| `name` | 1 tới 64 ký tự, chỉ chữ thường, số và gạch nối, trùng tên thư mục |
+| `description` | 1 tới 1024 ký tự: làm gì, và dùng khi nào |
+
+Chuẩn chung có thêm trường tùy chọn như `license` và `compatibility`. Từng công cụ lại thêm trường riêng, ví dụ `disable-model-invocation` của Claude Code. Công cụ khác có thể bỏ qua trường đó.
+
+## Đặt ở đâu
+
+**Claude Code**
+
+- Của dự án, commit vào Git: `.claude/skills/`
+- Của riêng bạn, cho mọi dự án: `~/.claude/skills/`
+- Gọi thẳng: `/add-migration`
+
+**Codex**
+
+- Của dự án: `.agents/skills/`
+- Của riêng bạn: `~/.agents/skills/`
+- Gọi thẳng: `$add-migration`
+
+Skill về một dự án thì để trong dự án đó, để cả đội dùng và review được.
+
+## Viết gì trong đó
+
+Hỏi từng dòng: **không có dòng này thì agent có làm sai không?** Bốn loại nội dung thường vượt qua câu hỏi đó:
+
+1. **Sự thật mà code không cho thấy.** Bảng nào lớn trên production, dịch vụ nào hay chậm.
+2. **Bẫy đã có người dính.** Lỗi không báo gì, cấu hình phải đi kèm.
+3. **Quy ước của đội**, khi nó khác thông lệ.
+4. **Cách biết là xong**: lệnh nào phải đạt, phải cho xem gì.
+
+Đây là toàn bộ `SKILL.md` của ví dụ:
+
+<include cwd lang="md">projects/agent-skills-migration/add-migration/SKILL.md</include>
+
+Chú ý vài lựa chọn:
+
+- **Bảng số dòng đứng đầu.** Đó là điều agent không thể tự tìm ra. Số liệu trong ví dụ là giả định cho một chuỗi thư viện lớn.
+- **Bước 3 nói rõ khi nào đọc file phụ, và khi nào không.** Không có câu cuối, agent dễ làm phức tạp cả việc thêm một cột.
+- **Bẫy nằm ngay trong `SKILL.md`**, không nằm ở file phụ, để agent thấy trước khi mắc.
+- **Bước 5 có đường lui trung thực:** không chạy được thì nói là chưa chạy.
+
+## Bẫy trong skill này có thật
+
+Mặc định, Flyway giữ một transaction mở để khóa, còn `CREATE INDEX CONCURRENTLY` đợi mọi transaction cũ kết thúc. Hai bên đợi nhau. Chúng tôi chạy thử trên dự án mẫu: ứng dụng đứng ở dòng "Migrating schema" cho tới khi bị tắt, không có lỗi nào. Thêm một dòng cấu hình thì nó khởi động trong khoảng 4 giây.
+
+Loại kiến thức này đáng ghi: tốn nhiều giờ để tìm ra, và chỉ cần một dòng để tránh.
+
+## Mức chi tiết
+
+Việc dễ hỏng hoặc phải đúng thứ tự thì viết cụ thể, đưa luôn lệnh. Việc có nhiều cách đúng thì nói mục tiêu và để agent chọn. Khi có nhiều cách, nêu một cách mặc định, đừng liệt kê năm lựa chọn.
+
+<Exercise title="Cắt một skill">
+Một `SKILL.md` có các dòng sau. Giữ dòng nào?
+
+1. "Migration là file mô tả thay đổi của database."
+2. "Bảng `loan` có 30 triệu dòng và được ghi cả ngày."
+3. "Viết SQL sạch, dễ đọc, theo best practice."
+4. "Đặt tên ràng buộc CHECK bắt đầu bằng `ck_`."
+5. "Có thể dùng Flyway, Liquibase hoặc chạy tay."
+
+<Solution>
+Giữ 2 và 4. Dòng 1 model đã biết. Dòng 3 không cho biết phải làm gì khác đi. Dòng 5 mở ra lựa chọn mà dự án đã chốt là Flyway.
+
+Dòng 4 nằm ở ranh giới: agent đọc `V1` cũng đoán ra quy ước này, và khi đo, nó làm đúng cả khi không có skill. Giữ lại vì chỉ tốn vài chữ.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Agent Skills: best practices](https://agentskills.io/skill-creation/best-practices)
+- [Flyway: PostgreSQL](https://documentation.red-gate.com/fd/postgresql-database-277579325.html)

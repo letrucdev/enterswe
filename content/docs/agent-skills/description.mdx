@@ -1,0 +1,88 @@
+---
+title: "Bài 3: Description"
+seoTitle: Viết description để skill được gọi đúng lúc
+description: "Viết description cho Agent Skills để agent gọi đúng lúc: công thức, cách đo bằng câu nên gọi và không nên gọi, và lỗi hay gặp."
+icon: Crosshair
+---
+
+Trước khi mở skill, agent chỉ thấy tên và description. Skill hay mà description kém thì không bao giờ được đọc.
+
+## Công thức
+
+**Làm gì**, rồi **dùng khi nào**, viết theo lời người dùng hay nói:
+
+| Chưa tốt | Vấn đề |
+|---|---|
+| `Helps with migrations.` | Không nói khi nào dùng |
+| `Uses Flyway checksums and advisory locks.` | Kể cách làm bên trong, người dùng không nói vậy |
+| `Use for any database work.` | Bị gọi cả khi chỉ viết một câu SELECT |
+
+Description của ví dụ:
+
+> Writes a Flyway migration for the library database, which is already in production. Use before writing or changing anything in db/migration - a new or changed table, column, index or constraint, or a slow query that may need an index - even if the user only asks for "a new field" and does not say migration.
+
+Phần cuối quan trọng nhất. Người ta nói "thêm trường số điện thoại", ít ai nói "viết migration".
+
+## Đo thay vì đoán
+
+Viết hai nhóm câu: **nên gọi** và **không nên gọi**. Nhóm sau phải gần giống nhóm trước, vì câu không liên quan thì skill nào cũng đạt.
+
+<include cwd lang="json">projects/agent-skills-migration/add-migration/evals/triggers.json</include>
+
+Mở phiên mới cho từng câu, xem agent có gọi skill không. Trong Claude Code, lần gọi skill hiện ngay trong phiên. Nên chạy mỗi câu vài lần, vì kết quả đổi giữa các lần.
+
+## Kết quả chúng tôi đo
+
+Chạy trên Claude Code với Sonnet, dự án chỉ có một skill này:
+
+| Description | Đúng |
+|---|---|
+| Bản đầu, chưa nhắc tới truy vấn chậm | 7/8, một lượt |
+| Bản hiện tại | 16/16, hai lượt |
+| `Helps with migrations.` | 16/16, hai lượt |
+
+Đọc kết quả này cho đúng:
+
+- **Bản đầu sót câu "Lọc phiếu quá hạn chậm quá"**. Agent tự viết migration mà không mở skill. Thêm một loại tình huống vào description thì hai lượt sau đều đạt. Hai lượt là ít, chưa đủ để nói chắc.
+- **Description sơ sài cũng đạt.** Tên `add-migration` đã nói đủ, và không có skill nào khác tranh. Dự án có mười skill gần nhau thì khó như vậy hơn.
+- **Lần đo đầu tiên của chúng tôi bị sai.** Chúng tôi chạy ở plan mode và cắt sớm, nên cả hai bản đều chỉ đạt 5/8. Đo trong điều kiện khác lúc dùng thật thì con số không có nghĩa.
+
+## Sửa khi bị gọi sai
+
+| Hiện tượng | Sửa |
+|---|---|
+| Không được gọi | Thêm loại tình huống còn thiếu, theo lời người dùng |
+| Bị gọi nhầm | Thu hẹp phạm vi, nói rõ khi nào không dùng |
+| Hai skill tranh nhau | Gộp lại, hoặc nêu ranh giới ở cả hai |
+
+Đừng chép nguyên câu bị trượt vào description. Làm vậy chỉ qua được đúng câu đó. Hãy thêm loại việc mà câu đó đại diện, rồi thử bằng câu mới.
+
+## Skill chỉ chạy khi được gọi
+
+Việc có hậu quả ra ngoài, như phát hành hoặc gửi thông báo, thì không để agent tự quyết:
+
+- Claude Code: `disable-model-invocation: true` trong frontmatter.
+- Codex: `allow_implicit_invocation: false` dưới `policy` trong `agents/openai.yaml`.
+
+<Exercise title="Viết câu thử">
+Skill `write-release-note` viết ghi chú phát hành từ lịch sử Git. Viết ba câu nên gọi và ba câu gần giống nhưng không nên gọi.
+
+<Solution title="Một đáp án">
+
+Nên gọi:
+
+- "Tuần này có gì mới, viết cho khách hàng đọc."
+- "Chuẩn bị ghi chú cho bản 2.4."
+- "Tóm tắt thay đổi từ tag v2.3 tới giờ để đăng lên trang tin."
+
+Không nên gọi:
+
+- "Commit nào làm hỏng trang đăng nhập?" (cũng đọc lịch sử Git)
+- "Viết commit message cho thay đổi này." (cũng viết về thay đổi)
+- "Bản 2.3 phát hành ngày nào?" (cũng nói về bản phát hành)
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Agent Skills: optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)
