@@ -82,7 +82,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Dự án Senior** `projects/senior-delivery-platform`: một project Maven nhiều module gồm ứng dụng cũ, ba service, gateway, starter, hợp đồng Pact, manifest Kubernetes, cảnh báo và runbook, ADR, và `specs/001-split-monolith`. Module `system-tests` chạy các file jar thật: chuyển đổi khi có tải, gây lỗi, thử tải.
 - **Bài thực hành Senior** `projects/senior-exercises`: hai starter, module `lessons`, và các file `docs`, `k8s`, `ops`. Bài 5 tới bài 9 còn giải thích code của dự án.
 - **`middle-idp`** có thêm audience `delivery`, tài xế, nhân viên vận hành và client `tracking-service` cho level Senior.
-- **Tải source:** `scripts/archive.mjs` đóng gói chín dự án vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
+- **Tải source:** `scripts/archive.mjs` đóng gói các dự án mẫu (danh sách `PROJECTS` trong file đó) vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
 ## 4. Mức độ kiểm chứng
 
@@ -112,7 +112,27 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
    - Số đo trong bài 3 và bài 5 là số thật, chạy ngày 2026-12-29 bằng Claude Code với Sonnet, hai lượt. Sửa `SKILL.md` thì phải đo lại hoặc bỏ số.
    - Danh mục đọc từ `src/data/agent-skills.json`. Repo `agent-skills` đổi thì chạy `pnpm skills`; build lỗi nếu có skill chưa được giới thiệu trong `catalog.mdx`.
    - Đã kiểm chứng: với cấu hình mặc định, `CREATE INDEX CONCURRENTLY` qua Flyway làm ứng dụng treo lúc khởi động, không báo lỗi. Cần `spring.flyway.postgresql.transactional-lock: false`.
-7. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
+7. Viết mảng Node.js trên branch `feat/node-track`. Làm và duyệt từng level. Chưa viết bài nào, mới có dự án mẫu Fresher. Chủ dự án đã chốt ngày 2026-12-29:
+   - **Level**: Fresher dùng Express 5, từ Junior dùng NestJS 12. Fresher, Junior, Middle đầy đủ, mỗi level một dự án. Senior ngắn: chỉ phần riêng của Node.js, phần chung liên kết sang bài Senior của Spring Boot.
+   - **Dữ liệu**: TypeORM 1.1 với PostgreSQL. Fresher viết SQL thật trước khi dùng ORM.
+   - **Dự án**: Fresher làm lại Mượn trả sách, Junior làm lại Đặt lịch khám, theo đặc tả và OpenAPI đã có. Middle dùng nghiệp vụ mới có thời gian thực, chưa chốt là gì. Đề xuất: đấu giá trực tuyến, vì cần cả WebSocket, khóa, job đóng phiên và outbox.
+   - Đề xuất phiên bản, chưa hỏi chủ dự án (tra npm ngày 2026-12-29): Node.js 26 LTS, TypeScript 6.0, ESM, Vitest 5, adapter Express của NestJS. Chưa dùng TypeScript 7 vì `typescript-eslint` mới nhận dưới 6.1. Kafka dùng `@confluentinc/kafka-javascript`, vì `kafkajs` không ra bản mới từ 2023.
+   - Đã chạy thử ngày 2026-12-29 với Node.js 26.13, TypeScript 6.0.3, TypeORM 1.1.4, Vitest 5.1, NestJS 12.7, Express 5.3 và PostgreSQL 17. Bộ này dùng được. Các điều phải theo:
+     - `node src/main.ts` báo lỗi cú pháp ở decorator. Chạy bằng `tsc` rồi `node dist/main.js`. `EntitySchema` không cần biên dịch, nhưng ít gặp hơn decorator.
+     - `tsconfig.json` bật `experimentalDecorators`, `emitDecoratorMetadata` và bao gồm cả `src` lẫn `test`; `tsconfig.build.json` chỉ có `src`. Thiếu `test` thì decorator trong file test bị biên dịch theo chuẩn mới và lỗi.
+     - Đổi `tsconfig.json` xong phải chạy `npx vitest --clearCache`, vì Vitest 5 giữ bản biên dịch cũ.
+     - `@Check` và `@Index({ unique: true, where })` tạo đúng ràng buộc. Nhưng đổi biểu thức mà giữ tên thì `migration:generate` báo không có thay đổi, và phần `down` nó sinh ra đảo thứ tự cột của index. Vì vậy migration viết SQL bằng tay, `synchronize: false`.
+     - `migration:generate` còn đòi xóa index chỉ có trong SQL mà entity không khai báo.
+     - Với `verbatimModuleSyntax`, sửa file migration thành `import type { MigrationInterface, QueryRunner }`.
+     - `save()` không báo lỗi khi ghi đè bản cũ dù có `@VersionColumn`. Bài về khóa phải tự kiểm tra version hoặc dùng khóa dòng.
+     - Khóa `pessimistic_write` và `skip_locked` chạy đúng: mười người mượn một bản thì chỉ một người được. Cột `bigint` trả về chuỗi.
+   - Dự án mẫu Fresher `projects/node-fresher-library-api` đã xong ngày 2026-12-29, chưa có bài nào dẫn tới nó. `npm run verify` đạt 38 test trên Windows và trong `node:26-alpine` với PostgreSQL 17.
+     - Dùng chung `spec.md` và `openapi.yaml` với bản Spring Boot. Đã gửi 42 request giống nhau tới cả hai bản: mã trạng thái chỉ khác ở `DELETE` sai phương thức (404, bản Java là 405). Bản Express trả thêm `instance`, và có `code`, `errors` cho lỗi ở tham số URL.
+     - Mọi `@Column` ghi rõ `type`, nên dự án này không bật `emitDecoratorMetadata`. NestJS ở Junior thì cần bật.
+     - Test hai request bằng `Promise.all` vẫn đạt khi bỏ khóa. Test khóa phải tự giữ khóa rồi mới commit, như `requestDuringLoan`. Nên dạy điều này trong bài kiểm thử.
+     - `tsconfig.json` và `eslint.config.mjs` của site loại thư mục `projects`, vì Vercel không cài thư viện của các dự án mẫu.
+     - Chạy test khi cổng 5432 bận: đặt `TEST_DATABASE_URL`.
+   - Trước khi viết Junior phải hỏi chủ dự án về thư viện đăng nhập và mô hình phân quyền.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 
