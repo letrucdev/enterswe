@@ -1,4 +1,4 @@
-import { PostList, TagFilter } from '@/components/blog';
+import { FilteredPosts } from '@/components/blog/filtered-posts';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { getTags } from '@/lib/blog';
 import { cn } from '@/lib/cn';
@@ -10,7 +10,7 @@ const description = 'Ghi chép về lập trình, công cụ và những gì h�
 
 export const metadata: Metadata = { title: 'Blog', description };
 
-export default function BlogIndex() {
+export default function BlogIndex({ searchParams }: PageProps<'/blog'>) {
   return (
     <div className={cn(COLUMN, COLUMN_PADDING, 'relative space-y-8 py-14 md:py-20')}>
       <header>
@@ -19,8 +19,7 @@ export default function BlogIndex() {
           {description} <a href={blogFeedRoute} className="whitespace-nowrap text-fd-foreground underline underline-offset-4">Theo dõi qua RSS</a>
         </p>
       </header>
-      <TagFilter tags={getTags(blogPosts)} />
-      {blogPosts.length > 0 ? <PostList posts={blogPosts} /> : <p className="border border-dashed p-6 text-fd-muted-foreground">Chưa có bài viết nào.</p>}
+      {blogPosts.length > 0 ? <FilteredPosts posts={blogPosts} tags={getTags(blogPosts)} searchParams={searchParams} /> : <p className="border border-dashed p-6 text-fd-muted-foreground">Chưa có bài viết nào.</p>}
     </div>
   );
 }
