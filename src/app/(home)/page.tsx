@@ -1,3 +1,4 @@
+import { CharacterField } from '@/components/home/character-field';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { LevelTimeline } from '@/components/home/level-timeline';
 import { RequestDemo } from '@/components/home/request-demo';
@@ -10,10 +11,8 @@ export default function HomePage() {
     <main className="relative w-full">
       <div aria-hidden className={cn(COLUMN, 'pointer-events-none absolute inset-0 border-x')} />
       <section className="border-b">
-        <div className={cn(COLUMN, COLUMN_PADDING, 'relative py-16 md:py-28')}>
-          {/* The hatching fills the padding of the column, so phones have no room for it. */}
-          <div aria-hidden className="hatch absolute inset-y-0 start-px w-10 border-e max-md:hidden" />
-          <div aria-hidden className="hatch absolute inset-y-0 end-px w-10 border-s max-md:hidden" />
+        <div className={cn(COLUMN, COLUMN_PADDING, 'relative isolate py-16 md:py-28')}>
+          <CharacterField className="-z-10" />
           <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
             Học backend theo từng mảng, từ nền tảng tới vận hành
           </h1>
