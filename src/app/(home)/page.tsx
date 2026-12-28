@@ -1,17 +1,20 @@
 import { BackgroundRippleEffect } from '@/components/aceternity/background-ripple-effect';
 import { ContainerScroll } from '@/components/aceternity/container-scroll';
+import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { LevelTimeline } from '@/components/home/level-timeline';
 import { RequestDemo } from '@/components/home/request-demo';
 import { TrackGrid } from '@/components/home/track-grid';
+import { cn } from '@/lib/cn';
 import Link from 'next/link';
 
 export default function HomePage() {
   return (
-    <main className="w-full">
-      <section className="relative isolate overflow-hidden px-4 pt-16 pb-12 md:pt-24">
+    <main className="relative w-full">
+      <div aria-hidden className={cn(COLUMN, 'pointer-events-none absolute inset-0 border-x')} />
+      <section className="relative isolate overflow-hidden pt-16 pb-12 md:pt-24">
         <BackgroundRippleEffect className="-z-10" />
         {/* Clicks beside the text reach the cells behind it. */}
-        <div className="pointer-events-none mx-auto max-w-5xl *:pointer-events-auto">
+        <div className={cn(COLUMN, COLUMN_PADDING, 'pointer-events-none *:pointer-events-auto')}>
           <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
             Học backend theo từng mảng, từ nền tảng tới vận hành
           </h1>
@@ -30,7 +33,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-5xl px-4 pb-20">
+      <div className={cn(COLUMN, COLUMN_PADDING, 'relative pb-20')}>
         <h2 className="mt-16 text-3xl font-semibold tracking-tight md:text-4xl">Các mảng</h2>
         <p className="mt-3 max-w-2xl text-fd-muted-foreground">Mỗi mảng có mục lục riêng. Mảng đang soạn sẽ mở khi đã có đủ bài.</p>
         <TrackGrid />

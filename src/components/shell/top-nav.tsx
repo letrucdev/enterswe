@@ -1,4 +1,5 @@
 'use client';
+import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { cn } from '@/lib/cn';
 import { docsRoute } from '@/lib/shared';
 import { findTrack, isInTrack, openGroups, type OpenTrack } from '@/lib/tracks';
@@ -87,21 +88,15 @@ function Menu() {
 
 const BAR = 'sticky top-0 z-40 h-(--shell-header) border-b bg-fd-background';
 
-/** Lines up with the centred column of the home page. */
+/** Lines up with the centred column of the home page and carries its vertical lines. */
 export function HomeNav() {
   return (
     <header className={BAR}>
-      <div className="mx-auto flex h-full max-w-5xl items-center justify-between px-4">
+      <div className={cn(COLUMN, COLUMN_PADDING, 'flex h-full items-center justify-between border-x')}>
         <Link href="/"><Brand /></Link>
-        <div className="flex h-full items-center max-md:-me-2.5">
+        <div className="-me-2.5 flex h-full items-center">
           <Menu />
           <ThemeToggle />
-          <Link
-            href="/docs/spring-boot"
-            className="ms-3 flex h-10 items-center bg-fd-primary px-4 text-sm font-medium text-fd-primary-foreground transition-opacity hover:opacity-85 max-md:hidden"
-          >
-            Học Spring Boot
-          </Link>
         </div>
       </div>
     </header>
