@@ -17,7 +17,7 @@ export function TrackGrid() {
           className={cn('reveal border-e border-b sm:last:col-span-2', index < FIRST_ROW ? 'lg:col-span-2' : 'lg:col-span-3 lg:last:col-span-3')}
         >
           <CardSpotlight className="h-full">
-            <group.icon className="absolute -end-10 -bottom-10 size-40 stroke-[0.15] text-fd-muted-foreground xl:-end-12 xl:-bottom-12 xl:size-56" aria-hidden />
+            <group.icon className="absolute -end-10 -bottom-10 size-40 stroke-[0.15] text-fd-muted-foreground opacity-40 xl:-end-12 xl:-bottom-12 xl:size-56" aria-hidden />
             <div className="relative h-full p-6 md:p-8">
               <h3 className="text-xl font-semibold">
                 <Link href={group.href} className="flex items-center justify-between gap-4 after:absolute after:inset-0">

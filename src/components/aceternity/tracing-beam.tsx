@@ -1,9 +1,11 @@
 'use client';
 // Adapted from Aceternity UI: https://ui.aceternity.com/components/tracing-beam
-import { domAnimation, LazyMotion, useMotionValue, useScroll, useSpring, useTransform } from 'motion/react';
+import { useReadingProgress } from '@/lib/use-reading-progress';
+import { domAnimation, LazyMotion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 
+const READING_LINE = 0.4;
 const TAIL_PX = 320;
 const SPRING = { stiffness: 500, damping: 90 };
 
@@ -13,8 +15,8 @@ export function TracingBeam({ children }: { children: ReactNode }) {
   const gradientId = useId();
   const [height, setHeight] = useState(0);
   const length = useMotionValue(0);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 40%', 'end 60%'] });
-  const head = useSpring(useTransform(() => scrollYProgress.get() * length.get()), SPRING);
+  const progress = useReadingProgress(ref, READING_LINE);
+  const head = useSpring(useTransform(() => progress.get() * length.get()), SPRING);
   const tail = useTransform(head, (y) => y - TAIL_PX);
 
   // Opening a hint or a solution makes the page longer.
