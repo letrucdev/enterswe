@@ -69,8 +69,8 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 ## 5. Việc tiếp theo, theo thứ tự
 
 1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/spring-training`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (đã thử bằng `promtool`, xem mục 4).
-2. Khung Backend Academy nằm trên branch `feat/backend-academy`, chờ chủ dự án xem và cho merge.
-3. Khi merge: đổi tên repo GitHub và dự án Vercel sang `backend-academy`, rồi sửa `docsSourceUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
+2. Khung Backend Academy đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, chưa đẩy lên GitHub. Đẩy `main` là đưa site mới ra production trên Vercel.
+3. Khi đẩy lên: đổi tên repo GitHub và dự án Vercel sang `backend-academy`, rồi sửa `docsSourceUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
 4. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
