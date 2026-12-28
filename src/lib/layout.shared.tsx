@@ -1,6 +1,6 @@
+import { Brand } from '@/components/shell/brand';
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
-import { appName } from './shared';
 
 export function baseOptions(): BaseLayoutProps {
-  return { nav: { title: appName } };
+  return { nav: { title: <Brand /> } };
 }

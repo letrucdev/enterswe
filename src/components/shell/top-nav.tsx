@@ -1,16 +1,31 @@
 'use client';
 import { cn } from '@/lib/cn';
-import { appName, docsRoute } from '@/lib/shared';
+import { docsRoute } from '@/lib/shared';
 import { findTrack, isInTrack, openGroups, type OpenTrack } from '@/lib/tracks';
 import { NavigationMenu } from '@base-ui/react/navigation-menu';
-import { Blocks, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Brand } from './brand';
 import { ThemeToggle } from './theme-toggle';
 
-const CELL =
-  'relative flex h-full items-center gap-2 border-e px-5 font-mono text-xs uppercase text-fd-muted-foreground transition-colors hover:text-fd-foreground data-popup-open:bg-fd-accent data-popup-open:text-fd-foreground';
-const ACTIVE = 'text-fd-foreground after:absolute after:inset-x-0 after:-bottom-px after:h-px after:bg-fd-foreground';
+const LINK = 'group relative flex h-full items-center gap-1.5 px-3 text-sm font-medium focus-visible:-outline-offset-8! lg:px-4';
+const ACTIVE = 'after:absolute after:inset-x-3 after:-bottom-px after:h-px after:bg-fd-foreground lg:after:inset-x-4';
+
+/** The inverted copy wipes in from the left on hover and stays while the menu is open. */
+function Label({ children }: { children: string }) {
+  return (
+    <span className="relative">
+      {children}
+      <span
+        aria-hidden
+        className="absolute -inset-x-1 inset-y-0 bg-fd-foreground px-1 text-fd-background transition-[clip-path] duration-200 ease-out [clip-path:inset(0_100%_0_0)] group-hover:[clip-path:inset(0)] group-data-popup-open:[clip-path:inset(0)] motion-reduce:transition-none"
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
 
 function TrackLink({ track, active }: { track: OpenTrack; active: boolean }) {
   const Icon = track.icon;
@@ -30,49 +45,78 @@ function TrackLink({ track, active }: { track: OpenTrack; active: boolean }) {
   );
 }
 
-export function TopNav() {
+function Menu() {
   const pathname = usePathname();
   const onRoadmap = pathname.startsWith(docsRoute) && !findTrack(pathname);
   return (
-    <header className="sticky top-0 z-40 flex h-11 border-b bg-fd-background max-md:hidden">
-      <Link href="/" className="flex w-(--shell-sidebar) shrink-0 items-center gap-2 border-e px-4 font-mono text-sm font-medium uppercase">
-        <Blocks className="size-4" aria-hidden />
-        {appName}
-      </Link>
-      <NavigationMenu.Root aria-label="Điều hướng chính" className="flex-1">
-        <NavigationMenu.List className="flex h-full">
-          <NavigationMenu.Item>
-            <NavigationMenu.Link active={onRoadmap} render={<Link href={docsRoute} />} className={cn(CELL, onRoadmap && ACTIVE)}>
-              Lộ trình
-            </NavigationMenu.Link>
+    <NavigationMenu.Root aria-label="Điều hướng chính" className="h-full">
+      <NavigationMenu.List className="flex h-full">
+        <NavigationMenu.Item>
+          <NavigationMenu.Link active={onRoadmap} render={<Link href={docsRoute} />} className={cn(LINK, onRoadmap && ACTIVE)}>
+            <Label>Lộ trình</Label>
+          </NavigationMenu.Link>
+        </NavigationMenu.Item>
+        {openGroups.map((group) => (
+          <NavigationMenu.Item key={group.title} className="max-md:hidden">
+            <NavigationMenu.Trigger className={cn(LINK, group.tracks.some((track) => isInTrack(track, pathname)) && ACTIVE)}>
+              <Label>{group.title}</Label>
+              <NavigationMenu.Icon className="text-fd-muted-foreground transition-transform data-popup-open:rotate-180 motion-reduce:transition-none">
+                <ChevronDown className="size-3.5" aria-hidden />
+              </NavigationMenu.Icon>
+            </NavigationMenu.Trigger>
+            <NavigationMenu.Content>
+              <ul className="divide-y">
+                {group.tracks.map((track) => (
+                  <li key={track.id}><TrackLink track={track} active={isInTrack(track, pathname)} /></li>
+                ))}
+              </ul>
+            </NavigationMenu.Content>
           </NavigationMenu.Item>
-          {openGroups.map((group) => (
-            <NavigationMenu.Item key={group.title}>
-              <NavigationMenu.Trigger className={cn(CELL, group.tracks.some((track) => isInTrack(track, pathname)) && ACTIVE)}>
-                {group.title}
-                <NavigationMenu.Icon className="transition-transform data-popup-open:rotate-180 motion-reduce:transition-none">
-                  <ChevronDown className="size-3.5" aria-hidden />
-                </NavigationMenu.Icon>
-              </NavigationMenu.Trigger>
-              <NavigationMenu.Content>
-                <ul className="divide-y">
-                  {group.tracks.map((track) => (
-                    <li key={track.id}><TrackLink track={track} active={isInTrack(track, pathname)} /></li>
-                  ))}
-                </ul>
-              </NavigationMenu.Content>
-            </NavigationMenu.Item>
-          ))}
-        </NavigationMenu.List>
-        <NavigationMenu.Portal>
-          <NavigationMenu.Positioner align="start" className="z-50">
-            <NavigationMenu.Popup className="border bg-fd-popover text-fd-popover-foreground transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none">
-              <NavigationMenu.Viewport />
-            </NavigationMenu.Popup>
-          </NavigationMenu.Positioner>
-        </NavigationMenu.Portal>
-      </NavigationMenu.Root>
-      <div className="flex items-center border-s px-1"><ThemeToggle /></div>
+        ))}
+      </NavigationMenu.List>
+      <NavigationMenu.Portal>
+        <NavigationMenu.Positioner align="start" collisionPadding={16} className="z-50">
+          <NavigationMenu.Popup className="border bg-fd-popover text-fd-popover-foreground transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none">
+            <NavigationMenu.Viewport />
+          </NavigationMenu.Popup>
+        </NavigationMenu.Positioner>
+      </NavigationMenu.Portal>
+    </NavigationMenu.Root>
+  );
+}
+
+const BAR = 'sticky top-0 z-40 h-(--shell-header) border-b bg-fd-background';
+
+/** Lines up with the centred column of the home page. */
+export function HomeNav() {
+  return (
+    <header className={BAR}>
+      <div className="mx-auto flex h-full max-w-5xl items-center justify-between px-4">
+        <Link href="/"><Brand /></Link>
+        <div className="flex h-full items-center max-md:-me-2.5">
+          <Menu />
+          <ThemeToggle />
+          <Link
+            href="/docs/spring-boot"
+            className="ms-3 flex h-10 items-center bg-fd-primary px-4 text-sm font-medium text-fd-primary-foreground transition-opacity hover:opacity-85 max-md:hidden"
+          >
+            Học Spring Boot
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** Lines up with the sidebar. Phones get the header of Fumadocs instead. */
+export function DocsNav() {
+  return (
+    <header className={cn(BAR, 'flex max-md:hidden')}>
+      <Link href="/" className="flex w-(--shell-sidebar) shrink-0 items-center border-e px-4"><Brand /></Link>
+      <div className="flex flex-1 items-center justify-end pe-1.5">
+        <Menu />
+        <ThemeToggle />
+      </div>
     </header>
   );
 }

@@ -16,7 +16,7 @@ function TrackCell({ track }: { track: Track }) {
     <li
       id={track.id}
       className={cn(
-        'reveal scroll-mt-16 border-e border-b',
+        'reveal scroll-mt-20 border-e border-b',
         featured && 'sm:col-span-2 lg:row-span-2',
         WIDE_IDS.includes(track.id) && 'sm:col-span-2',
       )}

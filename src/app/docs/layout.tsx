@@ -1,5 +1,5 @@
 import { Sidebar } from '@/components/shell/sidebar';
-import { TopNav } from '@/components/shell/top-nav';
+import { DocsNav } from '@/components/shell/top-nav';
 import { baseOptions } from '@/lib/layout.shared';
 import { source } from '@/lib/source';
 import { DocsLayout } from '@/components/ai/layout';
@@ -8,7 +8,7 @@ import { SidebarProvider, SidebarTrigger, useSidebar } from 'fumadocs-ui/layouts
 export default function Layout({ children }: LayoutProps<'/docs'>) {
   return (
     <>
-      <TopNav />
+      <DocsNav />
       <DocsLayout
         tree={source.getPageTree()}
         {...baseOptions()}

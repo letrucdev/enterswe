@@ -18,7 +18,7 @@ export default function HomePage() {
           <p className="mx-auto mt-6 max-w-2xl text-center text-pretty text-fd-muted-foreground md:text-lg">
             Hiểu một request đi qua những đâu, rồi học kỹ từng chặng. Mỗi bài có diagram, code đã được test, bài thực hành và lời giải.
           </p>
-          <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 font-mono text-xs uppercase">
+          <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 text-sm font-medium">
             <Link href="/docs" className="flex h-11 items-center bg-fd-primary px-5 text-fd-primary-foreground transition-opacity hover:opacity-85">
               Xem lộ trình
             </Link>

@@ -38,7 +38,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 ## 3. Đã xong
 
-- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LevelTimeline` (`src/components/home`), trang Lộ trình có `Roadmap`, thanh trên là menu theo nhóm (`navigation-menu` của Base UI), sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LevelTimeline` (`src/components/home`), trang Lộ trình có `Roadmap`, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
 - **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
@@ -166,7 +166,7 @@ Lấy code từ file thật thay vì chép: `<include cwd lang="java">projects/.
 ## 8. Lưu ý khi viết
 
 - Bài học lấy code từ `projects/` để nội dung không lệch với source đã test.
-- Số liệu theme đo từ Better Auth: nền `#000`, h1 28px/600, h2 24px/600, chữ phụ `rgb(153,153,153)`, sidebar 300px, thanh trên 44px, góc vuông. Không dùng logo, tên hay nội dung của họ.
+- Số liệu theme đo từ Better Auth: nền `#000`, h1 28px/600, h2 24px/600, chữ phụ `rgb(153,153,153)`, sidebar 300px, thanh trên 44px (nay đổi thành 64px, bố cục tham khảo trang mẫu Coding Agent của Aceternity UI), góc vuông. Không dùng logo, tên hay nội dung của họ.
 - Spring Boot 4 đổi tên một số phần so với 3.x: `spring-boot-starter-webmvc`, `spring-boot-starter-flyway`, `@MockitoBean`, và `WebMvcTest` ở `org.springframework.boot.webmvc.test.autoconfigure`.
 - Region đánh dấu bằng `// #region ten` và `// #endregion ten`. Đặt test có tên trong bảng nghiệm thu thì đổi tên test phải sửa cả bảng.
 - Với test về chạy song song, bỏ khóa rồi chạy lại một lần để chắc test có đỏ. Test nhắc lịch từng đạt cả khi không có khóa.

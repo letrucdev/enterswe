@@ -20,7 +20,7 @@ function TrackRow({ track }: { track: Track }) {
     </>
   );
   return (
-    <li id={track.id} className="scroll-mt-16">
+    <li id={track.id} className="scroll-mt-20">
       {open ? (
         <Link href={track.href} className={cn(ROW, 'transition-colors hover:bg-fd-accent')}>{content}</Link>
       ) : (
