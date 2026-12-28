@@ -1,0 +1,102 @@
+---
+title: "Bài 8: Triển khai không gián đoạn"
+description: Thay phiên bản và đổi cấu trúc bảng trong lúc khách vẫn đang dùng.
+icon: RefreshCw
+---
+
+## Lý thuyết
+
+| Cách | Làm thế nào | Hợp khi |
+|---|---|---|
+| Rolling | Thay từng pod | Mặc định |
+| Blue/green | Dựng đủ bản mới bên cạnh, đổi hướng một lần | Cần quay lui tức thì, chịu được gấp đôi tài nguyên |
+| Canary | Cho 5% khách dùng bản mới, so lỗi và độ trễ, rồi tăng dần | Thay đổi rủi ro, có đủ lượng truy cập để so |
+| Feature flag | Code đã có, bật sau bằng cấu hình | Tách "triển khai" khỏi "phát hành" |
+
+Cả bốn cách có chung một hệ quả: **có lúc hai phiên bản chạy cùng nhau, trên cùng một database**. Vì vậy mỗi thay đổi schema phải chạy được với cả bản cũ lẫn bản mới.
+
+Đổi tên một cột bằng một lệnh thì bản cũ chết ngay. **Expand/contract** chia ra nhiều lần triển khai:
+
+1. **Expand:** thêm cái mới, giữ nguyên cái cũ.
+2. **Migrate:** chép dữ liệu, ghi vào cả hai.
+3. **Contract:** không còn ai dùng cái cũ thì mới xóa.
+
+Quay lui được tới hết bước 2. Sau bước 3 thì không.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Đổi cấu trúc cột" caption="Ở giữa, hai phiên bản cùng ghi. Database giữ cho hai dạng khớp nhau." code={`
+control o "Bản cũ"
+control n "Bản mới"
+db d "PostgreSQL"
+note o,d : chỉ có cột cũ
+n -> d : thêm cột mới, trigger
+n -> d : chép dữ liệu cũ
+o -> d : ghi cột cũ
+d ->> d : trigger điền cột mới
+n -> d : ghi cột mới
+d ->> d : trigger điền cột cũ
+note o,d : bản cũ tắt hết
+n -> d : lần triển khai sau: xóa cột cũ
+`} />
+
+## Giải thích code
+
+Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project).
+
+### Khóa bảng
+
+`ALTER TABLE` thường xong trong vài mili giây, nhưng nó cần khóa cả bảng. Một câu truy vấn dài đang chạy thì nó phải đợi, và **mọi request tới sau phải đợi nó**. Đặt giới hạn:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V3__expand_delivery.sql#expand</include>
+
+`NOT VALID` thêm quy tắc mà không quét bảng. Việc quét chạy sau, ở một transaction khác, và không chặn ai ghi.
+
+Bản cũ không biết cột mới, nên database điền giúp:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V5__fill_courier_name.sql#trigger</include>
+
+### Khi buộc phải khóa hai bảng
+
+Bỏ khóa ngoại cần khóa cả hai bảng. Request đang giữ một bảng và cần bảng kia thì thành **deadlock**, và PostgreSQL chọn một bên để hủy. Bên đó có thể là khách hàng. Migration nên là bên nhường:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V7__drop_courier_foreign_key.sql#retry</include>
+
+Lỗi này có thật. Bản đầu của dự án gom mọi thay đổi vào một migration. Test chạy có tải và đúng một khách nhận lỗi 500. Không có tải thì mọi test đều xanh.
+
+<Callout title="Bảng lớn">
+Chép dữ liệu cho 100 triệu dòng bằng một câu `UPDATE` thì giữ khóa rất lâu. Chia lô vài nghìn dòng, chạy bằng một việc nền thay vì trong migration. Index thì dùng `CREATE INDEX CONCURRENTLY`.
+</Callout>
+
+### Thay từng pod
+
+<include cwd lang="yaml">projects/senior-delivery-platform/k8s/order-service.yaml#rolling</include>
+
+Cùng với `preStop` ở [bài 7](/docs/spring-boot/senior/kubernetes), một pod rời đi mà không ai nhận lỗi:
+
+<include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#leaving</include>
+
+## Thực hành
+
+<Exercise title="Giờ mở cửa">
+Bảng `branch` lưu giờ mở cửa thành chuỗi: `opening_hours = '07:00-22:00'`. Bản mới cần hai cột `opens_at` và `closes_at` kiểu `TIME`.
+
+- Viết các migration theo expand/contract.
+- Viết test cho đoạn giữa: bản cũ và bản mới cùng đọc, cùng ghi, và mỗi bên thấy đúng điều bên kia vừa ghi.
+
+<Hint title="Gợi ý 1">Trigger phải chạy cả hai chiều. Làm sao biết bên nào vừa ghi?</Hint>
+<Hint title="Gợi ý 2">Khi `UPDATE`, so `OLD.opening_hours` với `NEW.opening_hours`.</Hint>
+<Solution>
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V2__add_times.sql#expand</include>
+
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V3__copy_times.sql#copy</include>
+
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V4__drop_opening_hours.sql#contract</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/hours/HoursIT.java#together</include>
+
+Trường hợp dễ quên: giữa V2 và V3, bản cũ lưu lại một dòng cũ mà không đổi giờ. Chuỗi không khác, nhưng `opens_at` vẫn trống, nên trigger phải hỏi điều đó trước.
+
+V2 và V3 đi cùng bản mới. V4 đi cùng lần triển khai **sau đó**, khi không còn pod nào chạy bản cũ.
+</Solution>
+</Exercise>

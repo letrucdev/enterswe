@@ -1,0 +1,92 @@
+---
+title: "Bài 6: Bảo mật hệ thống"
+description: Nghĩ như kẻ tấn công trước khi viết code, giữ secret đúng cách, và không tin mạng nội bộ.
+icon: LockKeyhole
+---
+
+## Lý thuyết
+
+Level Middle bảo vệ một API. Ở đây có nhiều service, và mỗi mũi tên giữa chúng là một cửa.
+
+**Threat model** trả lời bốn câu hỏi: chúng ta đang làm gì, điều gì có thể sai, làm gì với nó, và đã làm đủ tốt chưa. Vẽ sơ đồ luồng dữ liệu, rồi hỏi từng mũi tên theo **STRIDE**:
+
+| Chữ | Mối đe dọa | Ví dụ ở dự án giao hàng | Chống bằng |
+|---|---|---|---|
+| S | Giả danh | Gọi thẳng `dispatch-service`, bỏ qua gateway | Mỗi service tự kiểm tra token |
+| T | Sửa dữ liệu | Sửa message trên đường | TLS, quyền ghi theo topic |
+| R | Chối bỏ | "Tôi không hủy đơn đó" | Ghi ai làm gì, lúc nào |
+| I | Lộ thông tin | Đoán mã theo dõi | Mã ngẫu nhiên đủ dài, trả ít dữ liệu |
+| D | Làm nghẽn | Tải trang theo dõi liên tục | Giới hạn tốc độ, cách ly |
+| E | Leo quyền | Khách gọi API của tài xế | Vai trò và quyền sở hữu |
+
+**Zero trust:** ở trong mạng nội bộ không có nghĩa là đáng tin. Service gọi service cũng phải chứng minh mình là ai.
+
+**Secret** không nằm trong git, image, biến môi trường in ra log, hay tin nhắn. Mỗi secret phải **xoay được** (rotation) mà không dừng hệ thống. Không xoay được thì ngày bị lộ bạn sẽ phải chọn giữa hai điều xấu.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Service gọi service" caption="Client credentials: service có danh tính riêng, không mượn token của khách." code={`
+actor v "Người xem"
+control t "tracking-service"
+participant i "IdP"
+control d "dispatch-service"
+v -> t : GET /tracking
+t -> i : id, secret
+i --> t : token
+t -> d : GetLocation, token
+d ->> d : kiểm tra token
+d --> t : vị trí
+t --> v : trạng thái, vị trí
+`} />
+
+Token có **audience** nói nó dành cho ai. Bỏ qua audience thì token lấy từ một ứng dụng vô hại dùng được ở mọi nơi.
+
+## Giải thích code
+
+Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project).
+
+Con người có vai trò, service có scope. Hai loại quyền không lẫn vào nhau:
+
+<include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/security/SecurityAutoConfiguration.java#chain</include>
+
+API nội bộ chỉ nhận scope, và từ chối mọi thứ chưa được nêu tên:
+
+<include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/grpc/GrpcSecurityConfig.java#security</include>
+
+<include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/test/java/com/example/delivery/dispatch/CourierLocationsIT.java#tokens</include>
+
+Bên gọi lấy token cho chính nó và dùng lại tới gần lúc hết hạn:
+
+<include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/location/LocationClientConfig.java#token</include>
+
+<include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/location/ServiceToken.java#value</include>
+
+Token được lấy ở luồng nền và xin sớm một phút. Deadline của gRPC chỉ tính từ lúc đã có token, nên lấy token ngay trong lời gọi thì một nhà cung cấp danh tính chậm sẽ làm chậm trang của khách, dù deadline là 200 ms.
+
+Secret tới ứng dụng dưới dạng file, do Kubernetes hoặc một kho như Vault đặt vào. Spring đọc cả thư mục bằng `spring.config.import=configtree:/etc/secrets/`. Tên file là tên cấu hình.
+
+<Callout title="Khi một secret bị lộ">
+Xoay trước, điều tra sau. Xóa commit không giúp gì: ai đó đã có thể sao chép nó.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Đổi khóa mà không dừng">
+Quán và đối tác giao hàng ký message cho nhau bằng HMAC với một khóa chung. Khóa phải đổi mỗi quý. Hai bên không bao giờ khởi động lại cùng một lúc.
+
+- Trong lúc đổi, không message nào bị từ chối.
+- Khóa đọc từ thư mục secret. Cấu hình sai tên khóa thì ứng dụng không khởi động.
+- Khóa không bao giờ xuất hiện trong log.
+
+<Hint title="Gợi ý 1">Cho phép hai khóa cùng hợp lệ một thời gian, nhưng chỉ ký bằng một khóa.</Hint>
+<Hint title="Gợi ý 2">Bên nhận biết dùng khóa nào bằng cách nào? Có thể gửi tên khóa kèm chữ ký.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/signing/Signatures.java#sign</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/signing/SigningTest.java#rotation</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/signing/SigningTest.java#files</include>
+
+Ba bước: hai bên **biết** khóa mới, rồi hai bên **ký** bằng khóa mới, rồi hai bên **quên** khóa cũ. Mỗi bước chỉ bắt đầu khi bước trước đã xong ở cả hai bên. Đổi mật khẩu database, chứng chỉ hay API key đều theo cùng một kiểu.
+</Solution>
+</Exercise>

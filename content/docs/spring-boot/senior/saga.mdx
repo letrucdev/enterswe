@@ -1,0 +1,99 @@
+---
+title: "Bài 3: Dữ liệu phân tán"
+description: Một việc trải qua nhiều service, không có transaction chung, mà không bao giờ kẹt ở giữa.
+icon: Route
+---
+
+## Lý thuyết
+
+Quán nhận nấu tiệc: giữ lịch bếp, thu tiền cọc, đặt xe chở. Ba service, ba database. Xe hết thì phải trả cọc và nhả lịch bếp. `@Transactional` không với tới được.
+
+**Saga** là một chuỗi transaction nhỏ, mỗi cái ở một service. Bước sau thất bại thì chạy các bước **bù trừ** (compensation) để gỡ những gì đã làm, theo thứ tự ngược lại.
+
+Bù trừ không phải rollback. Khách đã thấy tiền bị trừ rồi mới thấy tiền về. Trong lúc đó dữ liệu **nhất quán cuối** (eventual consistency): lệch một lúc, rồi đúng. Giao diện phải nói thật điều này, ví dụ trạng thái "đang hủy".
+
+| | Choreography | Orchestration |
+|---|---|---|
+| Ai quyết định bước tiếp | Mỗi service tự nghe sự kiện | Một service điều khiển |
+| Hợp khi | 2 tới 3 bước, ít nhánh | Nhiều bước, có hạn giờ, có bù trừ |
+| Điểm yếu | Không ai thấy toàn cảnh | Service điều khiển biết nhiều thứ |
+
+Ba loại bước, và thứ tự của chúng:
+
+1. Bước **bù trừ được** đi trước: giữ chỗ, thu cọc.
+2. Bước **không quay lại được** (pivot) đi sau.
+3. Sau pivot chỉ còn bước **thử lại tới khi được**.
+
+## Cơ chế hoạt động
+
+<Uml kind="state" title="Đơn tiệc" caption="Đi xuống là tiến tới. Mỗi thất bại rẽ sang đường gỡ bỏ, rồi kết thúc ở REJECTED." code={`
+dir TB
+start s
+state k "RESERVING_KITCHEN"
+state d "TAKING_DEPOSIT"
+state v "BOOKING_VAN"
+state ok "CONFIRMED"
+state cv "CANCELLING_VAN"
+state rd "RETURNING_DEPOSIT"
+state rk "RELEASING_KITCHEN"
+state no "REJECTED"
+s -> k
+k -> d : giữ được bếp
+d -> v : đã thu cọc
+v -> ok : có xe
+v -> cv : im lặng
+v -> rd : hết xe
+cv -> rd
+d -> rk : thẻ bị từ chối
+rd -> rk
+rk -> no
+`} />
+
+**Im lặng không có nghĩa là thất bại.** Gửi lệnh thu cọc mà không có trả lời thì có thể tiền đã thu rồi. Vì vậy hết giờ thì phải gửi lệnh trả cọc, chứ không phải bỏ qua.
+
+## Giải thích code
+
+Mỗi trạng thái biết nó đợi câu trả lời nào:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringState.java#forward</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringState.java#backward</include>
+
+Câu trả lời không được chờ đợi là câu trả lời lặp hoặc tới muộn. `null` nghĩa là bỏ qua.
+
+Phần còn lại chỉ là lưu trạng thái và lệnh tiếp theo **trong một transaction**:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringSaga.java#on</include>
+
+`FOR UPDATE` xếp hàng hai câu trả lời tới cùng lúc. Bảng lệnh là outbox của [level Middle](/docs/spring-boot/middle/outbox).
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/catering/CateringSagaIT.java#compensate</include>
+
+Bên nhận lệnh cũng có hai điều phải giữ:
+
+- Nhận cùng một lệnh hai lần thì làm một lần.
+- Lệnh gỡ có thể tới **trước** lệnh làm. Khi đó phải nhớ lại để từ chối lệnh làm khi nó tới. Dự án giao hàng có đúng tình huống này.
+
+<Callout title="Tránh được saga thì tránh">
+Hai dữ liệu phải luôn khớp nhau thì hãy để chúng chung một service và một transaction. Saga là giá phải trả cho việc tách, không phải một tính năng.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Lớp học vẽ latte art">
+Đăng ký lớp học gồm ba việc ở ba service: giữ ghế, thu học phí, gửi hộp hạt cà phê về nhà học viên. Hộp đã gửi thì không lấy lại được.
+
+- Sắp xếp thứ tự các bước.
+- Viết các trạng thái như ví dụ, có hạn giờ ở mọi bước.
+- Viết test thử **mọi** chuỗi câu trả lời: đơn bị từ chối thì ghế đã nhả và không có hộp nào được gửi.
+
+<Hint title="Gợi ý 1">Bước không quay lại được đứng cuối cùng. Nó hết giờ thì làm gì?</Hint>
+<Hint title="Gợi ý 2">Máy trạng thái không đụng tới database, nên một hàm đệ quy có thể đi hết mọi đường trong vài mili giây.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/workshop/WorkshopState.java#states</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/workshop/WorkshopStateTest.java#everypath</include>
+
+`SENDING_BOX` không có đường lui. Hết giờ thì gửi lại lệnh, và bên giao hàng phải nhận ra lệnh lặp.
+</Solution>
+</Exercise>

@@ -1,15 +1,16 @@
-# Bàn giao: Spring Training
+# Bàn giao: Backend Academy
 
-Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này trước khi viết tiếp.
+Site học backend theo từng mảng, làm bằng Fumadocs. Tên cũ là Spring Training, khi site chỉ có Spring Boot. Đọc file này trước khi viết tiếp.
 
 ## 1. Yêu cầu của chủ dự án
 
-- Site Fumadocs, chia level Fresher, Junior, Middle, Senior.
+- Site Fumadocs chứa mọi kiến thức backend developer cần, chia theo mảng: Linux, Network, Git, SQL, Spring Boot, Node.js (Express, NestJS), Docker, Nginx, CI/CD, Kubernetes, SDD. Sau này còn thêm mảng khác.
+- Mảng framework chia level Fresher, Junior, Middle, Senior. Mảng công cụ chia theo chủ đề.
 - Mỗi bài có: lý thuyết, cơ chế hoạt động kèm diagram, giải thích code, bài thực hành, gợi ý, lời giải.
 - Diagram theo phong cách Visual Paradigm.
 - Sau mỗi level có một dự án thực hành, kèm source code mẫu để đối chiếu và tài liệu đặc tả: use case, user flow, package, sequence, ERD và các diagram cần thiết khác.
 - Quy trình hướng đến là Spec Driven Development, ưu tiên training theo hướng đó.
-- Theme theo phong cách https://better-auth.com/docs/introduction.
+- Theme đen trắng, góc vuông, theo phong cách https://better-auth.com/docs/introduction. Không dùng màu nhấn, phân biệt mảng bằng icon.
 - Dùng skill https://github.com/letrucdev/agent-skills (đã cài vào `.claude/skills` và `.agents/skills`).
 - Dùng thêm skill chính thức `fumadocs` (từ `fuma-nama/fumadocs`, cài cùng chỗ). Nó chạy `npx @fumadocs/cli@latest agent` để lấy hướng dẫn.
 - Không dùng tên của chủ dự án làm nhãn hoặc giá trị nhập, trừ khi được yêu cầu.
@@ -23,17 +24,25 @@ Site học Java Spring Boot theo level, làm bằng Fumadocs. Đọc file này t
 | Đăng nhập | Fresher chưa có, Junior dùng JWT, từ Middle dùng OIDC |
 | Database | PostgreSQL, `snake_case`, thời gian là `timestamptz` theo UTC |
 | Kiểm tra Java | Compile và chạy test trước khi giao |
+| Cấu trúc | Mỗi mảng là một root folder của Fumadocs, có mục lục riêng. `src/lib/tracks.ts` là danh sách mảng duy nhất |
+| Đường dẫn | `/docs/<mảng>/...`. Link cũ `/docs/fresher...` và `/docs/setup` chuyển hướng 308 trong `next.config.mjs` |
+| Bài trùng chủ đề | Bài Docker, Kubernetes, SLO của Spring Boot ở nguyên chỗ và dạy phần riêng của Spring. Mảng mới dạy bản thân công cụ, hai bên liên kết với nhau |
+| Mảng chưa có bài | Ghi "Đang soạn" ở trang chủ và lộ trình, không vào menu. Mở mảng bằng cách đặt `href` |
+| Chuyển động | Chỉ ở trang chủ: terminal, đường đi của request, phần các mảng hiện dần khi cuộn. Có nút dừng, tắt theo `prefers-reduced-motion` |
+| Thứ tự viết | Khung trước, rồi Node.js, sau đó từng mảng một, duyệt xong mới sang mảng kế |
+| Kiểm chứng Linux, Docker, Nginx, Kubernetes | Chạy thật trên máy của chủ dự án, đã cài Docker |
+| Theo dõi tiến độ học | Để sau |
 
-Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme tối là mặc định và có bản sáng; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
+Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme theo hệ thống và có nút đổi; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
 
 ## 3. Đã xong
 
-- **Theme và khung trang:** trang chủ, thanh trên chia ô, sidebar accordion, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Khung trang:** trang chủ có `RequestDemo` và `Roadmap`, thanh trên là menu theo nhóm (`navigation-menu` của Base UI), sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
 - **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
-- **Nội dung:** Bắt đầu (3 trang), SDD (7 trang), Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
+- **Nội dung:** Lộ trình (2 trang), SDD (7 trang), và Spring Boot gồm giới thiệu, cài môi trường, Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
 - **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
 - **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
 - **Dự án Junior** `projects/junior-clinic-api`: đăng nhập JWT, phân quyền theo role và chủ sở hữu, nhắc lịch, Dockerfile, workflow CI, và `specs/001-appointments`.
@@ -51,16 +60,18 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
-| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng; chạy hệ thống Senior bằng tay theo README cùng `middle-idp` |
-| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, các dự án Middle và Senior bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, manifest trên một cluster thật, quy tắc cảnh báo bằng `promtool`, vì máy đã dùng không có Docker. Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
-| Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ . Đã chạy hệ thống Senior theo README cùng `middle-idp`: nạp ví, đặt đơn, lấy hàng, giao, theo dõi | Chạy bộ test bằng JDK 21 (các image thì đã biên dịch và khởi động bằng JDK 21) |
+| Testcontainers, Docker | Ngày 2026-12-28, Docker Desktop 4.103: `mvn verify` không đặt profile đạt đủ 457 test của chín dự án, với PostgreSQL, Kafka và Redis thật. `docker build` đạt cho ba dự án có một image và năm module của `senior-delivery-platform`. Cả tám image khởi động được; image của Senior chạy với hệ thống file chỉ đọc, UID 10001, bỏ mọi capability và 768 MB. Trace và metric của `middle-ticket-api` và trace của gateway Senior tới Grafana | Image chạy cùng nhau trong một cluster |
+| Kubernetes, cảnh báo | `kubectl apply --dry-run=server --validate=strict` đạt với `senior-delivery-platform/k8s` và hai file trong `senior-exercises/k8s`, trên Kubernetes 1.36.1. `promtool check rules` đạt với hai file `ops/alerts.yaml`; tên metric trong file của Senior có thật trên service đang chạy. `promtool test rules` với dữ liệu giả: `OrdersFailFast`, `ServiceMissing`, `RefundsStuck`, `MessagesGivenUp`, `TrackingSlow`, `TrackingStale` kêu đúng (file test không lưu trong repo) | Deploy thật lên cluster; các cảnh báo `OrdersFailSlowly`, `TrackingFailsFast`, `TrackingFailsSlowly` và cảnh báo của `senior-exercises` mới kiểm tra cú pháp |
+| CI | | Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
+| Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp. `docker compose up -d` đạt cho cả tám `compose.yaml`; hai dự án Fresher đạt đủ test với database đó, năm dự án còn lại chạy được ứng dụng, `senior-exercises` chỉ kiểm tra database vì không có ứng dụng để chạy | |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/spring-training`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (cần `promtool`).
-2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior, Middle và Senior, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
-3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
-4. Cả bốn level đã có nội dung. Việc sau đó do chủ dự án quyết định, ví dụ deploy site.
+1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/spring-training`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (đã thử bằng `promtool`, xem mục 4).
+2. Khung Backend Academy đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, chưa đẩy lên GitHub. Đẩy `main` là đưa site mới ra production trên Vercel.
+3. Khi đẩy lên: đổi tên repo GitHub và dự án Vercel sang `backend-academy`, rồi sửa `docsSourceUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
+4. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 
@@ -68,11 +79,12 @@ Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Ver
 - Biến môi trường: `OPENROUTER_API_KEY` là bắt buộc cho Ask AI, `OPENROUTER_MODEL` để đổi model (mặc định `anthropic/claude-haiku-5.5`). Ở máy phát triển thì đặt trong `.env.local`. Thiếu key thì chat báo chưa cấu hình, phần còn lại của site vẫn chạy.
 - Cần một rule giới hạn theo IP cho `POST /api/chat` trong Vercel Firewall, vì ai vào site cũng dùng được chat. Rule nằm trên Vercel, không nằm trong code.
 - `.github/workflows/site.yml` chỉ chạy lint, types và build, không deploy.
-- Dự án Vercel `spring-training` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview (phải đăng nhập Vercel mới xem được).
+- Dự án Vercel `spring-training` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview.
+- Site được khóa theo ý chủ dự án: Vercel Authentication ở mức All Deployments, phải đăng nhập tài khoản Vercel có quyền với dự án mới xem được.
 - Remote dùng host SSH riêng nên `vercel git connect` báo lỗi trong thư mục này. Chạy nó từ thư mục khác, kèm `--project` và URL HTTPS.
 - Rule "Limit Ask AI per IP" (10 request mỗi phút cho `POST /api/chat`) đã áp dụng. Xem bằng `vercel firewall rules list --expand`.
 - `OPENROUTER_API_KEY` mới đặt cho Production. Preview chưa có key nên chat ở đó báo chưa cấu hình.
-- Chưa làm: tắt site cũ ở https://letrucdev.github.io/spring-training/.
+- Site cũ trên GitHub Pages đã trả về 404.
 
 Máy không có Docker thì chạy test bằng:
 
@@ -101,6 +113,8 @@ Khi làm Senior:
 - Gateway: bộ lọc `Retry` có `cacheBody` vẫn gửi request rỗng nếu thiếu `AdaptCachedBody` đứng sau nó.
 - `DROP TABLE` và bỏ khóa ngoại khóa cả bảng ở đầu kia của khóa ngoại, nên có thể deadlock với request đang chạy. Chỉ thấy khi test có tải.
 - Pact gửi thống kê sử dụng ra ngoài theo mặc định. Đã tắt bằng `pact_do_not_track`.
+- Kafka vắng mặt lúc khởi động thì `order-service` và `ticket-api` vẫn lên, nhưng mất khoảng 46 giây vì `KafkaAdmin` đợi hết hạn. Startup probe cho 120 giây nên pod không bị khởi động lại.
+- Chạy lại contract test có thể ghi lại các file trong `pacts` chỉ khác ký tự xuống dòng. Nếu `git diff` không có nội dung thì bỏ thay đổi đó.
 
 ## 6. Lưu ý đã biết
 

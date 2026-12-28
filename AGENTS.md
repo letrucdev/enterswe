@@ -15,4 +15,5 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 - Every feature, fix or refactor follows the `research-first-workflow` skill. Decisions listed in `HANDOFF.md` are already confirmed.
 - Lesson content is Vietnamese, technical terms stay in English. No emoji.
 - Code shown in lessons is included from `projects/`, never pasted.
+- Each track is a root folder in `content/docs`. `src/lib/tracks.ts` is the only list of tracks.
 - Before finishing: `pnpm lint`, `pnpm types:check`, `pnpm build`, and `mvn verify` in each changed project.

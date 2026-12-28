@@ -1,0 +1,99 @@
+---
+title: "Bài 12: Dẫn dắt kỹ thuật"
+description: Review để người khác giỏi lên, đặt chuẩn mà ai cũng theo được, và đưa SDD vào một đội.
+icon: Users
+---
+
+## Lý thuyết
+
+Senior được đánh giá bằng kết quả của **cả đội**, không phải bằng số dòng code của mình. Ba công cụ chính: review, chuẩn chung, và đặc tả.
+
+### Review
+
+Câu hỏi khi review không phải "tôi có viết như vậy không" mà là "hệ thống có tốt hơn sau thay đổi này không". Đọc theo thứ tự:
+
+1. **Có nên làm việc này không?** Đọc mô tả và đặc tả trước.
+2. **Thiết kế:** đặt đúng chỗ chưa?
+3. **Đúng:** chạy song song, dữ liệu lạ, lỗi giữa chừng.
+4. **Test:** có hỏng khi code sai không?
+5. **Tên và cách viết.** Phần nào máy kiểm tra được thì để máy làm.
+
+Viết nhận xét về **code**, không về người. Nói vì sao. Phân biệt rõ mức độ: *phải sửa*, *nên sửa*, *Nit* (tùy bạn), *hỏi*. Trả lời trong một ngày làm việc. Thay đổi trên 400 dòng thì nhờ chia nhỏ, vì không ai đọc kỹ được nó.
+
+### Chuẩn chung
+
+Chuẩn không ai kiểm tra thì chỉ là lời khuyên. Xếp theo độ mạnh:
+
+| Cách giữ chuẩn | Ví dụ |
+|---|---|
+| Không thể làm sai | Starter lo sẵn, constraint trong database |
+| Build báo lỗi | Formatter, ArchUnit, contract test |
+| Người nhắc | Checklist khi review |
+| Tài liệu | Trang wiki |
+
+Luôn thử đẩy một chuẩn lên dòng phía trên.
+
+### Đưa SDD vào đội
+
+Đặc tả càng quan trọng hơn khi AI viết code: nó làm đúng điều được viết, kể cả khi điều đó sai. Đừng bắt cả đội đổi cách làm trong một ngày.
+
+1. Chọn **một** tính năng vừa phải và một người muốn thử.
+2. Viết đặc tả một trang: quy tắc có mã, tiêu chí nghiệm thu. Review đặc tả **trước** khi viết code.
+3. Mỗi quy tắc có test mang mã của nó.
+4. Sau hai tuần, so với tính năng làm theo cách cũ: bao nhiêu lần phải làm lại vì hiểu sai?
+5. Có ích thì viết `AGENTS.md`, để cả người lẫn AI đọc cùng một bộ quy tắc.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Một thay đổi trong đội dùng SDD" caption="Hiểu sai bị phát hiện ở bước đặc tả, khi sửa còn rẻ." code={`
+actor d "Người làm"
+actor r "Người review"
+participant a "AI"
+control c "CI"
+d -> r : đặc tả một trang
+r --> d : "đơn đã hủy thì sao?"
+d ->> d : bổ sung BR-04
+d -> a : đặc tả, AGENTS.md, một task
+a --> d : code, test
+d ->> d : đọc từng dòng, chạy thử
+d -> c : đẩy lên
+c --> r : định dạng, test, ranh giới đều đạt
+r --> d : nhận xét về thiết kế
+`} />
+
+## Giải thích code
+
+Đây là `AGENTS.md` của [dự án giao hàng](/docs/spring-boot/senior/project):
+
+<include cwd lang="md">projects/senior-delivery-platform/AGENTS.md</include>
+
+Mỗi dòng là một điều **đã từng làm sai** hoặc rất dễ làm sai, và phần lớn có test đứng sau. Không có dòng "viết code sạch": không ai kiểm tra được nó.
+
+<Callout title="Bất đồng ý kiến">
+Nói bằng số liệu và hệ quả. Vẫn chưa ngã ngũ thì hỏi: quyết định này đổi lại có khó không? Dễ thì thử một cách và hẹn ngày xem lại. Khó thì viết ADR.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Review một thay đổi">
+Một bạn mới vào đội gửi class tích điểm này. Nó chạy đúng khi thử bằng tay.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/points/PointsService.java#review</include>
+
+Bảng `points_entry` có khóa chính là mã hóa đơn, nhưng class chưa dùng tới.
+
+1. Viết nhận xét. Phân mức độ, nói vì sao, và chỉ cách kiểm tra.
+2. Viết bản sửa cùng test. Test chạy song song phải đỏ với code cũ.
+
+<Hint title="Gợi ý 1">Có bốn chỗ phải sửa. Hai chỗ chỉ lộ ra khi có nhiều request.</Hint>
+<Hint title="Gợi ý 2">Quầy nhận được gì khi cộng điểm thất bại?</Hint>
+<Solution>
+<include cwd lang="md">projects/senior-exercises/docs/review-points.md</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/points/Points.java#fixed</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/points/PointsIT.java#points</include>
+
+Nhận xét mở đầu bằng điều làm tốt, và câu hỏi cuối là hỏi thật. Người nhận biết phải làm gì tiếp theo mà không thấy bị chê.
+</Solution>
+</Exercise>
