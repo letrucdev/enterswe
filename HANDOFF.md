@@ -34,13 +34,13 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Font | Chữ thường dùng Inter, code dùng JetBrains Mono và tắt ligature để `->`, `!=` hiện đúng từng ký tự. Không dùng Geist và Geist Mono: dấu chồng như ế, ề, ấ bị dính vào nhau |
 | Aceternity UI | Dùng component miễn phí, chép vào `src/components/aceternity` và ghi nguồn ở đầu file. Giữ đen trắng, góc vuông: không dùng màu và hiệu ứng phát sáng gốc. Trang giấy phép của họ cấm phát tán lại mã nguồn, phần hỏi đáp chỉ cấm làm thư viện cạnh tranh; chủ dự án biết và chọn dùng |
 | Thứ tự viết | Chặng 1 (tên, nhóm mảng, blog), chặng 2 (tin tức), rồi mảng Agent Skills và AI Agent, sau đó Node.js. Duyệt xong mới sang phần kế |
-| Tên | Enter SWE. Đổi tên repo GitHub và dự án Vercel sang `enter-swe` sau khi duyệt chặng 1 và đẩy `main` |
+| Tên | Enter SWE. Repo GitHub và dự án Vercel đều đã đổi tên thành `enterswe` |
 | Logo | Máy tính cổ vẽ phối cảnh, màn hình đen có ký hiệu Enter (`src/components/shell/logo.tsx`). Favicon là bản nhìn thẳng theo lưới 16px (`src/app/icon.svg`, `favicon.ico`), icon điện thoại là `apple-icon.png`. Màu cố định, dùng chung cho nền sáng và tối |
 | Nhóm mảng | Theo lĩnh vực: Nền tảng, Backend, Frontend, Vận hành, AI và quy trình. Đường dẫn bài học không đổi |
 | Frontend | Nền web, thư viện UI, React và Next.js, Angular |
 | AI | AI Agent trong phát triển, Agent Skills (danh mục đọc từ repo `agent-skills` và bài hướng dẫn), ứng dụng với LLM, nền tảng LLM |
 | Blog | `/blog`, file MDX trong repo, tác giả hiện là `letrucdev`. Có nhãn, chuỗi bài, link tới mảng, bản nháp ẩn ở production, RSS. Không viết bài thay chủ dự án |
-| Bình luận | giscus, chỉ ở blog, làm khi mở site |
+| Bình luận | giscus, chỉ ở blog. Trước đây chờ mở site, nay site đã mở nên làm được, chưa làm |
 | Hỏi AI | Tìm trong bài học và blog, không tìm trong tin tức |
 | Tin tức | `/news`, tách khỏi blog. Lịch chạy trong app Claude trên máy lúc 8 giờ sáng, trong worktree riêng, mở PR bằng `gh` để chủ dự án duyệt. PR chưa duyệt thì gộp vào, ngày không có tin thì bỏ qua |
 | Dạng bài tin | Tối đa 7 tin, mỗi tin 2-4 câu kèm link nguồn, có nhãn, ghi "AI tổng hợp, letrucdev duyệt" |
@@ -49,7 +49,7 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Số liệu trong tin | Giá model chỉ lấy từ trang chính thức kèm link. Không ghi giá cổ phiếu, không khuyên mua bán. Tin về Anthropic theo cùng tiêu chí với hãng khác. Không làm bảng giá model |
 | Cổ phiếu | Widget TradingView chạy ngang ở đầu `/news`, có nút dừng: NVDA, AMD, TSM, AVGO, MSFT, GOOGL, META, AMZN, ANT. Finnhub và Twelve Data không cho gói miễn phí hiển thị lại dữ liệu |
 | Tìm và lọc ở blog, tin tức | Ô tìm kiếm, từ ngày, đến ngày, nút nhanh (7 ngày, 30 ngày, năm nay), phân trang bằng số trang, 10 mục mỗi trang. Tin tức lọc thêm theo chủ đề và kết quả là từng tin, không phải từng ngày. Trạng thái nằm trên đường dẫn |
-| Khóa site | Tiếp tục khóa bằng Vercel Authentication, sau này sẽ mở. Repo GitHub vẫn công khai nên nội dung và bản nháp đọc được ở đó |
+| Khóa site | Đã mở công khai, chủ dự án xác nhận ngày 2026-12-28. Repo GitHub cũng công khai nên nội dung và bản nháp đọc được ở đó |
 | Kiểm chứng Linux, Docker, Nginx, Kubernetes | Chạy thật trên máy của chủ dự án, đã cài Docker |
 | Theo dõi tiến độ học | Để sau |
 
@@ -95,7 +95,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/enterswe`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (đã thử bằng `promtool`, xem mục 4).
 2. Khung Backend Academy (tên lúc đó) đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Đẩy `main` là đưa site mới ra production trên Vercel.
-3. Chặng 1 của Enter SWE đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Repo GitHub đã đổi tên thành `enterswe`, `origin` và `repositoryUrl` trong `src/lib/shared.ts` đã theo tên mới. Việc còn lại: đổi tên dự án Vercel, rồi sửa các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
+3. Chặng 1 của Enter SWE đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Repo GitHub đã đổi tên thành `enterswe`, `origin` và `repositoryUrl` trong `src/lib/shared.ts` đã theo tên mới. Dự án Vercel cũng đã đổi tên thành `enterswe`, địa chỉ production giữ nguyên.
 4. Chặng 2: trang tin tức đã merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Lịch `enter-swe-daily-news` trong app Claude chạy khoảng 8 giờ 13 mỗi sáng từ ngày 2026-12-29, gọi skill `daily-news`; `gh` đã cài và đăng nhập `letrucdev`. Còn lại: xem lần chạy đầu, vì phần tạo worktree, đẩy nhánh và mở PR chưa chạy lần nào.
 5. Viết mảng Agent Skills và AI Agent.
 6. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
@@ -106,8 +106,8 @@ Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Ver
 - Biến môi trường: `OPENROUTER_API_KEY` là bắt buộc cho Ask AI, `OPENROUTER_MODEL` để đổi model (mặc định `anthropic/claude-haiku-5.5`). Ở máy phát triển thì đặt trong `.env.local`. Thiếu key thì chat báo chưa cấu hình, phần còn lại của site vẫn chạy.
 - Cần một rule giới hạn theo IP cho `POST /api/chat` trong Vercel Firewall, vì ai vào site cũng dùng được chat. Rule nằm trên Vercel, không nằm trong code.
 - `.github/workflows/site.yml` chỉ chạy lint, types và build, không deploy.
-- Dự án Vercel `spring-training` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview.
-- Site được khóa theo ý chủ dự án: Vercel Authentication ở mức All Deployments, phải đăng nhập tài khoản Vercel có quyền với dự án mới xem được.
+- Dự án Vercel `enterswe` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview.
+- Production mở công khai theo ý chủ dự án, xem không cần đăng nhập (đã kiểm tra ngày 2026-12-28).
 - Remote dùng host SSH riêng nên `vercel git connect` báo lỗi trong thư mục này. Chạy nó từ thư mục khác, kèm `--project` và URL HTTPS.
 - Rule "Limit Ask AI per IP" (10 request mỗi phút cho `POST /api/chat`) đã áp dụng. Xem bằng `vercel firewall rules list --expand`.
 - `OPENROUTER_API_KEY` mới đặt cho Production. Preview chưa có key nên chat ở đó báo chưa cấu hình.
