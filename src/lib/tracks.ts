@@ -1,6 +1,6 @@
 import {
-  Atom, Bot, Boxes, BrainCircuit, CodeXml, Container, Database, GitBranch, Hexagon, Leaf, ListChecks, Network,
-  PanelsTopLeft, Puzzle, Route, Shapes, Terminal, WholeWord, Workflow,
+  AppWindow, Atom, Bot, Boxes, BrainCircuit, CodeXml, Cog, Container, Database, GitBranch, Hexagon, Layers, Leaf,
+  ListChecks, Network, PanelsTopLeft, Puzzle, Route, Server, Shapes, Terminal, WholeWord, Workflow,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -19,8 +19,9 @@ export type OpenTrack = Track & { href: string };
 
 export interface TrackGroup {
   title: string;
-  /** Its page in `content/docs/(start)`. */
+  /** Its page in `content/docs/(start)`, which has the same icon. */
   href: string;
+  icon: LucideIcon;
   summary: string;
   tracks: Track[];
 }
@@ -30,6 +31,7 @@ export const trackGroups: TrackGroup[] = [
   {
     title: 'Nền tảng',
     href: '/docs/foundations',
+    icon: Layers,
     summary: 'Dùng ở mọi ngôn ngữ và mọi framework.',
     tracks: [
       { id: 'linux', title: 'Linux', icon: Terminal, summary: 'Dòng lệnh, tiến trình, quyền, systemd và cách tìm lỗi trên server.' },
@@ -41,6 +43,7 @@ export const trackGroups: TrackGroup[] = [
   {
     title: 'Backend',
     href: '/docs/backend',
+    icon: Server,
     summary: 'Chọn một framework để đi từ Fresher tới Senior.',
     tracks: [
       {
@@ -57,6 +60,7 @@ export const trackGroups: TrackGroup[] = [
   {
     title: 'Frontend',
     href: '/docs/frontend',
+    icon: AppWindow,
     summary: 'Nền web và thư viện UI dùng lại được ở mọi framework.',
     tracks: [
       { id: 'web', title: 'Nền web', icon: CodeXml, summary: 'HTML, CSS, JavaScript, TypeScript và cách trình duyệt dựng trang.' },
@@ -68,6 +72,7 @@ export const trackGroups: TrackGroup[] = [
   {
     title: 'Vận hành',
     href: '/docs/operations',
+    icon: Cog,
     summary: 'Đưa ứng dụng lên server và giữ cho nó chạy.',
     tracks: [
       { id: 'docker', title: 'Docker', icon: Container, summary: 'Image, container, mạng, volume và Compose.' },
@@ -79,6 +84,7 @@ export const trackGroups: TrackGroup[] = [
   {
     title: 'AI và quy trình',
     href: '/docs/ai',
+    icon: Bot,
     summary: 'Đi từ yêu cầu tới code đúng, có AI làm cùng.',
     tracks: [
       { id: 'sdd', title: 'Spec Driven Development', icon: ListChecks, summary: 'Viết đặc tả trước, rồi kế hoạch, task, test và code.', href: '/docs/sdd' },
