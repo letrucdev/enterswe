@@ -1,5 +1,6 @@
 'use client';
 // Adapted from Aceternity UI: https://ui.aceternity.com/components/layout-text-flip
+// The gradient of the word comes from the heading of https://ui.aceternity.com/components/spotlight-new
 import { AnimatePresence, domMax, LazyMotion } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useEffect, useState } from 'react';
@@ -38,7 +39,7 @@ export function LayoutTextFlip({ words }: { words: string[] }) {
             animate={{ y: 0, opacity: 1, filter: 'blur(0px)' }}
             exit={{ y: '80%', opacity: 0, filter: 'blur(8px)' }}
             transition={FLIP}
-            className="inline-block whitespace-nowrap"
+            className="inline-block bg-linear-to-b from-neutral-50 to-neutral-400 bg-clip-text whitespace-nowrap text-transparent dark:from-neutral-950 dark:to-neutral-500"
           >
             {word}
           </m.span>

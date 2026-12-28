@@ -1,4 +1,5 @@
 import { LayoutTextFlip } from '@/components/aceternity/layout-text-flip';
+import { Spotlight } from '@/components/aceternity/spotlight-new';
 import { CharacterField } from '@/components/home/character-field';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { FeatureDemo } from '@/components/home/feature-demo';
@@ -17,6 +18,7 @@ export default function HomePage() {
       <section className="border-b">
         <div className={cn(COLUMN, COLUMN_PADDING, 'relative isolate py-16 md:py-28')}>
           <CharacterField className="-z-10" />
+          <Spotlight className="-z-10" />
           <h1 className="text-center text-[clamp(1.5rem,8vw,2.25rem)] leading-tight font-semibold tracking-tight md:text-6xl md:leading-[1.15]">
             Bước vào thế giới <span className="sr-only">{SUBJECTS[0]}</span>
             <span className="mt-2 block md:mt-3"><LayoutTextFlip words={SUBJECTS} /></span>
