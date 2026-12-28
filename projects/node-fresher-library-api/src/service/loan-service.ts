@@ -19,6 +19,7 @@ export class LoanService {
     this.clock = clock;
   }
 
+  // #region borrow
   async borrow({ memberId, bookId }: LoanRequest): Promise<LoanResponse> {
     return this.dataSource.transaction(async (manager) => {
       // Always lock the member before the book: one fixed order prevents deadlocks.
@@ -39,7 +40,9 @@ export class LoanService {
       return toLoanResponse(loan, now);
     });
   }
+  // #endregion borrow
 
+  // #region return-and-search
   async returnBook(loanId: number): Promise<LoanResponse> {
     return this.dataSource.transaction(async (manager) => {
       const loan = await manager.findOne(Loan, {
@@ -74,6 +77,7 @@ export class LoanService {
     });
     return toPageResponse(loans.map((loan) => toLoanResponse(loan, now)), totalItems, query);
   }
+  // #endregion return-and-search
 
   private async requireMemberCanBorrow(manager: EntityManager, member: Member, book: Book, now: Date): Promise<void> {
     if (member.isLocked()) {

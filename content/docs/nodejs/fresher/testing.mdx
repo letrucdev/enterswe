@@ -1,0 +1,79 @@
+---
+title: "Bài 9: Kiểm thử"
+seoTitle: "Kiểm thử API Node.js với Vitest và Supertest"
+description: "Kiểm thử backend Node.js với Vitest và Supertest: unit, web, integration test, cố định thời gian, và test race condition cho chắc."
+icon: FlaskConical
+---
+
+## Lý thuyết
+
+Chọn loại test rẻ nhất mà vẫn bắt được lỗi bạn lo.
+
+| Loại | Chạy thật | Bắt được |
+|---|---|---|
+| Unit | Một hàm hoặc class | Sai phép tính, sai trường hợp biên |
+| Web | Express và Zod, service giả | Sai mã trạng thái, sai kiểm tra dữ liệu |
+| Integration | Tất cả, với PostgreSQL thật | Sai SQL, ràng buộc, transaction, khóa |
+
+Đừng thay PostgreSQL bằng object giả để kiểm tra truy vấn. Test sẽ đạt vì object giả làm đúng điều bạn tưởng tượng.
+
+## Cơ chế hoạt động
+
+Test dễ viết khi code nhận những thứ khó điều khiển từ ngoài. Thời gian là ví dụ rõ nhất: `Loan.isOverdue(now)` nhận `now`, nên test không phải đợi 14 ngày.
+
+<include cwd lang="ts">projects/node-fresher-library-api/test/unit/loan.test.ts</include>
+
+Test thứ hai kiểm đúng hai bên của ranh giới: tại hạn thì chưa quá hạn, thêm 1 ms thì quá. Lỗi `<` và `<=` chỉ lộ ra ở đó.
+
+## Giải thích code
+
+### Web test
+
+Route chạy thật, chỉ service là giả:
+
+<include cwd lang="ts">projects/node-fresher-library-api/test/unit/book-routes.test.ts</include>
+
+Supertest gọi thẳng vào `app` mà không cần bạn mở cổng. Đây là lý do `createApp` ở [bài 3](/docs/nodejs/fresher/express) không gọi `listen`.
+
+### Test hai request cùng lúc
+
+Cách đầu tiên ai cũng nghĩ tới là `Promise.all` với hai lời gọi mượn, rồi kiểm tra chỉ một người được. Chúng tôi viết đúng như vậy cho dự án mẫu. Test đạt.
+
+Rồi chúng tôi **xóa khóa** khỏi service để thử. Test vẫn đạt, vì hai request tình cờ chạy nối nhau. Test đó không bảo vệ được gì.
+
+Bản sau tự quyết định thứ tự. Nó giữ khóa, thêm phiếu nhưng chưa commit, gửi request, đợi tới khi PostgreSQL cho thấy request đó đang chờ, rồi mới commit:
+
+<include cwd lang="ts">projects/node-fresher-library-api/test/integration/library-flow.test.ts#waiting</include>
+
+<include cwd lang="ts">projects/node-fresher-library-api/test/integration/library-flow.test.ts#ac06</include>
+
+Giờ bỏ khóa thì test đỏ mỗi lần chạy.
+
+<Callout title="Làm hỏng code để thử test">
+Test xanh chỉ có giá trị khi nó biết đỏ. Với mỗi quy tắc quan trọng, hãy cố ý sửa sai một dòng rồi chạy lại. Vẫn xanh nghĩa là test còn thiếu.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Giờ vàng">
+Từ 14 giờ tới trước 16 giờ, theo giờ Việt Nam, mọi món giảm 20%. Viết hàm `priceAt(price, now)` cùng test cho nó.
+
+Trước khi viết hàm, liệt kê các thời điểm cần thử. Sau khi xong, sửa `<` thành `<=` rồi chạy lại: test có đỏ không?
+
+<Hint title="Gợi ý 1: thời điểm">Ranh giới có hai đầu, mỗi đầu cần một giá trị bên trong và một bên ngoài.</Hint>
+<Hint title="Gợi ý 2: múi giờ">Test chạy đúng trên máy bạn mà sai trên CI, vì CI thường dùng UTC. `getHours()` phụ thuộc múi giờ của máy.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/testing/happy-hour.ts</include>
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/happy-hour.test.ts</include>
+
+Việt Nam không đổi giờ theo mùa nên cộng 7 là đủ. Với nơi có đổi giờ, dùng `Intl.DateTimeFormat` với tên múi giờ.
+</Solution>
+</Exercise>
+
+Xong chín bài, bạn đã sẵn sàng cho [dự án Mượn trả sách](/docs/nodejs/fresher/project).
+
+## Tài liệu
+
+- [Vitest: Getting started](https://vitest.dev/guide/)
+- [Vitest: Mocking](https://vitest.dev/guide/mocking)

@@ -70,6 +70,7 @@ async function availableCopies(bookId: number): Promise<number> {
 const setStatus = (memberId: number, status: string) => api.put(`/api/members/${memberId}/status`).send({ status });
 const countLoans = () => dataSource.query<[{ count: number }]>('SELECT count(*) FROM loan').then(([row]) => row.count);
 
+// #region waiting
 /** Creates a loan in a transaction of its own, and commits it only once `send` is waiting for that transaction. */
 async function requestDuringLoan(
   lockedTable: 'book' | 'member',
@@ -96,6 +97,7 @@ async function requestDuringLoan(
     await runner.release();
   }
 }
+// #endregion waiting
 
 const countWaitingQueries = () =>
   dataSource
@@ -289,6 +291,7 @@ describe('borrowing', () => {
 
   // Promise.all may run the requests one after the other and pass without any lock.
   // These two tests decide the order themselves, so they fail whenever the lock is missing.
+  // #region ac06
   test('AC-06: a request waits for the running loan of the same book', async () => {
     const book = await createBook();
     const [first, second] = [await createMember(), await createMember()];
@@ -299,6 +302,7 @@ describe('borrowing', () => {
 
     expect(response.body).toMatchObject({ status: 409, code: 'BOOK_UNAVAILABLE' });
   });
+  // #endregion ac06
 
   test('BR-04: a request waits for the running loan of the same member', async () => {
     const member = await createMember();

@@ -54,7 +54,14 @@ export const trackGroups: TrackGroup[] = [
         href: '/docs/spring-boot',
         stack: 'Spring Boot 4.2, Java 21',
       },
-      { id: 'nodejs', title: 'Node.js', icon: Hexagon, summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn.' },
+      {
+        id: 'nodejs',
+        title: 'Node.js',
+        icon: Hexagon,
+        summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn. Đã có level Fresher.',
+        href: '/docs/nodejs',
+        stack: 'Express 5, TypeScript 6, Node.js 26',
+      },
     ],
   },
   {

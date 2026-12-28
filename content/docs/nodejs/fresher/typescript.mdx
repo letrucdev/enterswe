@@ -1,0 +1,79 @@
+---
+title: "Bài 1: TypeScript cho backend"
+seoTitle: TypeScript cơ bản cho backend Node.js
+description: "TypeScript cần cho backend Node.js: kiểu biến mất lúc chạy, union, thu hẹp kiểu, unknown, và chạy file .ts trực tiếp."
+icon: Braces
+---
+
+## Lý thuyết
+
+TypeScript kiểm tra kiểu **trước khi chạy**, rồi xóa sạch phần kiểu. Chương trình chạy thật chỉ là JavaScript.
+
+Từ đó suy ra điều quan trọng nhất của bài: kiểu không bảo vệ bạn khỏi dữ liệu từ bên ngoài. Viết `req.body as BookRequest` thì TypeScript tin lời, còn client vẫn gửi được bất cứ thứ gì. [Bài 4](/docs/nodejs/fresher/validation) xử lý chỗ này.
+
+Những phần dùng nhiều nhất ở backend:
+
+| Cú pháp | Nghĩa | Dùng khi |
+|---|---|---|
+| `'ACTIVE' \| 'LOCKED'` | Một trong các giá trị này | Trạng thái, loại |
+| `string \| null` | Có thể không có giá trị | Cột cho phép `NULL` |
+| `unknown` | Chưa biết là gì, phải kiểm tra trước | Lỗi bắt được, dữ liệu ngoài |
+| `any` | Tắt kiểm tra | Tránh dùng |
+| `Promise<T>` | Sẽ có `T` sau này | Mọi việc chờ I/O |
+
+## Cơ chế hoạt động
+
+**Thu hẹp kiểu** (narrowing) là cách TypeScript hiểu thêm sau mỗi lần bạn kiểm tra. Sau `if (!book) throw ...`, kiểu `Book | null` chỉ còn `Book`.
+
+Node.js bản mới chạy thẳng được file `.ts` bằng cách xóa phần kiểu:
+
+```bash
+node src/async/race.ts
+```
+
+Nó **không kiểm tra kiểu**, và không chạy được cú pháp cần sinh thêm code như `enum` hay decorator. Vì vậy một dự án vẫn cần `tsc`:
+
+- `tsc` để kiểm tra kiểu, chạy trong CI.
+- `tsc` để biên dịch sang JavaScript khi dự án dùng decorator, như entity của [TypeORM](/docs/nodejs/fresher/typeorm).
+
+## Giải thích code
+
+Dự án mẫu khai báo mọi mã lỗi ở một chỗ:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/error/error-code.ts</include>
+
+- `as const` giữ nguyên từng giá trị, thay vì mở rộng thành `string` và `number`.
+- `keyof typeof ERROR_CODES` tạo kiểu từ chính object đó. Thêm một mã lỗi thì kiểu tự có thêm, và gõ sai tên mã là lỗi biên dịch.
+- Cách này thay cho `enum`, và chạy được khi Node.js chỉ xóa kiểu.
+
+<Callout title="import type">
+Import chỉ dùng làm kiểu thì viết `import type`. Khi chạy thẳng file `.ts`, một import thường tới `interface` sẽ báo lỗi vì thứ đó không tồn tại lúc chạy.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Doanh thu từ các sự kiện đơn hàng">
+Quán lưu lịch sử đơn hàng thành danh sách sự kiện:
+
+- `placed`: có `orderId` và `total`.
+- `refunded`: có `orderId` và `amount`, hoàn một phần tiền.
+- `cancelled`: chỉ có `orderId`, cả đơn không tính.
+
+Viết kiểu `OrderEvent` và hàm `revenue(events)`. Khi ai đó thêm loại sự kiện thứ tư mà quên xử lý, code phải **không biên dịch được**.
+
+<Hint title="Gợi ý 1: kiểu">Dùng union của ba object, mỗi object có `type` là một chuỗi cố định. TypeScript dựa vào `type` để biết trường nào có mặt.</Hint>
+<Hint title="Gợi ý 2: quên xử lý">Ở nhánh `default`, biến chỉ còn kiểu `never` nếu mọi loại đã được xử lý. Tìm hiểu `satisfies never`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/typescript/order-events.ts</include>
+
+- Trong `case 'refunded'`, TypeScript biết có `amount`. Đọc `event.total` ở đó là lỗi biên dịch.
+- Nhánh `default` vẫn ném lỗi, vì dữ liệu lúc chạy có thể khác với kiểu đã khai báo.
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/order-events.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [TypeScript: Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+- [Node.js: chạy TypeScript](https://nodejs.org/api/typescript.html)

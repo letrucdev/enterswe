@@ -1,0 +1,81 @@
+---
+title: "Bài 4: Kiểm tra dữ liệu với Zod"
+seoTitle: Validation trong Express với Zod và TypeScript
+description: "Kiểm tra dữ liệu gửi lên API Express bằng Zod: một khai báo cho cả kiểu và quy tắc, thông báo lỗi theo trường, quy tắc nhiều trường."
+icon: ShieldCheck
+---
+
+## Lý thuyết
+
+Mọi thứ từ client đều có thể sai: thiếu trường, sai kiểu, quá dài, hoặc cố ý phá. Kiểm tra **một lần ở cửa vào**, rồi phần bên trong dùng dữ liệu đã có kiểu chắc chắn.
+
+Có hai loại quy tắc, đặt ở hai nơi:
+
+| Loại | Ví dụ | Nơi kiểm tra |
+|---|---|---|
+| Hình dạng dữ liệu | ISBN gồm 13 chữ số | Route, trả 400 |
+| Cần biết trạng thái hệ thống | ISBN chưa có ai dùng | Service, trả 409 |
+
+## Cơ chế hoạt động
+
+Với Zod, bạn viết một **schema**. Từ đó có cả bước kiểm tra lúc chạy lẫn kiểu TypeScript, nên hai thứ không lệch nhau.
+
+<Uml kind="sequence" title="POST /api/books với dữ liệu sai" caption="Service không được gọi khi dữ liệu sai, nên bên trong không phải kiểm tra lại." code={`
+actor client "Client"
+boundary route "Route"
+control schema "BookRequest"
+control err "errorHandler"
+client -> route : POST kèm JSON
+route -> schema : parse(req.body)
+schema --> route : ném ZodError
+route -> err : ZodError
+err --> client : 400, lỗi của từng trường
+`} />
+
+`parse` ném lỗi khi dữ liệu sai. `safeParse` trả về kết quả hoặc lỗi để bạn tự xử lý.
+
+## Giải thích code
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/dto/book-dto.ts</include>
+
+- `z.infer` lấy kiểu từ schema. Không có `interface BookRequest` viết tay thứ hai.
+- Trường lạ bị bỏ đi. Client gửi thêm `id` hay `isAdmin` cũng không lọt vào trong.
+- `BookResponse` viết riêng, không trả thẳng entity. Thêm cột vào bảng không làm lộ cột đó ra API.
+
+Tham số trên URL luôn là chuỗi, nên cần đổi sang số:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/dto/fields.ts</include>
+
+`Number('')` là `0` và `Number('1e3')` là `1000`. Biểu thức chính quy chặn những chuỗi như vậy trước khi đổi.
+
+<Callout title="Kích thước cũng là đầu vào">
+`express.json()` từ chối body lớn hơn 100 kB. Danh sách có `size` tối đa 50. Không có hai giới hạn này, một request có thể chiếm hết bộ nhớ.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Đặt bàn">
+Viết schema `ReservationRequest`:
+
+- `phone`: 10 chữ số, bắt đầu bằng 0.
+- `guests`: số nguyên từ 1 tới 20.
+- `startsAt`, `endsAt`: chuỗi ISO 8601 có múi giờ, sau khi kiểm tra thì thành `Date`.
+- `note`: không bắt buộc, tối đa 200 ký tự.
+- Giờ kết thúc phải sau giờ bắt đầu, và mỗi lần đặt tối đa 3 giờ. Lỗi gắn vào `endsAt`.
+
+<Hint title="Gợi ý 1: quy tắc nhiều trường">Dùng `.refine()` trên cả object, với `path: ['endsAt']`.</Hint>
+<Hint title="Gợi ý 2: getTime is not a function">Zod có thể chạy `.refine()` của object dù một trường đã sai định dạng. Tìm tùy chọn `abort`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/reservation.ts</include>
+
+- `offset: true` bắt buộc có múi giờ. "18:00" không nói rõ là ở đâu.
+- `abort: true` dừng ngay khi giờ sai định dạng. Thiếu nó, `refine` nhận chuỗi thay vì `Date` và ném lỗi, client nhận 500 thay vì 400. Chúng tôi đã mắc đúng lỗi này khi viết lời giải, và test tìm ra.
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/reservation.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Zod: Defining schemas](https://zod.dev/api)
+- [Zod: Customizing errors](https://zod.dev/error-customization)

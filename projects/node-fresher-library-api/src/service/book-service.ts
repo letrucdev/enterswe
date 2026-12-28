@@ -47,6 +47,7 @@ export class BookService {
     return toBookResponse(book, await countBorrowed(manager, id));
   }
 
+  // #region search
   async search(query: BookQuery): Promise<PageResponse<BookResponse>> {
     const found = this.dataSource
       .getRepository(Book)
@@ -70,6 +71,7 @@ export class BookService {
     const items = entities.map((book, index) => toBookResponse(book, raw[index]?.borrowed ?? 0));
     return toPageResponse(items, totalItems, query);
   }
+  // #endregion search
 }
 
 function countBorrowed(manager: EntityManager, bookId: number): Promise<number> {

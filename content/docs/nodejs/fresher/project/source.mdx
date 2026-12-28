@@ -1,0 +1,43 @@
+---
+title: Giải thích source mẫu
+seoTitle: "Giải thích source: API mượn trả sách với Express"
+description: "Đọc source mẫu API mượn trả sách bằng Express: ráp ứng dụng trong main.ts, cấu hình, trả sách, tìm phiếu và những chỗ đáng tự hỏi."
+icon: FileCode
+---
+
+Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+
+Phần mượn sách, tìm sách, xử lý lỗi và test khóa đã được giải thích ở [bài 8](/docs/nodejs/fresher/transaction), [bài 7](/docs/nodejs/fresher/typeorm), [bài 5](/docs/nodejs/fresher/errors) và [bài 9](/docs/nodejs/fresher/testing). Trang này nói phần còn lại.
+
+## Nơi ráp mọi thứ
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/main.ts</include>
+
+- Đây là nơi duy nhất gọi `new` cho service và chọn đồng hồ thật. Service nhận thứ nó cần qua constructor. Đó là **dependency injection**, chưa cần thư viện nào.
+- `await` ở ngoài cùng: không kết nối được database hoặc migration lỗi thì ứng dụng dừng ngay, thay vì chạy rồi lỗi ở request đầu tiên.
+- Khi nhận `SIGTERM`, server ngừng nhận request mới, làm nốt request đang chạy, rồi mới đóng kết nối database.
+
+## Cấu hình
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/config.ts</include>
+
+Biến môi trường cũng là dữ liệu từ ngoài, nên đi qua Zod. Gõ nhầm `LOAN_MAX_OPEN=ba` thì ứng dụng không khởi động, và thông báo nêu đúng tên biến.
+
+## Kết nối database
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/database/data-source.ts</include>
+
+`parseInt8` làm `BIGINT` về dạng số. Mặc định driver trả chuỗi, vì số của JavaScript chỉ chính xác tới 2^53. Mã sách không bao giờ lớn tới đó.
+
+## Trả sách và tìm phiếu
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#return-and-search</include>
+
+- `returnBook` khóa phiếu bằng `tables: ['loan']`. Không ghi thì câu lệnh khóa luôn dòng sách và dòng bạn đọc được ghép vào, nên một lệnh mượn cùng cuốn đó phải đợi vô ích.
+- `search` tính `now` một lần rồi dùng cho cả điều kiện lọc lẫn trường `overdue`, nên hai chỗ không lệch nhau.
+
+## Tự hỏi sau khi so sánh
+
+1. Quy tắc nào bạn đặt ở route mà source mẫu đặt ở service?
+2. Bỏ khóa trong code của bạn thì test nào đỏ?
+3. Hai bản ứng dụng khởi động cùng lúc trên database trống thì chuyện gì xảy ra với migration?

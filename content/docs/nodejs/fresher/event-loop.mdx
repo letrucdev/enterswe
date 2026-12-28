@@ -1,0 +1,102 @@
+---
+title: "Bài 2: Event loop và async"
+seoTitle: "Event loop trong Node.js: async/await và race condition"
+description: "Event loop trong Node.js hoạt động thế nào, điều gì làm nghẽn server, và vì sao một luồng vẫn có race condition giữa các await."
+icon: RefreshCw
+---
+
+## Lý thuyết
+
+Node.js chạy JavaScript của bạn trên **một luồng**. Nó vẫn phục vụ được hàng nghìn request cùng lúc, vì phần lớn thời gian của một request là chờ: chờ database, chờ mạng, chờ file. Trong lúc chờ, luồng đó làm việc khác.
+
+| Loại việc | Ví dụ | Luồng JavaScript |
+|---|---|---|
+| Chờ I/O | Truy vấn database, gọi API | Rảnh, phục vụ request khác |
+| Tính toán | Vòng lặp lớn, `JSON.parse` file lớn | Bận, mọi request phải đợi |
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Hai request trên một luồng" caption="A nhường luồng khi chờ database, nên B được phục vụ xen vào giữa." code={`
+actor a "Request A"
+actor b "Request B"
+control js "Luồng JavaScript"
+db pg "PostgreSQL"
+a -> js : GET /api/books
+js -> pg : truy vấn của A
+note js : A dừng ở await, luồng rảnh
+b -> js : GET /api/members/1
+js -> pg : truy vấn của B
+pg --> js : kết quả của A
+js --> a : 200
+pg --> js : kết quả của B
+js --> b : 200
+`} />
+
+**Event loop** là vòng lặp lấy việc đã sẵn sàng ra chạy. Mỗi việc chạy một mạch tới khi kết thúc hoặc gặp `await`, không ai cắt ngang được. Hai hệ quả:
+
+1. Một đoạn tính toán dài làm đứng cả server.
+2. Giữa hai `await` thì an toàn, còn **qua mỗi `await` thì mọi thứ có thể đã đổi**.
+
+## Giải thích code
+
+### Làm nghẽn
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/async/blocking.ts</include>
+
+Chạy `node src/async/blocking.ts`. Timer xin 10 ms nhưng phải đợi vòng lặp xong, sau khoảng 500 ms. Trong một server thật, mọi request tới lúc đó cũng đợi như vậy.
+
+### Tranh chấp trên một luồng
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/async/race.ts</include>
+
+```text
+An gets a cup, 0 left
+Binh gets a cup, -1 left
+```
+
+An kiểm tra thấy còn một ly rồi dừng ở `await`. Bình kiểm tra lúc đó, cũng thấy còn một ly. Cả hai đều mua được ly cuối.
+
+Sửa bằng cách giữ biến trong bộ nhớ chỉ đủ khi có đúng một tiến trình. Server thật chạy nhiều bản, nên việc này thuộc về database, bằng [transaction và khóa](/docs/nodejs/fresher/transaction).
+
+### Chạy nhiều việc cùng lúc
+
+| Cách | Khi một việc lỗi |
+|---|---|
+| `await` lần lượt trong vòng lặp | Dừng ngay tại đó |
+| `Promise.all` | Báo lỗi ngay, các việc khác vẫn chạy nốt |
+| `Promise.allSettled` | Đợi tất cả, trả về kết quả hoặc lỗi của từng việc |
+
+Hai việc không phụ thuộc nhau thì chạy cùng lúc để đỡ thời gian chờ. Nhưng đừng `Promise.all` cả nghìn lời gọi: bên kia có thể từ chối bạn.
+
+<Callout type="warn" title="Quên await">
+Promise bị lỗi mà không ai xử lý sẽ làm Node.js dừng cả tiến trình. Bật quy tắc `no-floating-promises` của `typescript-eslint` để lint tìm giúp chỗ quên `await`.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Gọi nhà cung cấp, có giới hạn">
+Quán có 200 nguyên liệu và cần hỏi giá từng loại qua API. Nhà cung cấp chỉ cho 5 lời gọi cùng lúc.
+
+Viết `mapWithLimit(items, limit, work)`:
+
+- Không bao giờ có quá `limit` việc đang chạy.
+- Kết quả giữ đúng thứ tự của `items`, dù việc nào xong trước.
+- Một việc lỗi thì cả hàm báo lỗi.
+
+<Hint title="Gợi ý 1">Đừng chia thành từng nhóm 5 rồi đợi cả nhóm. Một việc chậm sẽ giữ chân bốn việc kia.</Hint>
+<Hint title="Gợi ý 2">Tạo `limit` "người làm". Mỗi người lấy việc kế tiếp từ một hàng đợi chung cho tới khi hết.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/async/map-with-limit.ts</include>
+
+Hàng đợi dùng chung mà không cần khóa, vì lấy một phần tử không đi qua `await` nào.
+
+Test đếm số việc đang chạy, thay vì đo thời gian:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/map-with-limit.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Node.js: The event loop](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick)
+- [Node.js: Don't block the event loop](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop)

@@ -112,7 +112,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
    - Số đo trong bài 3 và bài 5 là số thật, chạy ngày 2026-12-29 bằng Claude Code với Sonnet, hai lượt. Sửa `SKILL.md` thì phải đo lại hoặc bỏ số.
    - Danh mục đọc từ `src/data/agent-skills.json`. Repo `agent-skills` đổi thì chạy `pnpm skills`; build lỗi nếu có skill chưa được giới thiệu trong `catalog.mdx`.
    - Đã kiểm chứng: với cấu hình mặc định, `CREATE INDEX CONCURRENTLY` qua Flyway làm ứng dụng treo lúc khởi động, không báo lỗi. Cần `spring.flyway.postgresql.transactional-lock: false`.
-7. Viết mảng Node.js trên branch `feat/node-track`. Làm và duyệt từng level. Chưa viết bài nào, mới có dự án mẫu Fresher. Chủ dự án đã chốt ngày 2026-12-29:
+7. Viết mảng Node.js trên branch `feat/node-track`. Làm và duyệt từng level. Level Fresher đã viết xong ngày 2026-12-29 (chín bài, dự án), chủ dự án đã duyệt đưa lên production. Tiếp theo là Junior với NestJS. Chủ dự án đã chốt ngày 2026-12-29:
    - **Level**: Fresher dùng Express 5, từ Junior dùng NestJS 12. Fresher, Junior, Middle đầy đủ, mỗi level một dự án. Senior ngắn: chỉ phần riêng của Node.js, phần chung liên kết sang bài Senior của Spring Boot.
    - **Dữ liệu**: TypeORM 1.1 với PostgreSQL. Fresher viết SQL thật trước khi dùng ORM.
    - **Dự án**: Fresher làm lại Mượn trả sách, Junior làm lại Đặt lịch khám, theo đặc tả và OpenAPI đã có. Middle dùng nghiệp vụ mới có thời gian thực, chưa chốt là gì. Đề xuất: đấu giá trực tuyến, vì cần cả WebSocket, khóa, job đóng phiên và outbox.
@@ -126,7 +126,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
      - Với `verbatimModuleSyntax`, sửa file migration thành `import type { MigrationInterface, QueryRunner }`.
      - `save()` không báo lỗi khi ghi đè bản cũ dù có `@VersionColumn`. Bài về khóa phải tự kiểm tra version hoặc dùng khóa dòng.
      - Khóa `pessimistic_write` và `skip_locked` chạy đúng: mười người mượn một bản thì chỉ một người được. Cột `bigint` trả về chuỗi.
-   - Dự án mẫu Fresher `projects/node-fresher-library-api` đã xong ngày 2026-12-29, chưa có bài nào dẫn tới nó. `npm run verify` đạt 38 test trên Windows và trong `node:26-alpine` với PostgreSQL 17.
+   - Dự án mẫu Fresher `projects/node-fresher-library-api` đã xong ngày 2026-12-29. Đặc tả, user flow, database và hợp đồng API dùng chung trang của Spring Boot. Ví dụ và lời giải của bài học nằm ở `projects/node-fresher-exercises` (33 test, PostgreSQL ở cổng 5434). `npm run verify` đạt 38 test trên Windows và trong `node:26-alpine` với PostgreSQL 17.
      - Dùng chung `spec.md` và `openapi.yaml` với bản Spring Boot. Đã gửi 42 request giống nhau tới cả hai bản: mã trạng thái chỉ khác ở `DELETE` sai phương thức (404, bản Java là 405). Bản Express trả thêm `instance`, và có `code`, `errors` cho lỗi ở tham số URL.
      - Mọi `@Column` ghi rõ `type`, nên dự án này không bật `emitDecoratorMetadata`. NestJS ở Junior thì cần bật.
      - Test hai request bằng `Promise.all` vẫn đạt khi bỏ khóa. Test khóa phải tự giữ khóa rồi mới commit, như `requestDuringLoan`. Nên dạy điều này trong bài kiểm thử.
