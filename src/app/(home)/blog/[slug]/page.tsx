@@ -2,11 +2,11 @@ import { DraftMark, PostDate, PostNav, PostTags, RelatedTracks, SeriesList } fro
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
+import { getArticleJsonLd } from '@/lib/article-json-ld';
 import { findPost } from '@/lib/blog';
 import { cn } from '@/lib/cn';
 import { createMetadata } from '@/lib/metadata';
 import { blogAuthor, blogRoute, getPostImageUrl } from '@/lib/shared';
-import { absoluteUrl } from '@/lib/site-url';
 import { blogPosts, blogSource } from '@/lib/source';
 import { InlineTOC } from 'fumadocs-ui/components/inline-toc';
 import { TOCProvider, TOCScrollArea } from 'fumadocs-ui/components/toc';
@@ -29,16 +29,14 @@ export default async function PostPage({ params }: PageProps<'/blog/[slug]'>) {
   return (
     <TOCProvider toc={toc}>
       <JsonLd
-        data={{
-          '@type': 'BlogPosting',
-          headline: post.title,
+        data={getArticleJsonLd({
+          type: 'BlogPosting',
+          title: post.title,
           description: post.description,
-          datePublished: post.date.toISOString(),
-          author: { '@type': 'Person', ...blogAuthor },
-          image: absoluteUrl(getPostImageUrl(page.slugs[0])),
-          url: absoluteUrl(post.url),
-          inLanguage: 'vi',
-        }}
+          path: post.url,
+          image: getPostImageUrl(page.slugs[0]),
+          datePublished: post.date,
+        })}
       />
       <div className={cn(COLUMN, COLUMN_PADDING, 'relative grid gap-x-12 py-14 md:py-20 lg:grid-cols-[minmax(0,1fr)_14rem]')}>
         <article className="post min-w-0 max-w-3xl space-y-8">

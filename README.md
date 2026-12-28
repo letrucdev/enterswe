@@ -33,6 +33,14 @@ draft: true                # bỏ dòng này khi đăng
 
 Bản nháp hiện ở máy và ở preview, không hiện ở production. Repo công khai nên file vẫn đọc được trên GitHub.
 
+## Tiêu đề và mô tả của bài học
+
+```yaml
+title: "Bài 3: Đăng nhập bằng JWT"               # menu và đầu trang
+seoTitle: JWT là gì? Đăng nhập bằng JWT với Spring Boot  # không bắt buộc, cho Google và link chia sẻ
+description: Một câu có từ khóa người học hay tìm, 90 đến 160 ký tự, không trùng trang khác.
+```
+
 ## Tin tức
 
 Mỗi ngày một file `content/news/<YYYY-MM-DD>.yaml`, tối đa bảy tin. Schema ở `src/lib/news.ts`, danh sách nguồn cho phép ở `src/lib/news-sources.ts`: sai một trong hai thì build báo lỗi. Cách chọn và viết tin nằm trong `.claude/skills/daily-news/SKILL.md`, lịch chạy hằng ngày cũng đọc file đó.

@@ -3,8 +3,14 @@ import { createGetUrl } from 'fumadocs-core/source';
 export const appName = 'Enter SWE';
 export const appDescription =
   'Bước vào thế giới software engineering: từ nền tảng, backend, frontend tới vận hành và AI.';
+/** The home page in search results, with the words that learners search for. */
+export const homeSeoTitle = `Học lập trình Backend, Frontend từ cơ bản | ${appName}`;
+export const homeSeoDescription =
+  'Lộ trình học software engineering bằng tiếng Việt: backend, frontend, vận hành và AI. Khóa Spring Boot từ Fresher tới Senior có diagram, bài thực hành và dự án.';
 /** Ask AI is locked for now. Set to true to bring back the button and the API. */
 export const askAiEnabled: boolean = false;
+/** At least 112px, as Google asks for a logo. */
+export const logoRoute = '/apple-icon.png';
 export const docsRoute = '/docs';
 export const blogRoute = '/blog';
 export const newsRoute = '/news';

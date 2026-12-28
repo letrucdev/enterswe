@@ -3,6 +3,7 @@ import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { NewsCredit, NewsItems } from '@/components/news';
 import { cn } from '@/lib/cn';
 import { createMetadata } from '@/lib/metadata';
+import { summarizeNews } from '@/lib/news';
 import { getNewsImageUrl, newsRoute } from '@/lib/shared';
 import { newsDays } from '@/lib/source';
 import type { Metadata } from 'next';
@@ -37,8 +38,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<'/news/[date]'>): Promise<Metadata> {
   const { date, items, slug, url } = await getDay(params);
   return createMetadata({
-    title: `Tin ngày ${formatDate(date)}`,
-    description: items.map(({ title }) => title).join('. '),
+    title: `Tin công nghệ ngày ${formatDate(date)}`,
+    description: summarizeNews(items),
     path: url,
     image: getNewsImageUrl(slug),
   });

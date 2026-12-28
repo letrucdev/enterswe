@@ -9,25 +9,24 @@ import { TrackGrid } from '@/components/home/track-grid';
 import { JsonLd } from '@/components/json-ld';
 import { cn } from '@/lib/cn';
 import { createMetadata } from '@/lib/metadata';
-import { appDescription, appName } from '@/lib/shared';
-import { siteUrl } from '@/lib/site-url';
+import { appDescription, appName, homeSeoDescription, homeSeoTitle, logoRoute, repositoryUrl } from '@/lib/shared';
+import { absoluteUrl, siteUrl } from '@/lib/site-url';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
 /** The name of the subject, then the fields of the site. Capitalised like the names of the tracks. */
 const SUBJECTS = ['Software Engineering', 'Backend Engineering', 'Frontend Engineering', 'DevOps', 'AI Agent'];
 
-const title = `${appName}: Bước vào thế giới ${SUBJECTS[0]}`;
-
 export const metadata: Metadata = {
-  ...createMetadata({ title, description: appDescription, path: '/' }),
-  title: { absolute: title },
+  ...createMetadata({ title: homeSeoTitle, description: homeSeoDescription, path: '/' }),
+  title: { absolute: homeSeoTitle },
 };
 
 export default function HomePage() {
   return (
     <>
       <JsonLd data={{ '@type': 'WebSite', name: appName, url: siteUrl, description: appDescription, inLanguage: 'vi' }} />
+      <JsonLd data={{ '@type': 'Organization', name: appName, url: siteUrl, description: appDescription, logo: absoluteUrl(logoRoute), sameAs: [repositoryUrl] }} />
       <section className="border-b">
         <div className={cn(COLUMN, COLUMN_PADDING, 'relative isolate py-16 md:py-28')}>
           <CharacterField className="-z-10" />

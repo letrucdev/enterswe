@@ -5,11 +5,18 @@ import { getNewsDays, newsFileSchema } from './news';
 import { blogRoute, docsRoute } from './shared';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
+import { z } from 'zod';
+
+const docsPageSchema = pageSchema.extend({
+  /** The title in search results and shared links, when readers search with other words than the menu uses. */
+  seoTitle: z.string().optional(),
+});
 
 const docs = defineDocs({
   dir: 'content/docs',
   docs: {
-    schema: pageSchema,
+    schema: docsPageSchema,
+    lastModified: true,
   },
   meta: {
     schema: metaSchema,
