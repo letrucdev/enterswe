@@ -6,7 +6,7 @@ import { cn } from '@/lib/cn';
 import { newsDays } from '@/lib/source';
 import type { Metadata } from 'next';
 
-const description = 'Tin về AI, công cụ lập trình, framework và bảo mật, mỗi ngày tối đa bảy tin kèm nguồn.';
+const description = 'Tin mới về AI, công cụ lập trình, framework và bảo mật.';
 
 export const metadata: Metadata = { title: 'Tin tức', description };
 
