@@ -7,7 +7,6 @@ import { useRef, type ReactNode } from 'react';
 
 export interface TimelineEntry {
   title: string;
-  icon: ReactNode;
   content: ReactNode;
 }
 
@@ -22,7 +21,7 @@ function Marker() {
     <span
       ref={ref}
       className={cn(
-        'absolute start-0 top-9 size-[0.6875rem] border border-fd-foreground transition-colors duration-300 motion-reduce:transition-none',
+        'absolute start-0 top-7 size-[0.6875rem] border border-fd-foreground transition-colors duration-300 motion-reduce:transition-none',
         passed ? 'bg-fd-foreground' : 'bg-fd-background',
       )}
       aria-hidden
@@ -45,12 +44,9 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
           aria-hidden
         />
         {entries.map((entry) => (
-          <li key={entry.title} className="relative grid gap-4 py-7 ps-9 md:grid-cols-[14rem_1fr] md:gap-10 md:py-10">
+          <li key={entry.title} className="relative grid gap-x-10 gap-y-1.5 py-5 ps-9 md:grid-cols-[14rem_1fr] md:items-baseline">
             <Marker />
-            <h3 className="flex items-center gap-3 self-start text-2xl font-semibold md:sticky md:top-20 md:text-3xl [&_svg]:size-6">
-              {entry.icon}
-              {entry.title}
-            </h3>
+            <h3 className="text-lg font-semibold">{entry.title}</h3>
             {entry.content}
           </li>
         ))}

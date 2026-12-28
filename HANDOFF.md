@@ -28,8 +28,9 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Cấu trúc | Mỗi mảng là một root folder của Fumadocs, có mục lục riêng. `src/lib/tracks.ts` là danh sách mảng duy nhất |
 | Đường dẫn | `/docs/<mảng>/...`. Link cũ `/docs/fresher...` và `/docs/setup` chuyển hướng 308 trong `next.config.mjs` |
 | Bài trùng chủ đề | Bài Docker, Kubernetes, SLO của Spring Boot ở nguyên chỗ và dạy phần riêng của Spring. Mảng mới dạy bản thân công cụ, hai bên liên kết với nhau |
-| Mảng chưa có bài | Ghi "Đang soạn" ở trang chủ và lộ trình, không vào menu. Mở mảng bằng cách đặt `href` |
-| Chuyển động | Trang chủ: nền ký tự sáng theo con trỏ (vệt rơi tự dừng sau 5 giây), đường đi của request, lưới mảng hiện dần và sáng theo con trỏ, dòng thời gian bốn level. Bài học: chỉ có tia tiến độ bên trái, từ màn hình `xl`. Terminal có nút dừng, mọi chuyển động tắt theo `prefers-reduced-motion` |
+| Mảng chưa có bài | Chữ mờ ở trang chủ, ghi "Đang soạn" ở lộ trình, không vào menu. Mở mảng bằng cách đặt `href` |
+| Chuyển động | Trang chủ: nền ký tự sáng theo con trỏ (vệt rơi tự dừng sau 5 giây), đường đi của request, ô lĩnh vực hiện dần và sáng theo con trỏ, dòng thời gian sáu phần của một bài. Bài học: chỉ có tia tiến độ bên trái, từ màn hình `xl`. Terminal có nút dừng, mọi chuyển động tắt theo `prefers-reduced-motion` |
+| Trang chủ | Nói về cả site, không riêng mảng nào: năm ô lĩnh vực chỉ có tên mảng (mô tả từng mảng nằm ở Lộ trình), rồi cách học một bài, rồi blog. Bốn level nằm ở trang tổng quan Spring Boot |
 | Aceternity UI | Dùng component miễn phí, chép vào `src/components/aceternity` và ghi nguồn ở đầu file. Giữ đen trắng, góc vuông: không dùng màu và hiệu ứng phát sáng gốc. Trang giấy phép của họ cấm phát tán lại mã nguồn, phần hỏi đáp chỉ cấm làm thư viện cạnh tranh; chủ dự án biết và chọn dùng |
 | Thứ tự viết | Chặng 1 (tên, nhóm mảng, blog), chặng 2 (tin tức), rồi mảng Agent Skills và AI Agent, sau đó Node.js. Duyệt xong mới sang phần kế |
 | Tên | Enter SWE. Đổi tên repo GitHub và dự án Vercel sang `enter-swe` sau khi duyệt chặng 1 và đẩy `main` |
@@ -53,7 +54,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 ## 3. Đã xong
 
-- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LevelTimeline` (`src/components/home`), trang Lộ trình có `Roadmap`, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
 - **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Blog:** `content/blog`, dữ liệu ở `src/lib/blog.ts` và `blogPosts` trong `src/lib/source.ts`, giao diện ở `src/components/blog`. Bắt đầu từ bộ blog của Fumadocs CLI, chỉnh theo theme. Bản nháp bị lọc ở nguồn nên không vào RSS, sitemap, ảnh chia sẻ hay Hỏi AI. Trang chủ hiện ba bài mới nhất, chưa có bài thì ẩn. Cách viết nằm trong `README.md`.
@@ -141,7 +142,7 @@ Khi thêm Aceternity UI:
 - Component gốc của họ không tôn trọng `prefers-reduced-motion`. Thêm `motion-reduce:` hoặc `motion-safe:` khi chép về.
 - `CardSpotlight` gốc kéo theo `three` và `@react-three/fiber`. Bản ở đây vẽ chấm bằng CSS.
 - Biến `--animate-*` có chứa biến của từng phần tử phải nằm trong `@theme inline`. Đặt trong `@theme` thì nó được tính ở gốc trang và animation không chạy.
-- `TrackGrid` xếp kín hàng với đúng danh sách mảng hiện có. Thêm mảng thì xem lại `WIDE_IDS`.
+- `TrackGrid` xếp kín hàng với đúng năm lĩnh vực. Thêm mảng thì không cần sửa, thêm lĩnh vực thì xem lại số cột.
 
 ## 6. Lưu ý đã biết
 

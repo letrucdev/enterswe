@@ -1,7 +1,7 @@
 import { CharacterField } from '@/components/home/character-field';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { LatestPosts } from '@/components/home/latest-posts';
-import { LevelTimeline } from '@/components/home/level-timeline';
+import { LessonSteps } from '@/components/home/lesson-steps';
 import { RequestDemo } from '@/components/home/request-demo';
 import { TrackGrid } from '@/components/home/track-grid';
 import { cn } from '@/lib/cn';
@@ -33,15 +33,17 @@ export default function HomePage() {
 
       <div className={cn(COLUMN, COLUMN_PADDING, 'relative pb-20')}>
         <h2 className="mt-16 text-3xl font-semibold tracking-tight md:text-4xl">Các mảng</h2>
-        <p className="mt-3 max-w-2xl text-fd-muted-foreground">Mỗi mảng có mục lục riêng. Mảng đang soạn sẽ mở khi đã có đủ bài.</p>
+        <p className="mt-3 max-w-2xl text-fd-muted-foreground">Chia theo năm lĩnh vực. Mảng chữ mờ đang được soạn.</p>
         <TrackGrid />
-        <LatestPosts />
 
-        <h2 className="mt-24 text-3xl font-semibold tracking-tight md:text-4xl">Bốn level của Spring Boot</h2>
+        <h2 className="mt-24 text-3xl font-semibold tracking-tight md:text-4xl">Cách học một bài</h2>
         <p className="mt-3 mb-6 max-w-2xl text-fd-muted-foreground">
-          Mỗi level kết thúc bằng một dự án có đủ đặc tả, diagram và source mẫu để đối chiếu.
+          Bài học của các mảng kỹ thuật đi qua sáu phần theo cùng một thứ tự.{' '}
+          <Link href="/docs/how-to-learn" className="text-fd-foreground underline underline-offset-4">Đọc trang Cách học</Link>
         </p>
-        <LevelTimeline />
+        <LessonSteps />
+
+        <LatestPosts />
       </div>
     </>
   );
