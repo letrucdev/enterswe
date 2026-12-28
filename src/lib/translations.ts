@@ -21,6 +21,7 @@ export const uiTexts: Record<string, string> = {
   'No Headings(table of contents)': 'Không có mục nào',
   'No results found(search dialog)': 'Không tìm thấy kết quả',
   'On this page(table of contents)': 'Trong trang này',
+  'Table of Contents(inline table of contents)': 'Trong bài này',
   'Search failed(search dialog)': 'Tìm kiếm bị lỗi',
   'Search(search dialog)': 'Tìm kiếm',
   'Search(search trigger)': 'Tìm kiếm',

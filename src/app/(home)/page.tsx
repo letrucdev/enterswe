@@ -1,5 +1,6 @@
 import { CharacterField } from '@/components/home/character-field';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
+import { LatestPosts } from '@/components/home/latest-posts';
 import { LevelTimeline } from '@/components/home/level-timeline';
 import { RequestDemo } from '@/components/home/request-demo';
 import { TrackGrid } from '@/components/home/track-grid';
@@ -8,13 +9,12 @@ import Link from 'next/link';
 
 export default function HomePage() {
   return (
-    <main className="relative w-full">
-      <div aria-hidden className={cn(COLUMN, 'pointer-events-none absolute inset-0 border-x')} />
+    <>
       <section className="border-b">
         <div className={cn(COLUMN, COLUMN_PADDING, 'relative isolate py-16 md:py-28')}>
           <CharacterField className="-z-10" />
           <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
-            Học backend theo từng mảng, từ nền tảng tới vận hành
+            Học software engineering theo từng mảng
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-center lg:max-w-2xl text-pretty text-fd-muted-foreground md:text-lg">
             Hiểu một request đi qua những đâu, rồi học kỹ từng chặng. Mỗi bài có diagram, code đã được test, bài thực hành và lời giải.
@@ -35,6 +35,7 @@ export default function HomePage() {
         <h2 className="mt-16 text-3xl font-semibold tracking-tight md:text-4xl">Các mảng</h2>
         <p className="mt-3 max-w-2xl text-fd-muted-foreground">Mỗi mảng có mục lục riêng. Mảng đang soạn sẽ mở khi đã có đủ bài.</p>
         <TrackGrid />
+        <LatestPosts />
 
         <h2 className="mt-24 text-3xl font-semibold tracking-tight md:text-4xl">Bốn level của Spring Boot</h2>
         <p className="mt-3 mb-6 max-w-2xl text-fd-muted-foreground">
@@ -42,6 +43,6 @@ export default function HomePage() {
         </p>
         <LevelTimeline />
       </div>
-    </main>
+    </>
   );
 }

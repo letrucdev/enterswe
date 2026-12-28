@@ -1,7 +1,8 @@
 'use client';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { cn } from '@/lib/cn';
-import { docsRoute } from '@/lib/shared';
+import { blogRoute, docsRoute } from '@/lib/shared';
+import { isActive } from '@/lib/urls';
 import { findTrack, isInTrack, openGroups, type OpenTrack } from '@/lib/tracks';
 import { NavigationMenu } from '@base-ui/react/navigation-menu';
 import { ChevronDown } from 'lucide-react';
@@ -49,6 +50,7 @@ function TrackLink({ track, active }: { track: OpenTrack; active: boolean }) {
 function Menu() {
   const pathname = usePathname();
   const onRoadmap = pathname.startsWith(docsRoute) && !findTrack(pathname);
+  const onBlog = isActive(blogRoute, pathname, true);
   return (
     <NavigationMenu.Root aria-label="Điều hướng chính" className="h-full">
       <NavigationMenu.List className="flex h-full">
@@ -74,6 +76,11 @@ function Menu() {
             </NavigationMenu.Content>
           </NavigationMenu.Item>
         ))}
+        <NavigationMenu.Item>
+          <NavigationMenu.Link active={onBlog} render={<Link href={blogRoute} />} className={cn(LINK, onBlog && ACTIVE)}>
+            <Label>Blog</Label>
+          </NavigationMenu.Link>
+        </NavigationMenu.Item>
       </NavigationMenu.List>
       <NavigationMenu.Portal>
         <NavigationMenu.Positioner align="start" collisionPadding={16} className="z-50">
