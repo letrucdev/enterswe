@@ -54,6 +54,7 @@ test('the job follows an end that moved', async () => {
   expect(Math.floor(score / 0x1000)).toBe(new Date(movedTo).getTime());
 });
 
+// #region waited
 test('a bid that waited for the lock until after the end is refused', async () => {
   const { id, bidder, endsAt } = await endingIn(1.5 * SECOND);
   const holder = house.dataSource.createQueryRunner();
@@ -76,6 +77,7 @@ test('a bid that waited for the lock until after the end is refused', async () =
   const { status, body } = await bid;
   expect({ status, code: body.code }).toEqual({ status: 409, code: 'AUCTION_NOT_OPEN' });
 });
+// #endregion waited
 
 test('AC-12: Redis loses everything, the sweep still closes', async () => {
   const { id, endsAt } = await endingIn(SECOND);
