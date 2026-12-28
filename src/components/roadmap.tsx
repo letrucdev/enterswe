@@ -30,14 +30,23 @@ function TrackRow({ track }: { track: Track }) {
   );
 }
 
-/** Every track by group. */
-export function Roadmap() {
+/** Every track by field, or the tracks of one field when `field` is the address of its page. */
+export function Roadmap({ field }: { field?: string }) {
+  if (field) {
+    const group = trackGroups.find(({ href }) => href === field);
+    if (!group) throw new Error(`Unknown field: ${field}`);
+    return (
+      <ul className="not-prose my-6 divide-y border">
+        {group.tracks.map((track) => <TrackRow key={track.id} track={track} />)}
+      </ul>
+    );
+  }
   return (
     <div className="not-prose my-6 border">
       {trackGroups.map((group) => (
         <div key={group.title} className="grid border-b last:border-b-0 md:grid-cols-[13rem_1fr]">
           <div className="p-4 max-md:border-b md:border-e">
-            <p className="font-medium">{group.title}</p>
+            <Link href={group.href} className="font-medium underline underline-offset-4">{group.title}</Link>
             <p className="mt-1 text-sm text-fd-muted-foreground">{group.summary}</p>
           </div>
           <ul className="divide-y">

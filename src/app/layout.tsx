@@ -1,13 +1,16 @@
 import { Provider } from '@/components/provider';
-import { appDescription, appName } from '@/lib/shared';
+import { appDescription, appName, blogFeedRoute } from '@/lib/shared';
+import { siteUrl } from '@/lib/site-url';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
 import type { Metadata } from 'next';
 import './global.css';
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: { default: appName, template: `%s | ${appName}` },
   description: appDescription,
+  alternates: { types: { 'application/rss+xml': [{ url: blogFeedRoute, title: `Blog của ${appName}` }] } },
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {

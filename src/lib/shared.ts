@@ -1,12 +1,17 @@
 import { createGetUrl } from 'fumadocs-core/source';
 
-export const appName = 'Backend Academy';
+export const appName = 'Enter SWE';
 export const appDescription =
-  'Lộ trình backend theo từng mảng, từ Linux, mạng và database tới framework, container và triển khai.';
+  'Học software engineering theo từng mảng: nền tảng, backend, frontend, vận hành và AI.';
 export const docsRoute = '/docs';
+export const blogRoute = '/blog';
 export const docsImageRoute = '/og/docs';
+export const blogFeedRoute = `${blogRoute}/rss.xml`;
+export const blogAuthor = { name: 'letrucdev', url: 'https://github.com/letrucdev' };
+const blogImageRoute = '/og/blog';
 const docsMarkdownRoute = '/llms.mdx';
-const docsSourceUrl = 'https://github.com/letrucdev/spring-training/blob/main/content/docs';
+export const repositoryUrl = 'https://github.com/letrucdev/spring-training';
+const docsSourceUrl = `${repositoryUrl}/blob/main/content/docs`;
 
 const getImageUrl = createGetUrl(docsImageRoute);
 
@@ -14,6 +19,10 @@ export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
   const segments = [...page.slugs, 'image.png'];
 
   return { segments, url: getImageUrl(segments, page.locale) };
+}
+
+export function getPostImageUrl(slug: string) {
+  return `${blogImageRoute}/${slug}`;
 }
 
 export function getPageMarkdownUrl(page: { url: string }) {

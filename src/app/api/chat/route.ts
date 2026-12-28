@@ -12,7 +12,7 @@ import {
 } from 'ai';
 import { z } from 'zod';
 import { appName } from '@/lib/shared';
-import { source } from '@/lib/source';
+import { blogSource, source } from '@/lib/source';
 import { allTracks, isOpen, type Track } from '@/lib/tracks';
 import { Document, type DocumentData } from 'flexsearch';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
@@ -45,7 +45,7 @@ async function createSearchServer() {
   });
 
   const docs = await chunkedAll(
-    source.getPages().map(async (page) => {
+    [...source.getPages(), ...blogSource.getPages()].map(async (page) => {
       if (!('getText' in page.data)) return null;
 
       return {
@@ -81,7 +81,7 @@ const listTracks = (tracks: Track[]) => tracks.map((track) => track.title).join(
 
 /** System prompt, you can update it to provide more specific information */
 const systemPrompt = [
-  `You are an AI assistant for ${appName}, a Vietnamese site that teaches backend development in separate tracks.`,
+  `You are an AI assistant for ${appName}, a Vietnamese site that teaches software engineering in separate tracks, with a blog.`,
   `Tracks with lessons: ${listTracks(allTracks.filter(isOpen))}. Tracks still being written, without lessons: ${listTracks(allTracks.filter((track) => !isOpen(track)))}.`,
   'Answer in the language of the question. Keep technical terms in English. Do not use emoji.',
   'Use the `search` tool to retrieve relevant docs context before answering when needed.',
@@ -135,7 +135,7 @@ export async function POST(req: Request) {
 }
 
 const searchTool = tool({
-  description: 'Search the docs content and return raw JSON results.',
+  description: 'Search the lessons and blog posts and return raw JSON results.',
   inputSchema: z.object({
     query: z.string(),
     limit: z.number().int().min(1).max(MAX_SEARCH_RESULTS).default(MAX_SEARCH_RESULTS),

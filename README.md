@@ -1,6 +1,6 @@
-# Backend Academy
+# Enter SWE
 
-Site học backend theo từng mảng, làm bằng Fumadocs và Next.js. Hiện có mảng Spring Boot và Spec Driven Development, các mảng khác đang soạn.
+Site học software engineering theo từng mảng, kèm blog, làm bằng Fumadocs và Next.js. Hiện có mảng Spring Boot và Spec Driven Development, các mảng khác đang soạn.
 
 ```bash
 pnpm install
@@ -14,6 +14,24 @@ Ask AI cần `OPENROUTER_API_KEY` trong `.env.local`. Không có key thì phần
 Site chạy trên Vercel. Các bước cài đặt nằm trong `HANDOFF.md`.
 
 Cần Node.js 22 trở lên và pnpm. Trạng thái và việc tiếp theo nằm trong `HANDOFF.md`.
+
+## Viết một bài blog
+
+Tạo `content/blog/<ten-bai>.mdx`, tên file là đường dẫn của bài:
+
+```mdx
+---
+title: Tiêu đề
+description: Một câu tóm tắt, hiện ở danh sách, RSS và ảnh chia sẻ.
+date: 2026-12-28
+tags: [Spring Boot]        # không bắt buộc
+series: Tên chuỗi          # không bắt buộc, các bài cùng tên được nối với nhau
+tracks: [spring-boot]      # không bắt buộc, id của mảng trong src/lib/tracks.ts
+draft: true                # bỏ dòng này khi đăng
+---
+```
+
+Bản nháp hiện ở máy và ở preview, không hiện ở production. Repo công khai nên file vẫn đọc được trên GitHub.
 
 ## Thêm một mảng
 

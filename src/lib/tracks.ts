@@ -1,5 +1,6 @@
 import {
-  Boxes, Container, Database, GitBranch, Hexagon, Leaf, ListChecks, Network, Route, Terminal, Workflow,
+  Atom, Bot, Boxes, BrainCircuit, CodeXml, Container, Database, GitBranch, Hexagon, Leaf, ListChecks, Network,
+  PanelsTopLeft, Puzzle, Route, Shapes, Terminal, WholeWord, Workflow,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -18,6 +19,8 @@ export type OpenTrack = Track & { href: string };
 
 export interface TrackGroup {
   title: string;
+  /** Its page in `content/docs/(start)`. */
+  href: string;
   summary: string;
   tracks: Track[];
 }
@@ -26,6 +29,7 @@ export interface TrackGroup {
 export const trackGroups: TrackGroup[] = [
   {
     title: 'Nền tảng',
+    href: '/docs/foundations',
     summary: 'Dùng ở mọi ngôn ngữ và mọi framework.',
     tracks: [
       { id: 'linux', title: 'Linux', icon: Terminal, summary: 'Dòng lệnh, tiến trình, quyền, systemd và cách tìm lỗi trên server.' },
@@ -35,8 +39,9 @@ export const trackGroups: TrackGroup[] = [
     ],
   },
   {
-    title: 'Framework',
-    summary: 'Chọn một để đi từ Fresher tới Senior.',
+    title: 'Backend',
+    href: '/docs/backend',
+    summary: 'Chọn một framework để đi từ Fresher tới Senior.',
     tracks: [
       {
         id: 'spring-boot',
@@ -50,7 +55,19 @@ export const trackGroups: TrackGroup[] = [
     ],
   },
   {
+    title: 'Frontend',
+    href: '/docs/frontend',
+    summary: 'Nền web và thư viện UI dùng lại được ở mọi framework.',
+    tracks: [
+      { id: 'web', title: 'Nền web', icon: CodeXml, summary: 'HTML, CSS, JavaScript, TypeScript và cách trình duyệt dựng trang.' },
+      { id: 'ui-libraries', title: 'Thư viện UI', icon: PanelsTopLeft, summary: 'Tailwind CSS, thư viện component, theme và khả năng truy cập.' },
+      { id: 'react', title: 'React và Next.js', icon: Atom, summary: 'Component, state, server component và ứng dụng Next.js.' },
+      { id: 'angular', title: 'Angular', icon: Shapes, summary: 'Component, signal, dependency injection và form.' },
+    ],
+  },
+  {
     title: 'Vận hành',
+    href: '/docs/operations',
     summary: 'Đưa ứng dụng lên server và giữ cho nó chạy.',
     tracks: [
       { id: 'docker', title: 'Docker', icon: Container, summary: 'Image, container, mạng, volume và Compose.' },
@@ -60,16 +77,28 @@ export const trackGroups: TrackGroup[] = [
     ],
   },
   {
-    title: 'Quy trình',
-    summary: 'Cách đi từ yêu cầu tới code đúng.',
+    title: 'AI và quy trình',
+    href: '/docs/ai',
+    summary: 'Đi từ yêu cầu tới code đúng, có AI làm cùng.',
     tracks: [
       { id: 'sdd', title: 'Spec Driven Development', icon: ListChecks, summary: 'Viết đặc tả trước, rồi kế hoạch, task, test và code.', href: '/docs/sdd' },
+      { id: 'ai-agent', title: 'AI Agent trong phát triển', icon: Bot, summary: 'Giao việc cho agent từ yêu cầu, kế hoạch tới code, review và test.' },
+      { id: 'agent-skills', title: 'Agent Skills', icon: Puzzle, summary: 'Skill là gì, cách viết, kiểm thử và các skill dùng hằng ngày.' },
+      { id: 'llm-apps', title: 'Ứng dụng với LLM', icon: BrainCircuit, summary: 'Gọi API, tool, RAG, đánh giá chất lượng và chi phí.' },
+      { id: 'llm', title: 'Nền tảng LLM', icon: WholeWord, summary: 'Token, context, prompt và giới hạn của model.' },
     ],
   },
 ];
 
 export function isOpen(track: Track): track is OpenTrack {
   return track.href !== undefined;
+}
+
+/** The lessons of a track, or its row on the page of its field while it has none. */
+export function getTrackUrl(track: Track) {
+  if (isOpen(track)) return track.href;
+  const group = trackGroups.find(({ tracks }) => tracks.some(({ id }) => id === track.id));
+  return `${group?.href}#${track.id}`;
 }
 
 export const allTracks = trackGroups.flatMap((group) => group.tracks);
