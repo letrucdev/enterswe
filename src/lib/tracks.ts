@@ -89,7 +89,7 @@ export const trackGroups: TrackGroup[] = [
     tracks: [
       { id: 'sdd', title: 'Spec Driven Development', icon: ListChecks, summary: 'Viết đặc tả trước, rồi kế hoạch, task, test và code.', href: '/docs/sdd' },
       { id: 'ai-agent', title: 'AI Agent trong phát triển', icon: Bot, summary: 'Giao việc cho agent từ yêu cầu, kế hoạch tới code, review và test.', href: '/docs/ai-agent' },
-      { id: 'agent-skills', title: 'Agent Skills', icon: Puzzle, summary: 'Skill là gì, cách viết, kiểm thử và các skill dùng hằng ngày.' },
+      { id: 'agent-skills', title: 'Agent Skills', icon: Puzzle, summary: 'Skill là gì, cách viết, kiểm thử và các skill dùng hằng ngày.', href: '/docs/agent-skills' },
       { id: 'llm-apps', title: 'Ứng dụng với LLM', icon: BrainCircuit, summary: 'Gọi API, tool, RAG, đánh giá chất lượng và chi phí.' },
       { id: 'llm', title: 'Nền tảng LLM', icon: WholeWord, summary: 'Token, context, prompt và giới hạn của model.' },
     ],

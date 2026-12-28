@@ -1,0 +1,90 @@
+---
+title: "Bài 4: References và scripts"
+seoTitle: Dùng references và scripts trong Agent Skills
+description: "Tách skill dài thành references, giao phần máy móc cho script, và viết script để agent chạy được: không hỏi lại, lỗi rõ ràng."
+icon: FolderTree
+---
+
+Skill lớn dần thì tách theo hai hướng: chữ ít dùng vào `references/`, việc máy móc vào `scripts/`.
+
+<Files>
+  <Folder name="add-migration" defaultOpen>
+    <File name="SKILL.md" />
+    <Folder name="references" defaultOpen>
+      <File name="large-tables.md" />
+    </Folder>
+    <Folder name="scripts" defaultOpen>
+      <File name="CheckMigrations.java" />
+    </Folder>
+    <Folder name="evals" defaultOpen>
+      <File name="evals.json" />
+      <File name="triggers.json" />
+    </Folder>
+  </Folder>
+</Files>
+
+## References
+
+Tách ra khi nội dung chỉ cần cho một số trường hợp. Trong ví dụ, cách đổi bảng lớn chỉ cần khi thêm index, ràng buộc hoặc `NOT NULL`:
+
+<include cwd lang="md">projects/agent-skills-migration/add-migration/references/large-tables.md</include>
+
+Hai điều hay bị quên:
+
+- **Nói rõ khi nào đọc.** "Xem thêm references" thì agent hoặc đọc hết, hoặc không đọc gì.
+- **Chỉ một tầng.** `SKILL.md` trỏ tới file phụ, file phụ không trỏ tiếp. Bẫy nguy hiểm thì để ở `SKILL.md`.
+
+## Scripts
+
+Dùng script khi câu trả lời là đúng hoặc sai, và lần nào cũng phải tính như nhau. "Số phiên bản kế tiếp là mấy", "có ai sửa file cũ không" thì code trả lời chắc hơn model.
+
+`CheckMigrations.java` kiểm bốn thứ: tên file, phiên bản trùng, migration cũ bị sửa, và `CONCURRENTLY` lẫn với câu lệnh cần transaction. JDK chạy thẳng được một file `.java`, nên người dùng dự án này không phải cài thêm gì.
+
+```text
+$ java scripts/CheckMigrations.java --base main
+PROBLEM V1__create_library_tables.sql: already in main, so it must not change. Add a new migration.
+PROBLEM V2__b.sql: same version as V2__a.sql
+Next free version: V3
+```
+
+Agent chạy script, đọc kết quả, sửa, rồi chạy lại cho tới khi đạt. Nội dung script không chiếm context, chỉ kết quả mới chiếm.
+
+## Script cho agent dùng
+
+| Nên | Vì sao |
+|---|---|
+| Nhận mọi thứ qua tham số | Agent không trả lời được câu hỏi tương tác |
+| Có `--help` ngắn | Đó là cách agent học dùng script |
+| Lỗi nói phải làm gì tiếp | "Pass the right branch with --base" giúp được hơn "error 128" |
+| Mã thoát khác nhau | Phân biệt có vấn đề với chưa chạy được |
+| In ít | Nghìn dòng log sẽ lấp đầy context |
+| Lệnh phá hủy phải có cờ xác nhận | Chạy nhầm thì chưa mất gì |
+
+Script cũng là code: thử với đầu vào đúng, đầu vào sai và thiếu file trước khi đưa cho đội.
+
+<Solution title="Xem CheckMigrations.java">
+
+<include cwd lang="java">projects/agent-skills-migration/add-migration/scripts/CheckMigrations.java</include>
+</Solution>
+
+<Exercise title="Chữ, file phụ hay script?">
+Skill review pull request cần bốn phần dưới đây. Đặt mỗi phần ở đâu?
+
+1. Kiểm tra pull request có quá 400 dòng thay đổi không.
+2. Thứ tự đọc: test, migration, rồi logic.
+3. Danh sách 40 lỗi bảo mật cần xem khi có thay đổi ở phần đăng nhập.
+4. Đánh giá tên hàm có dễ hiểu không.
+
+<Solution>
+
+1. Script: đếm là việc của code.
+2. `SKILL.md`: ngắn và lần nào cũng dùng.
+3. `references/`: dài, và chỉ cần khi đụng tới đăng nhập. `SKILL.md` nêu điều kiện đó.
+4. Để model tự làm. Đây là phán đoán, và có thể không cần viết gì.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Agent Skills: using scripts](https://agentskills.io/skill-creation/using-scripts)
+- [PostgreSQL 17: ALTER TABLE](https://www.postgresql.org/docs/17/sql-altertable.html), [CREATE INDEX](https://www.postgresql.org/docs/17/sql-createindex.html)
