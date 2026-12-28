@@ -1,6 +1,6 @@
 'use client';
 import { cn } from '@/lib/cn';
-import { blogRoute, docsRoute } from '@/lib/shared';
+import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
 import { findTrack, openGroups, type OpenTrack } from '@/lib/tracks';
 import type * as PageTree from 'fumadocs-core/page-tree';
 import { SidebarDrawerContent, SidebarDrawerOverlay, SidebarTrigger } from 'fumadocs-ui/components/sidebar/base';
@@ -109,6 +109,7 @@ function TrackSwitcher({ current }: { current: OpenTrack | undefined }) {
             <SwitchLink key={track.id} href={track.href} active={track.id === current?.id}>{track.title}</SwitchLink>
           ))}
           <SwitchLink href={blogRoute} active={false}>Blog</SwitchLink>
+          <SwitchLink href={newsRoute} active={false}>Tin tức</SwitchLink>
         </div>
       )}
     </div>

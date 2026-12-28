@@ -1,6 +1,7 @@
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
 import { llms, loader } from 'fumadocs-core/source';
 import { blogPageSchema, getPosts } from './blog';
+import { getNewsDays, newsFileSchema } from './news';
 import { blogRoute, docsRoute } from './shared';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
@@ -32,6 +33,16 @@ const blogFiles = blog.toFumadocsSource().files.filter((file) => file.type !== '
 
 export const blogSource = loader({ files: blogFiles }, { baseUrl: blogRoute });
 export const blogPosts = getPosts(blogSource.getPages());
+
+// Data instead of MDX: the text comes from the web, so it must not be able to run code.
+const news = defineCollections({
+  type: 'meta',
+  dir: 'content/news',
+  files: ['*.yaml'],
+  schema: newsFileSchema,
+});
+
+export const newsDays = getNewsDays(news.entries.map(({ info, items }) => ({ path: info.path, items })));
 
 export const docsLlms = llms(source, {
   renderPage: async (page) => `# ${page.data.title} (${page.url})
