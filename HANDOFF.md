@@ -28,7 +28,7 @@ Site học backend theo từng mảng, làm bằng Fumadocs. Tên cũ là Spring
 | Đường dẫn | `/docs/<mảng>/...`. Link cũ `/docs/fresher...` và `/docs/setup` chuyển hướng 308 trong `next.config.mjs` |
 | Bài trùng chủ đề | Bài Docker, Kubernetes, SLO của Spring Boot ở nguyên chỗ và dạy phần riêng của Spring. Mảng mới dạy bản thân công cụ, hai bên liên kết với nhau |
 | Mảng chưa có bài | Ghi "Đang soạn" ở trang chủ và lộ trình, không vào menu. Mở mảng bằng cách đặt `href` |
-| Chuyển động | Trang chủ: nền lưới gợn sóng, đường đi của request, lưới mảng hiện dần và sáng theo con trỏ, dòng thời gian bốn level. Bài học: chỉ có tia tiến độ bên trái, từ màn hình `xl`. Terminal có nút dừng, mọi chuyển động tắt theo `prefers-reduced-motion` |
+| Chuyển động | Trang chủ: đường đi của request, lưới mảng hiện dần và sáng theo con trỏ, dòng thời gian bốn level. Bài học: chỉ có tia tiến độ bên trái, từ màn hình `xl`. Terminal có nút dừng, mọi chuyển động tắt theo `prefers-reduced-motion` |
 | Aceternity UI | Dùng component miễn phí, chép vào `src/components/aceternity` và ghi nguồn ở đầu file. Giữ đen trắng, góc vuông: không dùng màu và hiệu ứng phát sáng gốc. Trang giấy phép của họ cấm phát tán lại mã nguồn, phần hỏi đáp chỉ cấm làm thư viện cạnh tranh; chủ dự án biết và chọn dùng |
 | Thứ tự viết | Khung trước, rồi Node.js, sau đó từng mảng một, duyệt xong mới sang mảng kế |
 | Kiểm chứng Linux, Docker, Nginx, Kubernetes | Chạy thật trên máy của chủ dự án, đã cài Docker |
@@ -38,7 +38,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 ## 3. Đã xong
 
-- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LevelTimeline` (`src/components/home`), trang Lộ trình có `Roadmap`, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), lưới và terminal ở đầu trang chia theo đúng hai đường đó nên không dùng khung nghiêng, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LevelTimeline` (`src/components/home`), trang Lộ trình có `Roadmap`, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Đầu trang để nền trống, chỉ có hai dải gạch chéo (`.hatch`) ở lề: lưới gợn sóng và terminal nghiêng đã thử rồi bỏ vì rối, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
 - **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Component diagram** `<Uml>` trong `src/components/uml`.

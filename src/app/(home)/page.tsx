@@ -1,4 +1,3 @@
-import { BackgroundRippleEffect } from '@/components/aceternity/background-ripple-effect';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { LevelTimeline } from '@/components/home/level-timeline';
 import { RequestDemo } from '@/components/home/request-demo';
@@ -11,19 +10,14 @@ export default function HomePage() {
     <main className="relative w-full">
       <div aria-hidden className={cn(COLUMN, 'pointer-events-none absolute inset-0 border-x')} />
       <section className="border-b">
-        {/* The ratio keeps the cells whole: 8 rows of 6, 12 or 18. Clicks beside the text reach the cells behind it. */}
-        <div
-          className={cn(
-            COLUMN,
-            COLUMN_PADDING,
-            'pointer-events-none relative isolate flex aspect-[6/8] flex-col justify-center py-10 *:pointer-events-auto md:aspect-[12/8] lg:aspect-[18/8]',
-          )}
-        >
-          <BackgroundRippleEffect className="-z-10 mask-[radial-gradient(ellipse_60%_65%_at_center,rgb(0_0_0/0.1)_45%,#000)]" />
+        <div className={cn(COLUMN, COLUMN_PADDING, 'relative py-16 md:py-28')}>
+          {/* The hatching fills the padding of the column, so phones have no room for it. */}
+          <div aria-hidden className="hatch absolute inset-y-0 start-px w-10 border-e max-md:hidden" />
+          <div aria-hidden className="hatch absolute inset-y-0 end-px w-10 border-s max-md:hidden" />
           <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
             Học backend theo từng mảng, từ nền tảng tới vận hành
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-center text-pretty text-fd-muted-foreground md:text-lg">
+          <p className="mx-auto mt-6 max-w-xl text-center lg:max-w-2xl text-pretty text-fd-muted-foreground md:text-lg">
             Hiểu một request đi qua những đâu, rồi học kỹ từng chặng. Mỗi bài có diagram, code đã được test, bài thực hành và lời giải.
           </p>
           <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 text-sm font-medium">
