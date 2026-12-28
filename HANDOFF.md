@@ -92,9 +92,9 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 ## 5. Việc tiếp theo, theo thứ tự
 
 1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/spring-training`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (đã thử bằng `promtool`, xem mục 4).
-2. Khung Backend Academy (tên lúc đó) đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, chưa đẩy lên GitHub. Đẩy `main` là đưa site mới ra production trên Vercel.
-3. Chặng 1 của Enter SWE đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, chưa đẩy lên GitHub. Việc còn lại: đẩy `main`, đổi tên repo GitHub và dự án Vercel sang `enter-swe`, rồi sửa `repositoryUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
-4. Chặng 2: trang tin tức đã merge vào `main` ở máy ngày 2026-12-28, chưa đẩy lên GitHub. Còn lại, theo thứ tự: đẩy `main` (lịch chạy lấy nhánh từ `origin/main`), cài `gh` và để chủ dự án đăng nhập, rồi tạo lịch 8 giờ sáng trong app Claude gọi skill `daily-news`.
+2. Khung Backend Academy (tên lúc đó) đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Đẩy `main` là đưa site mới ra production trên Vercel.
+3. Chặng 1 của Enter SWE đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Việc còn lại: đổi tên repo GitHub và dự án Vercel sang `enter-swe`, rồi sửa `repositoryUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
+4. Chặng 2: trang tin tức đã merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Còn lại, theo thứ tự: cài `gh` và để chủ dự án đăng nhập, rồi tạo lịch 8 giờ sáng trong app Claude gọi skill `daily-news`.
 5. Viết mảng Agent Skills và AI Agent.
 6. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
 
