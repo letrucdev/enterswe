@@ -1,0 +1,108 @@
+---
+title: Sequence
+seoTitle: Sequence diagram của hệ thống đấu giá
+description: "Sequence diagram của dự án đấu giá: hai người trả cùng một giá, trả giá lúc phiên đang đóng, tiền về hai lần, giá mới tới mọi server."
+icon: ArrowRightLeft
+---
+
+## AC-01 Hai người trả cùng một giá
+
+<Uml kind="sequence" title="AC-01 Cùng trả 510.000" caption="Người đến sau đợi khóa, rồi thấy giá đã đổi." code={`
+control a "Lượt của A"
+control b "Lượt của B"
+db pg "PostgreSQL"
+a -> pg : SELECT phiên 12 FOR UPDATE
+b -> pg : SELECT phiên 12 FOR UPDATE
+note b,pg : B đợi khóa của A
+a -> pg : giá 510.000, lượt trả giá, outbox
+a -> pg : COMMIT
+pg --> b : phiên 12, giá 510.000
+b ->> b : cần ít nhất 520.000
+b -> pg : ROLLBACK
+`} />
+
+A nhận 201. B nhận 409 `BID_TOO_LOW` kèm `minimumNextBid`.
+
+## AC-10 Trả giá đúng lúc đóng phiên
+
+<Uml kind="sequence" title="AC-10 Ai có khóa trước" caption="Cả hai hỏi giờ sau khi đã có khóa, nên không thể cùng thắng." code={`
+control job "Job đóng phiên"
+control b "Lượt trả giá"
+db pg "PostgreSQL"
+alt lượt trả giá có khóa trước
+b -> pg : khóa, còn 5 ms
+b -> pg : nhận, dời giờ thêm 2 phút, COMMIT
+job -> pg : khóa
+job ->> job : chưa tới giờ, ngủ tiếp
+else job có khóa trước
+job -> pg : khóa, đã hết giờ
+job -> pg : đóng phiên, tạo quyền mua, COMMIT
+b -> pg : khóa
+b ->> b : AUCTION_NOT_OPEN
+end
+`} />
+
+Còn 5 ms mà job đã chạy? Job thức dậy, thấy chưa tới giờ và cũng ngủ tiếp. Đồng hồ của Redis hay của server lệch một chút vì vậy không sao.
+
+## AC-17 và AC-18 Tiền về
+
+<Uml kind="sequence" title="Thông báo thanh toán" caption="Ba lớp chặn: mã thông báo, trạng thái khoản thanh toán, và trạng thái của quyền mua." code={`
+participant g "Cổng thanh toán"
+control p "Payments"
+control o "Offers"
+db pg "PostgreSQL"
+g -> p : thông báo n-1, có chữ ký
+p -> pg : khóa phiên
+p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
+opt đã có n-1
+p --> g : 204, không làm gì thêm
+end
+p -> pg : CREATED thành SUCCEEDED
+p -> o : paid
+alt quyền mua còn mở
+o -> pg : PAID, SOLD, cọc APPLIED
+else đã quá hạn
+p -> pg : INSERT refund
+end
+p -> pg : COMMIT
+p --> g : 204
+`} />
+
+Thông báo lặp vẫn nhận 204. Trả lỗi thì cổng thanh toán sẽ gửi mãi.
+
+## AC-20 Hoàn tiền
+
+<Uml kind="sequence" title="Một lần thử hoàn tiền" caption="Nhận việc trước, gọi sau. Tắt ở giữa thì lần sau gọi lại với cùng khóa." code={`
+control r "Refunds"
+db pg "PostgreSQL"
+participant g "Cổng thanh toán"
+r -> pg : UPDATE attempts + 1, giờ thử kế tiếp
+pg --> r : 1 dòng, việc này của mình
+r -> g : hoàn, Idempotency-Key theo khoản hoàn
+alt hoàn được
+g --> r : 200
+r -> pg : khóa phiên, SUCCEEDED, tin báo
+else lỗi
+g --> r : lỗi hoặc hết giờ
+r ->> r : ngủ tới giờ thử kế tiếp
+end
+`} />
+
+## AC-22 Giá mới tới mọi người xem
+
+<Uml kind="sequence" title="Từ commit tới màn hình" caption="Trả lời cho C không đợi bất kỳ bước nào ở sau." code={`
+actor c "C"
+control s2 "Server 2"
+participant k "Kafka"
+control s1 "Server 1"
+participant r "Redis"
+actor a "A"
+c -> s2 : POST /bids
+s2 ->> s2 : COMMIT giá và outbox
+s2 --> c : 201
+s2 ->> k : relay gửi trạng thái
+k ->> s2 : giao cho một server
+s2 ->> r : phát vào phòng auction:12
+r ->> s1 : cùng tin
+s1 ->> a : auction, 510.000
+`} />

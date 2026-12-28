@@ -1,0 +1,98 @@
+---
+title: "Bài 6: Cache với Redis"
+seoTitle: "Cache-aside với Redis trong NestJS và ioredis"
+description: "Cache-aside với Redis trong Node.js: hạn dùng, xóa khi dữ liệu đổi, chống dồn request, nhớ cả câu trả lời không có, và sống khi Redis ngừng."
+icon: Zap
+---
+
+## Lý thuyết
+
+**Cache** giữ lại một câu trả lời để khỏi tính lại. Cái giá: bản lưu có thể **cũ**. Vì vậy câu hỏi đầu tiên không phải "cache bằng gì" mà là "cũ bao lâu thì được".
+
+| Dữ liệu | Cũ được bao lâu |
+|---|---|
+| Giờ mở cửa của quán | Mười phút |
+| Trang chi tiết phiên đấu giá | Vài giây |
+| Mức giá để **quyết định** lượt trả giá có được nhận không | Không được cũ |
+
+Dòng cuối là quy tắc của cả dự án: cache để **hiện**, database để **quyết định**.
+
+Đừng thêm cache khi chưa đo. Tìm một dòng theo khóa chính vốn đã rất nhanh. Cache đáng giá khi câu truy vấn nặng, hoặc khi rất nhiều người cùng đọc một thứ.
+
+## Cơ chế hoạt động
+
+Cách phổ biến nhất là **cache-aside**: ứng dụng tự hỏi cache, thiếu thì hỏi database rồi ghi vào cache.
+
+<Uml kind="activity" title="Đọc qua cache" caption="Nhánh Redis lỗi đi thẳng tới database. Ứng dụng chậm hơn, không hỏng." code={`
+dir TB
+start s
+action get "GET auction:12"
+decision hit "Redis trả lời?"
+action db "Đọc PostgreSQL"
+action set "SET, hạn 5 giây"
+end e
+s -> get
+get -> hit
+hit -> e : có
+hit -> db : không có, hoặc Redis lỗi
+db -> set
+set -> e
+`} />
+
+Khi dữ liệu đổi, **xóa** bản lưu, đừng ghi đè. Hai lần sửa cùng lúc có thể ghi đè ngược thứ tự, còn xóa hai lần thì vẫn là xóa.
+
+Xóa vẫn chưa đủ. Một request đọc dòng cũ, đang trên đường ghi vào cache thì dòng bị sửa và cache bị xóa, sau đó nó mới ghi bản cũ vào. Hạn dùng ngắn giới hạn việc này: bản cũ chỉ sống thêm 5 giây.
+
+**Cache stampede** là khi một bản lưu được đọc nhiều vừa hết hạn, và hàng trăm request cùng lao vào database để tính lại đúng một thứ.
+
+## Giải thích code
+
+### Đọc
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction-cache.ts#get</include>
+
+- `loading` là chỗ chống dồn. Request đầu tiên đặt vào đó một `Promise`, những request sau đợi chung `Promise` đó. Node.js chạy một luồng nên không cần khóa: giữa `get` và `set` của `Map` không ai chen vào được.
+- Cách này gộp trong **một** server. Mười server thì tối đa mười câu truy vấn, như vậy là đủ.
+- `orElse` bắt lỗi của Redis và trả về giá trị thay thế.
+
+### Redis ngừng
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/redis/redis.module.ts#clients</include>
+
+Mặc định `ioredis` giữ lệnh trong hàng đợi và đợi Redis trở lại. Với cache, đó là điều tệ nhất: request của người dùng treo theo. Ba tùy chọn trên làm cho lệnh thất bại **ngay**.
+
+`on('error')` không phải để trang trí. Trong Node.js, một `EventEmitter` phát `error` mà không ai nghe thì dừng cả tiến trình.
+
+### Xóa sau khi commit
+
+`LockedAuctions.change` gọi `cache.drop(id)` **sau** transaction. Xóa trước khi commit thì một request chen vào giữa sẽ đọc dòng chưa đổi và ghi nó lại vào cache.
+
+## Thực hành
+
+<Exercise title="Giờ mở cửa">
+Trang chủ của chuỗi quán hỏi giờ mở cửa của chi nhánh ở mỗi lượt xem. Viết `OpeningHours`:
+
+- `find(branchId)` trả về giờ mở cửa, hoặc `null` nếu không có chi nhánh đó. Nhớ trong 10 phút.
+- Có robot dò các mã chi nhánh không tồn tại. Những câu hỏi đó cũng không được tới database mỗi lần, nhưng chi nhánh mới mở thì phải hiện ra trong vòng 30 giây.
+- `change(branchId, hours)` có hiệu lực ngay.
+- Redis ngừng thì vẫn trả lời được.
+
+<Hint title="Gợi ý 1">Redis trả về `null` khi không có khóa. Làm sao phân biệt "chưa hỏi bao giờ" với "đã hỏi, và không có"?</Hint>
+<Hint title="Gợi ý 2">Lưu câu trả lời dưới dạng JSON. Chuỗi `"null"` khác với giá trị `null`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/opening-hours/opening-hours.ts</include>
+
+Nhớ cả câu trả lời "không có" gọi là **negative caching**. Hạn của nó ngắn hơn nhiều, vì "không có" dễ trở thành sai hơn.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/opening-hours.test.ts</include>
+
+Test đếm số lần gọi database, không đo thời gian. Đo thời gian thì lúc xanh lúc đỏ tùy máy.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Redis: Key expiration](https://redis.io/docs/latest/develop/using-commands/keyspace/)
+- [ioredis](https://github.com/redis/ioredis#readme)
+- [NestJS: Caching](https://docs.nestjs.com/data/caching)
+- [Node.js: Error events](https://nodejs.org/api/events.html#error-events)

@@ -1,0 +1,103 @@
+---
+title: "Bài 3: DDD cơ bản"
+seoTitle: "DDD cơ bản với TypeScript: aggregate, value object"
+description: "Domain-Driven Design ở mức vừa đủ với TypeScript: ngôn ngữ chung, entity, value object, aggregate và nơi đặt quy tắc nghiệp vụ."
+icon: Shapes
+---
+
+## Lý thuyết
+
+**Domain-Driven Design (DDD)** đặt nghiệp vụ vào giữa, công nghệ ở quanh. Bài này lấy bốn khái niệm dùng được ngay:
+
+| Khái niệm | Nghĩa | Trong dự án |
+|---|---|---|
+| Ngôn ngữ chung | Người làm nghiệp vụ và code gọi một thứ bằng một tên | Bảng thuật ngữ trong đặc tả |
+| Entity | Có danh tính, thay đổi theo thời gian | `Auction` |
+| Value object | Không có danh tính, không đổi, bằng nhau khi giá trị bằng nhau | Một khoảng thời gian |
+| Aggregate | Cụm dữ liệu phải đúng cùng nhau, chỉ sửa qua một cửa | Phiên đấu giá và giá hiện tại của nó |
+
+Dấu hiệu bạn cần nó: quy tắc "giá mới phải cao hơn giá cũ một bước" nằm ở ba service khác nhau, và một chỗ đã quên.
+
+Dấu hiệu bạn **không** cần: phần đó chỉ đọc vào rồi ghi ra. Bảng `notice` của dự án không có quy tắc nào, nên entity của nó chỉ là các cột.
+
+## Cơ chế hoạt động
+
+Aggregate trả lời câu hỏi: **khi khóa một thứ để sửa, phải khóa bao nhiêu là đủ?**
+
+<Uml kind="class" title="Phiên đấu giá là một cửa" caption="Service lo transaction và lưu trữ. Quy tắc nằm trong Auction." code={`
+dir LR
+class svc "BiddingService" <<service>>
+| + place(caller, bid)
+class locked "LockedAuctions" <<service>>
+| + change(id, work)
+class auction "Auction" <<aggregate root>>
+| - currentPrice : number
+| - endsAt : Date
+| - status : AuctionStatus
+| ---
+| + requireBiddingOpen(bidderId, now)
+| + accept(bidder, amount, now)
+| + close(now)
+class bid "Bid" <<entity>>
+| - amount : number
+svc -> locked : mở
+locked -> auction : khóa dòng
+svc -> auction : accept
+svc -> bid : ghi thêm
+`} />
+
+`Bid` thuộc về phiên nhưng `Auction` không chứa mảng `bids`. Một phiên có thể có hàng nghìn lượt, và để nhận lượt mới chỉ cần biết giá hiện tại. Aggregate nên **nhỏ nhất** mà vẫn giữ được quy tắc.
+
+Các aggregate khác nhau trỏ tới nhau bằng mã số, không bằng object. `Bid` có `auctionId`, không có `auction`.
+
+## Giải thích code
+
+### Quy tắc nằm trong entity
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction.entity.ts#bid</include>
+
+- Tên method là lời của nghiệp vụ: `accept`, `close`, `giveUp`. Không có `setStatus`.
+- `now` là tham số. Entity không tự hỏi giờ, nên unit test thử được đúng ranh giới 2 phút mà không cần database.
+- Lỗi mang theo `minimumNextBid`, để người dùng biết phải trả bao nhiêu mà không cần hỏi lại.
+- `extend` là `private`: gia hạn không phải việc ai cũng gọi được, nó là hệ quả của một lượt trả giá hợp lệ.
+
+Service còn lại phần điều phối, đọc như một kịch bản:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/bidding/bidding.service.ts#place</include>
+
+### Một điểm nhượng bộ
+
+Trong TypeScript, các cột của entity TypeORM vẫn là thuộc tính công khai, nên không gì cản ai đó viết `auction.status = 'SOLD'`. DDD thuần sẽ tách class nghiệp vụ khỏi class lưu trữ. Dự án không tách: đổi lại một lớp chuyển đổi cho mỗi entity thì chưa đáng. Lời giải bài tập dưới đây không có database, nên giữ được trọn vẹn.
+
+## Thực hành
+
+<Exercise title="Đặt bàn">
+Viết class `Reservation` không dùng database, không dùng NestJS:
+
+- Số khách không quá số ghế. Giờ bắt đầu phải ở tương lai. Mỗi lượt giữ bàn 90 phút.
+- Khách hủy được tới đúng 2 giờ trước giờ bắt đầu.
+- Khách ngồi vào bàn được sớm nhất 15 phút trước giờ. Quá giờ 15 phút mà chưa tới thì bàn được nhường cho người khác.
+- `blocks(period)` cho biết đơn này có chiếm bàn trong khoảng đó không. Đơn đã hủy thì không.
+
+Không ai bên ngoài đổi được trạng thái, trừ khi gọi đúng method.
+
+<Hint title="Gợi ý 1">Khoảng thời gian là một value object. Hai khoảng chồng nhau khi khoảng này bắt đầu trước khi khoảng kia kết thúc, và ngược lại.</Hint>
+<Hint title="Gợi ý 2">Constructor `private` cùng một method `static book(...)` thì không ai tạo được một đơn đặt bàn phạm luật.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/reservation/period.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/reservation/reservation.ts</include>
+
+`status` chỉ có getter. TypeScript báo lỗi khi gán từ bên ngoài.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/reservation.test.ts</include>
+
+Test thử hai phía của mỗi ranh giới: 17:00 hủy được, 17:01 thì không. Đổi `<` thành `<=` trong code là có test đỏ ngay.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Eric Evans: DDD Reference](https://www.domainlanguage.com/ddd/reference/)
+- [Martin Fowler: DDD Aggregate](https://martinfowler.com/bliki/DDD_Aggregate.html)
+- [Martin Fowler: Value Object](https://martinfowler.com/bliki/ValueObject.html)

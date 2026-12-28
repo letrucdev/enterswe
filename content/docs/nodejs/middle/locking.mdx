@@ -1,0 +1,108 @@
+---
+title: "Bài 8: Khóa và isolation"
+seoTitle: "Khóa dòng và isolation level với PostgreSQL, TypeORM"
+description: "Isolation level của PostgreSQL trong Node.js: vì sao FOR UPDATE vẫn đọc số cũ, giờ hỏi trước khi có khóa thì sai, và write skew."
+icon: Lock
+---
+
+## Lý thuyết
+
+[Bài 6 Junior](/docs/nodejs/junior/concurrency) so sánh bốn cách chống ghi đè. Bài này đi vào chỗ mà khóa rồi **vẫn sai**.
+
+**Isolation level** quyết định một transaction thấy gì từ các transaction khác:
+
+| Mức | Mỗi câu lệnh thấy | Chưa chặn |
+|---|---|---|
+| `READ COMMITTED`, mặc định | Những gì đã commit **trước khi câu đó bắt đầu** | Đọc hai lần ra hai kết quả, write skew |
+| `REPEATABLE READ` | Những gì đã commit trước câu đầu tiên của transaction | Write skew |
+| `SERIALIZABLE` | Như trên, và kết quả phải giống như chạy lần lượt | Không còn gì, nhưng bạn phải thử lại khi bị hủy |
+
+**Write skew** là khi hai transaction cùng đọc một điều kiện, rồi mỗi bên sửa một dòng **khác nhau**. Không ai đè ai, mà kết quả vẫn phạm luật.
+
+## Cơ chế hoạt động
+
+### Khóa rồi mà vẫn đọc số cũ
+
+Câu này trông rất an toàn: khóa phiên và lấy giá cao nhất trong một lần.
+
+```sql
+SELECT a.id, (SELECT max(amount) FROM bid WHERE auction_id = a.id)
+FROM auction a WHERE a.id = 12 FOR UPDATE;
+```
+
+Chúng tôi cho 30 người cùng trả giá, mỗi người đọc giá cao nhất rồi trả thêm một bước. Đúng ra phải có 30 mức giá khác nhau. Kết quả chỉ có **4**.
+
+<Uml kind="sequence" title="Một câu lệnh, một thời điểm" caption="B được khóa sau khi A commit, nhưng câu lệnh của B đã chốt những gì nó thấy từ trước khi đợi." code={`
+control a "Lượt của A"
+control b "Lượt của B"
+db pg "PostgreSQL"
+a -> pg : FOR UPDATE, max = 500
+b -> pg : FOR UPDATE, max
+note b,pg : B đã chụp lại dữ liệu, rồi mới đợi
+a -> pg : INSERT 510, COMMIT
+pg --> b : có khóa, max = 500
+note b : số cũ
+`} />
+
+Khi có khóa, PostgreSQL chỉ đọc lại **chính dòng vừa khóa**. Bảng `bid` trong câu con vẫn theo bản chụp cũ. Tách làm hai câu, khóa trước rồi mới đọc, thì câu thứ hai có bản chụp mới, và ra đủ 30.
+
+Quy tắc: **khóa bằng một câu riêng, rồi mới hỏi mọi thứ khác**.
+
+## Giải thích code
+
+### Một cửa duy nhất
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/locked-auctions.ts#change</include>
+
+- Trả giá, đóng phiên, tiền về và hủy phiên đều đi qua hàm này, nên chúng lần lượt với nhau.
+- Mọi việc khóa phiên **đầu tiên**. Ai cũng lấy khóa theo cùng thứ tự thì không có deadlock.
+- Giá hiện tại nằm ngay trên dòng `auction`, nên đọc nó là đọc chính dòng vừa khóa.
+- Gọi cổng thanh toán không bao giờ nằm trong `work`. Một service ngoài chậm 3 giây sẽ giữ khóa 3 giây.
+
+### Hỏi giờ sau khi có khóa
+
+Phiên đóng lúc 20:00:00. Một lượt tới lúc 19:59:59, đợi khóa, và tới lượt lúc 20:00:01. Nhận hay không?
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/common/clock.ts#clock</include>
+
+Trong PostgreSQL, `now()` là giờ **bắt đầu transaction**, đứng yên suốt transaction. Dùng nó thì lượt trên được nhận dù phiên đã hết giờ. `clock_timestamp()` là giờ thật lúc hỏi.
+
+Test giữ khóa cho tới khi phiên hết giờ rồi mới thả:
+
+<include cwd lang="ts">projects/node-middle-auction-api/test/integration/closing-time.test.ts#waited</include>
+
+Chúng tôi đã thử đổi `clock_timestamp()` thành `now()`: trong cả file test về giờ đóng, chỉ riêng test này đỏ. Bốn test còn lại, kể cả test cho lượt trả giá và việc đóng phiên chạy cùng lúc, vẫn xanh. Lỗi loại này không tự lộ ra, phải dựng đúng tình huống.
+
+## Thực hành
+
+<Exercise title="Ai cũng muốn nghỉ">
+Mỗi ca của quán phải còn ít nhất một người. Lan và Minh cùng trong ca Chủ nhật, và cùng bấm "Xin nghỉ" một lúc. Bảng `shift_member` có khóa chính `(day, barista)`.
+
+Viết `leave(day, barista)`:
+
+- Người không có trong ca nhận 404. Người cuối cùng nhận 409.
+- Khi hai người bấm cùng lúc, đúng một người được nghỉ, và người kia nhận thông báo rõ ràng, không phải lỗi 500.
+
+<Hint title="Gợi ý 1">Lan xóa dòng của Lan, Minh xóa dòng của Minh. Khóa dòng mình xóa thì có chặn được người kia không?</Hint>
+<Hint title="Gợi ý 2">Ở mức `SERIALIZABLE`, PostgreSQL hủy một bên với mã lỗi `40001`. Đó không phải lỗi của người dùng: hãy chạy lại từ đầu.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/roster/serializable.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/roster/roster.service.ts</include>
+
+- Chạy lại **cả hàm**, gồm phần đọc. Lần này Minh thấy chỉ còn mình, và nhận 409.
+- `work` có thể chạy nhiều lần, nên đừng gửi email hay gọi API trong đó.
+- Cách khác là có một bảng `shift` và khóa dòng của ca đó. Khóa hợp khi va chạm nhiều, `SERIALIZABLE` hợp khi va chạm ít và khó chỉ ra phải khóa cái gì.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/roster.test.ts</include>
+
+Đổi `SERIALIZABLE` thành `REPEATABLE READ` thì test đỏ: cả hai cùng nghỉ. Một lần chạy có thể may mắn, hai mươi ngày thì khó.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [PostgreSQL 17: Transaction isolation](https://www.postgresql.org/docs/17/transaction-iso.html)
+- [PostgreSQL 17: Explicit locking](https://www.postgresql.org/docs/17/explicit-locking.html)
+- [PostgreSQL 17: Current date/time](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)
+- [TypeORM: Transactions](https://typeorm.io/docs/advanced-topics/transactions)

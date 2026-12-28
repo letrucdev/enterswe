@@ -164,7 +164,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
        - **Trace**: `instrumentation-nestjs-core` 0.74.0 đã ghi được span trên NestJS 12, tài liệu NestJS chưa cập nhật chỗ này. Ứng dụng ESM phải chạy với `--experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./dist/otel.js`; thiếu cờ đầu thì span bị thiếu và consumer Kafka không có trace.
        - Trace đứt ở outbox vì relay gửi sự kiện ở ngoài request. Cách nối: lưu `traceparent` vào `headers` khi gọi `outbox.add`, rồi bọc `publish` của transport bằng `context.with(propagation.extract(...))`. BullMQ dùng `bullmq-otel` 2.0.2, truyền cho cả queue lẫn `@Processor`. Làm vậy thì request, job BullMQ và consumer Kafka nằm chung một trace. Các lần relay đọc outbox tạo rất nhiều trace nhỏ, cần lọc bớt.
        - Ứng dụng của dự án đã chạy trong container Linux và đăng nhập được bằng trình duyệt với Keycloak (Authorization Code, PKCE). Bộ test chưa chạy trên Linux.
-     - **Dự án `projects/node-middle-auction-api` đã xong ngày 2026-12-29, chưa có bài nào.** Đủ `spec.md`, `openapi.yaml`, `realtime.md`, `plan.md`, `tasks.md`, code, test, trang HTML, Docker và CI.
+     - **Dự án `projects/node-middle-auction-api` đã xong ngày 2026-12-29.** Đủ `spec.md`, `openapi.yaml`, `realtime.md`, `plan.md`, `tasks.md`, code, test, trang HTML, Docker và CI.
        - **Test**: 29 unit test và 61 integration test với PostgreSQL, Redis, Kafka thật. Phá thử bốn chỗ (khóa dòng phiên, giờ hỏi sau khi khóa, inbox, đăng nhập Socket.IO) thì test đều báo lỗi.
        - **Đo trên Windows**, một server, k6 và dịch vụ chung một máy: 200 lượt đọc và 50 lượt trả giá mỗi giây trong 40 giây, không request nào lỗi, p95 đọc 3,4 ms, p95 trả giá 13 ms. 1.000 người theo dõi, 40 lượt trả giá: đủ 40.000 tin, p95 31 ms.
        - **Trace** nối từ request qua SQL, outbox, Kafka tới Socket.IO, đã xem trong Tempo.
@@ -173,6 +173,11 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
        - Máy của chủ dự án có chương trình khác giữ cổng 8080 và 8081. Khi chạy thử phải đổi `PORT` và địa chỉ của client `auction-web`.
        - `kafkajs` đợi topic có sẵn mới subscribe được. Server khởi động khi Kafka ngừng vẫn nhận trả giá, consumer thử lại mỗi 5 giây.
        - Giới hạn còn lại nằm ở cuối `plan.md`. Workflow CI chưa chạy trên GitHub.
+     - **Mười bốn bài và các trang dự án đã viết xong ngày 2026-12-29** trong `content/docs/nodejs/middle`, chưa đưa lên production, đợi chủ dự án duyệt.
+       - Lời giải bài tập nằm ở `projects/node-middle-exercises` (47 test, Testcontainers). Bảng bài học và file nằm trong README của nó. Đã thử phá 14 chỗ trong lời giải: mỗi chỗ đều có test đỏ.
+       - Số đo trong bài 7 lấy từ `sql/explain.sql`, bài 14 lấy từ `event-loop/blocking.ts` và `load/` của dự án. Sửa các file đó thì đo lại rồi sửa bài.
+       - Test kế hoạch truy vấn cần dữ liệu giống thật: với ba món, PostgreSQL chọn một index khác và đọc thừa hai vạn dòng.
+       - Gọi `reset()` của `monitorEventLoopDelay` ngay trước việc cần đo thì mẫu đầu tiên bị bỏ, và việc chặn event loop không hiện ra.
      - **Các điểm đề xuất trong đặc tả, chủ dự án đã duyệt hết ngày 2026-12-29:**
        - Bước giá do người bán đặt, từ 1.000 đồng đến bằng giá khởi điểm. Giá khởi điểm là bội số của 10.000 đồng để tiền cọc 10% luôn chẵn nghìn.
        - Gia hạn thành đúng 2 phút sau lượt trả giá, tổng cộng không quá 30 phút. Không giới hạn theo số lần, vì một lượt lúc còn 1 phút 59 giây chỉ dời được 1 giây mà vẫn mất một lần.

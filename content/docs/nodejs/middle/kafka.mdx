@@ -1,0 +1,116 @@
+---
+title: "Bài 10: Kafka"
+seoTitle: "Kafka với NestJS: topic, partition, consumer group"
+description: "Dùng Kafka trong NestJS với kafkajs: topic, partition, khóa để giữ thứ tự, consumer group, message hỏng và message tới hai lần."
+icon: MessagesSquare
+---
+
+## Lý thuyết
+
+BullMQ là danh sách **việc phải làm**: làm xong thì xóa. **Kafka** là cuốn sổ ghi **điều đã xảy ra**: đọc xong vẫn còn đó, nhiều bên cùng đọc, và đọc lại được từ đầu.
+
+| Khái niệm | Nghĩa |
+|---|---|
+| Topic | Một cuốn sổ, chỉ ghi thêm vào cuối |
+| Partition | Topic được chia thành nhiều phần. **Thứ tự chỉ đúng trong một partition** |
+| Key | Cùng key thì vào cùng partition |
+| Offset | Số thứ tự trong partition, đánh dấu đã đọc tới đâu |
+| Consumer group | Nhiều server chia nhau các partition. Mỗi group đọc riêng |
+
+Dùng Kafka khi nhiều bên cần biết cùng một sự việc, hoặc khi cần giữ thứ tự ở lượng lớn. Chỉ cần chạy một việc ở nền thì BullMQ gọn hơn nhiều.
+
+<Callout title="Về thư viện kafkajs">
+NestJS dùng `kafkajs` cho Kafka. Thư viện này không có bản phát hành mới từ năm 2023. Nó vẫn gửi và nhận tốt với Kafka 4.4 trong mọi test của dự án, nhưng bạn nên biết trước khi chọn. Dự án gom mọi thứ về Kafka vào thư mục `messaging`, để đổi thư viện thì chỉ sửa một nơi.
+</Callout>
+
+## Cơ chế hoạt động
+
+<Uml kind="component" title="Hai topic, một khóa" caption="Khóa là mã phiên, nên mọi message của phiên 12 nằm trong một partition và giữ đúng thứ tự." code={`
+dir LR
+component out "Outbox"
+| key = mã phiên
+artifact st "auction-state"
+| 6 partition
+artifact ev "auction-events"
+| 6 partition
+component s1 "Server 1"
+| partition 0, 1, 2
+component s2 "Server 2"
+| partition 3, 4, 5
+out -> st
+out -> ev
+st -> s1
+st -> s2
+ev -> s1
+ev -> s2
+`} />
+
+Số partition là số server tối đa cùng chia việc trong một group. Có 6 partition thì server thứ 7 ngồi không. Tăng partition về sau làm key đổi chỗ, nên hãy chọn dư ngay từ đầu.
+
+**Kafka giao ít nhất một lần** (at-least-once). Consumer làm xong việc, chưa kịp ghi offset thì server tắt: message đó tới lần nữa. Không tránh được, nên consumer phải **chịu được message lặp**.
+
+## Giải thích code
+
+### Cấu hình
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/kafka.ts#options</include>
+
+- `idempotent` cùng `maxInFlightRequests: 1` giữ đúng thứ tự khi một lần gửi phải thử lại.
+- `fromBeginning` chỉ có tác dụng khi group chạy lần đầu. Những lần sau nó đọc tiếp từ offset đã ghi.
+- Topic được tạo trước bằng admin client, với số partition đã chọn. Để Kafka tự tạo thì bạn nhận số mặc định của nó.
+
+### Nhận
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/state.consumer.ts</include>
+
+`@Public()` cần có, vì guard toàn cục chạy cho cả message, mà Kafka thì không có người dùng nào.
+
+### Message hỏng
+
+Message sai định dạng thì đọc lại một nghìn lần vẫn sai. Nếu ném lỗi, nó tới lại mãi và **chặn mọi message phía sau** trong partition. Người ta gọi nó là poison message.
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/envelope.ts#parse</include>
+
+Lỗi tạm thời thì ngược lại: database ngừng 10 giây thì phải thử lại. Filter của dự án đẩy lỗi ra ngoài để Kafka giao lại:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/error/problem.filter.ts#not-http</include>
+
+### Kafka ngừng thì API vẫn chạy
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/start-app.ts#consumers</include>
+
+Cách viết thường gặp là `await app.startAllMicroservices()` trước `listen`. Khi đó Kafka ngừng là API không khởi động được, dù trả giá không cần tới Kafka.
+
+### Log bạn sẽ thấy
+
+- `TimeoutNegativeWarning` một lần, trên Node.js 26. Nó đến từ `kafkajs`, và chúng tôi không thấy ảnh hưởng tới message.
+- Vài dòng `ERROR` về heartbeat hoặc coordinator mỗi khi thêm hay bớt server. Các server đang chia lại partition, việc này tự xong.
+
+## Thực hành
+
+<Exercise title="Kho hạt cà phê">
+Kho tổng gửi message mỗi khi giao hạt tới quán, vào topic `bean-deliveries`: `{ messageId, bean, grams }`. Viết consumer cộng vào bảng `bean_stock`.
+
+- Một message tới ba lần, kể cả cùng lúc, chỉ được cộng một lần.
+- Message sai định dạng, hoặc loại hạt quán không dùng, thì chuyển sang topic `bean-deliveries.dead` để có người xem.
+- Database ngừng thì **không** được chuyển sang đó: message phải tới lại.
+
+<Hint title="Gợi ý 1">Ghi `messageId` vào một bảng có khóa chính, trong cùng transaction với việc cộng kho.</Hint>
+<Hint title="Gợi ý 2">Chia lỗi thành hai loại: không bao giờ thành công, và lần sau có thể được. Mặc định nên là loại thứ hai.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/beans/bean-stock.consumer.ts</include>
+
+- Loại hạt lạ làm cả transaction bị hủy, gồm cả dòng `messageId`. Sau khi thêm loại hạt đó, gửi lại message từ topic `.dead` là được cộng.
+- Gửi sang topic `.dead` mà lỗi thì lỗi đó đi ra ngoài, và message tới lại. Không có đường nào làm mất message.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/bean-stock.test.ts</include>
+
+Test gọi thẳng consumer, không qua Kafka. Test với Kafka thật nằm trong dự án, ở `outages.test.ts`.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Apache Kafka: Introduction](https://kafka.apache.org/intro)
+- [NestJS: Kafka](https://docs.nestjs.com/microservices/kafka)
+- [KafkaJS](https://kafka.js.org/docs/getting-started)

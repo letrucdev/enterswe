@@ -58,7 +58,7 @@ export const trackGroups: TrackGroup[] = [
         id: 'nodejs',
         title: 'Node.js',
         icon: Hexagon,
-        summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn. Đã có level Fresher và Junior.',
+        summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn. Đã có level Fresher, Junior và Middle.',
         href: '/docs/nodejs',
         stack: 'Express 5, NestJS 12, Node.js 26',
       },

@@ -1,0 +1,97 @@
+---
+title: "Bài 4: WebSocket với Socket.IO"
+seoTitle: "WebSocket trong NestJS với Socket.IO: gateway, room"
+description: "Đẩy dữ liệu tới trình duyệt bằng WebSocket trong NestJS: gateway, room, đăng nhập lúc kết nối và ngắt khi token hết hạn."
+icon: Radio
+---
+
+## Lý thuyết
+
+HTTP chỉ trả lời khi được hỏi. Muốn màn hình tự đổi khi giá đổi thì có ba cách:
+
+| Cách | Hoạt động | Hợp khi |
+|---|---|---|
+| Polling | Client hỏi lại mỗi vài giây | Chậm vài giây không sao, ít người xem |
+| Server-Sent Events | Một response HTTP không kết thúc, chỉ đi một chiều từ server | Chỉ cần nhận |
+| WebSocket | Một kết nối mở, hai chiều | Cần cả gửi và nhận liên tục |
+
+**WebSocket** chỉ là đường ống: nó không biết tới phòng, không tự kết nối lại. **Socket.IO** là thư viện nằm trên, thêm hai thứ đó và cách đợi câu trả lời. Client phải dùng thư viện của Socket.IO, một WebSocket thuần không nói chuyện được với nó.
+
+Dự án dùng kênh này **chỉ để theo dõi**. Trả giá vẫn là `POST`, vì REST có sẵn mã trạng thái, giới hạn tần suất và idempotency. Đừng viết lại những thứ đó trên WebSocket.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Theo dõi một phiên" caption="Vào phòng trước rồi mới đọc giá. Làm ngược lại thì lượt trả giá nằm giữa hai bước bị mất." code={`
+boundary c "Trình duyệt"
+control g "LiveGateway"
+db pg "PostgreSQL"
+c -> g : kết nối, kèm token
+g ->> g : kiểm tra token, hẹn giờ ngắt
+c -> g : watch { auctionId: 12 }
+g ->> g : vào phòng auction:12
+g -> pg : đọc giá hiện tại
+pg --> g : 500.000
+g --> c : ok, 500.000
+note g : có người trả 510.000
+g ->> c : auction, 510.000
+`} />
+
+**Room** là một nhóm kết nối có tên. Server gửi vào `auction:12`, ai ở trong phòng đó thì nhận.
+
+## Giải thích code
+
+### Đăng nhập lúc kết nối
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/live.gateway.ts#connection</include>
+
+Đây là cái bẫy lớn nhất của bài. Guard toàn cục từ [bài 1](/docs/nodejs/middle/oidc) vẫn chạy cho WebSocket, nhưng chỉ khi client **gửi một message**. Người chỉ kết nối rồi ngồi nghe không gửi gì, nên không bị kiểm tra. NestJS không chạy guard cho `handleConnection`.
+
+Vì vậy phải tự gọi `authenticateConnection`. Token sai thì nó ngắt kết nối và trả về `null`.
+
+Token còn có hạn. Một kết nối mở được nhiều giờ, còn token chỉ sống vài phút. `setTimeout` ngắt đúng lúc token hết hạn, client lấy token mới rồi kết nối lại. Nhớ hủy hẹn giờ khi client tự rời đi, nếu không server giữ lại object của những kết nối đã đóng.
+
+### Vào phòng
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/live.gateway.ts#watch</include>
+
+- `@SubscribeMessage` trả về gì thì client nhận được đúng thứ đó ở `emitWithAck`.
+- Dữ liệu từ client là `unknown`, phải kiểm tra như body của HTTP.
+- Có giới hạn số phòng. Thiếu nó, một client vào được một triệu phòng.
+- Giá đọc từ database, không lấy từ cache. Người vừa vào không nên bắt đầu bằng giá cũ.
+
+### Phía client
+
+<include cwd lang="js">projects/node-middle-auction-api/public/app.js#live</include>
+
+- `auth` là một hàm, nên mỗi lần kết nối đều xin token mới. Đặt một chuỗi cố định thì lần kết nối lại sẽ mang token đã hết hạn.
+- Sau mỗi lần kết nối lại, client phải gửi `watch` lần nữa, vì phòng gắn với kết nối, không gắn với người.
+- Mất mạng thì Socket.IO tự kết nối lại. Còn khi **server chủ động ngắt**, client đứng yên cho tới khi bạn gọi `connect()`.
+
+## Thực hành
+
+<Exercise title="Đồ uống của tôi xong chưa?">
+Khách nhìn điện thoại để biết ly của mình đã xong chưa. Viết gateway:
+
+- Kết nối không có token thì bị ngắt.
+- `follow { orderId }` trả về trạng thái hiện tại, sau đó khách nhận `order` mỗi khi trạng thái đổi.
+- Đơn của người khác trả lời `ORDER_NOT_FOUND`, và người hỏi không nhận được tin nào của đơn đó.
+
+<Hint title="Gợi ý 1">Ở dự án đấu giá, ai cũng xem được giá. Ở đây thì không, nên thứ tự các bước khác đi một chút.</Hint>
+<Hint title="Gợi ý 2">Test "không nhận được gì" rất dễ xanh giả: tin chưa kịp tới. Hãy làm cho có một câu trả lời đi sau nó trên cùng kết nối.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/pickup/pickup.gateway.ts</include>
+
+Kiểm tra chủ đơn rồi mới vào phòng, và đọc trạng thái **sau** khi vào. Hai câu truy vấn, mỗi câu có lý do của nó.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/pickup.test.ts</include>
+
+Test mở cổng thật và dùng `socket.io-client` thật. Gọi thẳng method của gateway thì nhanh hơn, nhưng không thấy được việc kết nối có bị ngắt hay không.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Gateways](https://docs.nestjs.com/websockets/gateways)
+- [Socket.IO: Rooms](https://socket.io/docs/v4/rooms/)
+- [Socket.IO: Emitting events](https://socket.io/docs/v4/emitting-events/)
+- [MDN: The WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API)

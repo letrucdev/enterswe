@@ -1,0 +1,79 @@
+---
+title: Hợp đồng API
+seoTitle: "Hợp đồng API đấu giá: REST, Socket.IO, Kafka"
+description: "Hợp đồng API của dự án đấu giá: đường dẫn REST, kênh thời gian thực bằng Socket.IO, message trên Kafka và mã lỗi."
+icon: Plug
+---
+
+Mọi đường dẫn bắt đầu bằng `/api/v1`.
+
+## Các đường dẫn
+
+| Method | Đường dẫn | Ai gọi được | Use case | Thành công |
+|---|---|---|---|---|
+| `GET` | `/auctions` | Mọi người | UC-02 | 200 |
+| `GET` | `/auctions/{id}` | Mọi người | UC-02 | 200 |
+| `GET` | `/auctions/{id}/bids` | Mọi người | UC-02 | 200 |
+| `POST` | `/auctions/{id}/bids` | Người đã đặt cọc | UC-05 | 201 |
+| `GET`, `POST` | `/auctions/{id}/deposit` | Đã đăng nhập, cọc của mình | UC-03 | 200 |
+| `GET` | `/my-auctions`, `/my-auctions/{id}` | Người bán, phiên của mình | UC-11 | 200 |
+| `POST` | `/my-auctions` | Đã đăng nhập | UC-01 | 201 |
+| `PUT` | `/my-auctions/{id}` | Người bán, phiên của mình | UC-01 | 200 |
+| `POST` | `/my-auctions/{id}/publish` | Người bán, phiên của mình | UC-01 | 200 |
+| `POST` | `/my-auctions/{id}/cancel` | Người bán, phiên của mình | UC-09 | 200 |
+| `GET` | `/offers`, `/offers/{id}` | Người mua, quyền mua của mình | UC-07 | 200 |
+| `POST` | `/offers/{id}/payment` | Người mua, quyền mua của mình | UC-07 | 200 |
+| `POST` | `/offers/{id}/decline` | Người kế tiếp | UC-08 | 200 |
+| `GET` | `/deposits`, `/refunds`, `/seller-credits`, `/notices` | Đã đăng nhập, của mình | UC-11 | 200 |
+| `POST` | `/payment-notifications` | Cổng thanh toán, kiểm tra bằng chữ ký | UC-03, UC-07 | 204 |
+| `POST` | `/admin/auctions/{id}/cancel` | Quản trị viên | UC-09 | 200 |
+| `GET` | `/admin/refunds` | Quản trị viên | UC-10 | 200 |
+| `POST` | `/admin/refunds/{id}/retry` | Quản trị viên | UC-10 | 200 |
+
+`/my-auctions` tách khỏi `/auctions` vì hai bên trả lời khác nhau cho cùng một phiên: người bán thấy bản nháp, người khác nhận 404.
+
+## Ví dụ
+
+```http title="Trả giá"
+POST /api/v1/auctions/12/bids
+Authorization: Bearer eyJhbGciOi...
+Idempotency-Key: 0b6f9a4e-5f0e-4f55-9f4e-0a4c1f6a8d21
+Content-Type: application/json
+
+{ "amount": 510000 }
+```
+
+Có người vừa trả bằng mức đó trước:
+
+```json title="409 Conflict, các trường chính"
+{
+  "status": 409,
+  "code": "BID_TOO_LOW",
+  "minimumNextBid": 520000
+}
+```
+
+## Kênh thời gian thực
+
+<include cwd>projects/node-middle-auction-api/specs/001-auctions/realtime.md</include>
+
+## Message trên Kafka
+
+Khóa của mọi message là mã phiên.
+
+| Topic | Nội dung | Ai nhận |
+|---|---|---|
+| `auction-state` | Trạng thái của phiên sau mỗi thay đổi | `live` |
+| `auction-events` | Một trong bảy sự việc dưới đây | `notice` |
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/auction-event.ts</include>
+
+Message cũng là hợp đồng như API: thêm trường thì được, đổi tên hoặc bỏ trường thì phải báo trước cho bên nhận. Lúc triển khai, server cũ và server mới cùng đọc một topic.
+
+## Mã lỗi
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/error/error-code.ts</include>
+
+## OpenAPI
+
+<include cwd lang="yaml">projects/node-middle-auction-api/specs/001-auctions/openapi.yaml</include>
