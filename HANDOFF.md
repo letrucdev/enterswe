@@ -70,6 +70,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Hình OG:** `src/components/og`, route ở `src/app/og`, dựng lúc build bằng `next/og`. Font là gói `@fontsource` bản 5, vì bản 6 chỉ còn WOFF2 mà `next/og` không đọc được. Chữ có dấu phải nằm ở một họ font riêng, nếu không thì bị lấy nhầm độ đậm.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
+- **Trang lộ trình:** `/docs`, `/docs/backend`, `/docs/frontend` trả lời câu hỏi của người mới (là gì, học theo chặng nào, chọn gì, dự án gì). Không ghi số tháng học vì nguồn chính thức không có, dùng mốc "làm được gì". Số liệu lấy từ khảo sát Stack Overflow 2026, cần cập nhật khi có bản mới. Bảng tối đa ba cột để đọc được trên điện thoại.
 - **Nội dung:** Lộ trình (2 trang), SDD (7 trang), và Spring Boot gồm giới thiệu, cài môi trường, Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
 - **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
 - **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
