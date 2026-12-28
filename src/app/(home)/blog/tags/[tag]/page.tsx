@@ -2,6 +2,7 @@ import { FilteredPosts } from '@/components/blog/filtered-posts';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { getTags } from '@/lib/blog';
 import { cn } from '@/lib/cn';
+import { createListMetadata } from '@/lib/metadata';
 import { blogPosts } from '@/lib/source';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -35,7 +36,7 @@ export function generateStaticParams() {
   return tags.map((tag) => ({ tag: tag.slug }));
 }
 
-export async function generateMetadata({ params }: PageProps<'/blog/tags/[tag]'>): Promise<Metadata> {
-  const { name } = await findTag(params);
-  return { title: `Bài về ${name}`, description: `Các bài blog có nhãn ${name}.` };
+export async function generateMetadata({ params, searchParams }: PageProps<'/blog/tags/[tag]'>): Promise<Metadata> {
+  const { name, url } = await findTag(params);
+  return createListMetadata({ title: `Bài về ${name}`, description: `Các bài blog có nhãn ${name}.`, path: url }, await searchParams);
 }

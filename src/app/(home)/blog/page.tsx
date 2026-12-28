@@ -2,13 +2,16 @@ import { FilteredPosts } from '@/components/blog/filtered-posts';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { getTags } from '@/lib/blog';
 import { cn } from '@/lib/cn';
-import { blogFeedRoute } from '@/lib/shared';
+import { createListMetadata } from '@/lib/metadata';
+import { blogFeedRoute, blogRoute } from '@/lib/shared';
 import { blogPosts } from '@/lib/source';
 import type { Metadata } from 'next';
 
 const description = 'Ghi chép về lập trình, công cụ và những gì học được khi làm dự án.';
 
-export const metadata: Metadata = { title: 'Blog', description };
+export async function generateMetadata({ searchParams }: PageProps<'/blog'>): Promise<Metadata> {
+  return createListMetadata({ title: 'Blog', description, path: blogRoute }, await searchParams);
+}
 
 export default function BlogIndex({ searchParams }: PageProps<'/blog'>) {
   return (

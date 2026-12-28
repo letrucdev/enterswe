@@ -2,7 +2,8 @@ import { formatDate, PostDate } from '@/components/blog';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { NewsCredit, NewsItems } from '@/components/news';
 import { cn } from '@/lib/cn';
-import { newsRoute } from '@/lib/shared';
+import { createMetadata } from '@/lib/metadata';
+import { getNewsImageUrl, newsRoute } from '@/lib/shared';
 import { newsDays } from '@/lib/source';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -34,6 +35,11 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: PageProps<'/news/[date]'>): Promise<Metadata> {
-  const { date, items } = await getDay(params);
-  return { title: `Tin ngày ${formatDate(date)}`, description: items.map(({ title }) => title).join('. ') };
+  const { date, items, slug, url } = await getDay(params);
+  return createMetadata({
+    title: `Tin ngày ${formatDate(date)}`,
+    description: items.map(({ title }) => title).join('. '),
+    path: url,
+    image: getNewsImageUrl(slug),
+  });
 }

@@ -1,6 +1,10 @@
 import { TracingBeam } from '@/components/aceternity/tracing-beam';
+import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
-import { getPageGithubUrl, getPageImageUrl, getPageMarkdownUrl } from '@/lib/shared';
+import { docsHome, getDocsTitle, getDocsTrail } from '@/lib/docs-trail';
+import { createMetadata } from '@/lib/metadata';
+import { appDescription, getPageGithubUrl, getPageImageUrl, getPageMarkdownUrl } from '@/lib/shared';
+import { absoluteUrl } from '@/lib/site-url';
 import { source } from '@/lib/source';
 import {
   DocsBody,
@@ -22,8 +26,18 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
   const { body: MDX, toc } = await page.data.load();
   const markdownUrl = getPageMarkdownUrl(page);
 
+  const breadcrumb = [docsHome, ...getDocsTrail(page.url), { name: page.data.title, url: page.url }].filter(({ url }) => url !== undefined);
+
   return (
     <DocsPage toc={toc} full={page.data.full} breadcrumb={{ enabled: false }}>
+      {page.url !== docsHome.url && (
+        <JsonLd
+          data={{
+            '@type': 'BreadcrumbList',
+            itemListElement: breadcrumb.map(({ name, url = '' }, index) => ({ '@type': 'ListItem', position: index + 1, name, item: absoluteUrl(url) })),
+          }}
+        />
+      )}
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       <div className="flex flex-row flex-wrap items-center gap-2 border-b pt-2 pb-6">
@@ -48,9 +62,10 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   const page = source.getPage(params.slug);
   if (!page) notFound();
 
-  return {
-    title: page.data.title,
-    description: page.data.description,
-    openGraph: { images: getPageImageUrl(page).url },
-  };
+  return createMetadata({
+    title: getDocsTitle(page.data.title, getDocsTrail(page.url)),
+    description: page.data.description ?? appDescription,
+    path: page.url,
+    image: getPageImageUrl(page).url,
+  });
 }

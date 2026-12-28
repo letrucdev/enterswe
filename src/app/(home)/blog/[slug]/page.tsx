@@ -1,9 +1,12 @@
 import { DraftMark, PostDate, PostNav, PostTags, RelatedTracks, SeriesList } from '@/components/blog';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
+import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
 import { findPost } from '@/lib/blog';
 import { cn } from '@/lib/cn';
+import { createMetadata } from '@/lib/metadata';
 import { blogAuthor, blogRoute, getPostImageUrl } from '@/lib/shared';
+import { absoluteUrl } from '@/lib/site-url';
 import { blogPosts, blogSource } from '@/lib/source';
 import { InlineTOC } from 'fumadocs-ui/components/inline-toc';
 import { TOCProvider, TOCScrollArea } from 'fumadocs-ui/components/toc';
@@ -25,6 +28,18 @@ export default async function PostPage({ params }: PageProps<'/blog/[slug]'>) {
 
   return (
     <TOCProvider toc={toc}>
+      <JsonLd
+        data={{
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description: post.description,
+          datePublished: post.date.toISOString(),
+          author: { '@type': 'Person', ...blogAuthor },
+          image: absoluteUrl(getPostImageUrl(page.slugs[0])),
+          url: absoluteUrl(post.url),
+          inLanguage: 'vi',
+        }}
+      />
       <div className={cn(COLUMN, COLUMN_PADDING, 'relative grid gap-x-12 py-14 md:py-20 lg:grid-cols-[minmax(0,1fr)_14rem]')}>
         <article className="post min-w-0 max-w-3xl space-y-8">
           <header className="space-y-4 border-b pb-8">
@@ -71,14 +86,13 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: PageProps<'/blog/[slug]'>): Promise<Metadata> {
   const { page, post } = await getPost(params);
   return {
-    title: post.title,
-    description: post.description,
+    ...createMetadata({
+      title: post.title,
+      description: post.description,
+      path: post.url,
+      image: getPostImageUrl(page.slugs[0]),
+      article: { publishedTime: post.date.toISOString(), authors: blogAuthor.url },
+    }),
     authors: blogAuthor,
-    openGraph: {
-      type: 'article',
-      publishedTime: post.date.toISOString(),
-      authors: blogAuthor.url,
-      images: getPostImageUrl(page.slugs[0]),
-    },
   };
 }
