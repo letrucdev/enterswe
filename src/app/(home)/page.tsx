@@ -1,24 +1,25 @@
-import { BackgroundRippleEffect } from '@/components/aceternity/background-ripple-effect';
-import { ContainerScroll } from '@/components/aceternity/container-scroll';
+import { CharacterField } from '@/components/home/character-field';
+import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { LevelTimeline } from '@/components/home/level-timeline';
 import { RequestDemo } from '@/components/home/request-demo';
 import { TrackGrid } from '@/components/home/track-grid';
+import { cn } from '@/lib/cn';
 import Link from 'next/link';
 
 export default function HomePage() {
   return (
-    <main className="w-full">
-      <section className="relative isolate overflow-hidden px-4 pt-16 pb-12 md:pt-24">
-        <BackgroundRippleEffect className="-z-10" />
-        {/* Clicks beside the text reach the cells behind it. */}
-        <div className="pointer-events-none mx-auto max-w-5xl *:pointer-events-auto">
+    <main className="relative w-full">
+      <div aria-hidden className={cn(COLUMN, 'pointer-events-none absolute inset-0 border-x')} />
+      <section className="border-b">
+        <div className={cn(COLUMN, COLUMN_PADDING, 'relative isolate py-16 md:py-28')}>
+          <CharacterField className="-z-10" />
           <h1 className="mx-auto max-w-4xl text-center text-4xl leading-tight font-semibold tracking-tight text-balance md:text-6xl md:leading-[1.1]">
             Học backend theo từng mảng, từ nền tảng tới vận hành
           </h1>
-          <p className="mx-auto mt-6 max-w-2xl text-center text-pretty text-fd-muted-foreground md:text-lg">
+          <p className="mx-auto mt-6 max-w-xl text-center lg:max-w-2xl text-pretty text-fd-muted-foreground md:text-lg">
             Hiểu một request đi qua những đâu, rồi học kỹ từng chặng. Mỗi bài có diagram, code đã được test, bài thực hành và lời giải.
           </p>
-          <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 font-mono text-xs uppercase">
+          <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 text-sm font-medium">
             <Link href="/docs" className="flex h-11 items-center bg-fd-primary px-5 text-fd-primary-foreground transition-opacity hover:opacity-85">
               Xem lộ trình
             </Link>
@@ -26,11 +27,11 @@ export default function HomePage() {
               Học Spring Boot
             </Link>
           </div>
-          <div className="mt-14"><ContainerScroll><RequestDemo /></ContainerScroll></div>
         </div>
+        <div className="border-t"><div className={cn(COLUMN, 'px-px')}><RequestDemo /></div></div>
       </section>
 
-      <div className="mx-auto max-w-5xl px-4 pb-20">
+      <div className={cn(COLUMN, COLUMN_PADDING, 'relative pb-20')}>
         <h2 className="mt-16 text-3xl font-semibold tracking-tight md:text-4xl">Các mảng</h2>
         <p className="mt-3 max-w-2xl text-fd-muted-foreground">Mỗi mảng có mục lục riêng. Mảng đang soạn sẽ mở khi đã có đủ bài.</p>
         <TrackGrid />

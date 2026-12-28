@@ -164,7 +164,7 @@ export function Sidebar() {
       </aside>
       <SidebarDrawerOverlay className="fixed inset-0 z-40 bg-black/60 data-[state=closed]:animate-fd-fade-out data-[state=open]:animate-fd-fade-in" />
       <SidebarDrawerContent className="fixed inset-y-0 end-0 z-40 flex w-[85%] max-w-[360px] flex-col border-s bg-fd-background data-[state=closed]:animate-fd-sidebar-out data-[state=open]:animate-fd-sidebar-in">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b ps-4 pe-2 font-mono text-sm uppercase">
+        <div className="flex h-12 shrink-0 items-center justify-between border-b ps-4 pe-2 text-sm font-semibold">
           Mục lục
           <SidebarTrigger aria-label="Đóng mục lục" className="grid size-9 place-items-center">
             <X className="size-4" />

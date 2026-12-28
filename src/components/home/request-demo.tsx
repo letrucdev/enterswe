@@ -87,9 +87,9 @@ export function RequestDemo() {
   const [ControlIcon, controlText] = ended ? [RotateCcw, 'Chạy lại'] : playing ? [Pause, 'Dừng'] : [Play, 'Chạy tiếp'];
 
   return (
-    <div className="grid border lg:grid-cols-2">
+    <div className="grid lg:grid-cols-2">
       <div className="flex min-w-0 flex-col max-lg:border-b lg:border-e">
-        <div className="flex h-11 items-center justify-between border-b ps-4 text-sm">
+        <div className="flex h-11 items-center justify-between border-b ps-4 text-sm md:ps-10">
           Terminal
           {!reduced && (
             <button
@@ -102,7 +102,7 @@ export function RequestDemo() {
             </button>
           )}
         </div>
-        <div className="flex-1 space-y-2 p-4 font-mono text-[0.8125rem] leading-6">
+        <div className="flex-1 space-y-2 p-4 md:ps-10 font-mono text-[0.8125rem] leading-6">
           <p className="break-all">
             <span className="text-fd-muted-foreground" aria-hidden>$ </span>
             <span className="sr-only">{COMMAND}</span>
