@@ -1,0 +1,8 @@
+export const SECOND_MS = 1_000;
+export const MINUTE_MS = 60 * SECOND_MS;
+export const HOUR_MS = 60 * MINUTE_MS;
+export const DAY_MS = 24 * HOUR_MS;
+
+export const plus = (instant: Date, ms: number): Date => new Date(instant.getTime() + ms);
+
+export const earlier = (a: Date, b: Date): Date => (a <= b ? a : b);
