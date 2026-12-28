@@ -1,6 +1,6 @@
 import { CardSpotlight } from '@/components/aceternity/card-spotlight';
 import { cn } from '@/lib/cn';
-import { isOpen, trackGroups } from '@/lib/tracks';
+import { trackGroups } from '@/lib/tracks';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
@@ -28,13 +28,8 @@ export function TrackGrid() {
                 </Link>
               </h3>
               <p className={cn('mt-1.5 text-sm text-pretty text-fd-muted-foreground', index < FIRST_ROW && 'lg:min-h-10')}>{group.summary}</p>
-              <ul className="mt-6 space-y-3">
-                {group.tracks.map((track) => (
-                  <li key={track.id} className={cn(!isOpen(track) && 'text-fd-muted-foreground')}>
-                    {track.title}
-                    {!isOpen(track) && <span className="sr-only"> (đang soạn)</span>}
-                  </li>
-                ))}
+              <ul className="mt-6 space-y-3 text-fd-muted-foreground">
+                {group.tracks.map((track) => <li key={track.id}>{track.title}</li>)}
               </ul>
             </div>
           </CardSpotlight>

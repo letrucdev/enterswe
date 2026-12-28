@@ -33,7 +33,7 @@ export default function HomePage() {
 
       <div className={cn(COLUMN, COLUMN_PADDING, 'relative pb-20')}>
         <h2 className="mt-16 text-3xl font-semibold tracking-tight md:text-4xl">Các mảng</h2>
-        <p className="mt-3 max-w-2xl text-fd-muted-foreground">Chọn một mảng để xem nội dung và thứ tự nên học. Phần chữ mờ đang được soạn.</p>
+        <p className="mt-3 max-w-2xl text-fd-muted-foreground">Chọn một mảng để xem nội dung và thứ tự nên học.</p>
         <TrackGrid />
 
         <h2 className="mt-24 text-3xl font-semibold tracking-tight md:text-4xl">Cách học một bài</h2>
