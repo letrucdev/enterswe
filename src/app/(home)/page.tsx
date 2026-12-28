@@ -8,8 +8,8 @@ import { TrackGrid } from '@/components/home/track-grid';
 import { cn } from '@/lib/cn';
 import Link from 'next/link';
 
-/** The name of the subject, then the fields of the site, all about as wide as the first. */
-const SUBJECTS = ['software engineering', 'backend engineering', 'frontend engineering', 'DevOps engineering', 'AI agent engineering'];
+/** The name of the subject, then the fields of the site. */
+const SUBJECTS = ['software engineering', 'backend engineering', 'frontend engineering', 'DevOps', 'AI Agent'];
 
 export default function HomePage() {
   return (
