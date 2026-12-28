@@ -1,3 +1,4 @@
+import { TracingBeam } from '@/components/aceternity/tracing-beam';
 import { getMDXComponents } from '@/components/mdx';
 import { getPageGithubUrl, getPageImageUrl, getPageMarkdownUrl } from '@/lib/shared';
 import { source } from '@/lib/source';
@@ -29,9 +30,11 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover markdownUrl={markdownUrl} githubUrl={getPageGithubUrl(page)} />
       </div>
-      <DocsBody>
-        <MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
-      </DocsBody>
+      <TracingBeam>
+        <DocsBody>
+          <MDX components={getMDXComponents({ a: createRelativeLink(source, page) })} />
+        </DocsBody>
+      </TracingBeam>
     </DocsPage>
   );
 }

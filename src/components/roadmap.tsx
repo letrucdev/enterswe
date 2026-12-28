@@ -30,12 +30,12 @@ function TrackRow({ track }: { track: Track }) {
   );
 }
 
-/** Every track by group. `reveal` fades each group in while it scrolls into view. */
-export function Roadmap({ reveal }: { reveal?: boolean }) {
+/** Every track by group. */
+export function Roadmap() {
   return (
     <div className="not-prose my-6 border">
       {trackGroups.map((group) => (
-        <div key={group.title} className={cn('grid border-b last:border-b-0 md:grid-cols-[13rem_1fr]', reveal && 'reveal')}>
+        <div key={group.title} className="grid border-b last:border-b-0 md:grid-cols-[13rem_1fr]">
           <div className="p-4 max-md:border-b md:border-e">
             <p className="font-medium">{group.title}</p>
             <p className="mt-1 text-sm text-fd-muted-foreground">{group.summary}</p>

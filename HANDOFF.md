@@ -28,7 +28,8 @@ Site học backend theo từng mảng, làm bằng Fumadocs. Tên cũ là Spring
 | Đường dẫn | `/docs/<mảng>/...`. Link cũ `/docs/fresher...` và `/docs/setup` chuyển hướng 308 trong `next.config.mjs` |
 | Bài trùng chủ đề | Bài Docker, Kubernetes, SLO của Spring Boot ở nguyên chỗ và dạy phần riêng của Spring. Mảng mới dạy bản thân công cụ, hai bên liên kết với nhau |
 | Mảng chưa có bài | Ghi "Đang soạn" ở trang chủ và lộ trình, không vào menu. Mở mảng bằng cách đặt `href` |
-| Chuyển động | Chỉ ở trang chủ: terminal, đường đi của request, phần các mảng hiện dần khi cuộn. Có nút dừng, tắt theo `prefers-reduced-motion` |
+| Chuyển động | Trang chủ: nền lưới gợn sóng, terminal dựng dậy khi cuộn, đường đi của request, lưới mảng hiện dần và sáng theo con trỏ, dòng thời gian bốn level. Bài học: chỉ có tia tiến độ bên trái, từ màn hình `xl`. Terminal có nút dừng, mọi chuyển động tắt theo `prefers-reduced-motion` |
+| Aceternity UI | Dùng component miễn phí, chép vào `src/components/aceternity` và ghi nguồn ở đầu file. Giữ đen trắng, góc vuông: không dùng màu và hiệu ứng phát sáng gốc. Trang giấy phép của họ cấm phát tán lại mã nguồn, phần hỏi đáp chỉ cấm làm thư viện cạnh tranh; chủ dự án biết và chọn dùng |
 | Thứ tự viết | Khung trước, rồi Node.js, sau đó từng mảng một, duyệt xong mới sang mảng kế |
 | Kiểm chứng Linux, Docker, Nginx, Kubernetes | Chạy thật trên máy của chủ dự án, đã cài Docker |
 | Theo dõi tiến độ học | Để sau |
@@ -37,7 +38,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 
 ## 3. Đã xong
 
-- **Khung trang:** trang chủ có `RequestDemo` và `Roadmap`, thanh trên là menu theo nhóm (`navigation-menu` của Base UI), sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
+- **Khung trang:** trang chủ có `RequestDemo`, `TrackGrid` và `LevelTimeline` (`src/components/home`), trang Lộ trình có `Roadmap`, thanh trên là menu theo nhóm (`navigation-menu` của Base UI), sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/lib/translations.ts`.
 - **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
@@ -115,6 +116,13 @@ Khi làm Senior:
 - Pact gửi thống kê sử dụng ra ngoài theo mặc định. Đã tắt bằng `pact_do_not_track`.
 - Kafka vắng mặt lúc khởi động thì `order-service` và `ticket-api` vẫn lên, nhưng mất khoảng 46 giây vì `KafkaAdmin` đợi hết hạn. Startup probe cho 120 giây nên pod không bị khởi động lại.
 - Chạy lại contract test có thể ghi lại các file trong `pacts` chỉ khác ký tự xuống dòng. Nếu `git diff` không có nội dung thì bỏ thay đổi đó.
+
+Khi thêm Aceternity UI:
+
+- Component gốc của họ không tôn trọng `prefers-reduced-motion`. Thêm `motion-reduce:` hoặc `motion-safe:` khi chép về.
+- `CardSpotlight` gốc kéo theo `three` và `@react-three/fiber`. Bản ở đây vẽ chấm bằng CSS.
+- Biến `--animate-*` có chứa biến của từng phần tử phải nằm trong `@theme inline`. Đặt trong `@theme` thì nó được tính ở gốc trang và animation không chạy.
+- `TrackGrid` xếp kín hàng với đúng danh sách mảng hiện có. Thêm mảng thì xem lại `WIDE_IDS`.
 
 ## 6. Lưu ý đã biết
 
