@@ -1,0 +1,89 @@
+---
+title: "Bài 12: Docker và CI"
+seoTitle: "Dockerfile và GitHub Actions cho ứng dụng Node.js"
+description: "Đóng gói ứng dụng NestJS thành image nhiều giai đoạn, không chạy bằng root, dừng đúng cách, và để GitHub Actions chạy test mỗi lần push."
+icon: Container
+---
+
+## Lý thuyết
+
+**Image** chứa ứng dụng cùng mọi thứ nó cần: Node.js, thư viện, code đã biên dịch. **Container** là một image đang chạy. Cùng một image chạy ở máy bạn và ở server, nên không còn chuyện "máy tôi chạy được".
+
+**CI** (continuous integration) là mỗi lần push, một máy sạch tải code về và chạy mọi test. Máy đó không có file bạn quên commit. Nó trả lời một câu: code trong Git có thật sự chạy được không?
+
+## Cơ chế hoạt động
+
+Image gồm nhiều **lớp** xếp chồng. Docker dùng lại lớp cũ khi đầu vào của nó không đổi. Một lớp đổi thì mọi lớp sau nó phải làm lại.
+
+<Uml kind="flow" title="Sửa một dòng code rồi build lại" caption="Cài thư viện là bước chậm nhất nhưng ít đổi, nên phải đứng trước code của bạn." code={`
+dir TB
+box base "node:26-alpine"
+| dùng lại
+box pkg "package.json, package-lock.json"
+| dùng lại
+box deps "npm ci"
+| dùng lại
+box src "Chép src"
+| làm lại
+box build "npm run build"
+| làm lại
+base -> pkg
+pkg -> deps
+deps -> src
+src -> build
+`} />
+
+## Giải thích code
+
+<include cwd lang="dockerfile">projects/node-junior-clinic-api/Dockerfile</include>
+
+- **Hai giai đoạn.** Giai đoạn `build` có TypeScript và thư viện phát triển. Image cuối chỉ lấy thư viện cần khi chạy và `dist`.
+- `npm ci` cài đúng phiên bản trong `package-lock.json`. `npm install` có thể đổi phiên bản, nên hai lần build cho ra hai kết quả.
+- `USER node` chuyển sang tài khoản thường, có sẵn trong image. Mặc định container chạy bằng `root`, và ai chiếm được ứng dụng thì có luôn quyền đó.
+- `CMD` gọi thẳng `node`. Đi qua `sh` hay `npm` thì `SIGTERM` có thể không tới ứng dụng, và Docker phải giết nó sau 10 giây.
+
+`.dockerignore` giữ `node_modules` và `.env` của máy bạn ở ngoài. Chép nhầm `.env` vào image là lộ bí mật cho mọi người tải được image, kể cả khi lớp sau xóa file đó.
+
+### Pipeline
+
+<include cwd lang="yaml">projects/node-junior-clinic-api/.github/workflows/ci.yml</include>
+
+- Không phải khai báo PostgreSQL. Testcontainers tự lo, giống hệt trên máy bạn.
+- `permissions: contents: read` giới hạn token của pipeline. Một thư viện bị cài mã độc cũng không sửa được repo.
+- `timeout-minutes` chặn test bị treo chạy hàng giờ.
+
+GitHub chỉ đọc `.github/workflows` ở gốc repo, nên hãy đặt dự án của bạn thành một repo riêng. Sau đó bật branch protection để không ai merge được khi pipeline đỏ.
+
+## Thực hành
+
+<Exercise title="Thử image trước khi tin nó">
+`docker build` thành công chưa nói lên image chạy được. Viết script nhận tên image của dự án phòng khám, chạy nó cùng một PostgreSQL, và thoát với mã khác 0 khi một điều sau đây sai:
+
+- Thiếu `CLINIC_JWT_SECRET` thì ứng dụng từ chối khởi động.
+- Đủ cấu hình thì `/health/ready` trả 200 trong vòng 30 giây.
+- Tiến trình không chạy bằng `root`.
+- `docker stop` làm ứng dụng thoát với mã 0.
+
+Dù đạt hay không, script không để lại container nào.
+
+<Hint title="Gợi ý 1: dọn dẹp">`trap cleanup EXIT` chạy cả khi script dừng giữa chừng.</Hint>
+<Hint title="Gợi ý 2: đợi">`curl` có `--retry` và `--retry-all-errors`, không cần tự viết vòng lặp.</Hint>
+<Solution>
+<include cwd lang="bash">projects/node-junior-exercises/smoke-test.sh</include>
+
+Chúng tôi thử nó với bốn image: bản đúng, bản chạy bằng `root`, bản khởi động được khi thiếu khóa, và bản không chuyển `SIGTERM` cho Node.js. Ba bản sau đều bị bắt.
+
+Thêm vào cuối pipeline, sau bước `docker build`:
+
+```yaml
+- run: bash smoke-test.sh clinic-api
+```
+</Solution>
+</Exercise>
+
+Xong mười hai bài, bạn đã sẵn sàng cho [dự án Đặt lịch khám](/docs/nodejs/junior/project).
+
+## Tài liệu
+
+- [Docker: Building best practices](https://docs.docker.com/build/building/best-practices/)
+- [GitHub Actions: Building and testing Node.js](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs)

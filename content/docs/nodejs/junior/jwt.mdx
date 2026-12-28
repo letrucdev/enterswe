@@ -1,0 +1,133 @@
+---
+title: "Bài 3: Đăng nhập bằng JWT"
+seoTitle: "Đăng nhập bằng JWT và refresh token trong NestJS"
+description: "Đăng nhập bằng JWT trong NestJS: token chứa gì, vì sao cần refresh token dùng một lần, và cách phát hiện token bị đánh cắp."
+icon: KeyRound
+---
+
+## Lý thuyết
+
+Gửi mật khẩu theo từng request thì mật khẩu xuất hiện khắp nơi. Thay vào đó, client đổi mật khẩu lấy một **token** có hạn dùng, rồi gửi token.
+
+**JWT** gồm ba phần, nối bằng dấu chấm:
+
+| Phần | Nội dung |
+|---|---|
+| Header | Thuật toán ký, ví dụ `HS256` |
+| Payload | Các **claim**: `sub` là ai, `iss` ai phát, `aud` phát cho ai, `exp` hết hạn lúc nào |
+| Signature | Chữ ký của hai phần trên |
+
+Payload chỉ được mã hóa Base64, **không được giấu**. Ai cầm token cũng đọc được, nên đừng đặt email hay số điện thoại vào đó. Chữ ký chỉ bảo đảm nội dung không bị sửa.
+
+**Access token** sống ngắn, thường 5 đến 15 phút, và được gửi theo từng request. **Refresh token** sống dài hơn, chỉ dùng để xin access token mới, và phải thu hồi được.
+
+**Mật khẩu** không bao giờ lưu nguyên văn. Lưu bản băm bằng một hàm cố ý chậm và tốn bộ nhớ, như scrypt hoặc Argon2, để kẻ lấy được database không dò nhanh được.
+
+## Cơ chế hoạt động
+
+Server không lưu access token. Kiểm tra chữ ký và các claim là đủ biết token thật, nên không cần tra database. Đổi lại, server không thể "xóa" một token đã phát. Vì vậy access token phải ngắn hạn.
+
+Refresh token giải quyết phần còn lại. Mỗi token chỉ dùng được **một lần**, dùng xong thì nhận cái mới:
+
+<Uml kind="sequence" title="Refresh token bị đánh cắp" caption="Token cũ xuất hiện lần thứ hai nghĩa là có hai người đang giữ nó, nên cả phiên bị hủy." code={`
+actor u "Người dùng"
+actor t "Kẻ trộm"
+control s "Server"
+db pg "refresh_token"
+note u,t : kẻ trộm chép được R1
+u -> s : đổi R1
+s -> pg : đánh dấu R1 đã dùng
+pg --> s : 1 dòng
+s --> u : access mới, R2
+t -> s : đổi R1
+s -> pg : đánh dấu R1 đã dùng
+pg --> s : 0 dòng, R1 dùng rồi
+s -> pg : hủy cả phiên
+pg --> s : xong
+s --> t : 401
+u -> s : đổi R2
+s --> u : 401, phải đăng nhập lại
+`} />
+
+Server không biết ai là kẻ trộm. Nó chỉ biết token bị lộ, nên hủy phiên của cả hai. Người dùng thật đăng nhập lại được, kẻ trộm thì không.
+
+<Callout title="Khi client là một trang web">
+JavaScript trên trang đọc được token thì một lỗi XSS cũng lấy được token. Với web cùng tên miền, cookie phiên `HttpOnly` thường an toàn hơn. `@nestjs/authentication` hỗ trợ cả hai. Dự án này dùng token vì API phục vụ nhiều loại client.
+</Callout>
+
+## Giải thích code
+
+Đừng tự viết phần tạo và kiểm tra token. Dự án dùng thư viện chính thức `@nestjs/authentication`:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/auth.module.ts</include>
+
+- `iss` và `aud` được kiểm tra cùng chữ ký. Thiếu `aud` thì token phát cho ứng dụng khác, ký cùng khóa, cũng dùng được ở đây.
+- Hai `APP_GUARD` chạy theo thứ tự khai báo: biết là ai trước, xét vai trò sau. Đảo lại thì `RolesGuard` không có `user` để xét.
+- Guard áp cho **mọi** route. Route nào mở công khai phải ghi `@Public()`, nên quên khai báo thì bị khóa chứ không bị hở.
+- `now` lấy giờ từ `Clock`, nhờ đó test tua được 15 phút hay 7 ngày.
+
+Đổi claim thành người gọi:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/jwt-auth.provider.ts</include>
+
+Đăng nhập:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/auth.service.ts</include>
+
+Email không tồn tại và mật khẩu sai nhận cùng một câu trả lời, để không ai dò được email nào có tài khoản. `findByCredentials` còn băm một mật khẩu giả khi không tìm thấy email, nên thời gian trả lời cũng không tố cáo điều đó.
+
+### Phần bạn phải viết: nơi lưu refresh token
+
+Thư viện lo quy trình, bạn lo lưu trữ. Method quan trọng nhất:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/refresh-token.store.ts#use-once</include>
+
+Tách ra `SELECT` rồi `UPDATE` thì hai lần đổi song song cùng thành công, và một token sinh ra hai phiên.
+
+Test dùng lại token cũ, rồi kiểm tra token mới cũng hỏng:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/auth.test.ts#reuse</include>
+
+Database chỉ giữ SHA-256 của token. Token là 256 bit ngẫu nhiên, không đoán được, nên không cần hàm băm chậm như mật khẩu.
+
+Thư viện có sẵn bộ test cho người viết nơi lưu trữ. Nó gọi song song các method của bạn, nên bắt được đúng lỗi vừa nêu:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/refresh-token.store.test.ts</include>
+
+<Callout title="Khóa ký token">
+Ai có khóa thì tự phát được token cho bất kỳ ai. Dự án đọc khóa từ biến môi trường, không có giá trị mặc định, và từ chối khởi động khi thiếu.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Trả thẻ khi hết ca">
+Nhân viên gọi `POST /shifts/leave` với token của mình. Từ đó token ấy phải bị từ chối ngay, không đợi hết 15 phút.
+
+- Token khác của cùng nhân viên vẫn dùng được.
+- Việc kiểm tra nằm trong bước xác thực, không rải ở từng controller.
+- Danh sách token bị thu hồi không được phình mãi.
+
+Bảng `revoked_badge (token_id, expires_at)` đã có sẵn.
+
+<Hint title="Gợi ý 1: nhận ra token">Claim `jti` là mã riêng của từng token. Thư viện tự thêm nó.</Hint>
+<Hint title="Gợi ý 2: chỗ cắm vào">`validate(claims)` được phép là `async`. Trả `null` thì request nhận 401.</Hint>
+<Hint title="Gợi ý 3: dọn dẹp">Token đã hết hạn thì bị từ chối sẵn rồi.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/badge/badge-auth.provider.ts</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/badge/revoked-badges.ts</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/badge/shift.controller.ts</include>
+
+- Mỗi request giờ tốn thêm một câu SQL. Đó là cái giá của việc thu hồi ngay. Nhiều hệ thống chấp nhận chờ access token hết hạn để khỏi trả giá này.
+- `deleteExpired` có thể chạy định kỳ, theo cách ở [bài 9](/docs/nodejs/junior/background-jobs).
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/badge.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Authentication](https://docs.nestjs.com/security/authentication)
+- [RFC 7519: JSON Web Token](https://www.rfc-editor.org/rfc/rfc7519)
+- [RFC 9700: Bảo mật OAuth 2.0, mục refresh token](https://www.rfc-editor.org/rfc/rfc9700)

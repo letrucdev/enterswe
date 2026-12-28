@@ -1,0 +1,98 @@
+---
+title: "Bài 9: Việc nền"
+seoTitle: "Cron job trong NestJS chạy an toàn trên nhiều server"
+description: "Chạy việc theo lịch trong NestJS với múi giờ đúng, và dùng PostgreSQL để hai server cùng chạy mà không làm một việc hai lần."
+icon: CalendarClock
+---
+
+## Lý thuyết
+
+Việc nền là việc không ai đứng chờ kết quả: nhắc lịch mỗi sáng, dọn dữ liệu cũ, gửi báo cáo.
+
+`@nestjs/schedule` chạy hàm theo **cron** ngay trong ứng dụng. Có hai điều phải nhớ:
+
+- **Mỗi server đều chạy.** Ba bản ứng dụng thì cron chạy ba lần, cùng một giây.
+- **Tắt là mất.** Ứng dụng khởi động lại đúng 9 giờ thì lần 9 giờ bị bỏ qua, không ai chạy bù.
+
+Vì vậy hãy viết việc nền sao cho chạy hai lần cũng không sao, và lần sau làm nốt phần lần trước bỏ sót.
+
+| Cách giữ cho việc làm một lần | Ví dụ |
+|---|---|
+| Khóa chính hoặc `UNIQUE` | Mỗi khách một phiếu mỗi năm |
+| `UPDATE` có điều kiện trạng thái | Chuyển `UNPAID` sang `EXPIRED` |
+| Nhận việc bằng `FOR UPDATE SKIP LOCKED` | Mỗi server lấy một phần khác nhau |
+
+## Cơ chế hoạt động
+
+Database là nơi duy nhất mọi server cùng nhìn thấy, nên để nó chia việc:
+
+<Uml kind="sequence" title="Hai server cùng nhắc lịch" caption="SKIP LOCKED bỏ qua dòng người khác đang giữ, thay vì đứng chờ." code={`
+control a "Server A, 09:00"
+control b "Server B, 09:00"
+db pg "appointment"
+participant ext "Service nhắn tin"
+a -> pg : nhận tối đa 50 lịch
+b -> pg : nhận tối đa 50 lịch
+pg --> a : lịch 1 tới 50, đã đánh dấu
+pg --> b : lịch 51 tới 80, đã đánh dấu
+a -> ext : gửi 1 tới 50
+b -> ext : gửi 51 tới 80
+`} />
+
+Đánh dấu trước hay gửi trước? Không có thứ tự nào hoàn hảo:
+
+| Thứ tự | Ứng dụng chết ở giữa thì |
+|---|---|
+| Đánh dấu rồi gửi | Mất một lời nhắc |
+| Gửi rồi đánh dấu | Nhắc hai lần |
+
+Đặc tả yêu cầu "chỉ một lần", nên dự án chọn cách đầu và ghi lại đánh đổi.
+
+## Giải thích code
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder-claims.ts#claim</include>
+
+- Câu `SELECT` bên trong chọn và khóa dòng, câu `UPDATE` bên ngoài đánh dấu. Tất cả là một câu lệnh, nên tự nó là một transaction.
+- `LIMIT` giữ cho mỗi lượt nhỏ. Service nhắn tin chậm thì số lời nhắc "đã nhận mà chưa gửi" không bao giờ quá 50.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder.job.ts#loop</include>
+
+- Cron ở đây có **sáu** phần, bắt đầu bằng giây. `0 0 9-18 * * *` là đầu mỗi giờ từ 9 tới 18 giờ.
+- Luôn ghi `timeZone`. Container thường chạy theo UTC, và 9 giờ UTC là 16 giờ ở Việt Nam.
+- `waitForCompletion` bỏ qua lượt mới khi lượt cũ chưa xong. Nó chỉ có tác dụng trong **một** tiến trình, không thay được khóa ở database.
+- Lời nhắc lỗi được trả lại **sau** vòng lặp. Trả lại ngay thì vòng sau nhận đúng nó, và lặp mãi khi service nhắn tin đang hỏng.
+
+Test giữ khóa một dòng, rồi kiểm tra job lấy dòng còn lại mà không đứng chờ:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/reminder.test.ts#skip-locked</include>
+
+<Callout title="Khi nào cần hàng đợi">
+Việc không được phép mất, hoặc cần chạy ngay khi có yêu cầu, thì cần hàng đợi. Phần đó thuộc level Middle.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Phiếu sinh nhật">
+Mỗi ngày lúc 8 giờ sáng theo giờ của quán, tặng một phiếu cho khách có sinh nhật hôm đó. Bảng `customer` và `birthday_coupon` đã có sẵn.
+
+- Chạy hai lần trong ngày, hoặc hai server cùng chạy, thì mỗi khách vẫn chỉ có một phiếu.
+- Năm sau khách được phiếu mới.
+- Hàm trả về số phiếu vừa tặng.
+
+<Hint title="Gợi ý 1">Khóa chính của `birthday_coupon` gồm khách và năm.</Hint>
+<Hint title="Gợi ý 2">Một câu `INSERT ... SELECT` là đủ, không cần vòng lặp.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/birthday/birthday-coupons.ts#give</include>
+
+- Không có bước "kiểm tra khách đã có phiếu chưa". Bước đó đúng khi chạy một mình và sai khi chạy song song.
+- Khách sinh ngày 29/02 chỉ được tặng bốn năm một lần. Đây là câu hỏi nghiệp vụ: hãy hỏi người ra yêu cầu, đừng tự quyết.
+- `lastRunAt` dùng cho [bài 11](/docs/nodejs/junior/observability).
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/birthday.test.ts#coupons</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Task scheduling](https://docs.nestjs.com/application/task-scheduling)
+- [PostgreSQL 17: SELECT, mục SKIP LOCKED](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)

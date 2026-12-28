@@ -1,0 +1,102 @@
+---
+title: "Bài 5: Thiết kế API"
+seoTitle: "Thiết kế REST API: idempotency key và phân trang"
+description: "Thiết kế REST API với NestJS: đổi API mà không hỏng client cũ, phân trang có giới hạn, và nhận một yêu cầu hai lần mà chỉ làm một lần."
+icon: Route
+---
+
+## Lý thuyết
+
+Một API đã có người dùng thì không còn là của riêng bạn.
+
+| Thay đổi | Client cũ có hỏng không |
+|---|---|
+| Thêm trường vào phản hồi | Không, nếu client bỏ qua trường lạ |
+| Thêm tham số không bắt buộc | Không |
+| Đổi tên, đổi kiểu, bỏ trường | Có |
+| Thêm tham số bắt buộc | Có |
+
+Hai dòng cuối cần một **phiên bản** mới chạy song song với bản cũ. Dự án chỉ đặt sẵn `/api/v1` ở đầu đường dẫn để chừa chỗ.
+
+**Danh sách** luôn phải có giới hạn:
+
+- **Kích thước trang tối đa.** Không có thì `size=1000000` làm sập server.
+- **Thứ tự cố định.** Kết thúc bằng một cột không trùng như `id`, nếu không hai trang có thể lặp hoặc sót dòng.
+- **Danh sách cho phép.** Client chọn một kiểu sắp xếp có tên, không gửi tên cột.
+
+**Idempotent** nghĩa là gọi một lần hay nhiều lần đều cho cùng kết quả. `GET`, `PUT`, `DELETE` được định nghĩa như vậy. `POST` thì không, và đó là chỗ sinh ra lỗi trừ tiền hai lần.
+
+## Cơ chế hoạt động
+
+Mạng có thể đứt sau khi server làm xong nhưng trước khi client nhận trả lời. Client không biết đã thành công chưa, nên gửi lại. **Idempotency key** là một mã do client tạo, giữ nguyên khi gửi lại.
+
+<Uml kind="sequence" title="Nạp tiền khi mạng đứt" caption="Lần gửi thứ hai nhận lại đúng kết quả của lần đầu, tiền chỉ cộng một lần." code={`
+actor app "Client"
+control svc "TopUpService"
+db pg "PostgreSQL"
+app -> svc : POST, key = K1
+svc -> pg : INSERT top_up(K1)
+pg --> svc : thêm được 1 dòng
+svc -> pg : cộng tiền, COMMIT
+pg --> svc : số dư 150.000
+note app,svc : trả lời bị mất trên đường về
+app -> svc : POST lại, key = K1
+svc -> pg : INSERT top_up(K1)
+pg --> svc : thêm được 0 dòng
+svc -> pg : đọc kết quả cũ của K1
+pg --> svc : số dư 150.000
+svc --> app : 200, số dư 150.000
+`} />
+
+Khóa và khoản tiền phải nằm trong **cùng một transaction**. Tách ra thì ứng dụng chết ở giữa sẽ để lại khóa mà không có tiền, hoặc ngược lại.
+
+## Giải thích code
+
+### Nạp tiền với idempotency key
+
+<include cwd lang="ts">projects/node-junior-exercises/src/top-up/top-up.service.ts#top-up</include>
+
+- `ON CONFLICT DO NOTHING` để database quyết định ai tới trước. Viết `SELECT` kiểm tra rồi `INSERT` thì hai yêu cầu song song cùng thấy "chưa có".
+- Khi hai yêu cầu cùng khóa chạy song song, câu `INSERT` thứ hai **đợi** transaction đầu kết thúc. Vì vậy `replay` luôn đọc được kết quả đã xong.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/top-up/top-up.service.ts#replay</include>
+
+Cùng khóa nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/top-up.test.ts#repeat</include>
+
+### Tham số dùng chung
+
+Mọi tham số trên URL đều là chuỗi. Dự án gom cách đọc chúng vào một file:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/common/fields.ts</include>
+
+`instantField` đòi thời điểm phải kèm múi giờ. `2027-03-02T09:00:00` không nói 9 giờ ở đâu, và mỗi server sẽ hiểu theo múi giờ của nó.
+
+## Thực hành
+
+<Exercise title="Danh sách lần bán">
+Viết `GET /sales` trên bảng `sale`.
+
+- Lọc theo `status`, không gửi thì lấy tất cả.
+- `sort` nhận `NEWEST` hoặc `HIGHEST_TOTAL`. Giá trị khác trả 400.
+- Mặc định 20 phần tử, tối đa 100. Quá thì trả 400.
+- Hai lần bán có cùng giờ hoặc cùng tổng tiền vẫn có thứ tự cố định.
+- Phản hồi có tổng số phần tử và tổng số trang.
+
+<Hint title="Gợi ý 1: sắp xếp">Một object ánh xạ từ tên sang thứ tự của TypeORM. `z.enum` lấy danh sách cho phép từ các khóa của nó.</Hint>
+<Hint title="Gợi ý 2: đếm">`findAndCount` trả cả trang hiện tại lẫn tổng số dòng.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/sale/sale.controller.ts</include>
+
+- Không có chỗ nào ghép tên cột từ request vào SQL.
+- Controller gọi thẳng repository vì ở đây chưa có quy tắc nghiệp vụ nào. Khi có thì chuyển vào service.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/sale.test.ts#list</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [RFC 9110: Idempotent methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2)
+- [NestJS: Versioning](https://docs.nestjs.com/http/versioning)
