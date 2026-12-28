@@ -60,18 +60,18 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 | Phần | Đã kiểm tra | Chưa kiểm tra |
 |---|---|---|
 | Site | `lint`, `types:check`, `build` đạt; mọi link nội bộ đúng; xem ảnh chụp tối, sáng, mobile; hộp phóng to, menu mobile, tìm kiếm tiếng Việt có dấu và không dấu | `npx impeccable detect` |
-| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ | Chạy bằng JDK 21; chạy `junior-exercises` như một ứng dụng; chạy hệ thống Senior bằng tay theo README cùng `middle-idp` |
-| Testcontainers, Docker, CI | Hai dự án Junior được test bằng profile `local-db`, các dự án Middle và Senior bằng `no-docker`: PostgreSQL cài sẵn, Kafka và Redis chạy trong tiến trình | Đường Testcontainers mặc định, Kafka và Redis thật, gửi trace và metric sang Grafana, `docker build`, workflow GitHub Actions, manifest trên một cluster thật, quy tắc cảnh báo bằng `promtool`, vì máy đã dùng không có Docker. Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
-| Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp | `docker compose up -d`, vì máy đã dùng không có Docker |
+| Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ . Đã chạy hệ thống Senior theo README cùng `middle-idp`: nạp ví, đặt đơn, lấy hàng, giao, theo dõi | Chạy bộ test bằng JDK 21 (các image thì đã biên dịch và khởi động bằng JDK 21) |
+| Testcontainers, Docker | Ngày 2026-12-28, Docker Desktop 4.103: `mvn verify` không đặt profile đạt đủ 457 test của chín dự án, với PostgreSQL, Kafka và Redis thật. `docker build` đạt cho ba dự án có một image và năm module của `senior-delivery-platform`. Cả tám image khởi động được; image của Senior chạy với hệ thống file chỉ đọc, UID 10001, bỏ mọi capability và 768 MB. Trace và metric của `middle-ticket-api` và trace của gateway Senior tới Grafana | Image chạy cùng nhau trong một cluster |
+| Kubernetes, cảnh báo | `kubectl apply --dry-run=server --validate=strict` đạt với `senior-delivery-platform/k8s` và hai file trong `senior-exercises/k8s`, trên Kubernetes 1.36.1. `promtool check rules` đạt với hai file `ops/alerts.yaml`; tên metric trong file của Senior có thật trên service đang chạy. `promtool test rules` với dữ liệu giả: `OrdersFailFast`, `ServiceMissing`, `RefundsStuck`, `MessagesGivenUp`, `TrackingSlow`, `TrackingStale` kêu đúng (file test không lưu trong repo) | Deploy thật lên cluster; các cảnh báo `OrdersFailSlowly`, `TrackingFailsFast`, `TrackingFailsSlowly` và cảnh báo của `senior-exercises` mới kiểm tra cú pháp |
+| CI | | Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
+| Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp. `docker compose up -d` đạt cho cả tám `compose.yaml`; hai dự án Fresher đạt đủ test với database đó, năm dự án còn lại chạy được ứng dụng, `senior-exercises` chỉ kiểm tra database vì không có ứng dụng để chạy | |
 
 ## 5. Việc tiếp theo, theo thứ tự
 
-1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/spring-training`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (cần `promtool`).
-2. Trên máy có Docker: chạy `mvn verify` không đặt profile nào cho các dự án Junior, Middle và Senior, `docker build`, `docker compose up -d` cho mọi dự án có `compose.yaml`, và `docker compose --profile observability up -d` cho `middle-ticket-api`.
-3. Có cluster Kubernetes: `kubectl apply --dry-run=server -k projects/senior-delivery-platform/k8s`. Có Prometheus: `promtool check rules` cho hai file `ops/alerts.yaml`.
-4. Khung Backend Academy nằm trên branch `feat/backend-academy`, chờ chủ dự án xem và cho merge.
-5. Khi merge: đổi tên repo GitHub và dự án Vercel sang `backend-academy`, rồi sửa `docsSourceUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
-6. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
+1. Senior đã duyệt và merge vào `main`. `main` đã được đẩy lên `github.com/letrucdev/spring-training`, remote `origin` dùng host SSH `github-letrucdev`. Nội dung đã được review và 15 lỗi tìm được đã sửa, mỗi lỗi có test, trừ biểu thức của các cảnh báo (đã thử bằng `promtool`, xem mục 4).
+2. Khung Backend Academy nằm trên branch `feat/backend-academy`, chờ chủ dự án xem và cho merge.
+3. Khi merge: đổi tên repo GitHub và dự án Vercel sang `backend-academy`, rồi sửa `docsSourceUrl` trong `src/lib/shared.ts` và các tên, địa chỉ trong mục Deploy bên dưới. GitHub tự chuyển hướng tên repo cũ, nên link trong site không hỏng trong lúc chờ.
+4. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 
@@ -113,6 +113,8 @@ Khi làm Senior:
 - Gateway: bộ lọc `Retry` có `cacheBody` vẫn gửi request rỗng nếu thiếu `AdaptCachedBody` đứng sau nó.
 - `DROP TABLE` và bỏ khóa ngoại khóa cả bảng ở đầu kia của khóa ngoại, nên có thể deadlock với request đang chạy. Chỉ thấy khi test có tải.
 - Pact gửi thống kê sử dụng ra ngoài theo mặc định. Đã tắt bằng `pact_do_not_track`.
+- Kafka vắng mặt lúc khởi động thì `order-service` và `ticket-api` vẫn lên, nhưng mất khoảng 46 giây vì `KafkaAdmin` đợi hết hạn. Startup probe cho 120 giây nên pod không bị khởi động lại.
+- Chạy lại contract test có thể ghi lại các file trong `pacts` chỉ khác ký tự xuống dòng. Nếu `git diff` không có nội dung thì bỏ thay đổi đó.
 
 ## 6. Lưu ý đã biết
 
