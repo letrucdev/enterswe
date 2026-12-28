@@ -1,0 +1,30 @@
+# Bài tập Node.js Middle
+
+Lời giải của mười bốn bài học, cùng bối cảnh một quán cà phê. Cần Node.js 26 và Docker.
+
+```bash
+npm ci
+npm test                    # không cần Docker
+npm run test:integration    # Testcontainers tự tạo PostgreSQL và Redis
+npm run verify              # lint, kiểm tra kiểu và mọi test
+npm run event-loop          # đo event loop bị chặn bao lâu (bài 14)
+```
+
+| Bài | Thư mục |
+|---|---|
+| 1. Đăng nhập bằng OIDC | `src/auth`, `src/profile` |
+| 2. Ranh giới module | `src/ordering`, `src/loyalty`, `eslint.config.js` |
+| 3. DDD cơ bản | `src/reservation` |
+| 4. WebSocket với Socket.IO | `src/pickup/pickup.gateway.ts` |
+| 5. Thời gian thực trên nhiều server | `src/pickup/order-board.ts` |
+| 6. Cache với Redis | `src/opening-hours` |
+| 7. Hiệu năng truy vấn | `sql/explain.sql` (ví dụ trong bài), `src/review` |
+| 8. Khóa và isolation | `src/roster` |
+| 9. Hẹn giờ với BullMQ | `src/unclaimed` |
+| 10. Kafka | `src/beans` |
+| 11. Outbox và inbox | `src/welcome` |
+| 12. Resilience và rate limit | `src/promo` |
+| 13. Observability | `src/telemetry` |
+| 14. Thử tải và event loop | `event-loop/blocking.ts` (ví dụ trong bài), `src/report` |
+
+Các bảng nằm trong `sql/schema.sql`.

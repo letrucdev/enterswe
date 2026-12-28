@@ -1,0 +1,492 @@
+openapi: 3.1.0
+info:
+  title: Auction API
+  version: 1.0.0
+  description: Kênh thời gian thực được mô tả ở realtime.md.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - oidc: []
+paths:
+  /auctions:
+    get:
+      tags: [auction]
+      summary: Tìm phiên đã công bố
+      security: []
+      parameters:
+        - { name: keyword, in: query, description: "Tên món hàng, có dấu hay không dấu", schema: { type: string, maxLength: 100, default: "" } }
+        - { name: phase, in: query, description: "UPCOMING là chưa tới giờ mở, LIVE là đang nhận trả giá, ENDED là đã kết thúc hoặc bị hủy", schema: { type: string, enum: [UPCOMING, LIVE, ENDED], default: LIVE } }
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: "UPCOMING sắp theo giờ mở, LIVE theo giờ kết thúc, ENDED mới kết thúc trước", content: { application/json: { schema: { $ref: "#/components/schemas/AuctionPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+  /auctions/{id}:
+    get:
+      tags: [auction]
+      summary: Xem một phiên đã công bố
+      security: []
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "404": { $ref: "#/components/responses/E404" }
+  /auctions/{id}/bids:
+    get:
+      tags: [bidding]
+      summary: "Lịch sử trả giá, mới nhất trước"
+      security: []
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/BidPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "404": { $ref: "#/components/responses/E404" }
+    post:
+      tags: [bidding]
+      summary: Trả giá
+      parameters:
+        - { $ref: "#/components/parameters/id" }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/BidRequest" } } } }
+      responses:
+        "201": { description: "Đã nhận, trở thành giá cao nhất", content: { application/json: { schema: { $ref: "#/components/schemas/BidResult" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+        "422": { $ref: "#/components/responses/E422" }
+        "429": { $ref: "#/components/responses/E429" }
+  /auctions/{id}/deposit:
+    get:
+      tags: [deposit]
+      summary: Tiền cọc của mình ở phiên này
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Deposit" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+    post:
+      tags: [deposit]
+      summary: "Lấy đường dẫn trả tiền cọc, gọi lại thì vẫn là khoản cọc cũ"
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/DepositPayment" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+        "503": { $ref: "#/components/responses/E503" }
+  /my-auctions:
+    get:
+      tags: [selling]
+      summary: "Phiên mình đang bán, cả bản nháp"
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới tạo trước, content: { application/json: { schema: { $ref: "#/components/schemas/AuctionPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+    post:
+      tags: [selling]
+      summary: Tạo bản nháp
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AuctionRequest" } } } }
+      responses:
+        "201": { description: Đã tạo, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /my-auctions/{id}:
+    get:
+      tags: [selling]
+      summary: "Xem phiên của mình, cả bản nháp"
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+    put:
+      tags: [selling]
+      summary: Sửa bản nháp
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AuctionRequest" } } } }
+      responses:
+        "200": { description: Đã sửa, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /my-auctions/{id}/publish:
+    post:
+      tags: [selling]
+      summary: Công bố phiên
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Đã công bố, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /my-auctions/{id}/cancel:
+    post:
+      tags: [selling]
+      summary: Người bán hủy phiên khi chưa tới giờ mở
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Đã hủy, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /deposits:
+    get:
+      tags: [deposit]
+      summary: Các khoản cọc của mình
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { $ref: "#/components/schemas/DepositPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /offers:
+    get:
+      tags: [settlement]
+      summary: Các quyền mua của mình
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { $ref: "#/components/schemas/OfferPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /offers/{id}:
+    get:
+      tags: [settlement]
+      summary: Xem một quyền mua của mình
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Offer" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+  /offers/{id}/payment:
+    post:
+      tags: [settlement]
+      summary: Lấy đường dẫn trả tiền mua
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/PaymentLink" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+        "503": { $ref: "#/components/responses/E503" }
+  /offers/{id}/decline:
+    post:
+      tags: [settlement]
+      summary: Người kế tiếp từ chối quyền mua
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Đã từ chối, content: { application/json: { schema: { $ref: "#/components/schemas/Offer" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /refunds:
+    get:
+      tags: [settlement]
+      summary: Các khoản hoàn của mình
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { $ref: "#/components/schemas/RefundPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /seller-credits:
+    get:
+      tags: [selling]
+      summary: Các khoản mình được nhận với tư cách người bán
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { $ref: "#/components/schemas/SellerCreditPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /notices:
+    get:
+      tags: [notice]
+      summary: Tin báo của mình
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { $ref: "#/components/schemas/NoticePage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+  /payment-notifications:
+    post:
+      tags: [payment]
+      summary: Cổng thanh toán báo kết quả
+      security: []
+      parameters: [{ name: X-Signature, in: header, required: true, description: HMAC-SHA256 của thân request viết ở dạng hex, schema: { type: string } }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PaymentNotification" } } } }
+      responses:
+        "204": { description: "Đã nhận, kể cả khi thông báo này đã được xử lý trước đó" }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { description: Chữ ký sai }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /admin/auctions/{id}/cancel:
+    post:
+      tags: [admin]
+      summary: Quản trị viên hủy phiên (vai trò ADMIN)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/CancelRequest" } } } }
+      responses:
+        "200": { description: Đã hủy, content: { application/json: { schema: { $ref: "#/components/schemas/Auction" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+  /admin/refunds:
+    get:
+      tags: [admin]
+      summary: Các khoản hoàn bị lỗi (vai trò ADMIN)
+      parameters:
+        - { $ref: "#/components/parameters/cursor" }
+        - { $ref: "#/components/parameters/size" }
+      responses:
+        "200": { description: Mới nhất trước, content: { application/json: { schema: { $ref: "#/components/schemas/RefundPage" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+  /admin/refunds/{id}/retry:
+    post:
+      tags: [admin]
+      summary: Cho chạy lại một khoản hoàn bị lỗi (vai trò ADMIN)
+      parameters: [{ $ref: "#/components/parameters/id" }]
+      responses:
+        "200": { description: Đã xếp hàng để hoàn lại, content: { application/json: { schema: { $ref: "#/components/schemas/Refund" } } } }
+        "400": { $ref: "#/components/responses/E400" }
+        "401": { $ref: "#/components/responses/E401" }
+        "403": { $ref: "#/components/responses/E403" }
+        "404": { $ref: "#/components/responses/E404" }
+        "409": { $ref: "#/components/responses/E409" }
+components:
+  securitySchemes:
+    oidc: { type: openIdConnect, openIdConnectUrl: "http://localhost:9000/realms/auction/.well-known/openid-configuration" }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: integer, format: int64 } }
+    cursor: { name: cursor, in: query, description: Giá trị next của trang trước, schema: { type: string } }
+    size: { name: size, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 20 } }
+  responses:
+    E400: { description: Dữ liệu không hợp lệ, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E401: { description: Thiếu token hoặc token không hợp lệ }
+    E403: { description: Không đủ quyền }
+    E404: { description: Không tìm thấy, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E409: { description: Vi phạm quy tắc nghiệp vụ, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E422: { description: IDEMPOTENCY_KEY_REUSED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+    E429: { description: TOO_MANY_REQUESTS, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } }, headers: { Retry-After: { description: Số giây phải đợi, schema: { type: integer } } } }
+    E503: { description: PAYMENT_UNAVAILABLE, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
+  schemas:
+    AuctionStatus: { type: string, enum: [DRAFT, PUBLISHED, AWAITING_PAYMENT, SOLD, UNSOLD, CANCELLED] }
+    AuctionRequest:
+      type: object
+      required: [title, description, startingPrice, bidStep, startsAt, endsAt]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: string, maxLength: 5000 }
+        startingPrice: { type: integer, format: int64, minimum: 10000, maximum: 10000000000, multipleOf: 10000, description: Đồng }
+        bidStep: { type: integer, format: int64, minimum: 1000, maximum: 10000000000, multipleOf: 1000, description: "Đồng, không lớn hơn giá khởi điểm" }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, description: Sau giờ mở từ 5 phút đến 7 ngày }
+    AuctionSummary:
+      type: object
+      required: [id, title, status, startingPrice, currentPrice, bidCount, startsAt, endsAt]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        status: { $ref: "#/components/schemas/AuctionStatus" }
+        startingPrice: { type: integer, format: int64, description: Đồng }
+        currentPrice: { type: [integer, "null"], format: int64, description: Null khi chưa ai trả giá }
+        bidCount: { type: integer }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, description: "Giờ kết thúc hiện tại, đã tính gia hạn" }
+    Auction:
+      type: object
+      required: [id, title, status, startingPrice, currentPrice, bidCount, startsAt, endsAt, description, bidStep, depositAmount, minimumNextBid, highestBidderNo, originalEndsAt, version, cancelReason]
+      properties:
+        id: { type: integer, format: int64 }
+        title: { type: string }
+        status: { $ref: "#/components/schemas/AuctionStatus" }
+        startingPrice: { type: integer, format: int64, description: Đồng }
+        currentPrice: { type: [integer, "null"], format: int64, description: Null khi chưa ai trả giá }
+        bidCount: { type: integer }
+        startsAt: { type: string, format: date-time }
+        endsAt: { type: string, format: date-time, description: "Giờ kết thúc hiện tại, đã tính gia hạn" }
+        description: { type: string }
+        bidStep: { type: integer, format: int64, description: Đồng }
+        depositAmount: { type: integer, format: int64, description: "10% giá khởi điểm" }
+        minimumNextBid: { type: integer, format: int64, description: Mức thấp nhất đang được nhận }
+        highestBidderNo: { type: [integer, "null"], description: Số thứ tự của người đang giữ giá cao nhất }
+        originalEndsAt: { type: string, format: date-time, description: Giờ kết thúc ban đầu }
+        version: { type: integer, format: int64, description: "Tăng mỗi khi giá, giờ kết thúc hoặc trạng thái đổi. Dùng để bỏ qua tin thời gian thực tới muộn." }
+        cancelReason: { type: [string, "null"], description: Chỉ có khi quản trị viên hủy }
+    AuctionPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/AuctionSummary" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    BidRequest:
+      type: object
+      required: [amount]
+      properties:
+        amount: { type: integer, format: int64, minimum: 10000, maximum: 100000000000, multipleOf: 1000, description: Đồng }
+    Bid:
+      type: object
+      required: [id, bidderNo, amount, placedAt]
+      properties:
+        id: { type: integer, format: int64 }
+        bidderNo: { type: integer, description: Số thứ tự của người trả giá trong phiên này }
+        amount: { type: integer, format: int64, description: Đồng }
+        placedAt: { type: string, format: date-time }
+    BidResult:
+      type: object
+      required: [bid, minimumNextBid, endsAt, extended]
+      properties:
+        bid: { $ref: "#/components/schemas/Bid" }
+        minimumNextBid: { type: integer, format: int64, description: Mức thấp nhất đang được nhận sau lượt này }
+        endsAt: { type: string, format: date-time, description: Giờ kết thúc sau lượt này }
+        extended: { type: boolean, description: Lượt này có dời giờ kết thúc hay không }
+    BidPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Bid" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    Deposit:
+      type: object
+      required: [id, auctionId, status, amount, bidderNo, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        auctionId: { type: integer, format: int64 }
+        status: { type: string, enum: [PENDING, EXPIRED, HELD, APPLIED, FORFEITED, REFUND_DUE, REFUNDED] }
+        amount: { type: integer, format: int64, description: Đồng }
+        bidderNo: { type: [integer, "null"], description: "Số thứ tự của mình trong phiên, có từ khi cọc được trả" }
+        createdAt: { type: string, format: date-time }
+    DepositPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Deposit" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    DepositPayment:
+      type: object
+      required: [deposit, payUrl, payBefore]
+      properties:
+        deposit: { $ref: "#/components/schemas/Deposit" }
+        payUrl: { type: string, format: uri }
+        payBefore: { type: string, format: date-time, description: Lúc đường dẫn hết hiệu lực }
+    PaymentLink:
+      type: object
+      required: [payUrl, payBefore]
+      properties:
+        payUrl: { type: string, format: uri }
+        payBefore: { type: string, format: date-time, description: Lúc đường dẫn hết hiệu lực }
+    Offer:
+      type: object
+      required: [id, auctionId, role, status, price, depositAmount, amountDue, expiresAt]
+      properties:
+        id: { type: integer, format: int64 }
+        auctionId: { type: integer, format: int64 }
+        role: { type: string, enum: [WINNER, RUNNER_UP] }
+        status: { type: string, enum: [PENDING, PAID, EXPIRED, DECLINED, CANCELLED] }
+        price: { type: integer, format: int64, description: Giá mua }
+        depositAmount: { type: integer, format: int64, description: Tiền cọc được trừ }
+        amountDue: { type: integer, format: int64, description: "Số tiền phải trả, bằng price trừ depositAmount" }
+        expiresAt: { type: string, format: date-time }
+    OfferPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Offer" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    Refund:
+      type: object
+      required: [id, auctionId, reason, status, amount, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        auctionId: { type: integer, format: int64 }
+        reason: { type: string, enum: [DEPOSIT_RETURNED, PAID_TOO_LATE] }
+        status: { type: string, enum: [PENDING, SUCCEEDED, FAILED] }
+        amount: { type: integer, format: int64, description: Đồng }
+        createdAt: { type: string, format: date-time }
+    RefundPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Refund" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    SellerCredit:
+      type: object
+      required: [id, auctionId, reason, amount, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        auctionId: { type: integer, format: int64 }
+        reason: { type: string, enum: [SALE, FORFEITED_DEPOSIT] }
+        amount: { type: integer, format: int64, description: Đồng }
+        createdAt: { type: string, format: date-time }
+    SellerCreditPage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/SellerCredit" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    NoticeType: { type: string, enum: [OUTBID, AUCTION_WON, PURCHASE_INVITED, PURCHASE_EXPIRED, AUCTION_SOLD, AUCTION_UNSOLD, AUCTION_CANCELLED, DEPOSIT_REFUNDED] }
+    Notice:
+      type: object
+      required: [id, type, auctionId, offerId, createdAt]
+      properties:
+        id: { type: integer, format: int64 }
+        type: { $ref: "#/components/schemas/NoticeType" }
+        auctionId: { type: integer, format: int64 }
+        offerId: { type: [integer, "null"], format: int64, description: "Có ở AUCTION_WON, PURCHASE_INVITED và PURCHASE_EXPIRED" }
+        createdAt: { type: string, format: date-time }
+    NoticePage:
+      type: object
+      required: [items, next]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/Notice" } }
+        next: { type: [string, "null"], description: Gửi lại ở tham số cursor. Null là trang cuối. }
+    CancelRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: { type: string, minLength: 1, maxLength: 500 }
+    PaymentNotification:
+      type: object
+      required: [id, paymentRef, status, amount]
+      properties:
+        id: { type: string, description: Gửi lại cùng một thông báo thì giữ nguyên id }
+        paymentRef: { type: string }
+        status: { type: string, enum: [SUCCEEDED, FAILED] }
+        amount: { type: integer, format: int64 }
+    Problem:
+      type: object
+      required: [status, title, detail]
+      properties:
+        status: { type: integer }
+        title: { type: string }
+        detail: { type: string }
+        code: { type: string, description: Mã lỗi trong spec.md }
+        errors: { type: object, additionalProperties: { type: string }, description: Chỉ có khi VALIDATION_FAILED }
+        minimumNextBid: { type: integer, format: int64, description: Chỉ có khi BID_TOO_LOW }

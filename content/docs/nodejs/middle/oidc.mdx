@@ -1,0 +1,106 @@
+---
+title: "Bài 1: Đăng nhập bằng OIDC"
+seoTitle: "OIDC với Keycloak trong NestJS: kiểm tra token"
+description: "Giao việc đăng nhập cho Keycloak qua OpenID Connect, còn API NestJS chỉ kiểm tra token: chữ ký, issuer, audience, hạn dùng và vai trò."
+icon: LogIn
+---
+
+## Lý thuyết
+
+[Bài 3 Junior](/docs/nodejs/junior/jwt) để API tự giữ mật khẩu và tự phát token. Khi có thêm ứng dụng thứ hai, mỗi nơi một bộ tài khoản, và bạn phải bảo vệ nhiều kho mật khẩu.
+
+**OAuth 2.0** tách việc cấp quyền ra một server riêng. **OpenID Connect (OIDC)** là lớp thêm vào trên nó để trả lời câu "người dùng này là ai". Server đó gọi là **identity provider**. Khóa học dùng Keycloak vì nó miễn phí và chạy được trên máy của bạn.
+
+| Vai trò | Trong dự án |
+|---|---|
+| Client | Trang web trong `public/` |
+| Identity provider | Keycloak |
+| Resource server | API NestJS |
+
+| Token | Ai đọc | Dùng để |
+|---|---|---|
+| Access token | API | Gọi API |
+| ID token | Client | Biết ai vừa đăng nhập. **Không** gửi tới API |
+| Refresh token | Identity provider | Lấy access token mới |
+
+## Cơ chế hoạt động
+
+Ứng dụng có người dùng nên đi luồng **Authorization Code với PKCE**:
+
+<Uml kind="sequence" title="Đăng nhập với PKCE" caption="Mật khẩu chỉ được gõ trên trang của Keycloak. Lấy trộm được code cũng không đổi được token, vì thiếu verifier." code={`
+actor u "Người dùng"
+boundary c "Trang web"
+control k "Keycloak"
+control a "API"
+c -> c : tạo verifier, tính hash
+c -> k : /auth kèm hash
+u -> k : nhập mật khẩu
+k --> c : chuyển về kèm code
+c -> k : /token với code và verifier
+k --> c : access token, ID token
+c -> a : gọi API với access token
+a -> k : lấy public key, chỉ khi chưa có
+k --> a : JWKS
+a --> c : dữ liệu
+`} />
+
+API không gọi Keycloak ở mỗi request. Nó tải **public key** (tập khóa này gọi là JWKS), giữ lại một thời gian rồi tự kiểm tra chữ ký.
+
+Có bốn thứ phải kiểm tra: chữ ký, hạn dùng (`exp`), nơi phát hành (`iss`), và **token này dành cho ai** (`aud`). Bỏ qua `aud` thì token của một ứng dụng khác trong cùng công ty cũng gọi được API của bạn.
+
+## Giải thích code
+
+### Phía trình duyệt
+
+<include cwd lang="js">projects/node-middle-auction-api/public/app.js#login</include>
+
+Thư viện `keycloak-js` đi hết các bước trong sơ đồ. `S256` là cách tính hash của verifier.
+
+### Phía API
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auth/jwt-auth.provider.ts#provider</include>
+
+- `JwtBearerProvider` lo cả bốn phép kiểm tra. `validate` chỉ đổi claim thành `Caller` của ứng dụng, và chỉ chạy khi token đã hợp lệ.
+- Claim chứa vai trò **không có chuẩn chung**. Keycloak đặt ở `realm_access.roles`, nơi khác đặt chỗ khác. Hãy đọc nó ở đúng một chỗ như trên.
+- `ROLES.filter` chỉ giữ vai trò mà ứng dụng biết. Keycloak còn thêm vai trò của riêng nó, như `offline_access`.
+- `sub` là mã người dùng. Lưu `sub` làm khóa, đừng lưu email: email đổi được, và có thể được cấp lại cho người khác.
+
+<Callout title="Hai chỗ hay vướng với Keycloak">
+Mặc định, access token của Keycloak **không có** `aud` là API của bạn. Phải thêm một **audience mapper** cho client, dự án đã làm sẵn trong `docker/keycloak/realm.json`. Và địa chỉ JWKS phải là `https`, trừ khi nó ở chính máy của bạn.
+</Callout>
+
+### Khi Keycloak ngừng
+
+API đã có public key thì vẫn chạy bình thường. Server **vừa khởi động** mà chưa lấy được khóa thì trả 500 cho request có token, rồi tự hỏi lại sau.
+
+Mặt trái: khóa một tài khoản ở Keycloak không làm access token cũ mất hiệu lực. Vì vậy access token nên sống ngắn, vài phút.
+
+## Thực hành
+
+<Exercise title="Hồ sơ của khách">
+Quán muốn mỗi khách có một biệt danh in trên ly. Tài khoản nằm ở identity provider, biệt danh nằm ở database của quán. Bảng `customer_profile` có `id` và `nickname`.
+
+- `GET /profile` trả về hồ sơ của người đang đăng nhập. Lần đầu thì hồ sơ được tạo, biệt danh lấy từ `preferred_username`.
+- `PUT /profile` đổi biệt danh. Lần đăng nhập sau không được đổi nó về như cũ.
+- Mười request đầu tiên tới cùng lúc vẫn chỉ tạo một hồ sơ, và cả mười đều nhận 200.
+
+<Hint title="Gợi ý 1">Identity provider không báo cho bạn khi có khách mới. Bạn chỉ biết tới họ khi token của họ tới lần đầu.</Hint>
+<Hint title="Gợi ý 2">`ON CONFLICT DO NOTHING` không báo lỗi khi dòng đã có. Trong TypeORM là `orIgnore()`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/profile/profile.service.ts</include>
+
+Đường dẫn không có mã khách, nên không có cách nào xem hay sửa hồ sơ của người khác.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/profile.test.ts</include>
+
+- `identity` là một identity provider vài chục dòng chạy trong test, có khóa thật. Test vì vậy đi qua đúng các phép kiểm tra, gồm cả token hết hạn và token của ứng dụng khác.
+- Dòng `pg_sleep` mở sẵn các kết nối database. Bản đầu của test thiếu dòng này: request thứ nhất làm xong trước khi các request khác có kết nối, nên bỏ `orIgnore()` đi mà test vẫn xanh.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
+- [RFC 7636: PKCE](https://www.rfc-editor.org/rfc/rfc7636)
+- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
+- [Keycloak: Audience support](https://www.keycloak.org/docs/latest/server_admin/index.html#audience-support)

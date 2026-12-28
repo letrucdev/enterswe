@@ -1,0 +1,108 @@
+---
+title: "Bài 7: Hiệu năng truy vấn"
+seoTitle: "Tối ưu PostgreSQL: partial index, covering, LATERAL"
+description: "Chọn index theo câu truy vấn: index nhiều cột, partial index, covering index, tìm tiếng Việt không dấu và lấy N dòng mới nhất mỗi nhóm."
+icon: Rabbit
+---
+
+## Lý thuyết
+
+[Bài 7 Junior](/docs/nodejs/junior/queries) dạy đọc `EXPLAIN` và phân trang keyset. Bài này dạy **chọn index nào**.
+
+Một index tốt trả lời được ba câu hỏi của câu truy vấn, theo thứ tự này:
+
+1. **Lọc bằng `=`** cột nào? Đặt các cột đó trước.
+2. **Sắp xếp** theo cột nào? Đặt ngay sau, đúng thứ tự.
+3. Có luôn lọc một giá trị cố định không? Đưa nó vào `WHERE` của index.
+
+| Loại | Ý tưởng |
+|---|---|
+| Nhiều cột `(a, b)` | Trong mỗi `a`, các dòng đã xếp sẵn theo `b` |
+| Partial index | Chỉ chứa các dòng thỏa điều kiện, nên rất nhỏ |
+| Covering index (`INCLUDE`) | Chứa đủ cột cần trả về, khỏi đọc bảng |
+| GIN | Một dòng có nhiều từ khóa: tìm kiếm, `jsonb`, mảng |
+
+Mỗi index làm **mọi lần ghi** chậm thêm và chiếm chỗ. Index không ai dùng là chi phí thuần.
+
+## Cơ chế hoạt động
+
+Quán có 400.000 đơn, 400 đơn còn mở. Màn hình quầy hỏi 50 đơn đợi lâu nhất:
+
+<include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#query</include>
+
+Đây là số đo trên cùng một bảng, chạy bằng `sql/explain.sql` trong bộ bài tập:
+
+| Index | Cách chạy | Trang phải đọc | Thời gian |
+|---|---|---|---|
+| Không có | Đọc cả bảng, rồi sắp xếp | 3.408 | 9,5 ms |
+| `(created_at)` | Đi theo thứ tự, bỏ 49.950 dòng | 556 | 4,1 ms |
+| `(status, created_at)` | Tới thẳng 50 dòng | 53 | 0,08 ms |
+| Partial, covering | Chỉ đọc index | 3 | 0,04 ms |
+
+Hãy nhìn cột **trang phải đọc** (`Buffers`) trước cột thời gian. Thời gian đổi theo máy và theo việc dữ liệu đã nằm trong bộ nhớ chưa. Số trang thì không.
+
+Index thứ hai là cái bẫy: có index, `EXPLAIN` ghi `Index Scan`, mà vẫn đọc gần 50.000 dòng thừa. Dấu hiệu nằm ở `Rows Removed by Filter`.
+
+Index cuối cùng:
+
+<include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#partial</include>
+
+Nó nặng 32 kB, còn `(status, created_at)` nặng 16 MB. Bảng lớn thêm mỗi ngày, số đơn đang mở thì không, nên index này không lớn theo.
+
+`Index Only Scan` chỉ thật sự bỏ qua bảng khi `VACUUM` đã đánh dấu trang là "ai cũng thấy". Xem `Heap Fetches`: bằng 0 là tốt.
+
+## Giải thích code
+
+### Mỗi trang một index
+
+Trang tìm kiếm có ba nhóm: sắp mở, đang diễn ra, đã kết thúc. Mỗi nhóm lọc khác nhau, sắp theo một cột khác nhau, nên có ba partial index:
+
+```sql
+CREATE INDEX ix_auction_upcoming ON auction (starts_at, id) WHERE status = 'PUBLISHED';
+CREATE INDEX ix_auction_live ON auction (ends_at, id) WHERE status = 'PUBLISHED';
+CREATE INDEX ix_auction_ended ON auction (closed_at DESC, id DESC)
+    WHERE status IN ('AWAITING_PAYMENT', 'SOLD', 'UNSOLD', 'CANCELLED') AND published_at IS NOT NULL;
+```
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction-catalog.ts#search</include>
+
+- `status = 'PUBLISHED'` được viết thẳng vào câu SQL, không phải tham số. PostgreSQL chỉ dùng partial index khi **chứng minh** được câu truy vấn nằm trong điều kiện của index, và với tham số thì có lúc nó không chứng minh được.
+- Tên cột trong chuỗi lấy từ bảng `PHASES` trong code. Dữ liệu của người dùng luôn đi qua tham số.
+- `size + 1` dòng: dòng thừa cho biết còn trang sau hay không, khỏi phải `COUNT`.
+
+### Tìm tiếng Việt không dấu
+
+Gõ `dong ho` phải ra `Đồng hồ quả quýt`. `LIKE '%dong ho%'` không dùng được index thường, và không bỏ dấu.
+
+Dự án thêm cột `search` kiểu `TSVECTOR`, do database tự tính từ tên đã bỏ dấu bằng `unaccent`, kèm index GIN. Cột tự tính đòi hỏi hàm `IMMUTABLE`, mà `unaccent` chỉ là `STABLE`, nên migration bọc nó trong một hàm riêng. Đổi từ điển của `unaccent` thì phải tính lại cột này.
+
+`plainto_tsquery` tìm theo **từ trọn vẹn**. Gõ `don` không ra `Đồng`.
+
+## Thực hành
+
+<Exercise title="Menu kèm đánh giá">
+Trang menu hiện 300 món, mỗi món kèm **hai đánh giá mới nhất**. Bản hiện tại chạy một câu lấy menu, rồi mỗi món thêm một câu: 301 câu cho một trang.
+
+- Viết lại bằng **một** câu truy vấn. Món chưa có đánh giá vẫn hiện, với danh sách rỗng.
+- Không đọc cả bảng `review`.
+- Chọn index cho nó.
+
+<Hint title="Gợi ý 1">`LIMIT 2` ở câu ngoài thì giới hạn cả trang. Bạn cần "limit cho từng món": tra `LATERAL`.</Hint>
+<Hint title="Gợi ý 2">Trong mỗi món, đánh giá xếp theo `id` giảm dần. Vậy index gồm hai cột nào?</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/review/menu-reviews.ts</include>
+
+Index là `review (item_id, id DESC)`. Với mỗi món, database tới đúng chỗ rồi đọc hai dòng.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/menu-reviews.test.ts</include>
+
+Test thứ hai đọc kế hoạch, nên ai đó xóa index thì nó đỏ. Bản đầu của test chỉ có ba món, và PostgreSQL chọn một index khác hẳn, đọc thừa hai vạn dòng. Nó không sai: với dữ liệu đó, nó ước lượng cách kia rẻ hơn. **Kế hoạch phụ thuộc dữ liệu**, nên hãy thử với dữ liệu có hình dạng giống thật.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [PostgreSQL 17: Multicolumn indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html)
+- [PostgreSQL 17: Partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html)
+- [PostgreSQL 17: Index-only scans and covering indexes](https://www.postgresql.org/docs/17/indexes-index-only-scans.html)
+- [PostgreSQL 17: LATERAL subqueries](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL)

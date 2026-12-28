@@ -1,0 +1,118 @@
+---
+title: User flow
+seoTitle: User flow của hệ thống đấu giá trực tuyến
+description: "User flow của hệ thống đấu giá: từ đặt cọc, trả giá tới trả tiền mua, cùng vòng đời của phiên đấu giá và của tiền cọc."
+icon: Workflow
+---
+
+## Từ xem hàng tới trả giá
+
+<Uml kind="activity" title="Người mua" caption="Tiền cọc phải về trước thì mới trả giá được. Liên quan UC-03, UC-04, UC-05." code={`
+dir TB
+start s
+action watch "Mở phiên, theo dõi trực tiếp"
+action dep "Trả tiền cọc 10%"
+action bid "Nhập mức giá"
+decision ok "Được nhận?"
+action lead "Đang giữ giá cao nhất"
+decision over "Có người trả cao hơn?"
+action won "Thắng, có 24 giờ để trả tiền"
+end e
+s -> watch
+watch -> dep
+dep -> bid
+bid -> ok
+ok -> bid : 409, kèm mức thấp nhất
+ok -> lead : 201
+lead -> over
+over -> bid : có, nhận tin OUTBID
+over -> won : không, tới hết giờ
+won -> e
+`} />
+
+Màn hình luôn có thể chậm hơn thật một chút. Vì vậy `BID_TOO_LOW` là chuyện bình thường, và câu trả lời có sẵn `minimumNextBid` để người dùng trả lại ngay.
+
+## Sau khi phiên đóng
+
+<Uml kind="activity" title="Ai được mua" caption="Người kế tiếp chỉ được mời một lần, với giá của chính họ. Liên quan UC-06, UC-07, UC-08." code={`
+dir TB
+start s
+decision any "Có ai trả giá?"
+action win "Người thắng có 24 giờ"
+decision paid "Trả tiền?"
+action lose "Mất cọc cho người bán"
+decision next "Có người kế tiếp?"
+action invite "Mời người kế tiếp, 24 giờ"
+decision paid2 "Trả tiền?"
+action sold "SOLD"
+action unsold "UNSOLD"
+end e
+s -> any
+any -> unsold : không
+any -> win : có
+win -> paid
+paid -> sold : có
+paid -> lose : quá hạn
+lose -> next
+next -> unsold : không
+next -> invite : có
+invite -> paid2
+paid2 -> sold : có
+paid2 -> unsold : từ chối, quá hạn
+sold -> e
+unsold -> e
+`} />
+
+## Vòng đời của phiên
+
+<Uml kind="state" title="Auction" caption="Sắp mở và đang diễn ra đều là PUBLISHED, chỉ khác nhau ở giờ. Không có việc nền nào phải mở phiên." code={`
+dir TB
+start s
+state draft "DRAFT"
+| chỉ người bán thấy
+state pub "PUBLISHED"
+| sắp mở hoặc đang nhận trả giá
+state wait "AWAITING_PAYMENT"
+| đợi trả tiền
+state sold "SOLD"
+state unsold "UNSOLD"
+state cancelled "CANCELLED"
+s -> draft : tạo
+draft -> pub : công bố
+draft -> cancelled : hủy
+pub -> wait : đóng, có người trả giá
+pub -> unsold : đóng, không ai trả giá
+pub -> cancelled : hủy
+wait -> sold : tiền về
+wait -> unsold : không ai trả tiền
+wait -> cancelled : quản trị viên hủy
+`} />
+
+## Vòng đời của tiền cọc
+
+<Uml kind="state" title="Deposit" caption="Mỗi khoản HELD đi tới đúng một trong ba nơi: trừ vào tiền mua, mất, hoặc hoàn." code={`
+dir TB
+start s
+state pending "PENDING"
+| đợi trả
+state held "HELD"
+| đang được giữ
+state expired "EXPIRED"
+| phiên đã xong
+state applied "APPLIED"
+| trừ vào tiền mua
+state forfeited "FORFEITED"
+| mất cho người bán
+state due "REFUND_DUE"
+| đang hoàn
+state refunded "REFUNDED"
+s -> pending : xin đường dẫn
+pending -> held : tiền về
+pending -> expired : phiên đóng hoặc hủy
+held -> applied : đã trả tiền mua
+held -> forfeited : thắng mà không trả
+held -> due : thua, hoặc phiên bị hủy
+due -> refunded : đã hoàn
+`} />
+
+Tiền về cho một khoản đã `EXPIRED` không làm nó sống lại. Tiền được hoàn, còn khoản cọc giữ nguyên trạng thái (BR-28).

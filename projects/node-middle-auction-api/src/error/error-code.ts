@@ -1,0 +1,27 @@
+export const ERROR_CODES = {
+  VALIDATION_FAILED: { status: 400, detail: 'Dữ liệu gửi lên không hợp lệ' },
+  AUCTION_TIME_INVALID: { status: 400, detail: 'Giờ mở phải ở tương lai, phiên kéo dài từ 5 phút đến 7 ngày' },
+  AUCTION_NOT_FOUND: { status: 404, detail: 'Không tìm thấy phiên đấu giá' },
+  DEPOSIT_NOT_FOUND: { status: 404, detail: 'Bạn chưa đặt cọc cho phiên này' },
+  OFFER_NOT_FOUND: { status: 404, detail: 'Không tìm thấy quyền mua' },
+  REFUND_NOT_FOUND: { status: 404, detail: 'Không tìm thấy khoản hoàn' },
+  PAYMENT_NOT_FOUND: { status: 404, detail: 'Không tìm thấy khoản thanh toán' },
+  AUCTION_NOT_DRAFT: { status: 409, detail: 'Phiên không còn là bản nháp' },
+  CANCEL_NOT_ALLOWED: { status: 409, detail: 'Phiên không còn hủy được' },
+  AUCTION_NOT_OPEN: { status: 409, detail: 'Phiên không mở vào lúc này' },
+  OWN_AUCTION: { status: 409, detail: 'Người bán không tham gia phiên của chính mình' },
+  DEPOSIT_ALREADY_PAID: { status: 409, detail: 'Bạn đã đặt cọc cho phiên này' },
+  DEPOSIT_REQUIRED: { status: 409, detail: 'Hãy đặt cọc trước khi trả giá' },
+  ALREADY_HIGHEST: { status: 409, detail: 'Bạn đang giữ giá cao nhất' },
+  BID_TOO_LOW: { status: 409, detail: 'Mức giá thấp hơn mức đang được nhận' },
+  OFFER_CLOSED: { status: 409, detail: 'Quyền mua đã đóng hoặc đã quá hạn' },
+  OFFER_NOT_DECLINABLE: { status: 409, detail: 'Người thắng không từ chối được quyền mua' },
+  PAYMENT_MISMATCH: { status: 409, detail: 'Số tiền không khớp với khoản phải trả' },
+  REFUND_NOT_FAILED: { status: 409, detail: 'Chỉ chạy lại được khoản hoàn bị lỗi' },
+  DATA_CONFLICT: { status: 409, detail: 'Dữ liệu vừa bị thay đổi, hãy thử lại' },
+  IDEMPOTENCY_KEY_REUSED: { status: 422, detail: 'Idempotency-Key đã được dùng cho một lượt trả giá khác' },
+  TOO_MANY_REQUESTS: { status: 429, detail: 'Bạn trả giá quá nhanh, hãy đợi một chút' },
+  PAYMENT_UNAVAILABLE: { status: 503, detail: 'Cổng thanh toán tạm ngừng, hãy thử lại sau' },
+} as const;
+
+export type ErrorCode = keyof typeof ERROR_CODES;

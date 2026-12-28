@@ -1,0 +1,106 @@
+---
+title: "Bài 12: Resilience và rate limit"
+seoTitle: "Circuit breaker, timeout và rate limit trong NestJS"
+description: "Sống chung với service ngoài hay hỏng: timeout, circuit breaker, fallback, thử lại không trừ tiền hai lần, và rate limit bằng Redis."
+icon: ShieldCheck
+---
+
+## Lý thuyết
+
+[Bài 8 Junior](/docs/nodejs/junior/external-services) có timeout và retry. Khi service ngoài hỏng **lâu**, hai thứ đó làm tình hình tệ hơn: mỗi request của bạn vẫn đợi hết timeout, và retry gửi gấp ba lần tải vào một nơi đang gục.
+
+| Công cụ | Trả lời câu hỏi |
+|---|---|
+| Timeout | Đợi tối đa bao lâu? |
+| Retry | Lỗi này lần sau có hết không? |
+| Circuit breaker | Có nên gọi nữa không? |
+| Fallback | Không có câu trả lời thì làm gì? |
+| Rate limit | Một người được gọi bao nhiêu lần? |
+
+Bốn cái đầu bảo vệ bạn khỏi **nơi bạn gọi**. Cái cuối bảo vệ bạn khỏi **người gọi bạn**.
+
+## Cơ chế hoạt động
+
+**Circuit breaker** hoạt động như cầu dao điện: lỗi quá nhiều thì ngắt, không gọi nữa mà báo lỗi ngay.
+
+<Uml kind="state" title="Circuit breaker của cổng thanh toán" caption="Khi mở, request của người dùng nhận 503 ngay, không đợi 3 giây." code={`
+dir LR
+start s
+state closed "CLOSED"
+| gọi bình thường
+state open "OPEN"
+| từ chối ngay
+state half "HALF_OPEN"
+| cho một lần gọi thử
+s -> closed
+closed -> open : lỗi từ 50%, đủ 5 lần gọi
+open -> half : sau 10 giây
+half -> closed : thử được
+half -> open : thử lỗi
+`} />
+
+## Giải thích code
+
+### Chính sách
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-gateway.ts#policy</include>
+
+Tạo **một lần** trong constructor. Breaker đếm lỗi trong chính object này, nên tạo mới ở mỗi request thì nó không bao giờ mở.
+
+Mỗi server có breaker riêng. Mười server thì mỗi nơi tự nhận ra, không cần Redis.
+
+### Lời gọi
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-gateway.ts#call</include>
+
+- `signal` được truyền cho HTTP client. Thiếu nó, hết 3 giây bạn thôi đợi nhưng request vẫn chạy và vẫn giữ kết nối.
+- `answer.parse` nằm **trong** `execute`. Một cổng thanh toán trả 200 kèm trang bảo trì cũng là đang hỏng.
+- Không có retry ở đây. Người dùng đang đợi, và họ có thể tự bấm lại.
+- `Idempotency-Key` làm cho việc bấm lại an toàn: hết timeout không có nghĩa là bên kia chưa làm.
+
+### Thử lại việc hoàn tiền
+
+Hoàn tiền thì không có ai ngồi đợi, và nhất định phải xong. Nên nó được thử lại nhiều lần, cách nhau từ 1 phút tới 2 giờ:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/refunds.ts#wake</include>
+
+Câu `UPDATE` nhận việc chạy **trước** khi gọi. Hai server cùng tới thì một bên có `affected` bằng 0 và dừng lại. Server tắt sau khi gọi thì lần sau gọi lại với cùng khóa, và cổng thanh toán không hoàn hai lần.
+
+### Rate limit
+
+Mỗi người gửi tối đa 10 lượt trả giá trong 10 giây, tính chung mọi server. Vì vậy phải đếm trong Redis. Đếm rồi mới ghi là hai bước, và hai server có thể chen nhau. Redis chạy một script như **một bước**:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/bidding/bid-throttler.ts#script</include>
+
+- Đây là **sliding window**: luôn nhìn lại 10 giây vừa qua. Đếm theo từng khung cố định thì gửi 10 lượt cuối khung này và 10 lượt đầu khung sau vẫn lọt.
+- Đếm theo mã người dùng, không theo địa chỉ IP. Cả một văn phòng có thể chung một IP.
+- Redis ngừng thì mỗi server tự đếm trong bộ nhớ. Giới hạn lỏng hơn, nhưng vẫn hơn là từ chối mọi lượt.
+
+## Thực hành
+
+<Exercise title="Khuyến mãi hôm nay">
+Trang menu gọi service khuyến mãi của công ty: `GET /promos/today`. Service đó hay treo. Viết `PromoClient.today()`:
+
+- Không bao giờ ném lỗi, và không làm trang menu chậm thêm quá 300 ms.
+- Khi service hỏng, trả về danh sách lấy được gần nhất. Chưa từng lấy được thì trả về danh sách rỗng.
+- Sau 5 lần hỏng liên tiếp thì thôi gọi trong 5 giây.
+- Câu trả lời sai định dạng cũng là hỏng.
+
+<Hint title="Gợi ý 1">`ResilienceService.create` nhận cả `fallback`.</Hint>
+<Hint title="Gợi ý 2">Mặc định, fallback không áp dụng cho lỗi 4xx. Ở đây thì 404 cũng không được làm hỏng trang menu.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/promo/promo.client.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/promo.client.test.ts</include>
+
+- Test chạy một server HTTP thật và cho nó im lặng. Giả lập `HttpClient` thì không thử được timeout.
+- Fallback này hợp lệ vì khuyến mãi là phần thêm. Đừng làm vậy với giá tiền: hiện giá cũ rồi thu giá mới là một lỗi thật.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Resilience](https://docs.nestjs.com/reliability/resilience)
+- [NestJS: Rate limiting](https://docs.nestjs.com/security/rate-limiting)
+- [Martin Fowler: Circuit Breaker](https://martinfowler.com/bliki/CircuitBreaker.html)
+- [Redis: Scripting with Lua](https://redis.io/docs/latest/develop/programmability/eval-intro/)

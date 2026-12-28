@@ -1,0 +1,96 @@
+---
+title: "Bài 5: Thời gian thực trên nhiều server"
+seoTitle: "Socket.IO nhiều server với Redis adapter"
+description: "Chạy Socket.IO trên nhiều server NestJS với Redis adapter, xử lý khi Redis ngừng, và để client tự bù tin bị mất bằng số phiên bản."
+icon: Network
+---
+
+## Lý thuyết
+
+Một server giữ danh sách phòng trong bộ nhớ của nó. Có hai server thì An ở server 1, Bình ở server 2, cùng xem một phiên. Server 2 gửi vào phòng thì chỉ Bình nhận được.
+
+**Adapter** của Socket.IO giải quyết việc đó: mỗi lần gửi vào phòng, nó chuyển thêm một bản cho các server khác, qua Redis pub/sub.
+
+Pub/sub **không lưu gì cả**. Ai đang nghe thì nhận, ai vắng mặt thì mất. Vì vậy bài này có hai nửa: làm cho tin tới được mọi server, và sống được khi tin không tới.
+
+## Cơ chế hoạt động
+
+<Uml kind="component" title="Từ một lượt trả giá tới mọi màn hình" caption="Kafka giao mỗi message cho đúng một server. Redis chuyển nó tới các server còn lại." code={`
+dir TB
+db pg "PostgreSQL"
+| outbox
+artifact k "Kafka"
+| topic auction-state
+component s1 "Server 1"
+component s2 "Server 2"
+db r "Redis pub/sub"
+actor a "An"
+actor b "Bình"
+pg -> k : relay gửi
+k -> s2 : một server nhận
+s2 -> b : cùng server
+s2 -> r : phát cho nơi khác
+r -> s1
+s1 -> a
+`} />
+
+### Vì sao chỉ dùng `websocket`
+
+Mặc định Socket.IO bắt đầu bằng HTTP long polling rồi mới nâng lên WebSocket. Long polling là nhiều request, và mọi request của một client phải về **cùng một server**. Load balancer chia đều thì hỏng.
+
+Chúng tôi đã thử với hai server sau một load balancer chia lần lượt: polling lỗi 6 trên 6 lần, `transports: ['websocket']` đạt 6 trên 6. WebSocket là một kết nối duy nhất, đã vào server nào thì ở yên đó.
+
+## Giải thích code
+
+### Adapter
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#adapter</include>
+
+- Kết nối đang `subscribe` không chạy được lệnh khác, nên cần hai kết nối.
+- Hai bên cần hai cách cư xử khi Redis ngừng. Bên gửi bỏ luôn (`enableOfflineQueue: false`): giá cũ gửi muộn thì vô ích. Bên nhận thử lại mãi, để tự nghe tiếp khi Redis trở lại.
+
+### Redis ngừng thì ứng dụng không được chết theo
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#publisher</include>
+
+Adapter gọi `publish()` mà không đợi và không bắt lỗi. Promise bị từ chối mà không ai bắt thì Node.js **dừng cả tiến trình**. Lớp trên nuốt đúng lỗi đó.
+
+Chúng tôi cũng đã thử client `redis` thay cho `ioredis` ở chỗ này: dừng Redis là tiến trình chết. Đừng tin rằng thư viện tự lo, hãy tắt Redis thật rồi xem.
+
+### Client chịu trách nhiệm phần còn lại
+
+Mỗi trạng thái của phiên mang một `version` chỉ tăng. Client có ba việc:
+
+1. Bỏ qua tin có `version` không lớn hơn số đang có. Tin tới trễ không làm giá lùi lại.
+2. Kết nối lại thì gửi `watch` và nhận trạng thái mới nhất.
+3. Mỗi 30 giây đọc lại bằng REST, để bù tin bị mất mà không ai hay.
+
+Tin gửi đi là **cả trạng thái**, không phải "tăng thêm 10.000". Mất một tin thì tin sau vẫn đủ để hiện đúng.
+
+## Thực hành
+
+<Exercise title="Bảng gọi món">
+Màn hình trên quầy hiện số các đơn đã xong. Viết `OrderBoard` chạy trong trình duyệt, không cần framework:
+
+- `receive(state)` nhận tin từ server. Tin có thể trễ hoặc lặp.
+- `reload(load)` chạy sau mỗi lần kết nối lại. `load` hỏi REST và trả về mọi đơn đang mở.
+- Đơn được lấy trong lúc mất mạng phải biến mất khỏi bảng.
+- Tin tới **trong khi** `load` đang chạy không được bị câu trả lời cũ hơn đè lên.
+
+<Hint title="Gợi ý 1">Đơn đã lấy không có trong câu trả lời của `load`. Nhưng một đơn vừa xong, tới bằng tin trong lúc đó, cũng không có. Làm sao phân biệt?</Hint>
+<Hint title="Gợi ý 2">Đừng xóa đơn `PICKED_UP` khỏi bộ nhớ ngay. Xóa rồi thì một tin `READY` tới trễ sẽ dựng nó dậy.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/pickup/order-board.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/order-board.test.ts</include>
+
+Test thứ ba gọi `receive` ngay bên trong `load`, nên tình huống khó xảy ra ở mọi lần chạy, không phải nhờ may mắn.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Socket.IO: Redis adapter](https://socket.io/docs/v4/redis-adapter/)
+- [Socket.IO: Using multiple nodes](https://socket.io/docs/v4/using-multiple-nodes/)
+- [NestJS: WebSocket adapters](https://docs.nestjs.com/websockets/adapter)
+- [Redis: Pub/Sub](https://redis.io/docs/latest/develop/pubsub/)

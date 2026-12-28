@@ -115,8 +115,8 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 7. Viết mảng Node.js trên branch `feat/node-track`. Làm và duyệt từng level. Level Fresher đã viết xong ngày 2026-12-29 (chín bài, dự án), chủ dự án đã duyệt đưa lên production. Level Junior với NestJS đã viết xong ngày 2026-12-29 (mười hai bài, dự án), chủ dự án đã duyệt đưa lên production. Chủ dự án đã chốt ngày 2026-12-29:
    - **Level**: Fresher dùng Express 5, từ Junior dùng NestJS 12. Fresher, Junior, Middle đầy đủ, mỗi level một dự án. Senior ngắn: chỉ phần riêng của Node.js, phần chung liên kết sang bài Senior của Spring Boot.
    - **Dữ liệu**: TypeORM 1.1 với PostgreSQL. Fresher viết SQL thật trước khi dùng ORM.
-   - **Dự án**: Fresher làm lại Mượn trả sách, Junior làm lại Đặt lịch khám, theo đặc tả và OpenAPI đã có. Middle dùng nghiệp vụ mới có thời gian thực, chưa chốt là gì. Đề xuất: đấu giá trực tuyến, vì cần cả WebSocket, khóa, job đóng phiên và outbox.
-   - Đề xuất phiên bản, chưa hỏi chủ dự án (tra npm ngày 2026-12-29): Node.js 26 LTS, TypeScript 6.0, ESM, Vitest 5, adapter Express của NestJS. Chưa dùng TypeScript 7 vì `typescript-eslint` mới nhận dưới 6.1. Kafka dùng `@confluentinc/kafka-javascript`, vì `kafkajs` không ra bản mới từ 2023.
+   - **Dự án**: Fresher làm lại Mượn trả sách, Junior làm lại Đặt lịch khám, theo đặc tả và OpenAPI đã có. Middle là Đấu giá trực tuyến, xem mục riêng bên dưới.
+   - Đề xuất phiên bản, chưa hỏi chủ dự án (tra npm ngày 2026-12-29): Node.js 26 LTS, TypeScript 6.0, ESM, Vitest 5, adapter Express của NestJS. Chưa dùng TypeScript 7 vì `typescript-eslint` mới nhận dưới 6.1.
    - Đã chạy thử ngày 2026-12-29 với Node.js 26.13, TypeScript 6.0.3, TypeORM 1.1.4, Vitest 5.1, NestJS 12.7, Express 5.3 và PostgreSQL 17. Bộ này dùng được. Các điều phải theo:
      - `node src/main.ts` báo lỗi cú pháp ở decorator. Chạy bằng `tsc` rồi `node dist/main.js`. `EntitySchema` không cần biên dịch, nhưng ít gặp hơn decorator.
      - `tsconfig.json` bật `experimentalDecorators`, `emitDecoratorMetadata` và bao gồm cả `src` lẫn `test`; `tsconfig.build.json` chỉ có `src`. Thiếu `test` thì decorator trong file test bị biên dịch theo chuẩn mới và lỗi.
@@ -143,6 +143,49 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
      - `smoke-test.sh` ở bài 12 đã chạy với image đúng và ba image cố ý làm hỏng.
      - `docs.nestjs.com` trả 200 cho mọi đường dẫn. Muốn kiểm tra link thì đối chiếu với các file `*.routes.ts` của repo `nestjs/docs.nestjs.com`.
      - Workflow CI của dự án mẫu chưa chạy trên GitHub.
+   - **Level Middle: Đấu giá trực tuyến.** Chủ dự án đã chốt ngày 2026-12-29, làm trên branch `feat/node-middle`:
+     - **Phạm vi**: người bán mở phiên, nhiều người trả giá, giá hiện ngay, phiên tự đóng, người thắng được chốt và trả tiền. Có người trả giá trong 2 phút cuối thì phiên kéo dài thêm. Không làm trả giá tự động.
+     - **Tiền cọc**: phải đặt cọc mới được trả giá, mức cọc là 10% giá khởi điểm. Phiên đóng thì người thua được hoàn, người thắng được trừ cọc vào tiền mua. Người thắng không trả trong 24 giờ thì mất cọc cho người bán, và người trả giá cao thứ hai được mời một lần với giá của họ, cũng có 24 giờ. Người này từ chối thì không mất cọc, phiên kết thúc không thành.
+     - **Phân quyền**: ai đăng nhập cũng bán và mua được, chỉ sửa được phiên của mình, không trả giá cho phiên của mình. Vai trò `ADMIN` lấy từ Keycloak, được hủy phiên vi phạm.
+     - **Công nghệ**: Keycloak làm identity provider (OIDC), Socket.IO với Redis adapter, BullMQ cho việc hẹn giờ và thử lại, Kafka cho sự kiện, `@nestjs/outbox` cho outbox. Kafka dùng `kafkajs` qua transport của NestJS; chủ dự án chọn dù biết thư viện không ra bản mới từ 2023, nên bài Kafka phải nói rõ điều này.
+     - **Bài học**: 14 bài: OIDC; ranh giới module; DDD cơ bản; WebSocket; thời gian thực trên nhiều server; cache; hiệu năng truy vấn; khóa và isolation; BullMQ; Kafka; outbox; resilience và rate limit; observability; thử tải bằng k6 và event loop. Thứ tự có thể đổi khi viết.
+     - Source kèm sẵn một trang HTML tối giản để mở hai cửa sổ và xem giá đổi. Người học không phải viết frontend.
+     - Phiên bản tra ngày 2026-12-29: NestJS 12.7.6, Socket.IO 4.8.4, `@socket.io/redis-adapter` 8.3.0, BullMQ 6.9.3, `@nestjs/bullmq` 12.1.0, `kafkajs` 2.2.4, `@nestjs/outbox` 1.0.1, `@nestjs/cache-manager` 12.0.6, `@nestjs/throttler` 6.8.0, `cockatiel` 4.0.0, `opossum` 10.0.0, `ioredis` 6.2.0, `bullmq-otel` 2.0.2, Testcontainers 12.2.4, Keycloak 26.8.4, k6 2.4.0. Image dùng như Middle Spring Boot: PostgreSQL 17, Redis 8, Kafka 4.4.0, `grafana/otel-lgtm` 0.44.0.
+     - **Đã chạy thử sáu điểm rủi ro ngày 2026-12-29**, trên Windows với Node.js 26.13, Kafka 4.4, Redis 8, PostgreSQL 17 và Keycloak 26.8.4 trong Docker. Bộ công nghệ đã chốt dùng được. Code thử đã bỏ. Các điều phải theo:
+       - **Kafka**: `kafkajs` 2.2.4 gửi và nhận được với Kafka 4.4. Node.js in `TimeoutNegativeWarning` từ `requestQueue` của thư viện, 300 lần gửi chỉ in một lần và không thấy ảnh hưởng gì; bài Kafka phải nói trước để người học khỏi lo. Consumer thay nhau nhận partition thì thư viện ghi vài log ERROR dù vẫn chạy đúng. Tạo topic trước bằng admin client.
+       - **Outbox**: `PostgresOutboxStore` với `fromTypeOrm(dataSource)` ghi sự kiện trong cùng transaction TypeORM. Rollback thì không có sự kiện nào. 400 lượt trả giá qua hai relay và hai consumer: gửi đủ 400, không sai thứ tự trong từng phiên. Tắt Kafka thì trả giá vẫn ghi được, Kafka chạy lại thì sự kiện tới đủ và đúng thứ tự. `ClientProxyTransport` mặc định đã dùng `key` của sự kiện làm khóa của record. Consumer có thể nhận lại sự kiện cũ, nên phải dùng `OutboxInbox`.
+       - **Đóng phiên**: PostgreSQL quyết định, BullMQ chỉ đánh thức. Lượt trả giá chỉ sửa `ends_at`, không đụng tới job. Job chạy thì khóa dòng phiên; `ends_at` còn ở tương lai thì `moveToDelayed` rồi ném `DelayedError`, đã qua thì đóng. 60 phiên bị trả giá sát giờ đóng: mỗi phiên đóng đúng một lần, không phiên nào đóng sớm, trễ nhất khoảng 100 ms. Không dời job từ lượt trả giá: khi job đang chạy, `changeDelay` và `remove` báo lỗi, còn `add` trùng `jobId` bị bỏ qua mà không báo gì.
+       - Redis mất dữ liệu thì job đóng phiên mất theo. Cần thêm một lượt quét định kỳ trong PostgreSQL để đóng các phiên đã quá giờ.
+       - **Khóa**: khóa dòng phiên bằng một câu `FOR UPDATE` riêng, rồi mới đọc giá cao nhất bằng câu sau. Gộp `max()` vào chính câu `FOR UPDATE` thì đọc phải dữ liệu cũ: 30 lượt trả giá cùng lúc chỉ ra 4 mức giá khác nhau, tách hai câu thì đủ 30. Dùng ví dụ này cho bài khóa và isolation.
+       - **Keycloak**: không cần `jose`. `JwtBearerProvider` của `@nestjs/authentication` nhận `jwks`, `issuer` và `audience`, và đọc cả `handshake.auth.token` của Socket.IO. Token sai audience, sai chữ ký hoặc thiếu token đều bị 401. Vai trò nằm ở `realm_access.roles`. Realm phải có audience mapper cho API.
+       - **Bắt tay Socket.IO**: guard toàn cục chỉ chặn từng message, người không có token vẫn mở được kết nối. Gọi `WsAuthenticator.authenticateConnection(client)` trong `handleConnection`, và hẹn giờ ngắt kết nối theo `exp` của token.
+       - **Nhiều server**: Redis adapter chuyển được message giữa hai server. Qua bộ cân bằng tải chia lần lượt, không có sticky session: cấu hình mặc định (polling trước) hỏng cả 6 lần thử, chỉ dùng `websocket` thì được cả 6. Client đặt `transports: ['websocket']`.
+       - **Redis dừng**: người xem cùng server vẫn nhận giá, người xem ở server khác thì không. Số message mất lúc này không đoán trước được (từ 1 tới khoảng 1.000 trên 1.460, mỗi cấu hình đo một lần), nên client phải tải lại giá qua REST khi kết nối lại và định kỳ. Với package `redis`, Redis dừng đúng lúc đang gửi làm **cả tiến trình Node.js dừng** vì adapter không bắt lỗi của `publish`. Dùng `ioredis` với cấu hình mặc định cho adapter: cùng phép thử, tiến trình vẫn chạy. Tắt `enableOfflineQueue` thì phải tự bắt lỗi của `publish`; dự án làm cách này (`LossyPublisher`).
+       - **Trace**: `instrumentation-nestjs-core` 0.74.0 đã ghi được span trên NestJS 12, tài liệu NestJS chưa cập nhật chỗ này. Ứng dụng ESM phải chạy với `--experimental-loader=@opentelemetry/instrumentation/hook.mjs --import ./dist/otel.js`; thiếu cờ đầu thì span bị thiếu và consumer Kafka không có trace.
+       - Trace đứt ở outbox vì relay gửi sự kiện ở ngoài request. Cách nối: lưu `traceparent` vào `headers` khi gọi `outbox.add`, rồi bọc `publish` của transport bằng `context.with(propagation.extract(...))`. BullMQ dùng `bullmq-otel` 2.0.2, truyền cho cả queue lẫn `@Processor`. Làm vậy thì request, job BullMQ và consumer Kafka nằm chung một trace. Các lần relay đọc outbox tạo rất nhiều trace nhỏ, cần lọc bớt.
+       - Ứng dụng của dự án đã chạy trong container Linux và đăng nhập được bằng trình duyệt với Keycloak (Authorization Code, PKCE). Bộ test chưa chạy trên Linux.
+     - **Dự án `projects/node-middle-auction-api` đã xong ngày 2026-12-29.** Đủ `spec.md`, `openapi.yaml`, `realtime.md`, `plan.md`, `tasks.md`, code, test, trang HTML, Docker và CI.
+       - **Test**: 29 unit test và 61 integration test với PostgreSQL, Redis, Kafka thật. Phá thử bốn chỗ (khóa dòng phiên, giờ hỏi sau khi khóa, inbox, đăng nhập Socket.IO) thì test đều báo lỗi.
+       - **Đo trên Windows**, một server, k6 và dịch vụ chung một máy: 200 lượt đọc và 50 lượt trả giá mỗi giây trong 40 giây, không request nào lỗi, p95 đọc 3,4 ms, p95 trả giá 13 ms. 1.000 người theo dõi, 40 lượt trả giá: đủ 40.000 tin, p95 31 ms.
+       - **Trace** nối từ request qua SQL, outbox, Kafka tới Socket.IO, đã xem trong Tempo.
+       - **Cổng thanh toán giả** phải bật bằng `AUCTION_FAKE_PAYMENTS=true`, production không cho dùng.
+       - Địa chỉ JWKS phải là HTTPS, trừ khi ở cùng máy. Ứng dụng trong container không gọi được `http://keycloak:8080`.
+       - Máy của chủ dự án có chương trình khác giữ cổng 8080 và 8081. Khi chạy thử phải đổi `PORT` và địa chỉ của client `auction-web`.
+       - `kafkajs` đợi topic có sẵn mới subscribe được. Server khởi động khi Kafka ngừng vẫn nhận trả giá, consumer thử lại mỗi 5 giây.
+       - Giới hạn còn lại nằm ở cuối `plan.md`. Workflow CI chưa chạy trên GitHub.
+     - **Mười bốn bài và các trang dự án đã viết xong ngày 2026-12-29** trong `content/docs/nodejs/middle`, chủ dự án đã duyệt đưa lên production.
+       - Lời giải bài tập nằm ở `projects/node-middle-exercises` (47 test, Testcontainers). Bảng bài học và file nằm trong README của nó. Đã thử phá 14 chỗ trong lời giải: mỗi chỗ đều có test đỏ.
+       - Số đo trong bài 7 lấy từ `sql/explain.sql`, bài 14 lấy từ `event-loop/blocking.ts` và `load/` của dự án. Sửa các file đó thì đo lại rồi sửa bài.
+       - Test kế hoạch truy vấn cần dữ liệu giống thật: với ba món, PostgreSQL chọn một index khác và đọc thừa hai vạn dòng.
+       - Gọi `reset()` của `monitorEventLoopDelay` ngay trước việc cần đo thì mẫu đầu tiên bị bỏ, và việc chặn event loop không hiện ra.
+     - **Các điểm đề xuất trong đặc tả, chủ dự án đã duyệt hết ngày 2026-12-29:**
+       - Bước giá do người bán đặt, từ 1.000 đồng đến bằng giá khởi điểm. Giá khởi điểm là bội số của 10.000 đồng để tiền cọc 10% luôn chẵn nghìn.
+       - Gia hạn thành đúng 2 phút sau lượt trả giá, tổng cộng không quá 30 phút. Không giới hạn theo số lần, vì một lượt lúc còn 1 phút 59 giây chỉ dời được 1 giây mà vẫn mất một lần.
+       - Không có giá sàn. Hoàn tiền lỗi thì thử lại 5 lần, sau đó quản trị viên cho chạy lại.
+       - Cọc của người kế tiếp được giữ tới khi người thắng trả tiền, tối đa 24 giờ. Những người thua khác được hoàn ngay.
+       - Người bán chỉ hủy được trước giờ mở. Đợi thêm 5 phút cho thông báo thanh toán tới trễ.
+       - Người khác chỉ thấy số thứ tự của người trả giá. Theo dõi trực tiếp phải đăng nhập, xem bằng REST thì không cần.
+       - Tin báo nằm trong ứng dụng, không gửi email. Tiền của người bán chỉ được ghi nhận, không chuyển.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 

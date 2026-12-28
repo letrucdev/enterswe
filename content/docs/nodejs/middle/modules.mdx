@@ -1,0 +1,109 @@
+---
+title: "Bài 2: Ranh giới module"
+seoTitle: "Modular monolith với NestJS và ESLint"
+description: "Chia ứng dụng NestJS thành các module phụ thuộc một chiều, đảo chiều phụ thuộc bằng interface, và để ESLint chặn import sai."
+icon: Blocks
+---
+
+## Lý thuyết
+
+Thư mục không phải là ranh giới. Khi file nào cũng import được file nào, sau một năm mọi thứ dính vào nhau, và sửa phần tiền cọc làm hỏng phần tin báo.
+
+**Modular monolith** là một ứng dụng, một lần triển khai, nhưng bên trong chia thành các module có ranh giới thật:
+
+- Module khác chỉ dùng được những gì module này **cho phép**.
+- Phụ thuộc đi **một chiều**, không có vòng.
+- Vi phạm thì build đỏ, không đợi người review nhìn ra.
+
+So với microservices, bạn không phải lo mạng, triển khai nhiều nơi hay transaction xuyên service. Hãy bắt đầu bằng cách này. Tách service là việc của sau này, khi có lý do rõ ràng.
+
+`@Module` của NestJS không đủ để làm ranh giới. Nó chỉ quản lý việc inject. Bạn vẫn `import` được entity hay hàm của module khác mà Nest không hay biết.
+
+## Cơ chế hoạt động
+
+<Uml kind="package" title="Module của dự án đấu giá" caption="Mũi tên nghĩa là được dùng. Mọi module trừ notice đều dùng auction, các mũi tên đó không vẽ." code={`
+dir TB
+package settlement "settlement"
+| đóng phiên, quyền mua
+package bidding "bidding"
+| trả giá
+package deposit "deposit"
+| tiền cọc
+package payment "payment"
+| cổng thanh toán
+package notice "notice"
+| tin báo
+package live "live"
+| Socket.IO
+settlement ..> bidding
+settlement ..> deposit
+settlement ..> payment
+bidding ..> deposit
+deposit ..> payment
+notice ..> live
+`} />
+
+Mỗi module có một file `index.ts` liệt kê những gì người ngoài được dùng:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/index.ts</include>
+
+### Khi phải gọi ngược chiều
+
+Tiền về ở `payment`, nhưng khoản đó là cọc hay tiền mua thì chỉ `deposit` và `settlement` biết phải làm gì. Nếu `payment` gọi hai module kia, ta có một vòng.
+
+Cách gỡ: `payment` khai báo một **interface**, hai module kia thực hiện nó rồi tự đăng ký. Lúc chạy, lời gọi đi từ `payment` sang `deposit`. Lúc viết code, phụ thuộc đi từ `deposit` sang `payment`.
+
+## Giải thích code
+
+### Interface nằm ở bên gọi
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-subjects.ts#subject</include>
+
+`deposit` đăng ký trong `onModuleInit` bằng `this.subjects.register('DEPOSIT', this)`. Thêm một loại tiền mới thì không phải sửa `payment`.
+
+Vì sao không gửi một event? Vì tiền về và việc giữ cọc phải thành công **cùng nhau**. Lời gọi trực tiếp chạy trong cùng transaction. Việc nào được phép tới sau, như tin báo, thì mới đi qua message ([bài 10](/docs/nodejs/middle/kafka)).
+
+### Ranh giới do máy giữ
+
+<include cwd lang="js">projects/node-middle-auction-api/eslint.config.js#boundaries</include>
+
+- `MODULES` là bản đồ phụ thuộc. Đây là chỗ duy nhất phải sửa khi muốn cho phép một chiều mới, nên người review thấy ngay.
+- Pattern thứ nhất chặn module không có trong danh sách. Pattern thứ hai chặn việc đi vòng qua `index.ts`.
+- `no-restricted-imports` có sẵn trong ESLint, không cần thư viện nào.
+
+<Callout title="Ranh giới này không thấy SQL">
+Một câu `query('SELECT ... FROM deposit')` nằm trong module khác thì ESLint không biết. Quy ước của dự án: mỗi bảng có một module sở hữu, và migration ghi rõ tên module đó.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Thẻ tích điểm">
+Trả tiền một đơn thì khách được một dấu. Mười dấu đổi một ly miễn phí. Phần đặt hàng (`ordering`) đã chạy từ lâu và không được biết tới thẻ tích điểm (`loyalty`).
+
+- Trả tiền và đóng dấu thành công cùng nhau, hoặc không cái nào.
+- Mười hai đơn trả cùng lúc cho ra một ly miễn phí và hai dấu.
+- `import` từ `ordering` sang `loyalty` thì `npm run lint` báo lỗi.
+
+<Hint title="Gợi ý 1">Ai khai báo interface? Bên phát ra sự việc, vì nó không được biết tên bên kia.</Hint>
+<Hint title="Gợi ý 2">Muốn chạy chung transaction thì interface phải nhận `EntityManager`.</Hint>
+<Hint title="Gợi ý 3">Đọc số dấu lên, cộng một rồi ghi lại thì hai đơn cùng lúc sẽ mất một dấu. Để SQL cộng.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/ordering/paid-order-listeners.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/ordering/ordering.service.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/loyalty/stamp-cards.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/loyalty.test.ts</include>
+
+Ranh giới cũng có test. Quy tắc lint viết sai thì im lặng cho qua mọi thứ, nên hãy đưa cho nó một `import` sai và xem nó có báo không:
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/boundaries.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Modules](https://docs.nestjs.com/modules)
+- [ESLint: no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports)
+- [Martin Fowler: MonolithFirst](https://martinfowler.com/bliki/MonolithFirst.html)
