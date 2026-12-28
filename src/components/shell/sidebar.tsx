@@ -1,5 +1,7 @@
 'use client';
 import { cn } from '@/lib/cn';
+import { docsRoute } from '@/lib/shared';
+import { findTrack, openGroups, type OpenTrack } from '@/lib/tracks';
 import type * as PageTree from 'fumadocs-core/page-tree';
 import { SidebarDrawerContent, SidebarDrawerOverlay, SidebarTrigger } from 'fumadocs-ui/components/sidebar/base';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
@@ -7,8 +9,10 @@ import { useTreeContext, useTreePath } from 'fumadocs-ui/contexts/tree';
 import { ChevronDown, Search, X } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ThemeToggle } from './theme-toggle';
+
+const openTracks = openGroups.flatMap((group) => group.tracks);
 
 function SearchRow() {
   const { setOpenSearch } = useSearchContext();
@@ -32,7 +36,7 @@ function Item({ item, nested }: { item: PageTree.Item; nested?: boolean }) {
       href={item.url}
       aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex min-h-8 items-center gap-2.5 px-4 py-1 text-sm text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-foreground [&_svg]:size-3.5 [&_svg]:shrink-0',
+        'flex min-h-9 items-center gap-2.5 px-4 py-1 text-sm text-fd-muted-foreground transition-colors hover:bg-fd-accent hover:text-fd-foreground [&_svg]:size-3.5 [&_svg]:shrink-0',
         nested && 'ps-9.5',
         active && 'bg-fd-accent text-fd-foreground',
       )}
@@ -83,30 +87,70 @@ function Group({ folder, open, onToggle }: { folder: PageTree.Folder; open: bool
   );
 }
 
+/** The top bar is hidden on phones, so the drawer has its own way to change track. */
+function TrackSwitcher({ current }: { current: OpenTrack | undefined }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="shrink-0 border-b md:hidden">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className="flex h-11 w-full items-center gap-2.5 px-4 text-sm font-medium"
+      >
+        {current?.title ?? 'Lộ trình'}
+        <span className="ms-auto text-xs font-normal text-fd-muted-foreground">Đổi mảng</span>
+        <ChevronDown className={cn('size-3.5 text-fd-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
+      </button>
+      {open && (
+        <div className="border-t py-1">
+          <SwitchLink href={docsRoute} active={!current}>Lộ trình</SwitchLink>
+          {openTracks.map((track) => (
+            <SwitchLink key={track.id} href={track.href} active={track.id === current?.id}>{track.title}</SwitchLink>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SwitchLink({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
+  return (
+    <Link href={href} className={cn('flex min-h-11 items-center px-4 text-sm text-fd-muted-foreground', active && 'bg-fd-accent text-fd-foreground')}>
+      {children}
+    </Link>
+  );
+}
+
 function Body() {
-  const { full } = useTreeContext();
+  const { root } = useTreeContext();
   const path = useTreePath();
-  const folders = full.children.filter((n): n is PageTree.Folder => n.type === 'folder');
-  const current = folders.find((f) => path.some((p) => p.$id === f.$id))?.$id;
+  const track = findTrack(usePathname());
+  const current = root.children.find((node) => node.type === 'folder' && path.some((p) => p.$id === node.$id))?.$id;
   const [state, setState] = useState({ current, open: current });
   // Moving to a page of another group opens that group.
   if (state.current !== current) setState({ current, open: current });
   return (
     <>
+      <TrackSwitcher current={track} />
       <SearchRow />
-      <nav aria-label="Mục lục khóa học" className="flex-1 overflow-y-auto overscroll-contain">
-        {folders.map((folder) => (
-          <Group
-            key={folder.$id}
-            folder={folder}
-            open={state.open === folder.$id}
-            onToggle={() => setState({ current, open: state.open === folder.$id ? undefined : folder.$id })}
-          />
-        ))}
+      <nav aria-label={`Mục lục ${track?.title ?? 'lộ trình'}`} className="flex-1 overflow-y-auto overscroll-contain">
+        {root.children.map((node, i) =>
+          node.type === 'folder' ? (
+            <Group
+              key={node.$id}
+              folder={node}
+              open={state.open === node.$id}
+              onToggle={() => setState({ current, open: state.open === node.$id ? undefined : node.$id })}
+            />
+          ) : (
+            <div key={node.$id ?? i} className={cn(root.children[i + 1]?.type === 'folder' && 'border-b')}><Nodes nodes={[node]} /></div>
+          ),
+        )}
       </nav>
-      <div className="flex shrink-0 items-center justify-between border-t ps-4 pe-2 text-xs text-fd-muted-foreground">
-        Spring Boot 4.2, Java 21
-        <ThemeToggle />
+      <div className={cn('flex min-h-9 shrink-0 items-center justify-between border-t ps-4 pe-2 text-xs text-fd-muted-foreground', !track?.stack && 'md:hidden')}>
+        {track?.stack}
+        <span className="ms-auto md:hidden"><ThemeToggle /></span>
       </div>
     </>
   );

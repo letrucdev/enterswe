@@ -11,7 +11,9 @@ import {
   type InferToolOutput,
 } from 'ai';
 import { z } from 'zod';
+import { appName } from '@/lib/shared';
 import { source } from '@/lib/source';
+import { allTracks, isOpen, type Track } from '@/lib/tracks';
 import { Document, type DocumentData } from 'flexsearch';
 import type { ChatUIMessage, SearchTool } from '@/components/ai/search';
 
@@ -75,9 +77,12 @@ const openrouter = createOpenRouter({
   apiKey: process.env.OPENROUTER_API_KEY,
 });
 
+const listTracks = (tracks: Track[]) => tracks.map((track) => track.title).join(', ');
+
 /** System prompt, you can update it to provide more specific information */
 const systemPrompt = [
-  'You are an AI assistant for Spring Training, a Vietnamese course on Java Spring Boot and Spec Driven Development.',
+  `You are an AI assistant for ${appName}, a Vietnamese site that teaches backend development in separate tracks.`,
+  `Tracks with lessons: ${listTracks(allTracks.filter(isOpen))}. Tracks still being written, without lessons: ${listTracks(allTracks.filter((track) => !isOpen(track)))}.`,
   'Answer in the language of the question. Keep technical terms in English. Do not use emoji.',
   'Use the `search` tool to retrieve relevant docs context before answering when needed.',
   'A user message may begin with [Client Context], the page they are reading. For questions about "this page", search its title.',

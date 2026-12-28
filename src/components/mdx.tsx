@@ -1,4 +1,5 @@
 import { Exercise, Hint, LinkCell, LinkGrid, Solution } from '@/components/lesson';
+import { Roadmap } from '@/components/roadmap';
 import { Uml } from '@/components/uml';
 import { File, Files, Folder } from 'fumadocs-ui/components/files';
 import { Step, Steps } from 'fumadocs-ui/components/steps';
@@ -9,7 +10,7 @@ import type { MDXComponents } from 'mdx/types';
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
-    Exercise, Hint, Solution, LinkGrid, LinkCell, Uml,
+    Exercise, Hint, Solution, LinkGrid, LinkCell, Roadmap, Uml,
     File, Files, Folder, Step, Steps, Tab, Tabs,
     ...components,
   } satisfies MDXComponents;

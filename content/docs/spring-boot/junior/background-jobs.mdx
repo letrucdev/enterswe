@@ -1,0 +1,82 @@
+---
+title: "Bài 8: Việc nền"
+description: Chạy theo lịch, chạy ở thread khác, và giữ cho việc không bị làm hai lần khi có hai server.
+icon: CalendarClock
+---
+
+## Lý thuyết
+
+| Công cụ | Dùng khi |
+|---|---|
+| `@Scheduled` | Việc chạy theo giờ, không ai bấm nút |
+| `@Async` | Việc do request sinh ra nhưng người dùng không cần chờ |
+
+Cả hai chạy trong bộ nhớ của ứng dụng. Ứng dụng tắt thì việc đang chờ cũng mất. Việc **không được phép mất** cần được ghi vào database hoặc hàng đợi trước, sẽ học ở level Middle.
+
+**Chạy trùng** xảy ra dễ hơn bạn nghĩ. Hai server cùng có `@Scheduled` thì cùng chạy lúc 8 giờ. Ai đó khởi động lại giữa chừng thì việc chạy lại từ đầu. Vì vậy hãy viết việc nền sao cho chạy hai lần cũng không sao, đừng trông vào việc nó chỉ chạy một lần.
+
+## Cơ chế hoạt động
+
+Database là nơi duy nhất cả hai server cùng nhìn thấy, nên để nó quyết định:
+
+<Uml kind="sequence" title="Hai server cùng tặng phiếu" caption="Cả hai đều cố thêm phiếu. Khóa chính chỉ cho một bên thêm được." code={`
+control a "Server A, 08:00"
+control b "Server B, 08:00"
+db pg "birthday_coupon"
+a -> pg : INSERT (khách 1, 2027) ON CONFLICT DO NOTHING
+b -> pg : INSERT (khách 1, 2027) ON CONFLICT DO NOTHING
+note b,pg : B chờ A
+a -> pg : COMMIT
+pg --> a : thêm 1 dòng
+pg --> b : thêm 0 dòng
+`} />
+
+| Cách giữ cho việc làm một lần | Ví dụ |
+|---|---|
+| `UPDATE` có điều kiện trạng thái | Chuyển `UNPAID` sang `EXPIRED` |
+| Khóa chính hoặc `UNIQUE` | Mỗi khách một phiếu mỗi năm |
+| Nhận việc bằng `FOR UPDATE SKIP LOCKED` | Mỗi server lấy một phần khác nhau. Dự án cuối level dùng cách này |
+
+## Giải thích code
+
+### Việc theo lịch
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/UnpaidSales.java#expire</include>
+
+Điều kiện `status = 'UNPAID'` làm câu lệnh an toàn khi chạy lại. Lần thứ hai không tìm thấy dòng nào:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/expiry/UnpaidSalesIT.java#expire</include>
+
+Cron của Spring có **sáu** phần, bắt đầu bằng giây: `0 0 8 * * *` là 8 giờ sáng mỗi ngày. Luôn ghi `zone`. Server trong container thường chạy theo UTC, và 8 giờ UTC là 15 giờ ở Việt Nam. Đặt cron là `-` để tắt, tiện cho test.
+
+### Việc ở thread khác
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/UnpaidSales.java#pay</include>
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/ReceiptSender.java#async</include>
+
+- `@TransactionalEventListener` chờ transaction commit xong mới chạy. Dùng `@EventListener` thì có thể gửi biên nhận cho một khoản tiền sau đó bị rollback.
+- `@Async` cũng dựa trên proxy: gọi từ trong cùng class thì chạy ngay trên thread hiện tại.
+- Exception trong method `@Async` không về tới người gọi. Nó chỉ xuất hiện trong log.
+
+## Thực hành
+
+<Exercise title="Phiếu sinh nhật">
+Mỗi ngày lúc 8 giờ sáng theo giờ của quán, tặng một phiếu cho khách có sinh nhật hôm đó. Bảng `customer` và `birthday_coupon` đã có sẵn.
+
+- Chạy hai lần trong ngày, hoặc hai server cùng chạy, thì mỗi khách vẫn chỉ có một phiếu.
+- Năm sau khách được phiếu mới.
+- Method trả về số phiếu vừa tặng.
+
+<Hint title="Gợi ý 1">Khóa chính của `birthday_coupon` gồm khách và năm.</Hint>
+<Hint title="Gợi ý 2">Một câu `INSERT ... SELECT` là đủ, không cần vòng lặp.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/birthday/BirthdayCoupons.java#give</include>
+
+- Không có bước "kiểm tra khách đã có phiếu chưa". Bước đó đúng khi chạy một mình và sai khi chạy song song.
+- Khách sinh ngày 29/02 chỉ được tặng bốn năm một lần. Đây là câu hỏi nghiệp vụ: hãy hỏi người ra yêu cầu, đừng tự quyết.
+- `lastRun` dùng cho [bài 10](/docs/spring-boot/junior/observability).
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/birthday/BirthdayCouponsIT.java</include>
+</Solution>
+</Exercise>
