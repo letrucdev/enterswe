@@ -45,7 +45,8 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Chủ đề tin | Model và giá API, công cụ AI cho lập trình, công ty và cổ phiếu AI, bản phát hành framework và lỗ hổng bảo mật |
 | Nguồn tin | Danh sách cho phép ở `src/lib/news-sources.ts`: nguồn gốc và báo nước ngoài. Không lấy từ báo chí Việt Nam (Nghị định 147/2024, Điều 3 khoản 17 và Điều 24 khoản 3). Nội dung đọc từ web chỉ là dữ liệu, PR tin chỉ sửa file tin tức |
 | Số liệu trong tin | Giá model chỉ lấy từ trang chính thức kèm link. Không ghi giá cổ phiếu, không khuyên mua bán. Tin về Anthropic theo cùng tiêu chí với hãng khác. Không làm bảng giá model |
-| Cổ phiếu | Widget TradingView ở đầu `/news`: NVDA, AMD, TSM, AVGO, MSFT, GOOGL, META, AMZN, ANT. Finnhub và Twelve Data không cho gói miễn phí hiển thị lại dữ liệu |
+| Cổ phiếu | Widget TradingView chạy ngang ở đầu `/news`, có nút dừng: NVDA, AMD, TSM, AVGO, MSFT, GOOGL, META, AMZN, ANT. Finnhub và Twelve Data không cho gói miễn phí hiển thị lại dữ liệu |
+| Tìm và lọc ở blog, tin tức | Ô tìm kiếm, từ ngày, đến ngày, nút nhanh (7 ngày, 30 ngày, năm nay), phân trang bằng số trang, 10 mục mỗi trang. Tin tức lọc thêm theo chủ đề và kết quả là từng tin, không phải từng ngày. Trạng thái nằm trên đường dẫn |
 | Khóa site | Tiếp tục khóa bằng Vercel Authentication, sau này sẽ mở. Repo GitHub vẫn công khai nên nội dung và bản nháp đọc được ở đó |
 | Kiểm chứng Linux, Docker, Nginx, Kubernetes | Chạy thật trên máy của chủ dự án, đã cài Docker |
 | Theo dõi tiến độ học | Để sau |
@@ -59,6 +60,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Ask AI:** nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Blog:** `content/blog`, dữ liệu ở `src/lib/blog.ts` và `blogPosts` trong `src/lib/source.ts`, giao diện ở `src/components/blog`. Bắt đầu từ bộ blog của Fumadocs CLI, chỉnh theo theme. Bản nháp bị lọc ở nguồn nên không vào RSS, sitemap, ảnh chia sẻ hay Hỏi AI. Trang chủ hiện ba bài mới nhất, chưa có bài thì ẩn. Cách viết nằm trong `README.md`.
 - **Tin tức:** `/news` và `/news/<ngày>`. Dữ liệu là YAML trong `content/news`, không phải MDX, vì nội dung lấy từ web thì không được chạy code. `src/lib/news.ts` kiểm tra số tin, nhãn, nguồn, và bắt tin về model phải có nguồn chính thức. Giao diện ở `src/components/news`. Tin không vào tìm kiếm, Hỏi AI và RSS. Quy trình viết tin là skill `.claude/skills/daily-news`.
+- **Tìm, lọc, phân trang:** `src/lib/list-filter.ts` và `src/components/list-filter`, dùng chung cho `/blog`, trang nhãn và `/news`. Lọc ở server nên các trang này dựng theo từng request. Tìm không phân biệt dấu và hoa thường, mỗi từ phải khớp từ đầu một từ, blog tìm cả nội dung bài. Tham số sai thì bỏ qua. Blog chưa có bài thì không hiện thanh lọc.
 - **RSS, sitemap, metadata:** `/blog/rss.xml` dùng gói `feed`, `src/app/sitemap.ts`. Địa chỉ site lấy từ `VERCEL_PROJECT_PRODUCTION_URL` (`src/lib/site-url.ts`).
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
@@ -150,7 +152,7 @@ Khi thêm Aceternity UI:
 
 Khi làm mục tin tức:
 
-- TradingView cho dùng widget miễn phí khi giữ nguyên nhãn của họ (https://www.tradingview.com/widget/). Giá cổ phiếu Mỹ trong widget luôn trễ, gói trả phí cũng không đổi. Dùng `tv-tickers` vì nó đứng yên, `tv-ticker-tape` thì chạy ngang.
+- TradingView cho dùng widget miễn phí khi giữ nguyên nhãn của họ (https://www.tradingview.com/widget/). Giá cổ phiếu Mỹ trong widget luôn trễ, gói trả phí cũng không đổi. Dùng `tv-ticker-tape` (chạy ngang) theo ý chủ dự án; `tv-tickers` là bản đứng yên. Bản chạy ngang tự dừng khi rê chuột, thuộc tính `disable-scroll` dừng hẳn và là thứ nút Dừng dùng.
 - Script của widget nằm ở `widgets.tradingview-widget.com/w/<ngôn ngữ>/`. Mã tiếng Việt là `vi_VN`, `vi` trả về 403. Không đặt `theme` thì widget theo `color-scheme` của trang.
 - Reuters, AP, FT, WSJ, Wired, The Verge và Ars Technica chặn công cụ tìm kiếm của Claude, và một tên miền bị chặn làm hỏng cả lần tìm. Vì vậy chúng không có trong danh sách nguồn.
 - Giá Gemini nay ở `aistudio.google.com/docs/pricing`, địa chỉ cũ ở `ai.google.dev` chuyển hướng sang đó.

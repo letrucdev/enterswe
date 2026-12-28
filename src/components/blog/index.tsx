@@ -4,6 +4,7 @@ import { blogRoute } from '@/lib/shared';
 import { getTrackUrl, type Track } from '@/lib/tracks';
 import Link from 'next/link';
 import { LinkCell, LinkGrid } from '../lesson';
+import { CHIP, ChipNav } from '../list-filter';
 
 const dateFormat = new Intl.DateTimeFormat('vi', { dateStyle: 'long', timeZone: 'UTC' });
 
@@ -17,40 +18,32 @@ export function DraftMark() {
   return <span className="border border-dashed px-1.5 py-0.5 text-xs font-normal text-fd-muted-foreground">Bản nháp</span>;
 }
 
-const TAG = 'inline-flex min-h-8 items-center gap-2 border px-2.5 text-sm transition-colors hover:bg-fd-accent';
-
 export function PostTags({ tags }: { tags: BlogTag[] }) {
   if (tags.length === 0) return null;
   return (
     <ul className="flex flex-wrap gap-2">
-      {tags.map((tag) => <li key={tag.slug}><Link href={tag.url} className={TAG}>{tag.name}</Link></li>)}
+      {tags.map((tag) => <li key={tag.slug}><Link href={tag.url} className={CHIP}>{tag.name}</Link></li>)}
     </ul>
   );
 }
 
-export function TagFilter({ tags, current }: { tags: ReturnType<typeof getTags>; current?: string }) {
+interface TagFilterProps {
+  tags: ReturnType<typeof getTags>;
+  current?: string;
+  /** Adds the search of the reader to the link of a tag. */
+  getHref: (url: string) => string;
+}
+
+export function TagFilter({ tags, current, getHref }: TagFilterProps) {
   if (tags.length === 0) return null;
-  const items = [{ slug: undefined, name: 'Tất cả', url: blogRoute, count: undefined }, ...tags];
   return (
-    <nav aria-label="Lọc theo nhãn">
-      <ul className="flex flex-wrap gap-2">
-        {items.map((tag) => {
-          const active = tag.slug === current;
-          return (
-            <li key={tag.url}>
-              <Link
-                href={tag.url}
-                aria-current={active ? 'page' : undefined}
-                className={cn(TAG, active && 'border-fd-primary bg-fd-primary text-fd-primary-foreground hover:bg-fd-primary')}
-              >
-                {tag.name}
-                {tag.count && <span className={cn('text-xs', !active && 'text-fd-muted-foreground')}>{tag.count}</span>}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <ChipNav
+      label="Lọc theo nhãn"
+      chips={[
+        { name: 'Tất cả', href: getHref(blogRoute), active: !current },
+        ...tags.map(({ name, slug, url, count }) => ({ name, href: getHref(url), active: slug === current, count })),
+      ]}
+    />
   );
 }
 

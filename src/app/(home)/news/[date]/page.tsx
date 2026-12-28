@@ -22,7 +22,7 @@ export default async function NewsDayPage({ params }: PageProps<'/news/[date]'>)
         <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Tin ngày <PostDate date={day.date} /></h1>
         <NewsCredit />
       </header>
-      <NewsItems day={day} />
+      <NewsItems items={day.items} />
     </div>
   );
 }

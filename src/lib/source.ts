@@ -34,6 +34,11 @@ const blogFiles = blog.toFumadocsSource().files.filter((file) => file.type !== '
 export const blogSource = loader({ files: blogFiles }, { baseUrl: blogRoute });
 export const blogPosts = getPosts(blogSource.getPages());
 
+export async function getPostText(url: string) {
+  const page = blogSource.getPages().find((other) => other.url === url);
+  return page ? page.data.getText('processed') : '';
+}
+
 // Data instead of MDX: the text comes from the web, so it must not be able to run code.
 const news = defineCollections({
   type: 'meta',

@@ -36,6 +36,9 @@ const itemSchema = z
 
 export const newsFileSchema = z.strictObject({ items: z.array(itemSchema).min(1).max(MAX_ITEMS) });
 
+/** An unknown topic in a link is ignored. */
+export const newsTopicParam = z.enum(Object.keys(newsTopics) as (keyof typeof newsTopics)[]).optional().catch(undefined);
+
 export type NewsItem = z.output<typeof itemSchema>;
 
 export interface NewsDay {

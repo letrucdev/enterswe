@@ -1,19 +1,23 @@
+'use client';
+import { useReducedMotion } from 'motion/react';
+import { Pause, Play } from 'lucide-react';
 import Script from 'next/script';
-import type { DetailedHTMLProps, HTMLAttributes } from 'react';
+import { useState, type DetailedHTMLProps, type HTMLAttributes } from 'react';
 
 declare module 'react' {
   namespace JSX {
     interface IntrinsicElements {
-      'tv-tickers': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
+      'tv-ticker-tape': DetailedHTMLProps<HTMLAttributes<HTMLElement>, HTMLElement> & {
         symbols: string;
         'hide-chart'?: boolean;
+        'disable-scroll'?: boolean;
       };
     }
   }
 }
 
-/** https://www.tradingview.com/widget-docs/widgets/tickers/tickers/ */
-const WIDGET_SCRIPT = 'https://widgets.tradingview-widget.com/w/vi_VN/tv-tickers.js';
+/** https://www.tradingview.com/widget-docs/widgets/tickers/ticker-tape/ */
+const WIDGET_SCRIPT = 'https://widgets.tradingview-widget.com/w/vi_VN/tv-ticker-tape.js';
 
 const SYMBOLS = [
   'NASDAQ:NVDA',
@@ -29,13 +33,23 @@ const SYMBOLS = [
 
 /** The label of TradingView has to stay: it is the condition for the free widget. */
 export function StockTickers() {
+  const reducedMotion = useReducedMotion();
+  const [choice, setChoice] = useState<boolean>();
+  const playing = choice ?? !reducedMotion;
+  const ControlIcon = playing ? Pause : Play;
   return (
     <section aria-label="Cổ phiếu công nghệ">
       <Script type="module" src={WIDGET_SCRIPT} />
       <div className="min-h-28">
-        <tv-tickers symbols={SYMBOLS.join(',')} hide-chart />
+        <tv-ticker-tape symbols={SYMBOLS.join(',')} hide-chart disable-scroll={!playing} />
       </div>
-      <p className="mt-2 text-xs text-fd-muted-foreground">Giá có độ trễ, do TradingView cung cấp. Không phải khuyến nghị đầu tư.</p>
+      <div className="mt-2 flex items-start justify-between gap-4 text-xs text-fd-muted-foreground">
+        <p>Giá có độ trễ, do TradingView cung cấp. Không phải khuyến nghị đầu tư.</p>
+        <button type="button" onClick={() => setChoice(!playing)} className="-my-2 flex shrink-0 items-center gap-1.5 py-2 transition-colors hover:text-fd-foreground">
+          <ControlIcon className="size-3.5" aria-hidden />
+          {playing ? 'Dừng' : 'Chạy'}
+        </button>
+      </div>
     </section>
   );
 }

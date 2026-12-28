@@ -1,5 +1,5 @@
 import { PostDate } from '@/components/blog';
-import { newsTopics, type NewsDay } from '@/lib/news';
+import { newsTopics, type NewsDay, type NewsItem } from '@/lib/news';
 import { blogAuthor } from '@/lib/shared';
 import Link from 'next/link';
 
@@ -7,12 +7,20 @@ export function NewsCredit() {
   return <p className="text-sm text-fd-muted-foreground">AI tổng hợp, {blogAuthor.name} duyệt.</p>;
 }
 
-export function NewsItems({ day, headingLevel: Heading = 'h2' }: { day: NewsDay; headingLevel?: 'h2' | 'h3' }) {
+/** A story outside the page of its day, where the date has to be shown. */
+export interface DatedNewsItem extends NewsItem {
+  day?: NewsDay;
+}
+
+export function NewsItems({ items, headingLevel: Heading = 'h2' }: { items: DatedNewsItem[]; headingLevel?: 'h2' | 'h3' }) {
   return (
     <ol className="divide-y border-y">
-      {day.items.map((item) => (
-        <li key={item.title} className="grid gap-x-8 gap-y-2 py-6 md:grid-cols-[11rem_minmax(0,1fr)] md:px-4">
-          <p className="text-sm leading-7 text-fd-muted-foreground">{newsTopics[item.topic]}</p>
+      {items.map((item) => (
+        <li key={`${item.day?.slug} ${item.title}`} className="grid gap-x-8 gap-y-2 py-6 md:grid-cols-[11rem_minmax(0,1fr)] md:px-4">
+          <div className="text-sm leading-7 text-fd-muted-foreground">
+            {item.day && <Link href={item.day.url} className="block w-fit text-fd-foreground underline underline-offset-4"><PostDate date={item.day.date} /></Link>}
+            <p>{newsTopics[item.topic]}</p>
+          </div>
           <div className="min-w-0 max-w-2xl">
             <Heading className="text-lg font-medium text-balance">{item.title}</Heading>
             <p className="mt-2 leading-7 text-pretty">{item.summary}</p>
