@@ -36,6 +36,8 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Thứ tự viết | Chặng 1 (tên, nhóm mảng, blog), chặng 2 (tin tức), rồi mảng Agent Skills và AI Agent, sau đó Node.js. Duyệt xong mới sang phần kế |
 | Tên | Enter SWE. Repo GitHub và dự án Vercel đều đã đổi tên thành `enterswe` |
 | Logo | Máy tính cổ vẽ phối cảnh, màn hình đen có ký hiệu Enter (`src/components/shell/logo.tsx`). Favicon là bản nhìn thẳng theo lưới 16px (`src/app/icon.svg`, `favicon.ico`), icon điện thoại là `apple-icon.png`. Màu cố định, dùng chung cho nền sáng và tối |
+| Tên miền | `www.enterswe.dev`, bản không có `www` chuyển hướng sang đó (cấu hình trên Vercel). Địa chỉ `spring-training-opal.vercel.app` chuyển hướng 308 trong `next.config.mjs` |
+| Hình chia sẻ (OG) | Mẫu "máy tính" cho trang chủ và trang không có hình riêng, một mẫu chung cho bài học, blog, tin tức. Đã chọn trong ba mẫu, hai mẫu bỏ là terminal và màn hình có ký hiệu Enter lớn |
 | Nhóm mảng | Theo lĩnh vực: Nền tảng, Backend, Frontend, Vận hành, AI và quy trình. Đường dẫn bài học không đổi |
 | Frontend | Nền web, thư viện UI, React và Next.js, Angular |
 | AI | AI Agent trong phát triển, Agent Skills (danh mục đọc từ repo `agent-skills` và bài hướng dẫn), ứng dụng với LLM, nền tảng LLM |
@@ -63,7 +65,8 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Blog:** `content/blog`, dữ liệu ở `src/lib/blog.ts` và `blogPosts` trong `src/lib/source.ts`, giao diện ở `src/components/blog`. Bắt đầu từ bộ blog của Fumadocs CLI, chỉnh theo theme. Bản nháp bị lọc ở nguồn nên không vào RSS, sitemap, ảnh chia sẻ hay Hỏi AI. Trang chủ hiện ba bài mới nhất, chưa có bài thì ẩn. Cách viết nằm trong `README.md`.
 - **Tin tức:** `/news` và `/news/<ngày>`. Dữ liệu là YAML trong `content/news`, không phải MDX, vì nội dung lấy từ web thì không được chạy code. `src/lib/news.ts` kiểm tra số tin, nhãn, nguồn, và bắt tin về model phải có nguồn chính thức. Giao diện ở `src/components/news`. Tin không vào tìm kiếm, Hỏi AI và RSS. Quy trình viết tin là skill `.claude/skills/daily-news`.
 - **Tìm, lọc, phân trang:** `src/lib/list-filter.ts` và `src/components/list-filter`, dùng chung cho `/blog`, trang nhãn và `/news`. Lọc ở server nên các trang này dựng theo từng request. Tìm không phân biệt dấu và hoa thường, mỗi từ phải khớp từ đầu một từ, blog tìm cả nội dung bài. Tham số sai thì bỏ qua. Blog chưa có bài thì không hiện thanh lọc.
-- **RSS, sitemap, metadata:** `/blog/rss.xml` dùng gói `feed`, `src/app/sitemap.ts`. Địa chỉ site lấy từ `VERCEL_PROJECT_PRODUCTION_URL` (`src/lib/site-url.ts`).
+- **RSS, sitemap, metadata:** `/blog/rss.xml` dùng gói `feed`, `src/app/sitemap.ts`, `src/app/robots.ts`. Địa chỉ site ghi trong `src/lib/site-url.ts`, không dùng `VERCEL_PROJECT_PRODUCTION_URL` vì biến đó trả về tên miền ngắn nhất, tức là bản không có `www`. Mọi trang tạo metadata bằng `createMetadata` hoặc `createListMetadata` (`src/lib/metadata.ts`), vì Next.js thay cả khối `openGraph` và `alternates` của layout chứ không gộp. Trang kết quả tìm và lọc có `noindex`. Tiêu đề bài học kèm tên dự án và tên mảng (`src/lib/docs-trail.ts`), vì các dự án có trang trùng tên. JSON-LD: `WebSite` ở trang chủ, `BreadcrumbList` ở bài học, `BlogPosting` ở blog.
+- **Hình OG:** `src/components/og`, route ở `src/app/og`, dựng lúc build bằng `next/og`. Font là gói `@fontsource` bản 5, vì bản 6 chỉ còn WOFF2 mà `next/og` không đọc được. Chữ có dấu phải nằm ở một họ font riêng, nếu không thì bị lấy nhầm độ đậm.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
 - **Nội dung:** Lộ trình (2 trang), SDD (7 trang), và Spring Boot gồm giới thiệu, cài môi trường, Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
@@ -106,7 +109,7 @@ Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Ver
 - Biến môi trường: `OPENROUTER_API_KEY` là bắt buộc cho Ask AI, `OPENROUTER_MODEL` để đổi model (mặc định `anthropic/claude-haiku-5.5`). Ở máy phát triển thì đặt trong `.env.local`. Thiếu key thì chat báo chưa cấu hình, phần còn lại của site vẫn chạy.
 - Cần một rule giới hạn theo IP cho `POST /api/chat` trong Vercel Firewall, vì ai vào site cũng dùng được chat. Rule nằm trên Vercel, không nằm trong code.
 - `.github/workflows/site.yml` chỉ chạy lint, types và build, không deploy.
-- Dự án Vercel `enterswe` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://spring-training-opal.vercel.app, branch khác ra preview.
+- Dự án Vercel `enterswe` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://www.enterswe.dev, branch khác ra preview.
 - Production mở công khai theo ý chủ dự án, xem không cần đăng nhập (đã kiểm tra ngày 2026-12-28).
 - Remote dùng host SSH riêng nên `vercel git connect` báo lỗi trong thư mục này. Chạy nó từ thư mục khác, kèm `--project` và URL HTTPS.
 - Rule "Limit Ask AI per IP" (10 request mỗi phút cho `POST /api/chat`) đã áp dụng. Xem bằng `vercel firewall rules list --expand`.

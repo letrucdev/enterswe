@@ -1,10 +1,10 @@
 import { PostDate } from '@/components/blog';
 import { newsTopics, type NewsDay, type NewsItem } from '@/lib/news';
-import { blogAuthor } from '@/lib/shared';
+import { newsCredit } from '@/lib/shared';
 import Link from 'next/link';
 
 export function NewsCredit() {
-  return <p className="text-sm text-fd-muted-foreground">AI tổng hợp, {blogAuthor.name} duyệt.</p>;
+  return <p className="text-sm text-fd-muted-foreground">{newsCredit}.</p>;
 }
 
 /** A story outside the page of its day, where the date has to be shown. */

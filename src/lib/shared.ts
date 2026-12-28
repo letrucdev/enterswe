@@ -8,10 +8,14 @@ export const askAiEnabled: boolean = false;
 export const docsRoute = '/docs';
 export const blogRoute = '/blog';
 export const newsRoute = '/news';
+/** The image of every page without one of its own. */
+export const siteImageRoute = '/og/image.png';
 export const docsImageRoute = '/og/docs';
 export const blogFeedRoute = `${blogRoute}/rss.xml`;
 export const blogAuthor = { name: 'letrucdev', url: 'https://github.com/letrucdev' };
+export const newsCredit = `AI tổng hợp, ${blogAuthor.name} duyệt`;
 const blogImageRoute = '/og/blog';
+const newsImageRoute = '/og/news';
 const docsMarkdownRoute = '/llms.mdx';
 export const repositoryUrl = 'https://github.com/letrucdev/enterswe';
 const docsSourceUrl = `${repositoryUrl}/blob/main/content/docs`;
@@ -26,6 +30,10 @@ export function getPageImageUrl(page: { slugs: string[]; locale?: string }) {
 
 export function getPostImageUrl(slug: string) {
   return `${blogImageRoute}/${slug}`;
+}
+
+export function getNewsImageUrl(slug: string) {
+  return `${newsImageRoute}/${slug}`;
 }
 
 export function getPageMarkdownUrl(page: { url: string }) {

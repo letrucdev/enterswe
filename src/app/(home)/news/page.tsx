@@ -5,6 +5,7 @@ import { NewsCredit, NewsDayList, NewsItems } from '@/components/news';
 import { StockTickers } from '@/components/news/stock-tickers';
 import { cn } from '@/lib/cn';
 import { isFiltered, isInRange, listUrl, matchesText, paginate, parseFilter, type ListFilter } from '@/lib/list-filter';
+import { createListMetadata } from '@/lib/metadata';
 import { newsTopicParam, newsTopics, type NewsItem } from '@/lib/news';
 import { newsRoute } from '@/lib/shared';
 import { newsDays } from '@/lib/source';
@@ -12,7 +13,11 @@ import type { Metadata } from 'next';
 
 const description = 'Tin mới về AI, công cụ lập trình, framework và bảo mật.';
 
-export const metadata: Metadata = { title: 'Tin tức', description };
+export async function generateMetadata({ searchParams }: PageProps<'/news'>): Promise<Metadata> {
+  const params = await searchParams;
+  const topic = newsTopicParam.parse(params.topic);
+  return createListMetadata({ title: 'Tin tức', description, path: newsRoute }, params, topic !== undefined);
+}
 
 type Topic = NewsItem['topic'];
 

@@ -1,5 +1,6 @@
 import { Provider } from '@/components/provider';
-import { appDescription, appName, blogFeedRoute } from '@/lib/shared';
+import { feedLinks, siteImage, siteOpenGraph } from '@/lib/metadata';
+import { appDescription, appName } from '@/lib/shared';
 import { siteUrl } from '@/lib/site-url';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: appName, template: `%s | ${appName}` },
   description: appDescription,
-  alternates: { types: { 'application/rss+xml': [{ url: blogFeedRoute, title: `Blog của ${appName}` }] } },
+  alternates: { types: feedLinks },
+  openGraph: { ...siteOpenGraph, images: siteImage },
 };
 
 export default function Layout({ children }: LayoutProps<'/'>) {
