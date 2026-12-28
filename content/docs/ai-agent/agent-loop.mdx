@@ -1,0 +1,70 @@
+---
+title: "Bài 1: AI Agent làm việc ra sao"
+seoTitle: AI Agent là gì? Cách coding agent làm việc
+description: "AI Agent là gì, khác chatbot ở đâu: vòng lặp đọc, làm, kiểm tra, các công cụ nó dùng, và vì sao context đầy thì nó làm kém đi."
+icon: RefreshCw
+---
+
+**AI Agent** là một model được trao công cụ và được lặp lại nhiều bước cho tới khi xong việc. Chatbot trả lời bằng chữ. Coding agent mở file, sửa file, chạy test, đọc lỗi rồi sửa tiếp.
+
+## Vòng lặp
+
+<Uml kind="activity" title="Một việc của agent" caption="Agent tự chọn bước kế tiếp dựa trên kết quả vừa thấy. Không có gì để kiểm tra thì vòng lặp dừng ở chỗ trông có vẻ xong." code={`
+dir TB
+start s
+action read "Gom ngữ cảnh"
+| đọc file, tìm trong code
+action act "Hành động"
+| sửa file, chạy lệnh
+action check "Kiểm tra"
+| test, build, đọc lỗi
+decision ok "Đạt điều kiện xong?"
+end e
+s -> read
+read -> act
+act -> check
+check -> ok
+ok -> read : chưa
+ok -> e : rồi
+`} />
+
+Ba bước này đan vào nhau. Hỏi "hàm này làm gì" thì chỉ cần bước đầu. Sửa một lỗi thì đi qua cả ba bước nhiều lần.
+
+Bạn tác động được vào từng bước:
+
+| Bước | Agent cần gì ở bạn | Bài học |
+|---|---|---|
+| Gom ngữ cảnh | Chỉ chỗ cần đọc, quy ước của dự án | [2](/docs/ai-agent/task-brief), [3](/docs/ai-agent/project-instructions) |
+| Hành động | Phạm vi, kế hoạch đã duyệt, quyền | [4](/docs/ai-agent/explore-and-plan), [6](/docs/ai-agent/permissions) |
+| Kiểm tra | Một lệnh trả về đạt hoặc hỏng | [5](/docs/ai-agent/verification) |
+
+## Context là bộ nhớ làm việc
+
+**Context** là toàn bộ chữ mà model thấy ở một lượt: lời bạn nói, file đã đọc, kết quả lệnh, file chỉ dẫn của dự án. Nó có giới hạn.
+
+Điều này giải thích ba chuyện hay gặp:
+
+- **Agent quên điều bạn dặn lúc đầu.** Phiên dài thì phần cũ bị tóm tắt lại, và chi tiết có thể mất. Điều cần nhớ lâu thì ghi vào file chỉ dẫn hoặc đặc tả.
+- **Agent lẫn việc cũ vào việc mới.** Đổi sang việc không liên quan thì mở phiên mới.
+- **Phiên càng dài càng tốn.** Mỗi lượt gửi lại cả context.
+
+Trong Claude Code, `/context` cho xem phần nào đang chiếm chỗ, `/clear` bắt đầu lại, `/compact` tóm tắt phiên và nhận thêm ý cần giữ, ví dụ `/compact giữ lại các quyết định về API`.
+
+## Agent không biết gì
+
+- Không biết điều không nằm trong context: cuộc họp sáng nay, lý do bảng này có cột lạ.
+- Không tự biết mình sai. Nó viết câu sai và câu đúng bằng cùng một giọng chắc chắn.
+- Không chắc nhớ đúng phiên bản thư viện của bạn. Bảo nó đọc `pom.xml` hoặc `package.json`, rồi đọc tài liệu của đúng phiên bản đó.
+
+<Exercise title="Xem vòng lặp">
+Mở một dự án của bạn và hỏi agent: "Lệnh nào chạy test ở dự án này? Chạy thử và cho tôi xem kết quả". Ghi lại từng file nó đọc và từng lệnh nó chạy, rồi xếp mỗi việc vào một trong ba bước.
+
+<Hint>Agent thường tìm `package.json`, `pom.xml`, README hoặc file CI trước khi chạy lệnh.</Hint>
+<Solution title="Cần thấy gì">
+Đọc file là gom ngữ cảnh, chạy lệnh test là hành động, đọc kết quả là kiểm tra. Nếu lệnh đầu thất bại, bạn sẽ thấy nó quay lại đọc thêm rồi thử lệnh khác: đó là vòng lặp. Nếu nó trả lời ngay mà không đọc file nào, câu trả lời đó là phỏng đoán.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works)

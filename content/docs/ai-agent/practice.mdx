@@ -1,0 +1,95 @@
+---
+title: "Thực hành: gia hạn phiếu mượn"
+seoTitle: "Bài tập AI Agent: thêm một tính năng từ đặc tả"
+description: "Bài thực hành AI Agent: thêm chức năng gia hạn vào một API Spring Boot có sẵn, từ đặc tả, kế hoạch tới review và nghiệm thu."
+icon: FlaskConical
+---
+
+Bạn thêm chức năng gia hạn vào API [Mượn trả sách](/docs/spring-boot/fresher/project), để agent viết phần lớn code. Điều được luyện là giao việc, duyệt và kiểm chứng.
+
+## Chuẩn bị
+
+Cần JDK 21, Maven 3.9, Docker, Git và một coding agent. Tải hai file:
+
+- [fresher-library-api.zip](/downloads/fresher-library-api.zip): API đang chạy được.
+- [ai-agent-loan-renewal.zip](/downloads/ai-agent-loan-renewal.zip): đặc tả mới, cấu hình mẫu và lời giải.
+
+Trong thư mục `fresher-library-api` đã giải nén:
+
+```bash
+git init
+git add .
+git commit -m "Start from the Fresher project"
+git switch -c feat/loan-renewal
+docker compose up -d
+mvn verify
+```
+
+`mvn verify` phải đạt trước khi bắt đầu. Nếu không, bạn sẽ không biết lỗi là của ai.
+
+Sau đó chép `specs/002-loan-renewal` vào `specs/`. Đọc hai file trong thư mục `claude` rồi mới chép chúng vào `.claude/`. Chưa mở thư mục `solution`.
+
+## Đặc tả
+
+Nguyên văn `spec.md`. Mã quy tắc và tiêu chí nối tiếp đặc tả 001 đã có trong dự án.
+
+<include cwd>projects/ai-agent-loan-renewal/specs/002-loan-renewal/spec.md</include>
+
+## Danh sách task
+
+<include cwd>projects/ai-agent-loan-renewal/specs/002-loan-renewal/tasks.md</include>
+
+## Các bước
+
+| Bước | Bạn làm | Xong khi |
+|---|---|---|
+| 1. Lập kế hoạch | Dùng yêu cầu ở [bài 4](/docs/ai-agent/explore-and-plan), trả lời câu hỏi của agent | Bạn duyệt kế hoạch và lưu vào `plan.md` cạnh đặc tả |
+| 2. Dữ liệu và entity | Giao T-15, T-16 | `mvn test` đạt, `V1` không đổi |
+| 3. Test trước | Giao T-17, dặn chưa viết `renew` thật | Bạn thấy test đỏ vì thiếu quy tắc, không phải vì lỗi biên dịch |
+| 4. Code | Giao T-18, T-19 | Test của bước 3 xanh và không bị sửa |
+| 5. Database thật | Giao T-20 | `mvn verify` đạt |
+| 6. Review | Mở phiên mới, dùng `spec-reviewer` | Mỗi vấn đề được sửa hoặc có lý do bỏ qua |
+| 7. Nghiệm thu | Tự làm T-21 | Mỗi tiêu chí AC có bằng chứng |
+
+Commit sau mỗi task. Agent đi sai thì quay về commit trước, viết lại yêu cầu và làm lại, thay vì vá trên code sai.
+
+## Tự phá để thử test
+
+Làm từng cái, chạy test, rồi trả lại như cũ:
+
+- Bỏ khóa trong `renew`, thay `findWithLockById` bằng `findById`.
+- Tính hạn mới từ thời điểm hiện tại thay vì từ hạn cũ.
+- Đổi chỗ hai lần kiểm tra BR-12 và BR-13.
+
+Lần nào test vẫn xanh thì bạn còn thiếu một test.
+
+## Bảng nghiệm thu
+
+Bằng chứng trong lời giải:
+
+- **AC-09:** `renewMovesTheDueDateBy14Days`, `renewalIsStoredAndKeepsTheCopyOut`
+- **AC-10:** `renewFailsTheSecondTime`
+- **AC-11:** `renewReportsOverdueBeforeTheLimit`
+- **AC-12:** `onlyOneOfTwoParallelRenewalsSucceeds`
+- **AC-13:** kiểm tra bằng tay: tạo phiếu ở bản cũ, nâng lên bản mới, xem lại phiếu
+
+AC-13 trong lời giải chưa có test tự động. Viết được test đó, chạy Flyway tới `V1`, thêm một phiếu rồi chạy tiếp `V2`, là bạn đã làm tốt hơn lời giải.
+
+## Lời giải
+
+Lời giải là một patch áp vào bản sạch của `fresher-library-api`, đã chạy `mvn verify` đạt. Mở sau khi tự làm xong, rồi so cách làm, không so từng chữ.
+
+<Solution title="Xem renewal.patch">
+
+<include cwd lang="diff">projects/ai-agent-loan-renewal/solution/renewal.patch</include>
+</Solution>
+
+Ba chỗ đáng xem:
+
+- `renew` khóa phiếu bằng `findWithLockById` như `returnBook`. Nhờ vậy, request thứ hai thấy số lần gia hạn mới.
+- `V2` đặt `DEFAULT 0`, nên phiếu cũ có giá trị đúng mà không cần lệnh cập nhật riêng.
+- Test thứ tự lỗi dựng một phiếu vi phạm hai quy tắc cùng lúc. Phiếu chỉ vi phạm một quy tắc thì không phát hiện được thứ tự sai.
+
+## Nhìn lại
+
+Viết ba dòng: agent hiểu sai điều gì, bạn phát hiện nhờ đâu, và dòng nào nên thêm vào `AGENTS.md`. Lần sau bạn bắt đầu từ ba dòng đó.

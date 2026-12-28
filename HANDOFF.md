@@ -102,7 +102,11 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 2. Khung Backend Academy (tên lúc đó) đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Đẩy `main` là đưa site mới ra production trên Vercel.
 3. Chặng 1 của Enter SWE đã được chủ dự án xem và merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Repo GitHub đã đổi tên thành `enterswe`, `origin` và `repositoryUrl` trong `src/lib/shared.ts` đã theo tên mới. Dự án Vercel cũng đã đổi tên thành `enterswe`, địa chỉ production giữ nguyên.
 4. Chặng 2: trang tin tức đã merge vào `main` ở máy ngày 2026-12-28, đã đẩy lên GitHub cùng ngày. Lịch `enter-swe-daily-news` trong app Claude chạy khoảng 8 giờ 13 mỗi sáng từ ngày 2026-12-29, gọi skill `daily-news`; `gh` đã cài và đăng nhập `letrucdev`. Còn lại: xem lần chạy đầu, vì phần tạo worktree, đẩy nhánh và mở PR chưa chạy lần nào.
-5. Viết mảng Agent Skills và AI Agent.
+5. Mảng AI Agent trong phát triển (`content/docs/ai-agent`, 8 bài và bài thực hành) đã viết, chủ dự án duyệt và đưa lên production ngày 2026-12-28. Tiếp theo là mảng Agent Skills. Quyết định đã chốt:
+   - Viết AI Agent trước Agent Skills, đúng thứ tự học ở trang AI.
+   - Ví dụ dùng Claude Code, chỗ Codex khác thì có bảng đối chiếu theo tài liệu chính thức. Phần Codex chưa chạy thử vì máy không cài.
+   - Thực hành là gia hạn phiếu mượn trên `fresher-library-api`. Đặc tả, cấu hình mẫu và lời giải nằm ở `projects/ai-agent-loan-renewal`. Dự án Fresher không đổi, lời giải là một patch: sửa dự án Fresher thì phải áp thử lại patch và chạy `mvn verify`.
+   - Cấu hình mẫu nằm ở thư mục `claude`, không phải `.claude`, để nó không có hiệu lực trong repo này.
 6. Viết mảng Node.js. Phỏng vấn trước về phiên bản, ORM, dự án và cách chia Express với NestJS theo level.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
