@@ -34,6 +34,7 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Aceternity UI | Dùng component miễn phí, chép vào `src/components/aceternity` và ghi nguồn ở đầu file. Giữ đen trắng, góc vuông: không dùng màu và hiệu ứng phát sáng gốc. Trang giấy phép của họ cấm phát tán lại mã nguồn, phần hỏi đáp chỉ cấm làm thư viện cạnh tranh; chủ dự án biết và chọn dùng |
 | Thứ tự viết | Chặng 1 (tên, nhóm mảng, blog), chặng 2 (tin tức), rồi mảng Agent Skills và AI Agent, sau đó Node.js. Duyệt xong mới sang phần kế |
 | Tên | Enter SWE. Đổi tên repo GitHub và dự án Vercel sang `enter-swe` sau khi duyệt chặng 1 và đẩy `main` |
+| Logo | Máy tính cổ vẽ phối cảnh, màn hình đen có ký hiệu Enter (`src/components/shell/logo.tsx`). Favicon là bản nhìn thẳng theo lưới 16px (`src/app/icon.svg`, `favicon.ico`), icon điện thoại là `apple-icon.png`. Màu cố định, dùng chung cho nền sáng và tối |
 | Nhóm mảng | Theo lĩnh vực: Nền tảng, Backend, Frontend, Vận hành, AI và quy trình. Đường dẫn bài học không đổi |
 | Frontend | Nền web, thư viện UI, React và Next.js, Angular |
 | AI | AI Agent trong phát triển, Agent Skills (danh mục đọc từ repo `agent-skills` và bài hướng dẫn), ứng dụng với LLM, nền tảng LLM |
