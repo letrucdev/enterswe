@@ -10,13 +10,14 @@ import { newsTopicParam, newsTopics, type NewsItem } from '@/lib/news';
 import { newsRoute } from '@/lib/shared';
 import { newsDays } from '@/lib/source';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 
 const description = 'Tin mới về AI, công cụ lập trình, framework và bảo mật.';
 
 export async function generateMetadata({ searchParams }: PageProps<'/news'>): Promise<Metadata> {
   const params = await searchParams;
   const topic = newsTopicParam.parse(params.topic);
-  return createListMetadata({ title: 'Tin tức', description, path: newsRoute }, params, topic !== undefined);
+  return createListMetadata({ title: 'Tin công nghệ, AI và lập trình', description, path: newsRoute }, params, topic !== undefined);
 }
 
 type Topic = NewsItem['topic'];
@@ -84,7 +85,9 @@ function NewsByDay({ page: requested }: { page: number }) {
     <>
       {page === 1 && (
         <section className="space-y-4">
-          <h2 className="text-2xl font-semibold tracking-tight"><PostDate date={latest.date} /></h2>
+          <h2 className="text-2xl font-semibold tracking-tight">
+            <Link href={latest.url} className="underline-offset-4 hover:underline"><PostDate date={latest.date} /></Link>
+          </h2>
           <NewsCredit />
           <NewsItems items={latest.items} headingLevel="h3" />
         </section>

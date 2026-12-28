@@ -49,6 +49,21 @@ export interface NewsDay {
   items: NewsItem[];
 }
 
+/** Search engines cut longer descriptions. */
+const MAX_DESCRIPTION_LENGTH = 160;
+
+/** The first titles that fit, at least one. */
+export function summarizeNews(items: NewsItem[]) {
+  const [first, ...others] = items.map(({ title }) => title);
+  let summary = first;
+  for (const title of others) {
+    const longer = `${summary}. ${title}`;
+    if (longer.length > MAX_DESCRIPTION_LENGTH) break;
+    summary = longer;
+  }
+  return summary;
+}
+
 const getNewsUrl = createGetUrl(newsRoute);
 
 /** Newest first. A file whose name is not a date breaks the build. */

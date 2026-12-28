@@ -1,11 +1,13 @@
 import { TracingBeam } from '@/components/aceternity/tracing-beam';
 import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
+import { getArticleJsonLd } from '@/lib/article-json-ld';
 import { docsHome, getDocsTitle, getDocsTrail } from '@/lib/docs-trail';
 import { createMetadata } from '@/lib/metadata';
 import { appDescription, getPageGithubUrl, getPageImageUrl, getPageMarkdownUrl } from '@/lib/shared';
 import { absoluteUrl } from '@/lib/site-url';
 import { source } from '@/lib/source';
+import { findTrack } from '@/lib/tracks';
 import {
   DocsBody,
   DocsDescription,
@@ -38,6 +40,18 @@ export default async function Page(props: PageProps<'/docs/[[...slug]]'>) {
           }}
         />
       )}
+      {findTrack(page.url) && (
+        <JsonLd
+          data={getArticleJsonLd({
+            type: 'Article',
+            title: page.data.title,
+            description: page.data.description,
+            path: page.url,
+            image: getPageImageUrl(page).url,
+            dateModified: page.data.lastModified,
+          })}
+        />
+      )}
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
       <div className="flex flex-row flex-wrap items-center gap-2 border-b pt-2 pb-6">
@@ -63,7 +77,7 @@ export async function generateMetadata(props: PageProps<'/docs/[[...slug]]'>): P
   if (!page) notFound();
 
   return createMetadata({
-    title: getDocsTitle(page.data.title, getDocsTrail(page.url)),
+    title: page.data.seoTitle ?? getDocsTitle(page.data.title, getDocsTrail(page.url)),
     description: page.data.description ?? appDescription,
     path: page.url,
     image: getPageImageUrl(page).url,
