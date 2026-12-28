@@ -9,79 +9,73 @@ import { useRef, useState, type ReactNode } from 'react';
 export interface TimelineEntry {
   title: string;
   text: string;
-  example: ReactNode;
+  /** Drawn large beside the list while the step is the current one, on wide screens only. */
+  icon: ReactNode;
 }
 
-/** The beam ends here in the window, and a marker fills when it passes the same line. */
+/** The beam ends here in the window, and a step lights up when it passes the same line. */
 const READING_LINE = 0.6;
-/** From the top of a step to its marker, the same distance as `top-7` below. */
-const MARKER_TOP_PX = 28;
 
-/**
- * Steps in order, joined by a line that fills while the visitor scrolls. On wide screens the examples share the
- * right half and only the one of the current step shows.
- */
-export function Timeline({ entries }: { entries: TimelineEntry[] }) {
+/** Steps in order, joined by a line that fills while the visitor scrolls. The heading stays beside them. */
+export function Timeline({ heading, entries }: { heading: ReactNode; entries: TimelineEntry[] }) {
   const ref = useRef<HTMLOListElement>(null);
   const progress = useReadingProgress(ref, READING_LINE);
-  const [{ passed, active }, setPosition] = useState({ passed: 0, active: 0 });
+  const [passed, setPassed] = useState(0);
+  const active = Math.max(passed - 1, 0);
 
   useMotionValueEvent(progress, 'change', (value) => {
     const list = ref.current;
     if (!list) return;
     const end = value * list.offsetHeight;
-    const count = Array.from(list.querySelectorAll('li')).filter((item) => item.dataset.step && item.offsetTop + MARKER_TOP_PX <= end).length;
-    // A step picked by hand stays until the beam reaches or leaves a marker.
-    setPosition((last) => (last.passed === count ? last : { passed: count, active: Math.max(count - 1, 0) }));
+    setPassed(Array.from(list.querySelectorAll<HTMLElement>('[data-marker]')).filter((marker) => marker.parentElement!.offsetTop + marker.offsetTop <= end).length);
   });
 
   return (
     <LazyMotion features={domAnimation} strict>
-      <ol ref={ref} className="relative lg:grid lg:min-h-160 lg:auto-rows-fr">
-        <span className="absolute inset-y-0 start-[1.3125rem] lg:start-[1.8125rem] z-10 w-px bg-fd-border" aria-hidden />
-        <m.span
-          style={{ scaleY: progress }}
-          className="absolute inset-y-0 start-[1.3125rem] lg:start-[1.8125rem] z-10 w-px origin-top bg-fd-foreground motion-reduce:transform-none!"
-          aria-hidden
-        />
-        {entries.map(({ title, text, example }, i) => (
-          <li key={title} data-step={i + 1} className="border-b last:border-b-0 lg:border-b-0">
-            <div
-              className={cn(
-                'relative h-full py-5 ps-11 pe-4 lg:ps-15 lg:pe-6 transition-colors motion-reduce:transition-none lg:w-1/2 lg:border-b',
-                i === entries.length - 1 && 'lg:border-b-0',
-                i === active && 'lg:bg-fd-accent',
-              )}
-            >
+      <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[2fr_3fr]">
+        <div className="self-start lg:sticky lg:top-28">
+          {heading}
+          <div className="relative -ms-5 mt-10 size-72 text-fd-muted-foreground opacity-60 max-lg:hidden" aria-hidden>
+            {entries.map(({ title, icon }, i) => (
+              <div
+                key={title}
+                className={cn('absolute inset-0 transition-opacity duration-500 motion-reduce:transition-none [&>svg]:size-full [&>svg]:stroke-[0.15]', i !== active && 'opacity-0')}
+              >
+                {icon}
+              </div>
+            ))}
+          </div>
+        </div>
+        <ol ref={ref} className="relative">
+          <span className="absolute inset-y-0 start-[0.3125rem] w-px bg-fd-border" aria-hidden />
+          <m.span
+            style={{ scaleY: progress }}
+            className="absolute inset-y-0 start-[0.3125rem] w-px origin-top bg-fd-foreground motion-reduce:transform-none!"
+            aria-hidden
+          />
+          {entries.map(({ title, text }, i) => (
+            <li key={title} className="relative py-6 ps-10 md:ps-14 lg:py-9">
               <span
+                data-marker
                 className={cn(
-                  'absolute start-4 top-7 z-20 lg:start-6 size-[0.6875rem] border border-fd-foreground transition-colors duration-300 motion-reduce:transition-none',
+                  'absolute start-0 top-9 size-[0.6875rem] border border-fd-foreground transition-colors duration-300 motion-reduce:transition-none lg:top-12',
                   i < passed ? 'bg-fd-foreground' : 'bg-fd-background',
                 )}
                 aria-hidden
               />
-              <h3 className="text-lg font-semibold">{title}</h3>
-              <p className="mt-1 text-pretty text-fd-muted-foreground">{text}</p>
-              <button
-                type="button"
-                aria-label={`Xem ví dụ: ${title}`}
-                aria-pressed={i === active}
-                onClick={() => setPosition({ passed, active: i })}
-                className="absolute inset-0 cursor-pointer max-lg:hidden"
-              />
-            </div>
-            <div
-              className={cn(
-                'min-w-0 ps-11 pe-4 pb-6 lg:absolute lg:inset-y-0 lg:start-1/2 lg:end-0 lg:flex lg:flex-col lg:justify-center lg:border-s lg:p-10',
-                'lg:transition-opacity lg:duration-300 motion-reduce:transition-none',
-                i !== active && 'lg:invisible lg:opacity-0',
-              )}
-            >
-              {example}
-            </div>
-          </li>
-        ))}
-      </ol>
+              <h3
+                className={cn(
+                  'text-2xl font-semibold tracking-tight transition-colors duration-500 motion-reduce:transition-none md:text-3xl',
+                  i >= passed && 'text-fd-muted-foreground',
+                )}
+              >
+                {title}
+              </h3>
+              <p className="mt-2 max-w-xl text-pretty text-fd-muted-foreground md:text-lg">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </div>
     </LazyMotion>
   );
 }
