@@ -17,14 +17,14 @@ export default function HomePage() {
             Học software engineering theo từng mảng
           </h1>
           <p className="mx-auto mt-6 max-w-xl text-center lg:max-w-2xl text-pretty text-fd-muted-foreground md:text-lg">
-            Hiểu một request đi qua những đâu, rồi học kỹ từng chặng. Mỗi bài có diagram, code đã được test, bài thực hành và lời giải.
+            Từ nền tảng, backend, frontend tới vận hành và AI. Học qua diagram, code đã được test, bài thực hành và lời giải.
           </p>
           <div className="mx-auto mt-8 flex w-fit flex-wrap justify-center gap-3 text-sm font-medium">
             <Link href="/docs" className="flex h-11 items-center bg-fd-primary px-5 text-fd-primary-foreground transition-opacity hover:opacity-85">
               Xem lộ trình
             </Link>
-            <Link href="/docs/spring-boot" className="flex h-11 items-center border bg-fd-background px-5 transition-colors hover:bg-fd-accent">
-              Học Spring Boot
+            <Link href="/docs/how-to-learn" className="flex h-11 items-center border bg-fd-background px-5 transition-colors hover:bg-fd-accent">
+              Cách học
             </Link>
           </div>
         </div>

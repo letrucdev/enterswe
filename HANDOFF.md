@@ -30,7 +30,7 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Bài trùng chủ đề | Bài Docker, Kubernetes, SLO của Spring Boot ở nguyên chỗ và dạy phần riêng của Spring. Mảng mới dạy bản thân công cụ, hai bên liên kết với nhau |
 | Mảng chưa có bài | Chữ mờ ở trang chủ, ghi "Đang soạn" ở lộ trình, không vào menu. Mở mảng bằng cách đặt `href` |
 | Chuyển động | Trang chủ: nền ký tự sáng theo con trỏ (vệt rơi tự dừng sau 5 giây), đường đi của request, ô lĩnh vực hiện dần và sáng theo con trỏ, dòng thời gian sáu phần của một bài. Bài học: chỉ có tia tiến độ bên trái, từ màn hình `xl`. Terminal có nút dừng, mọi chuyển động tắt theo `prefers-reduced-motion` |
-| Trang chủ | Nói về cả site, không riêng mảng nào: năm ô lĩnh vực chỉ có tên mảng (mô tả từng mảng nằm ở Lộ trình), rồi cách học một bài, rồi blog. Bốn level nằm ở trang tổng quan Spring Boot |
+| Trang chủ | Nói về cả site, không riêng mảng nào: câu giới thiệu và hai nút (Xem lộ trình, Cách học), năm ô lĩnh vực chỉ có tên mảng (mô tả từng mảng nằm ở Lộ trình), rồi cách học một bài, rồi blog. Bốn level nằm ở trang tổng quan Spring Boot |
 | Aceternity UI | Dùng component miễn phí, chép vào `src/components/aceternity` và ghi nguồn ở đầu file. Giữ đen trắng, góc vuông: không dùng màu và hiệu ứng phát sáng gốc. Trang giấy phép của họ cấm phát tán lại mã nguồn, phần hỏi đáp chỉ cấm làm thư viện cạnh tranh; chủ dự án biết và chọn dùng |
 | Thứ tự viết | Chặng 1 (tên, nhóm mảng, blog), chặng 2 (tin tức), rồi mảng Agent Skills và AI Agent, sau đó Node.js. Duyệt xong mới sang phần kế |
 | Tên | Enter SWE. Đổi tên repo GitHub và dự án Vercel sang `enter-swe` sau khi duyệt chặng 1 và đẩy `main` |

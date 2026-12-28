@@ -6,10 +6,11 @@ import Link from 'next/link';
 /** Cells in the first row on wide screens. */
 const FIRST_ROW = 3;
 
+/** The stops of `RequestDemo` link to a track without lessons by its id. */
 function TrackItem({ track }: { track: Track }) {
   if (!isOpen(track)) {
     return (
-      <li className="py-1.5 text-fd-muted-foreground">
+      <li id={track.id} className="scroll-mt-52 py-1.5 text-fd-muted-foreground">
         {track.title}
         <span className="sr-only"> (đang soạn)</span>
       </li>
