@@ -1,9 +1,10 @@
 'use client';
 // Adapted from Aceternity UI: https://ui.aceternity.com/components/timeline
 import { cn } from '@/lib/cn';
-import { domAnimation, LazyMotion, useInView, useScroll } from 'motion/react';
+import { useReadingProgress } from '@/lib/use-reading-progress';
+import { domAnimation, LazyMotion, useMotionValueEvent } from 'motion/react';
 import * as m from 'motion/react-m';
-import { useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 export interface TimelineEntry {
   title: string;
@@ -11,12 +12,12 @@ export interface TimelineEntry {
 }
 
 /** The beam ends here in the window, and a marker fills when it passes the same line. */
-const READING_LINE = '60%';
-const PASSED_READING_LINE = { margin: '100000px 0px -40% 0px' } as const;
+const READING_LINE = 0.6;
 
 function Marker() {
   const ref = useRef<HTMLSpanElement>(null);
-  const passed = useInView(ref, PASSED_READING_LINE);
+  const [passed, setPassed] = useState(false);
+  useMotionValueEvent(useReadingProgress(ref, READING_LINE), 'change', (value) => setPassed(value > 0));
   return (
     <span
       ref={ref}
@@ -32,14 +33,14 @@ function Marker() {
 /** Steps in order, joined by a line that fills while the visitor scrolls. */
 export function Timeline({ entries }: { entries: TimelineEntry[] }) {
   const ref = useRef<HTMLOListElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: [`start ${READING_LINE}`, `end ${READING_LINE}`] });
+  const progress = useReadingProgress(ref, READING_LINE);
 
   return (
     <LazyMotion features={domAnimation} strict>
       <ol ref={ref} className="relative">
         <span className="absolute inset-y-0 start-[0.3125rem] w-px bg-fd-border" aria-hidden />
         <m.span
-          style={{ scaleY: scrollYProgress }}
+          style={{ scaleY: progress }}
           className="absolute inset-y-0 start-[0.3125rem] w-px origin-top bg-fd-foreground motion-reduce:transform-none!"
           aria-hidden
         />

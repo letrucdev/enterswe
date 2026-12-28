@@ -142,6 +142,7 @@ Khi thêm Aceternity UI:
 - Component gốc của họ không tôn trọng `prefers-reduced-motion`. Thêm `motion-reduce:` hoặc `motion-safe:` khi chép về.
 - `CardSpotlight` gốc kéo theo `three` và `@react-three/fiber`. Bản ở đây vẽ chấm bằng CSS.
 - Biến `--animate-*` có chứa biến của từng phần tử phải nằm trong `@theme inline`. Đặt trong `@theme` thì nó được tính ở gốc trang và animation không chạy.
+- Tia tiến độ (`Timeline`, `TracingBeam`) dùng `useReadingProgress` thay cho `useScroll` có `target`: với mốc 60% cố định, phần nằm gần cuối trang không bao giờ chạy hết.
 - `TrackGrid` xếp kín hàng với đúng năm lĩnh vực. Thêm mảng thì không cần sửa, thêm lĩnh vực thì xem lại số cột.
 
 ## 6. Lưu ý đã biết
