@@ -1,7 +1,7 @@
 import type { BlogPost, BlogTag, getTags } from '@/lib/blog';
 import { cn } from '@/lib/cn';
-import { blogRoute, docsRoute } from '@/lib/shared';
-import { isOpen, type Track } from '@/lib/tracks';
+import { blogRoute } from '@/lib/shared';
+import { getTrackUrl, type Track } from '@/lib/tracks';
 import Link from 'next/link';
 import { LinkCell, LinkGrid } from '../lesson';
 
@@ -97,7 +97,7 @@ export function RelatedTracks({ tracks }: { tracks: Track[] }) {
       <h2 className="text-lg font-medium">Học tiếp</h2>
       <LinkGrid>
         {tracks.map((track) => (
-          <LinkCell key={track.id} href={isOpen(track) ? track.href : `${docsRoute}#${track.id}`} title={track.title}>{track.summary}</LinkCell>
+          <LinkCell key={track.id} href={getTrackUrl(track)} title={track.title}>{track.summary}</LinkCell>
         ))}
       </LinkGrid>
     </section>

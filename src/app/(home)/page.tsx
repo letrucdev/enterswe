@@ -1,8 +1,8 @@
 import { CharacterField } from '@/components/home/character-field';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
+import { FeatureDemo } from '@/components/home/feature-demo';
 import { LatestPosts } from '@/components/home/latest-posts';
 import { LessonSteps } from '@/components/home/lesson-steps';
-import { RequestDemo } from '@/components/home/request-demo';
 import { TrackGrid } from '@/components/home/track-grid';
 import { cn } from '@/lib/cn';
 import Link from 'next/link';
@@ -28,12 +28,12 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
-        <div className="border-t"><div className={cn(COLUMN, 'px-px')}><RequestDemo /></div></div>
+        <div className="border-t"><div className={cn(COLUMN, 'px-px')}><FeatureDemo /></div></div>
       </section>
 
       <div className={cn(COLUMN, COLUMN_PADDING, 'relative pb-20')}>
         <h2 className="mt-16 text-3xl font-semibold tracking-tight md:text-4xl">Các mảng</h2>
-        <p className="mt-3 max-w-2xl text-fd-muted-foreground">Chia theo năm lĩnh vực. Mảng chữ mờ đang được soạn.</p>
+        <p className="mt-3 max-w-2xl text-fd-muted-foreground">Chọn một mảng để xem nội dung và thứ tự nên học. Phần chữ mờ đang được soạn.</p>
         <TrackGrid />
 
         <h2 className="mt-24 text-3xl font-semibold tracking-tight md:text-4xl">Cách học một bài</h2>

@@ -19,6 +19,8 @@ export type OpenTrack = Track & { href: string };
 
 export interface TrackGroup {
   title: string;
+  /** Its page in `content/docs/(start)`. */
+  href: string;
   summary: string;
   tracks: Track[];
 }
@@ -27,6 +29,7 @@ export interface TrackGroup {
 export const trackGroups: TrackGroup[] = [
   {
     title: 'Nền tảng',
+    href: '/docs/foundations',
     summary: 'Dùng ở mọi ngôn ngữ và mọi framework.',
     tracks: [
       { id: 'linux', title: 'Linux', icon: Terminal, summary: 'Dòng lệnh, tiến trình, quyền, systemd và cách tìm lỗi trên server.' },
@@ -37,6 +40,7 @@ export const trackGroups: TrackGroup[] = [
   },
   {
     title: 'Backend',
+    href: '/docs/backend',
     summary: 'Chọn một framework để đi từ Fresher tới Senior.',
     tracks: [
       {
@@ -52,6 +56,7 @@ export const trackGroups: TrackGroup[] = [
   },
   {
     title: 'Frontend',
+    href: '/docs/frontend',
     summary: 'Nền web và thư viện UI dùng lại được ở mọi framework.',
     tracks: [
       { id: 'web', title: 'Nền web', icon: CodeXml, summary: 'HTML, CSS, JavaScript, TypeScript và cách trình duyệt dựng trang.' },
@@ -62,6 +67,7 @@ export const trackGroups: TrackGroup[] = [
   },
   {
     title: 'Vận hành',
+    href: '/docs/operations',
     summary: 'Đưa ứng dụng lên server và giữ cho nó chạy.',
     tracks: [
       { id: 'docker', title: 'Docker', icon: Container, summary: 'Image, container, mạng, volume và Compose.' },
@@ -72,6 +78,7 @@ export const trackGroups: TrackGroup[] = [
   },
   {
     title: 'AI và quy trình',
+    href: '/docs/ai',
     summary: 'Đi từ yêu cầu tới code đúng, có AI làm cùng.',
     tracks: [
       { id: 'sdd', title: 'Spec Driven Development', icon: ListChecks, summary: 'Viết đặc tả trước, rồi kế hoạch, task, test và code.', href: '/docs/sdd' },
@@ -85,6 +92,13 @@ export const trackGroups: TrackGroup[] = [
 
 export function isOpen(track: Track): track is OpenTrack {
   return track.href !== undefined;
+}
+
+/** The lessons of a track, or its row on the page of its field while it has none. */
+export function getTrackUrl(track: Track) {
+  if (isOpen(track)) return track.href;
+  const group = trackGroups.find(({ tracks }) => tracks.some(({ id }) => id === track.id));
+  return `${group?.href}#${track.id}`;
 }
 
 export const allTracks = trackGroups.flatMap((group) => group.tracks);

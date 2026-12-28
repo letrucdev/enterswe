@@ -10,7 +10,8 @@ export const blogFeedRoute = `${blogRoute}/rss.xml`;
 export const blogAuthor = { name: 'letrucdev', url: 'https://github.com/letrucdev' };
 const blogImageRoute = '/og/blog';
 const docsMarkdownRoute = '/llms.mdx';
-const docsSourceUrl = 'https://github.com/letrucdev/spring-training/blob/main/content/docs';
+export const repositoryUrl = 'https://github.com/letrucdev/spring-training';
+const docsSourceUrl = `${repositoryUrl}/blob/main/content/docs`;
 
 const getImageUrl = createGetUrl(docsImageRoute);
 
