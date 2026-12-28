@@ -47,6 +47,7 @@ export interface User {
 export async function startClinic() {
   const clock = new MutableClock();
   const gateway = new FakeGateway();
+  // #region replace
   const testingModule = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(Clock)
     .useValue(clock)
@@ -55,6 +56,7 @@ export async function startClinic() {
     .overrideProvider(PasswordHasher)
     .useValue(new PasswordHasher({ logN: 10 }))
     .compile();
+  // #endregion replace
   const app = testingModule.createNestApplication({ logger: false });
   await app.listen(0, '127.0.0.1');
   app.get(SchedulerRegistry).getCronJobs().forEach((job) => void job.stop());
@@ -95,6 +97,7 @@ export async function startClinic() {
     return (body as { id: number }).id;
   }
 
+  // #region request-during
   /**
    * Runs `write` in a transaction, sends the request, and commits only once the request waits for that transaction.
    * So the request has passed its own checks, and only the database can still refuse it.
@@ -108,6 +111,7 @@ export async function startClinic() {
     });
     return response;
   }
+  // #endregion request-during
 
   async function countWaiting(): Promise<number> {
     const [row] = await dataSource.query<{ waiting: number }[]>(

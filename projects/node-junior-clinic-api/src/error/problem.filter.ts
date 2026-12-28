@@ -26,6 +26,7 @@ const CODE_BY_CONSTRAINT: Record<string, ErrorCode | undefined> = {
 
 const INTERNAL_ERROR: Problem = { status: 500, detail: 'Hệ thống gặp lỗi, hãy thử lại sau' };
 
+// #region filter
 /** The only place that turns errors into responses, as Problem Details (RFC 9457). */
 @Catch()
 export class ProblemFilter implements ExceptionFilter {
@@ -69,3 +70,4 @@ export class ProblemFilter implements ExceptionFilter {
 function fromCode(code: ErrorCode, errors?: Record<string, string>): Problem {
   return { ...ERROR_CODES[code], code, ...(errors && { errors }) };
 }
+// #endregion filter

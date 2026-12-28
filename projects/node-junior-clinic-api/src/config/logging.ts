@@ -5,10 +5,12 @@ import type { Env } from './env.ts';
 
 const REQUEST_ID_HEADER = 'X-Request-Id';
 
+// #region safe-error
 /** Only these three: a PostgreSQL error also carries the row and the parameters, emails included. */
 export function safeError({ name, message, stack }: Error) {
   return { type: name, message, stack };
 }
+// #endregion safe-error
 
 /** Puts one id on every log line of a request and returns it, so a user can report it. */
 function requestId(_req: IncomingMessage, res: ServerResponse): string {
@@ -17,6 +19,7 @@ function requestId(_req: IncomingMessage, res: ServerResponse): string {
   return id;
 }
 
+// #region options
 export function loggingOptions(level: Env['LOG_LEVEL']): Params {
   return {
     pinoHttp: {
@@ -31,3 +34,4 @@ export function loggingOptions(level: Env['LOG_LEVEL']): Params {
     },
   };
 }
+// #endregion options

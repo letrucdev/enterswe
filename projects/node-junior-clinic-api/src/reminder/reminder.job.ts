@@ -15,6 +15,7 @@ export class ReminderJob {
     private readonly gateway: ReminderGateway,
   ) {}
 
+  // #region loop
   /** Runs in every instance of the application. The claims keep them apart. */
   @Cron(EVERY_HOUR_FROM_9_TO_18, { timeZone: CLINIC_TIME_ZONE, waitForCompletion: true })
   async sendForTomorrow(): Promise<void> {
@@ -39,6 +40,7 @@ export class ReminderJob {
     }
     this.logger.log(`Reminders sent: ${sent}, failed: ${failed.length}`);
   }
+  // #endregion loop
 
   private async trySend(reminder: Reminder): Promise<boolean> {
     try {

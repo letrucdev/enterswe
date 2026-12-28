@@ -85,6 +85,7 @@ export class AppointmentService {
     return toResponse(await this.requireVisible(caller, id));
   }
 
+  // #region search
   async search(caller: Caller, query: AppointmentQuery): Promise<PageResponse<AppointmentResponse>> {
     const found = visibleAppointments(this.appointments, caller);
     if (query.status) {
@@ -105,6 +106,7 @@ export class AppointmentService {
       .getManyAndCount();
     return toPage(appointments.map(toResponse), totalItems, query);
   }
+  // #endregion search
 
   // #region visible
   /** Someone else's appointment gives the same answer as a missing one, so ids cannot be probed. */

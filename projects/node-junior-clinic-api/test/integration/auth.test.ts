@@ -114,6 +114,7 @@ test('an access token expires after 15 minutes', async () => {
   await clinic.call('get', '/appointments', user).expect(401);
 });
 
+// #region reuse
 test('AC-07: using a refresh token twice ends the session', async () => {
   const first = await logIn();
   const second = (await refresh(first.refreshToken).expect(200)).body as Tokens;
@@ -122,6 +123,7 @@ test('AC-07: using a refresh token twice ends the session', async () => {
   expect(reused.body).toMatchObject({ code: 'REFRESH_TOKEN_INVALID' });
   await refresh(second.refreshToken).expect(401);
 });
+// #endregion reuse
 
 test('a session ends after seven days, also when it is refreshed', async () => {
   const first = await logIn();

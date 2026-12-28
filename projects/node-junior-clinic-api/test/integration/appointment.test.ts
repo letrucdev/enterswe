@@ -82,6 +82,7 @@ test('AC-03: a booking that passed the check is still refused by the index', asy
 });
 // #endregion index
 
+// #region ownership
 test('AC-04: the appointment of another patient or doctor looks missing', async () => {
   const id = await clinic.book(patient, slot);
   const otherPatient = await clinic.user('PATIENT');
@@ -95,6 +96,7 @@ test('AC-04: the appointment of another patient or doctor looks missing', async 
   clinic.clock.set(TEN);
   await act(id, 'complete', await clinic.logIn(otherDoctor), { resultNote: 'Khỏe' }).expect(404);
 });
+// #endregion ownership
 
 test('BR-11: the list shows what the user may see', async () => {
   const other = await clinic.user('PATIENT');

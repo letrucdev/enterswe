@@ -17,7 +17,6 @@ const SESSION_LIFETIME = '7d';
 @Module({
   imports: [
     AccountModule,
-    // #region options
     AuthenticationModule.forRootAsync({
       // Registered below instead, next to the guard that must run after it.
       globalGuard: false,
@@ -37,7 +36,6 @@ const SESSION_LIFETIME = '7d';
         };
       },
     }),
-    // #endregion options
   ],
   controllers: [AuthController],
   providers: [

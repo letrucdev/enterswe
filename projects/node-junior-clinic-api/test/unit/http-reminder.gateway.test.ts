@@ -51,6 +51,7 @@ test('sends the time at the clinic', async () => {
   ]);
 });
 
+// #region tests
 test('repeats after a server error, with the same key', async () => {
   statuses = [503, 503];
   await gateway.send(reminder);
@@ -68,3 +69,4 @@ test('gives up on a slow server', async () => {
   await expect(gateway.send(reminder)).rejects.toThrow(HttpTimeoutError);
   expect(received).toHaveLength(3);
 });
+// #endregion tests
