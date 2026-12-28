@@ -1,0 +1,105 @@
+---
+title: "Bài 2: Đường đi của một request"
+seoTitle: "Guard, pipe, interceptor và filter trong NestJS"
+description: "Thứ tự chạy của guard, interceptor, pipe và exception filter trong NestJS, cách kiểm tra dữ liệu bằng Zod và báo lỗi ở một chỗ."
+icon: Waypoints
+---
+
+## Lý thuyết
+
+Express chỉ có một loại middleware. NestJS chia ra nhiều loại, mỗi loại trả lời một câu hỏi:
+
+| Thành phần | Câu hỏi | Ví dụ |
+|---|---|---|
+| Middleware | Có gì cần làm trước khi biết route nào không? | Gắn mã request, ghi log |
+| Guard | Request này có được đi tiếp không? | Kiểm tra token, vai trò |
+| Interceptor | Có gì cần làm trước **và** sau handler không? | Đo thời gian |
+| Pipe | Dữ liệu vào có đúng không? | Đổi chuỗi sang số, kiểm tra bằng Zod |
+| Exception filter | Lỗi này trả về dạng nào? | Đổi lỗi nghiệp vụ thành 409 |
+
+## Cơ chế hoạt động
+
+<Uml kind="flow" title="Thứ tự chạy" caption="Ném lỗi ở bước nào thì các bước sau bị bỏ qua, và lỗi đi thẳng tới filter." code={`
+dir TB
+start s
+action mid "Middleware"
+action guard "Guard"
+action pre "Interceptor, phần trước"
+action pipe "Pipe"
+action handler "Handler gọi service"
+action post "Interceptor, phần sau"
+action filter "Exception filter"
+end e
+s -> mid
+mid -> guard
+guard -> pre : được phép
+guard -> filter : 401, 403
+pre -> pipe
+pipe -> handler : hợp lệ
+pipe -> filter : 400
+handler -> post : trả về
+handler -> filter : ném lỗi
+post -> e
+filter -> e
+`} />
+
+Guard chạy trước pipe. Vì vậy người không có quyền luôn nhận 403, dù dữ liệu gửi lên đúng hay sai, và họ không dò được API cần những trường nào.
+
+Mỗi loại đặt được ở ba mức: cả ứng dụng, một controller, hoặc một route.
+
+## Giải thích code
+
+Phần dùng cho cả ứng dụng khai báo ở module gốc:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/app.module.ts</include>
+
+`APP_PIPE` và `APP_FILTER` là các mã đặc biệt của Nest. Khai báo ở đây thay vì gọi `app.useGlobalPipes()` trong `main.ts` thì test cũng dùng đúng pipe và filter đó.
+
+### Pipe kiểm tra dữ liệu
+
+Nest có sẵn `StandardSchemaValidationPipe`, nhận mọi thư viện theo chuẩn Standard Schema, trong đó có Zod. Bạn gắn schema ngay tại tham số:
+
+```ts
+register(@Body({ schema: RegisterRequest }) request: RegisterRequest)
+```
+
+Việc còn lại là đổi lỗi của nó sang dạng của mình:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/error/validation.ts</include>
+
+<Callout title="Quên schema thì không ai báo">
+`@Body() request: RegisterRequest` không có `schema` vẫn biên dịch được, và mọi dữ liệu đều lọt qua. Kiểu TypeScript không tồn tại lúc chạy. Hãy có một test gửi dữ liệu sai cho mỗi route nhận body.
+</Callout>
+
+### Filter đổi lỗi thành response
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/error/problem.filter.ts#filter</include>
+
+- `@Catch()` không tham số nghĩa là bắt tất cả.
+- `HttpException` là lỗi của chính Nest: 404 khi không có route, 401 và 403 từ guard. Filter giữ mã trạng thái và chỉ đổi định dạng.
+- Ý tưởng giống `errorHandler` ở [bài 5 Fresher](/docs/nodejs/fresher/errors): lỗi không nhận ra thì ghi log và trả 500.
+
+## Thực hành
+
+<Exercise title="Tìm request chậm">
+Viết `SlowRequestInterceptor` ghi một dòng cảnh báo khi handler chạy từ 200 ms trở lên.
+
+- Dòng log nêu tên controller và method, cùng số mili giây.
+- **Không** ghi URL, vì URL có thể chứa số điện thoại hoặc token.
+- Request chậm rồi lỗi cũng phải được ghi.
+
+<Hint title="Gợi ý 1: tên handler">`context.getClass().name` và `context.getHandler().name`.</Hint>
+<Hint title="Gợi ý 2: cả khi lỗi">`next.handle()` trả một Observable của RxJS. `tap(fn)` chỉ chạy khi có kết quả. `finalize(fn)` chạy khi xong, dù thành công hay lỗi.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/slow-request/slow-request.interceptor.ts</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/test/unit/slow-request.test.ts</include>
+
+Interceptor này không thấy thời gian của guard và middleware, vì chúng chạy trước nó. Muốn đo cả request thì đo ở middleware, như `pino-http` ở [bài 11](/docs/nodejs/junior/observability).
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Request lifecycle](https://docs.nestjs.com/faq/request-lifecycle)
+- [NestJS: Validation](https://docs.nestjs.com/application/validation)

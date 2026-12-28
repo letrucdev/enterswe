@@ -1,0 +1,105 @@
+---
+title: "Bài 1: NestJS và dependency injection"
+seoTitle: "NestJS là gì? Module và dependency injection"
+description: "NestJS là gì, module, controller và provider làm việc gì, dependency injection chạy ra sao, và vì sao import type làm hỏng nó."
+icon: Blocks
+---
+
+## Lý thuyết
+
+Ở dự án Fresher, `main.ts` tự tạo từng service rồi truyền cho nhau. Với ba service thì ổn. Với ba mươi, file đó thành nơi ai cũng phải sửa.
+
+**NestJS** làm việc ráp nối thay bạn. Bên dưới nó vẫn là Express, nên mọi điều bạn biết về request và response vẫn đúng.
+
+| Khái niệm | Việc của nó |
+|---|---|
+| Controller | Nhận request, gọi service, trả dữ liệu |
+| Provider | Class được Nest tạo và đưa cho nơi cần, thường là service |
+| Module | Gom controller và provider của một chức năng, nói rõ cho ai dùng chung cái gì |
+
+**Dependency injection** (DI) nghĩa là một class nhận thứ nó cần qua constructor, không tự tạo. Bạn đã làm vậy ở Fresher. NestJS chỉ thêm phần tự động.
+
+## Cơ chế hoạt động
+
+Lúc khởi động, Nest đọc mọi module, xem constructor của từng class cần gì, rồi tạo theo đúng thứ tự.
+
+<Uml kind="sequence" title="Nest tạo AccountController" caption="Mỗi provider chỉ được tạo một lần, mọi nơi cần nó dùng chung." code={`
+control nest "Nest"
+participant repo "Repository"
+participant svc "AccountService"
+boundary ctl "AccountController"
+nest ->> nest : đọc constructor của từng class
+nest -> repo : tạo từ kết nối database
+nest -> svc : new, truyền repository
+nest -> ctl : new, truyền service
+note nest,ctl : thiếu một thứ thì dừng ngay lúc khởi động
+`} />
+
+Nest biết constructor cần gì nhờ TypeScript ghi kiểu của tham số vào file `.js`. Việc này cần hai tùy chọn trong `tsconfig.json`: `experimentalDecorators` và `emitDecoratorMetadata`. Từ đó có hai hệ quả:
+
+- **`import type` làm hỏng DI.** Import kiểu đó bị xóa khi biên dịch, nên Nest chỉ thấy `Object` và báo không tìm được dependency.
+- **Interface không inject được**, vì nó không tồn tại lúc chạy. Dùng `abstract class` thay thế.
+
+<Callout title="Provider dùng chung cho mọi request">
+Mặc định cả ứng dụng chỉ có một bản của mỗi provider. Đừng lưu dữ liệu của request hiện tại vào thuộc tính của service: request khác sẽ đọc phải.
+</Callout>
+
+## Giải thích code
+
+Một module của phòng khám:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/account/account.module.ts</include>
+
+`exports` là phần module cho nơi khác dùng. `FirstReceptionist` không có trong đó, nên ngoài module này không ai inject được nó.
+
+Controller chỉ khai báo đường dẫn và chuyển việc cho service:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/account/account.controller.ts</include>
+
+- `createStaff` không có `try/catch`, không đụng tới `res`. Giá trị trả về thành JSON, `POST` mặc định trả 201.
+- `@Roles` và `schema` là chuyện của [bài 2](/docs/nodejs/junior/request-lifecycle).
+
+### Chọn bản cài đặt ở một chỗ
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/common/clock.ts</include>
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/common/common.module.ts</include>
+
+Service xin `Clock`. Module quyết định đó là `SystemClock`. Test thay bằng một đồng hồ chỉnh được, và không service nào phải sửa.
+
+`@Global()` cho mọi module dùng mà không cần import. Chỉ dành nó cho vài thứ thật sự có mặt khắp nơi. Lạm dụng thì không còn nhìn ra module nào phụ thuộc vào module nào.
+
+## Thực hành
+
+<Exercise title="Số thứ tự gọi món">
+Quán phát số cho mỗi đơn: 1, 2, 3... và bắt đầu lại từ 1 mỗi ngày, theo giờ của quán.
+
+1. Viết `POST /orders` trả `{ "number": 1 }`. Controller nhận một `OrderNumbers`, không biết số được giữ ở đâu.
+2. Viết `InMemoryOrderNumbers` giữ số trong bộ nhớ.
+3. Quán mở thêm server thứ hai, và hai server phát trùng số. Viết `DatabaseOrderNumbers` rồi đổi sang nó mà **không sửa controller**.
+
+Bảng `daily_order_number (day, last_number)` đã có sẵn trong `sql/schema.sql`.
+
+<Hint title="Gợi ý 1">`OrderNumbers` là `abstract class` có một method. Module nối bằng `{ provide, useClass }`.</Hint>
+<Hint title="Gợi ý 2: hai đơn cùng lúc">Đọc số rồi cộng một thì hai đơn cùng nhận một số. Làm trong một câu: `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#contract</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#memory</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#database</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order.controller.ts</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/ordering.module.ts</include>
+
+Cùng một test chạy cho cả hai bản, vì controller không phân biệt được chúng:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/ordering.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Modules](https://docs.nestjs.com/modules)
+- [NestJS: Dependency injection](https://docs.nestjs.com/fundamentals/custom-providers)

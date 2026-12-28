@@ -112,7 +112,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
    - Số đo trong bài 3 và bài 5 là số thật, chạy ngày 2026-12-29 bằng Claude Code với Sonnet, hai lượt. Sửa `SKILL.md` thì phải đo lại hoặc bỏ số.
    - Danh mục đọc từ `src/data/agent-skills.json`. Repo `agent-skills` đổi thì chạy `pnpm skills`; build lỗi nếu có skill chưa được giới thiệu trong `catalog.mdx`.
    - Đã kiểm chứng: với cấu hình mặc định, `CREATE INDEX CONCURRENTLY` qua Flyway làm ứng dụng treo lúc khởi động, không báo lỗi. Cần `spring.flyway.postgresql.transactional-lock: false`.
-7. Viết mảng Node.js trên branch `feat/node-track`. Làm và duyệt từng level. Level Fresher đã viết xong ngày 2026-12-29 (chín bài, dự án), chủ dự án đã duyệt đưa lên production. Junior với NestJS đang làm: xong dự án mẫu, chưa viết bài. Chủ dự án đã chốt ngày 2026-12-29:
+7. Viết mảng Node.js trên branch `feat/node-track`. Làm và duyệt từng level. Level Fresher đã viết xong ngày 2026-12-29 (chín bài, dự án), chủ dự án đã duyệt đưa lên production. Level Junior với NestJS đã viết xong ngày 2026-12-29 trên branch `feat/node-junior` (mười hai bài, dự án), chờ chủ dự án duyệt. Chủ dự án đã chốt ngày 2026-12-29:
    - **Level**: Fresher dùng Express 5, từ Junior dùng NestJS 12. Fresher, Junior, Middle đầy đủ, mỗi level một dự án. Senior ngắn: chỉ phần riêng của Node.js, phần chung liên kết sang bài Senior của Spring Boot.
    - **Dữ liệu**: TypeORM 1.1 với PostgreSQL. Fresher viết SQL thật trước khi dùng ORM.
    - **Dự án**: Fresher làm lại Mượn trả sách, Junior làm lại Đặt lịch khám, theo đặc tả và OpenAPI đã có. Middle dùng nghiệp vụ mới có thời gian thực, chưa chốt là gì. Đề xuất: đấu giá trực tuyến, vì cần cả WebSocket, khóa, job đóng phiên và outbox.
@@ -132,12 +132,17 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
      - Test hai request bằng `Promise.all` vẫn đạt khi bỏ khóa. Test khóa phải tự giữ khóa rồi mới commit, như `requestDuringLoan`. Nên dạy điều này trong bài kiểm thử.
      - `tsconfig.json` và `eslint.config.mjs` của site loại thư mục `projects`, vì Vercel không cài thư viện của các dự án mẫu.
      - Chạy test khi cổng 5432 bận: đặt `TEST_DATABASE_URL`.
-   - Dự án mẫu Junior `projects/node-junior-clinic-api` đã xong ngày 2026-12-29, trên branch `feat/node-junior`. Chưa viết bài. `npm run verify` đạt 66 test trên Windows với Testcontainers. Quyết định thiết kế nằm trong `plan.md` của dự án.
+   - Dự án mẫu Junior `projects/node-junior-clinic-api` đã xong ngày 2026-12-29, trên branch `feat/node-junior`. `npm run verify` đạt 66 test trên Windows với Testcontainers. Quyết định thiết kế nằm trong `plan.md` của dự án.
      - Đăng nhập và phân quyền giữ như đặc tả đã duyệt: JWT 15 phút, refresh token dùng một lần sống 7 ngày, phân quyền theo vai trò và chủ sở hữu. Phần token và băm mật khẩu dùng thư viện chính thức `@nestjs/authentication` 1.1, chỉ tự viết chỗ lưu refresh token trong PostgreSQL. Chỗ lưu này chạy qua bộ test hợp đồng của thư viện (`@nestjs/authentication/testing`).
      - Dùng chung `spec.md` và `openapi.yaml` với bản Spring Boot. Đã gửi 112 request giống nhau tới cả hai bản. Mã trạng thái chỉ khác khi gọi sai phương thức HTTP (404, bản Java là 405) và khi người không đủ quyền gửi dữ liệu sai (403, bản Java là 400). Phần khác còn lại là nội dung của các lỗi 400, 401, 403.
      - Đã thử bỏ từng quy tắc quan trọng trong 16 bản sao của dự án (index, constraint, khóa, version, vai trò, chủ sở hữu, múi giờ): lần nào cũng có test đỏ.
      - Cần Node.js 26 vì dùng `Temporal`. Hai bản cùng khởi động trên database trống thì một bản báo lỗi migration rồi tự thử lại.
      - NestJS 12 là ESM, chạy được với `emitDecoratorMetadata` cả trong `tsc` lẫn Vitest. Lớp được tiêm phải import dạng giá trị, không dùng `import type`.
+     - Ví dụ và lời giải của bài học nằm ở `projects/node-junior-exercises` (24 test, Testcontainers). Mỗi file test sao chép một database từ database mẫu, nên các file chạy song song. Đã thử phá mười chỗ trong lời giải: mỗi chỗ đều có test đỏ.
+     - Số đo trong bài 7 là số thật từ `sql/explain.sql` (200.000 dòng, PostgreSQL 17, ngày 2026-12-29). Sửa file này hoặc index của `sale` thì phải đo lại.
+     - `smoke-test.sh` ở bài 12 đã chạy với image đúng và ba image cố ý làm hỏng.
+     - `docs.nestjs.com` trả 200 cho mọi đường dẫn. Muốn kiểm tra link thì đối chiếu với các file `*.routes.ts` của repo `nestjs/docs.nestjs.com`.
+     - Workflow CI của dự án mẫu chưa chạy trên GitHub.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 

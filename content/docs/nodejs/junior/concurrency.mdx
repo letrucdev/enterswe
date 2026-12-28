@@ -1,0 +1,99 @@
+---
+title: "Bài 6: Ghi song song"
+seoTitle: "Optimistic lock và constraint với TypeORM"
+description: "Chống ghi đè khi nhiều người cùng sửa một dòng với TypeORM: optimistic lock, unique index, và cái bẫy của VersionColumn khi gọi save."
+icon: GitMerge
+---
+
+## Lý thuyết
+
+[Bài 8 Fresher](/docs/nodejs/fresher/transaction) dùng `FOR UPDATE` để bắt người sau đợi. Đó là một trong bốn cách:
+
+| Cách | Ý tưởng | Hợp khi |
+|---|---|---|
+| Khóa dòng (pessimistic) | Khóa ngay lúc đọc, người khác đợi | Phải đọc nhiều dòng rồi mới quyết định |
+| Constraint | Database từ chối dòng phạm luật | Luật diễn tả được bằng `UNIQUE`, `CHECK`, `EXCLUDE` |
+| `UPDATE` có điều kiện | `SET stock = stock - 1 WHERE stock > 0` | Phép tính viết được trong SQL |
+| Phiên bản (optimistic) | Lúc ghi mới xem dòng đã bị đổi chưa | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
+
+Khi constraint làm được thì chọn constraint. Nó đúng cả với đoạn code được viết sau này.
+
+**Lost update** là khi hai người cùng đọc một dòng, cùng sửa, rồi người ghi sau đè mất phần của người ghi trước mà không ai hay biết.
+
+## Cơ chế hoạt động
+
+Mỗi dòng mang một số phiên bản. Câu `UPDATE` ghi kèm số đã đọc:
+
+<Uml kind="sequence" title="Optimistic lock" caption="Người ghi sau không tìm thấy phiên bản mình đã đọc, nên biết là có người đã sửa." code={`
+control a "Bệnh nhân hủy"
+control b "Lễ tân chuyển"
+db pg "appointment"
+a -> pg : SELECT, version = 3
+pg --> a : BOOKED
+b -> pg : SELECT, version = 3
+pg --> b : BOOKED
+a -> pg : UPDATE ... WHERE version = 3
+pg --> a : 1 dòng, version = 4
+b -> pg : UPDATE ... WHERE version = 3
+pg --> b : 0 dòng
+b ->> b : 409 DATA_CONFLICT
+`} />
+
+Không ai giữ khóa trong lúc người dùng đang xem màn hình. Đổi lại, bên thua phải làm lại.
+
+## Giải thích code
+
+### Cái bẫy của `@VersionColumn`
+
+Đọc tên thì tưởng TypeORM tự so phiên bản. Chúng tôi đã thử: đọc một dòng hai lần, sửa cả hai bản, rồi gọi `save()` hai lần. Cả hai đều thành công, và bản sau đè bản trước. `@VersionColumn` chỉ **tăng** số, không so số cũ.
+
+Vì vậy dự án tự ghi điều kiện:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#version</include>
+
+`affected` là số dòng đã đổi. Bằng 0 nghĩa là phiên bản không còn khớp.
+
+### Để constraint trả lời
+
+Đặt lịch có luật "mỗi khung giờ tối đa một lịch còn hiệu lực". Một unique index có điều kiện diễn tả được trọn vẹn:
+
+```sql
+CREATE UNIQUE INDEX uq_appointment_active_slot
+    ON appointment (slot_id) WHERE status <> 'CANCELLED';
+```
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#book</include>
+
+Bước kiểm tra trong service chỉ để trả lời rõ ràng trong trường hợp thường gặp. Người thua trong cuộc đua bị index chặn, và tên constraint được đổi thành mã lỗi:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/error/problem.filter.ts#constraints</include>
+
+Test chứng minh index làm việc, chứ không phải bước kiểm tra. Nó chèn một lịch chưa commit, gửi request, rồi mới commit:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#index</include>
+
+`requestDuring` được giải thích ở [bài 10](/docs/nodejs/junior/testing).
+
+## Thực hành
+
+<Exercise title="Sửa giá trong menu">
+Hai quản lý cùng mở màn hình sửa giá. Người thứ nhất lưu 49.000. Năm phút sau người thứ hai lưu 39.000 mà không biết giá đã đổi.
+
+Viết `changePrice(id, price, seenVersion)` để người thứ hai bị từ chối, và thông báo cho họ giá mới. Món không tồn tại thì trả 404.
+
+<Hint title="Gợi ý 1: phiên bản nào?">Đọc lại phiên bản từ database lúc lưu thì luôn khớp, và kiểm tra thành vô nghĩa. Phiên bản cần so là phiên bản **trên màn hình** của họ, nên client phải gửi kèm.</Hint>
+<Hint title="Gợi ý 2: 404 hay 409?">`affected` bằng 0 cho cả hai trường hợp. Đọc lại dòng đó để phân biệt.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/menu/menu.service.ts</include>
+
+- Ở đây **không** tự thử lại. Máy không biết 39.000 có còn đúng ý người dùng không, nên phải hỏi lại họ.
+- Ngược lại, "trừ 1 ly trong kho" thì thử lại được, vì phép tính vẫn đúng trên số mới. Nhưng khi đó một câu `UPDATE` có điều kiện còn gọn hơn.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/menu.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [TypeORM: Special columns](https://typeorm.io/docs/entity/entities#special-columns)
+- [PostgreSQL 17: Partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html)

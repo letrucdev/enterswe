@@ -1,0 +1,92 @@
+---
+title: "Bài 8: Gọi service bên ngoài"
+seoTitle: "Gọi API bên ngoài trong NestJS: timeout và retry"
+description: "Gọi API bên ngoài trong NestJS bằng HttpClient: đặt timeout, thử lại đúng loại lỗi, và kiểm tra phản hồi trước khi dùng."
+icon: Globe
+---
+
+## Lý thuyết
+
+Gọi một service khác không giống gọi một hàm. Nó có thể chậm, có thể lỗi, và có thể đã làm xong mà trả lời bị mất.
+
+**Timeout** là thời gian tối đa bạn chịu đợi. Trong Node.js, một service treo không chiếm luồng, nhưng request của bạn vẫn treo theo, giữ bộ nhớ và kết nối. Người dùng thì chỉ thấy trang quay mãi.
+
+**Thử lại** chỉ đúng khi lỗi có thể tự hết:
+
+| Kết quả | Thử lại không | Vì sao |
+|---|---|---|
+| Không kết nối được, hết thời gian chờ | Có | Có thể do mạng chập chờn |
+| 5xx, 429 | Có | Lỗi tạm thời phía họ, hoặc họ bảo gọi chậm lại |
+| 4xx khác | Không | Request của bạn sai, gửi lại vẫn sai |
+| Thao tác tạo mới, không có idempotency key | Không | Có thể tạo hai lần |
+
+Giữa các lần thử cần nghỉ, lần sau lâu hơn lần trước, cộng một khoảng ngẫu nhiên. Một nghìn client cùng thử lại đúng một thời điểm sẽ làm sập service vừa mới hồi phục.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Gửi lời nhắc, hai lần lỗi" caption="Mọi lần thử mang cùng một khóa, nên service nhắn tin nhận ra bản trùng." code={`
+control job "ReminderJob"
+control cli "HttpClient"
+participant ext "Service nhắn tin"
+job -> cli : send(lịch 7)
+cli -> ext : POST /messages, khóa K
+ext --> cli : 503
+cli ->> cli : nghỉ một chút
+cli -> ext : POST /messages, khóa K
+note cli,ext : quá 2 giây, bỏ cuộc
+cli ->> cli : nghỉ lâu hơn
+cli -> ext : POST /messages, khóa K
+ext --> cli : 202
+cli --> job : xong
+`} />
+
+Tính trước thời gian xấu nhất. Timeout 2 giây, thử 3 lần là hơn 6 giây. Và đừng gọi service ngoài khi đang mở transaction: suốt thời gian đó bạn giữ một kết nối database.
+
+## Giải thích code
+
+Dự án dùng `@nestjs/http-client`, có sẵn timeout và thử lại. Client được cấu hình ở module:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder.module.ts</include>
+
+- `useFactory` chọn bản cài đặt theo cấu hình. Không có địa chỉ thì chỉ ghi log, nên máy phát triển không gửi tin thật.
+- `ReminderJob` chỉ biết `ReminderGateway`, không biết bản nào đang chạy.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/http-reminder.gateway.ts</include>
+
+- Mặc định thư viện **không** thử lại `POST`. Phải tự bật cho đúng request này, và chỉ bật vì đã có `idempotency-key`.
+- Khóa gồm mã lịch và giờ khám. Gửi lại thì khóa giữ nguyên. Chuyển lịch thì khóa đổi, vì đó là một lời nhắc khác.
+
+Test chạy với một HTTP server thật trong cùng tiến trình. Giả lập `HttpClient` thì không kiểm tra được timeout, cũng không đếm được số lần gọi thật:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/unit/http-reminder.gateway.test.ts#tests</include>
+
+<Callout title="Chỉ thử lại ở một tầng">
+A gọi B, B gọi C, mỗi tầng thử 3 lần thì một lỗi ở C thành 9 lần gọi, đúng lúc C đang quá tải.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Báo giá giao hàng">
+Viết `DeliveryClient.quote(district)` gọi `GET /quotes?district=...`, nhận `{ "fee": 15000 }`.
+
+- Lỗi 5xx hoặc lỗi mạng: thử tối đa 3 lần.
+- 404 nghĩa là không giao tới quận đó: ném `DistrictNotServedError`, **không** thử lại.
+- Phản hồi thiếu `fee` là lỗi, không phải `undefined`.
+- Test phải chứng minh đúng số lần gọi.
+
+<Hint title="Gợi ý 1: tham số">Tùy chọn `query` tự mã hóa ký tự đặc biệt. Ghép chuỗi thì "Quận 3 & 4" làm hỏng URL.</Hint>
+<Hint title="Gợi ý 2: phản hồi">`http.get<Quote>()` chỉ là lời hứa với TypeScript, không ai kiểm tra. Dùng Zod như với dữ liệu của client.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/delivery/delivery.client.ts</include>
+
+- `HttpResponseError` không rời khỏi class này khi nó có nghĩa nghiệp vụ. Nơi gọi chỉ cần biết "không giao tới đó".
+- Không có giá trị mặc định khi lỗi. Báo sai phí giao hàng thì quán chịu lỗ, nên để nơi gọi quyết định.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/unit/delivery.client.test.ts</include>
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: HTTP client](https://docs.nestjs.com/application/http-client)
+- [AWS Builders' Library: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
