@@ -98,26 +98,26 @@ Hóa đơn 3 không lặp lại, dù hóa đơn 5 đã chen vào.
 
 ### Full-text search
 
-Khách gõ `ca phe` để tìm "Cà phê trứng". `LIKE '%ca phe%'` không tìm ra, vì nó so từng ký tự và không biết bỏ dấu. Nó cũng không dùng được index thường, vì không biết chữ đầu là gì.
+Khách gõ `creme brulee` để tìm "Crème brûlée latte". `LIKE '%creme brulee%'` không tìm ra, vì nó so từng ký tự và không biết bỏ dấu. Nó cũng không dùng được index thường, vì không biết chữ đầu là gì.
 
 **Full-text search** tìm theo từ. Chuẩn bị dữ liệu gồm hai bước: bỏ dấu, rồi tách thành danh sách từ.
 
 <include cwd lang="sql">projects/middle-exercises/sql/first-search.sql#words</include>
 
 ```text title="Kết quả"
- Ca phe trung
- 'ca':1 'phe':2 'trung':3
+ Creme brulee latte
+ 'brulee':2 'creme':1 'latte':3
 ```
 
 - `unaccent` bỏ dấu.
 - `to_tsvector` tách từ, đổi thành chữ thường và ghi vị trí từng từ. Kết quả có kiểu `tsvector`.
-- `'simple'` là cấu hình chỉ tách từ, không áp quy tắc của ngôn ngữ nào. Nó không biết từ ghép tiếng Việt: "cà phê" là hai từ "ca" và "phe".
+- `'simple'` là cấu hình chỉ tách từ, không áp quy tắc của ngôn ngữ nào. Nó không biết những chữ nào đi với nhau thành một cụm: "crème brûlée" là hai từ "creme" và "brulee".
 
 Sau đó so với từ khóa bằng `@@`, đọc là "khớp với":
 
 <include cwd lang="sql">projects/middle-exercises/sql/first-search.sql#match</include>
 
-Câu đầu trả về `t` (đúng): có đủ hai từ, thứ tự nào cũng được. Câu sau trả về `f` (sai): dấu trừ nghĩa là không được có từ `trung`. `websearch_to_tsquery` đổi chữ người dùng gõ thành điều kiện tìm.
+Câu đầu trả về `t` (đúng): có đủ hai từ, thứ tự nào cũng được. Câu sau trả về `f` (sai): dấu trừ nghĩa là không được có từ `latte`. `websearch_to_tsquery` đổi chữ người dùng gõ thành điều kiện tìm.
 
 Đọc kỹ hơn: PostgreSQL về [toán tử @@](https://www.postgresql.org/docs/17/textsearch-intro.html#TEXTSEARCH-MATCHING), [websearch_to_tsquery](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES) và [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS)
 
@@ -190,7 +190,7 @@ Tìm trên bảng lớn thì không thể tách từ lại ở mỗi lần tìm.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/history/RecipeSearch.java#search</include>
 
-`ts_rank` chấm điểm mức độ khớp, để kết quả hợp nhất đứng đầu. Người dùng gõ được `ca phe -trung` để loại từ, hoặc `"sua dac"` để tìm cả cụm. Khi cần gợi ý, sửa lỗi gõ hay xếp hạng phức tạp thì chuyển sang công cụ chuyên như OpenSearch.
+`ts_rank` chấm điểm mức độ khớp, để kết quả hợp nhất đứng đầu. Người dùng gõ được `creme brulee -latte` để loại từ, hoặc `"brulee latte"` để tìm cả cụm. Khi cần gợi ý, sửa lỗi gõ hay xếp hạng phức tạp thì chuyển sang công cụ chuyên như OpenSearch.
 
 Đọc kỹ hơn: PostgreSQL về [Generated Columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html) và [index cho tìm kiếm](https://www.postgresql.org/docs/17/textsearch-indexes.html)
 
@@ -218,7 +218,7 @@ Mỗi lần `INSERT` phải ghi thêm vào mọi index của bảng. Thêm index
 Hiện đánh giá của một món: sao cao trước, cùng số sao thì mới hơn trước. Có thể kèm từ khóa. Bảng `review` đã có sẵn, gồm `id`, `drink`, `rating`, `comment` và cột `search` như ở bảng công thức. Đánh giá mới hơn có `id` lớn hơn.
 
 - Đi hết các trang thì mỗi đánh giá xuất hiện đúng một lần.
-- Tìm `ngot` ra được "Hơi ngọt". Từ khóa rỗng nghĩa là không lọc.
+- Tìm `creme` ra được "A bit too much crème" (hơi nhiều kem). Từ khóa rỗng nghĩa là không lọc.
 
 Index nào cần cho danh sách này?
 

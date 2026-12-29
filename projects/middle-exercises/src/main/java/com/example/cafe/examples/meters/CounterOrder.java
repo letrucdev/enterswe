@@ -18,13 +18,13 @@ class CounterOrder {
     // #region spans
     void order() {
         Observation.createNotStarted("cafe.order", observations).observe(() -> {
-            log.info("Nhận đơn");
+            log.info("Order taken");
             brew();
         });
     }
 
     private void brew() {
-        Observation.createNotStarted("cafe.brew", observations).observe(() -> log.info("Pha xong"));
+        Observation.createNotStarted("cafe.brew", observations).observe(() -> log.info("Brewing done"));
     }
     // #endregion spans
 }

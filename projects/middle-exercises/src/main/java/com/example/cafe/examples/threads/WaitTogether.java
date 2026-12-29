@@ -11,9 +11,9 @@ class WaitTogether {
     public static void main(String[] args) throws InterruptedException, ExecutionException {
         long start = System.currentTimeMillis();
         try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
-            Future<String> coffee = threads.submit(() -> make("Cà phê"));
-            Future<String> cake = threads.submit(() -> make("Bánh"));
-            System.out.println(coffee.get() + " và " + cake.get());
+            Future<String> coffee = threads.submit(() -> make("Coffee"));
+            Future<String> cake = threads.submit(() -> make("Cake"));
+            System.out.println(coffee.get() + " and " + cake.get());
         }
         System.out.println(System.currentTimeMillis() - start + " ms");
     }

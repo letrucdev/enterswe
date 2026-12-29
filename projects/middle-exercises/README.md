@@ -1,45 +1,45 @@
 # Cafe exercises, Middle
 
-Code của level Middle. Package `examples` là code được giải thích trong bài, các package còn lại là lời giải bài thực hành.
+The code of the Middle level. The `examples` package holds the code that the lessons explain, the other packages are the solutions of the exercises.
 
-| Bài học | Code trong bài | Lời giải |
+| Lesson | Code in the lesson | Solution |
 |---|---|---|
-| OAuth 2.0 và OIDC | `examples/pkce`, `examples/login` | `profile` |
+| OAuth 2.0 and OIDC | `examples/pkce`, `examples/login` | `profile` |
 | Modular monolith | `examples/border`, `examples/bell`, `examples/tangled`, `examples/modular` | `examples/modular/loyalty` |
-| DDD cơ bản | `examples/tray`, `examples/tab` | `reservation` |
+| DDD basics | `examples/tray`, `examples/tab` | `reservation` |
 | Cache | `examples/firstcache`, `examples/menu`, `CacheConfig` | `hours` |
 | Query performance | `sql/first-index.sql`, `sql/first-pages.sql`, `sql/first-search.sql`, `examples/history`, `sql/explain.sql` | `review` |
-| Isolation level và locking | `sql/two-windows.sql`, `examples/wallet`, `examples/queue` | `roster` |
+| Isolation levels and locking | `sql/two-windows.sql`, `examples/wallet`, `examples/queue` | `roster` |
 | Message broker | `examples/calls`, `examples/sales`, `KafkaConfig` | `beans` |
 | Transactional outbox | `examples/handover`, `sql/outbox.sql`, `examples/outbox` | `member` |
 | Resilience | `examples/steady`, `examples/supplier` | `promo` |
 | Observability | `examples/meters`, `examples/roast` | `outboxlag` |
 | Load testing | `examples/percentile`, `load/SalesSimulation` | `load/MenuSimulation` |
-| Virtual thread | `examples/threads`, `examples/dashboard` | `pricecheck` |
+| Virtual threads | `examples/threads`, `examples/dashboard` | `pricecheck` |
 
 ```bash
 docker compose up -d --wait
 mvn spring-boot:run
-mvn test      # không cần database
-mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL, Kafka và Redis
+mvn test      # needs no database
+mvn verify    # also runs the integration tests, Testcontainers starts PostgreSQL, Kafka and Redis
 ```
 
-Bài đăng nhập cần thêm dự án `middle-idp` đang chạy. Các cổng của `compose.yaml` khác với dự án bán vé, nên hai dự án chạy cùng lúc được.
+The login lesson also needs the `middle-idp` project to be running. The ports in `compose.yaml` differ from those of the ticket sales project, so both projects can run at the same time.
 
-Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `cafe_test` và tài khoản `cafe`. Kafka và Redis chạy trong tiến trình test:
+On a machine without Docker, use an installed PostgreSQL with the database `cafe_test` and the account `cafe`. Kafka and Redis then run inside the test process:
 
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe_test mvn verify
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe mvn spring-boot:test-run
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+A variable written in front of a command, as above, works in Git Bash, macOS and Linux. In PowerShell, set each variable first and then run the command, for example `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
 
-Thử tải cần dữ liệu trong `sql/seed.sql` và ứng dụng đang chạy:
+The load tests need the data of `sql/seed.sql` and a running application:
 
 ```bash
 psql "postgresql://cafe:cafe@localhost:5437/cafe" -f sql/seed.sql
 mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.SalesSimulation"
 ```
 
-Các tài khoản và khóa trong project này chỉ dùng để học.
+The accounts and keys of this project are for learning only.

@@ -34,7 +34,7 @@ public class TokenDemo {
     // #region check
     static String check(NimbusJwtDecoder api, String token) {
         try {
-            return "Chào " + api.decode(token).getSubject();
+            return "Hello " + api.decode(token).getSubject();
         } catch (JwtException ex) {
             return ex.getMessage();
         }

@@ -4,8 +4,8 @@ public class TrayDemo {
 
     public static void main(String[] args) {
         // #region equal
-        Cup first = new Cup("Bạc xỉu", 350);
-        Cup second = new Cup("Bạc xỉu", 350);
+        Cup first = new Cup("White coffee", 350);
+        Cup second = new Cup("White coffee", 350);
         System.out.println(first.equals(second));
         // #endregion equal
 
@@ -18,7 +18,7 @@ public class TrayDemo {
 
         // #region rules
         for (int i = 0; i < 3; i++) {
-            tray.add(new Cup("Trà đào", 500));
+            tray.add(new Cup("Peach tea", 500));
         }
         // #endregion rules
     }

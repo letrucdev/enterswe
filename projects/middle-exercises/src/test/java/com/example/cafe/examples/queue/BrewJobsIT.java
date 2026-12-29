@@ -17,18 +17,18 @@ class BrewJobsIT extends IntegrationTest {
 
     @BeforeEach
     void addJobs() {
-        jdbc.sql("INSERT INTO brew_job (drink) VALUES ('Bạc xỉu'), ('Trà đào')").update();
+        jdbc.sql("INSERT INTO brew_job (drink) VALUES ('White coffee'), ('Peach tea')").update();
     }
 
     // #region skip
     @Test
     void aSecondWorkerTakesTheNextJobWithoutWaiting() {
         transaction.executeWithoutResult(status -> {
-            assertThat(jobs.claim()).contains(new Job(1, "Bạc xỉu"));
+            assertThat(jobs.claim()).contains(new Job(1, "White coffee"));
             // The first claim is not committed yet.
             assertThat(CompletableFuture.supplyAsync(jobs::claim))
                     .succeedsWithin(Duration.ofSeconds(5))
-                    .satisfies(job -> assertThat(job).contains(new Job(2, "Trà đào")));
+                    .satisfies(job -> assertThat(job).contains(new Job(2, "Peach tea")));
         });
 
         assertThat(jobs.claim()).isEmpty();
@@ -41,7 +41,7 @@ class BrewJobsIT extends IntegrationTest {
         jobs.claim().ifPresent(job -> jobs.finish(job.id()));
         jdbc.sql("UPDATE brew_job SET leased_until = now() - interval '1 second' WHERE leased_until IS NOT NULL").update();
 
-        assertThat(jobs.claim()).contains(new Job(1, "Bạc xỉu"));
+        assertThat(jobs.claim()).contains(new Job(1, "White coffee"));
         assertThat(jobs.claim()).isEmpty();
     }
 }

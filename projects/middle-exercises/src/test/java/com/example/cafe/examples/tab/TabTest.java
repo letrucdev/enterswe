@@ -14,25 +14,25 @@ class TabTest {
 
     @Test
     void theTotalFollowsTheLines() {
-        tab.add("Bạc xỉu", new Money(35_000), 2);
-        tab.add("Trà đào", new Money(45_000), 1);
+        tab.add("White coffee", new Money(35_000), 2);
+        tab.add("Peach tea", new Money(45_000), 1);
 
         assertThat(tab.total()).isEqualTo(new Money(115_000));
     }
 
     @Test
     void aClosedTabDoesNotChange() {
-        tab.add("Bạc xỉu", new Money(35_000), 1);
+        tab.add("White coffee", new Money(35_000), 1);
         tab.close();
 
-        assertThatIllegalStateException().isThrownBy(() -> tab.add("Trà đào", new Money(45_000), 1));
+        assertThatIllegalStateException().isThrownBy(() -> tab.add("Peach tea", new Money(45_000), 1));
         assertThatIllegalStateException().isThrownBy(tab::close);
     }
 
     @Test
     void impossibleValuesCannotBeCreated() {
         assertThatIllegalArgumentException().isThrownBy(() -> new Money(-1));
-        assertThatIllegalArgumentException().isThrownBy(() -> tab.add("Trà đào", new Money(45_000), 0));
+        assertThatIllegalArgumentException().isThrownBy(() -> tab.add("Peach tea", new Money(45_000), 0));
         assertThatIllegalStateException().isThrownBy(tab::close);
     }
 }

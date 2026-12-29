@@ -32,7 +32,7 @@ class PromoController {
                     .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.ceilDiv(wait.get().toMillis(), 1000)))
                     .build();
         }
-        return ResponseEntity.ok("CAPHE2027".equals(code));
+        return ResponseEntity.ok("COFFEE2027".equals(code));
     }
     // #endregion endpoint
 

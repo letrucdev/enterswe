@@ -123,7 +123,7 @@ public abstract class IntegrationTest {
     protected long draftEvent(String name, String venue, Instant startsAt, int capacity) {
         var created = call(HttpMethod.POST, "/api/v1/my-events", organizer(), """
                 {"name": "%s", "venue": "%s", "startsAt": "%s", "salesOpenAt": "%s",
-                 "ticketTypes": [{"name": "Thường", "price": 200000, "capacity": %d}]}
+                 "ticketTypes": [{"name": "Standard", "price": 200000, "capacity": %d}]}
                 """.formatted(name, venue, startsAt, NOW.minusSeconds(60), capacity));
         assertThat(created).hasStatus(201);
         return IntegrationTest.<Number>read(created, "$.id").longValue();

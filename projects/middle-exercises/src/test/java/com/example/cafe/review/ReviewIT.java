@@ -20,8 +20,9 @@ class ReviewIT extends IntegrationTest {
     void addReviews() {
         jdbc.sql("""
                 INSERT INTO review (drink, rating, comment) VALUES
-                    ('Bạc xỉu', 5, 'Rất thơm'), ('Bạc xỉu', 3, 'Hơi ngọt'), ('Bạc xỉu', 5, 'Thơm, vừa ngọt'),
-                    ('Bạc xỉu', 5, 'Ngon'), ('Bạc xỉu', 1, 'Nguội'), ('Trà đào', 5, 'Thơm mùi sả')
+                    ('White coffee', 5, 'Rich brûlée smell'), ('White coffee', 3, 'A bit too much crème'),
+                    ('White coffee', 5, 'Brûlée smell, nice crème'), ('White coffee', 5, 'Tasty'),
+                    ('White coffee', 1, 'Cold'), ('Peach tea', 5, 'Smells like brûlée')
                 """).update();
     }
 
@@ -31,7 +32,7 @@ class ReviewIT extends IntegrationTest {
         List<Long> seen = new ArrayList<>();
         Position last = null;
         List<Review> page;
-        while (!(page = reviews.best("Bạc xỉu", "", last, 2)).isEmpty()) {
+        while (!(page = reviews.best("White coffee", "", last, 2)).isEmpty()) {
             page.forEach(review -> seen.add(review.id()));
             last = page.getLast().position();
         }
@@ -42,7 +43,8 @@ class ReviewIT extends IntegrationTest {
 
     @Test
     void searchKeepsTheOrder() {
-        assertThat(reviews.best("Bạc xỉu", "ngot", null, 10)).extracting(Review::id).containsExactly(3L, 2L);
-        assertThat(reviews.best("Bạc xỉu", "thom", new Position(5, 3), 10)).extracting(Review::id).containsExactly(1L);
+        assertThat(reviews.best("White coffee", "creme", null, 10)).extracting(Review::id).containsExactly(3L, 2L);
+        assertThat(reviews.best("White coffee", "brulee", new Position(5, 3), 10))
+                .extracting(Review::id).containsExactly(1L);
     }
 }

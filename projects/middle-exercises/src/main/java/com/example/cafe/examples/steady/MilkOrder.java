@@ -17,11 +17,11 @@ class MilkOrder {
             maxRetries = 3, delay = 200, multiplier = 2, jitter = 50)
     public String order() {
         attempts++;
-        System.out.println("Lần " + attempts + " sau " + (System.currentTimeMillis() - start) + " ms");
+        System.out.println("Attempt " + attempts + " after " + (System.currentTimeMillis() - start) + " ms");
         if (attempts < 4) {
-            throw new ResourceAccessException("Không kết nối được");
+            throw new ResourceAccessException("Could not connect");
         }
-        return "Đã đặt sữa";
+        return "Milk ordered";
     }
     // #endregion retry
 

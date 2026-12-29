@@ -24,10 +24,10 @@ class CafeTableIT extends IntegrationTest {
             // Both see an empty table. The other one commits first.
             CafeTable table = tables.findById(id).orElseThrow();
             table.reserve("An", 2, window("09:00", "10:00"));
-            CompletableFuture.runAsync(() -> reserve(id, "Bình")).join();
+            CompletableFuture.runAsync(() -> reserve(id, "Binh")).join();
         })).isInstanceOf(OptimisticLockingFailureException.class);
 
-        assertThat(jdbc.sql("SELECT guest FROM reservation").query(String.class).list()).containsExactly("Bình");
+        assertThat(jdbc.sql("SELECT guest FROM reservation").query(String.class).list()).containsExactly("Binh");
     }
     // #endregion parallel
 

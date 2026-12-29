@@ -3,7 +3,7 @@ package com.example.cafe.examples.tab;
 import jakarta.persistence.Embeddable;
 
 // #region money
-/** Whole đồng. Two amounts with the same number are the same thing, so a record fits. */
+/** Whole VND. Two amounts with the same number are the same thing, so a record fits. */
 @Embeddable
 public record Money(long amount) {
 

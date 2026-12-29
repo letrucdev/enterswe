@@ -23,7 +23,7 @@ class TabIT extends IntegrationTest {
     @Test
     void closingATabPublishesItsEventOnce() {
         Tab tab = new Tab(7);
-        tab.add("Bạc xỉu", new Money(35_000), 2);
+        tab.add("White coffee", new Money(35_000), 2);
         Long id = tabs.save(tab).getId();
 
         assertThat(service.close(id)).isEqualTo(new Money(70_000));

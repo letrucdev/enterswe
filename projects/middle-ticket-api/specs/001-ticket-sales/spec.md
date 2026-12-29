@@ -1,120 +1,120 @@
-## Bối cảnh
+## Context
 
-Một đơn vị tổ chức sự kiện bán vé qua trang web cũ. Lần mở bán gần nhất có hàng nghìn người vào cùng một phút. Trang web đứng, 40 người trả tiền cho vé không còn, và nhiều người bị trừ tiền hai lần. Hệ thống mới là một REST API cho web và ứng dụng di động.
+An event organiser sells tickets through an old website. At the last sale opening, thousands of people arrived in the same minute. The website froze, 40 people paid for tickets that were gone, and many people were charged twice. The new system is a REST API for the web and mobile apps.
 
-## Mục tiêu
+## Goals
 
-- Không bao giờ bán quá số vé.
-- Mỗi lần trả tiền thành công đều dẫn tới vé, hoặc được hoàn tiền.
-- Trang sự kiện vẫn đọc được khi đang mở bán.
-- Khi có sự cố, tìm được một đơn hàng đã đi qua những đâu.
+- Never sell more tickets than there are.
+- Every successful payment leads to tickets, or to a refund.
+- The event page can still be read while tickets are on sale.
+- After an incident, it is possible to find where an order has been.
 
-## Ngoài phạm vi
+## Out of scope
 
-- Chọn chỗ ngồi theo số ghế, mã giảm giá, bán lại vé.
-- Phòng chờ ảo và chống bot. Hai phần này thường đặt ở CDN hoặc gateway.
-- Lưu số thẻ. Người mua nhập thẻ trên trang của cổng thanh toán.
-- Giao diện người dùng.
+- Choosing seats by number, discount codes, reselling tickets.
+- A virtual waiting room and bot protection. Both usually sit in a CDN or a gateway.
+- Storing card numbers. The buyer types the card on the page of the payment gateway.
+- A user interface.
 
-## Thuật ngữ
+## Glossary
 
-| Thuật ngữ | Tên trong code | Nghĩa |
+| Term | Name in the code | Meaning |
 |---|---|---|
-| Sự kiện | `Event` | Một buổi diễn ở một nơi, một giờ. |
-| Loại vé | `TicketType` | Hạng vé của một sự kiện, có giá và số lượng. |
-| Tồn vé | `Inventory` | Số vé còn đặt được của một loại. |
-| Đơn hàng | `TicketOrder` | Một người mua một số vé cùng loại. |
-| Giữ chỗ | trạng thái `PENDING` | Vé đã trừ khỏi tồn, đang đợi trả tiền. |
-| Cổng thanh toán | `PaymentGateway` | Dịch vụ ngoài thu tiền và hoàn tiền. |
-| Thông báo | `PaymentNotification` | Lời gọi từ cổng thanh toán báo kết quả. |
-| Vé | `Ticket` | Mã vào cửa của một người. |
+| Event | `Event` | One show at one place and time. |
+| Ticket type | `TicketType` | A class of ticket of an event, with a price and a quantity. |
+| Ticket inventory | `Inventory` | The number of tickets of a type that can still be ordered. |
+| Order | `TicketOrder` | One person buying some tickets of one type. |
+| Hold | status `PENDING` | Tickets taken from the inventory, waiting for payment. |
+| Payment gateway | `PaymentGateway` | An outside service that collects and refunds money. |
+| Notification | `PaymentNotification` | A call from the payment gateway that reports the result. |
+| Ticket | `Ticket` | The entry code of one person. |
 
-## Quy tắc nghiệp vụ
+## Business rules
 
-| Mã | Quy tắc | Mã lỗi khi vi phạm |
+| Code | Rule | Error code when broken |
 |---|---|---|
-| BR-01 | Sự kiện diễn ra trong tương lai và mở bán trước giờ diễn. | `EVENT_TIME_INVALID` |
-| BR-02 | Chỉ người tạo mới thấy và sửa được sự kiện chưa công bố. Sau khi công bố, chỉ sửa được tên và địa điểm. | `EVENT_NOT_FOUND`, `EVENT_PUBLISHED` |
-| BR-03 | Mỗi sự kiện có từ 1 đến 10 loại vé, mỗi loại từ 1 đến 100.000 vé, giá từ 1.000 đồng. | `VALIDATION_FAILED` |
-| BR-04 | Chỉ đặt được từ lúc mở bán tới trước giờ diễn. | `SALES_CLOSED` |
-| BR-05 | Tổng số vé đang giữ và đã bán không vượt quá số lượng. | `SOLD_OUT` |
-| BR-06 | Mỗi người giữ hoặc mua tối đa 4 vé cho một sự kiện. | `TICKET_LIMIT_REACHED` |
-| BR-07 | Đơn chưa trả tiền hết hạn sau 10 phút, vé trở về tồn. | |
-| BR-08 | Gửi lại cùng một `Idempotency-Key` thì nhận lại đơn cũ. Cùng khóa mà khác nội dung thì bị từ chối. | `IDEMPOTENCY_KEY_REUSED` |
-| BR-09 | Chỉ đơn `PENDING` mới trả tiền hoặc hủy được. | `ORDER_CLOSED` |
-| BR-10 | Thông báo từ cổng thanh toán phải có chữ ký đúng. Một thông báo gửi nhiều lần chỉ có tác dụng một lần. | HTTP 401 |
-| BR-11 | Tiền về sau khi đơn đã hết hạn hoặc đã hủy thì được hoàn lại, đúng một lần. | |
-| BR-12 | Mỗi đơn đã trả tiền có đúng số vé đã mua, mỗi vé một mã riêng. | |
-| BR-13 | Người mua chỉ thấy đơn và vé của mình. Đơn của người khác được trả lời như không tồn tại. | `ORDER_NOT_FOUND` |
-| BR-14 | Số tiền trong thông báo phải khớp với đơn. | `PAYMENT_MISMATCH` |
+| BR-01 | An event takes place in the future, and sales open before it starts. | `EVENT_TIME_INVALID` |
+| BR-02 | Only the creator can see and edit an event that is not published. After publishing, only the name and the venue can be edited. | `EVENT_NOT_FOUND`, `EVENT_PUBLISHED` |
+| BR-03 | Each event has 1 to 10 ticket types, each type 1 to 100,000 tickets, with a price of at least 1,000 VND. | `VALIDATION_FAILED` |
+| BR-04 | Orders are only possible from the sales opening until the event starts. | `SALES_CLOSED` |
+| BR-05 | Tickets held and sold together never exceed the quantity. | `SOLD_OUT` |
+| BR-06 | Each person holds or buys at most 4 tickets for one event. | `TICKET_LIMIT_REACHED` |
+| BR-07 | An unpaid order expires after 10 minutes, and its tickets go back to the inventory. | |
+| BR-08 | Sending the same `Idempotency-Key` again returns the old order. The same key with different content is refused. | `IDEMPOTENCY_KEY_REUSED` |
+| BR-09 | Only a `PENDING` order can be paid or cancelled. | `ORDER_CLOSED` |
+| BR-10 | A notification from the payment gateway needs a correct signature. A notification sent several times takes effect only once. | HTTP 401 |
+| BR-11 | Money that arrives after the order expired or was cancelled is refunded, exactly once. | |
+| BR-12 | Each paid order has exactly the number of tickets bought, each with its own code. | |
+| BR-13 | A buyer sees only their own orders and tickets. An order of another person is answered as if it did not exist. | `ORDER_NOT_FOUND` |
+| BR-14 | The amount in a notification must match the order. | `PAYMENT_MISMATCH` |
 
-Khi đặt vé, hệ thống kiểm tra theo thứ tự: BR-08, loại vé tồn tại, BR-04, BR-06, BR-05.
+When tickets are ordered, the system checks in this order: BR-08, the ticket type exists, BR-04, BR-06, BR-05.
 
-## Đặc tả use case
+## Use cases
 
-### UC-01 Tạo và công bố sự kiện
+### UC-01 Create and publish an event
 
-- **Tác nhân:** Ban tổ chức
-- **Luồng chính:** Nhập tên, địa điểm, giờ diễn, giờ mở bán, các loại vé. Xem lại rồi công bố.
-- **Luồng phụ:** Sau khi công bố, sửa tên hoặc địa điểm. Người xem thấy thay đổi ngay.
+- **Actor:** Organiser
+- **Main flow:** Enter the name, venue, start time, sales opening time and ticket types. Check them, then publish.
+- **Alternative flow:** After publishing, edit the name or the venue. Visitors see the change at once.
 
-### UC-02 Tìm và xem sự kiện
+### UC-02 Find and view events
 
-- **Tác nhân:** Mọi người, không cần đăng nhập
-- **Luồng chính:** Tìm theo tên hoặc địa điểm, có dấu hay không dấu đều được. Mở một sự kiện để xem loại vé và số vé còn lại.
+- **Actor:** Everyone, no login needed
+- **Main flow:** Search by name or venue, with or without accents. Open an event to see its ticket types and the tickets left.
 
-### UC-03 Đặt vé
+### UC-03 Order tickets
 
-- **Tác nhân:** Người mua
-- **Luồng chính:** Chọn loại vé và số lượng. Hệ thống giữ chỗ và trả lời ngay, kèm giờ hết hạn.
-- **Luồng lỗi:** Hết vé thì báo `SOLD_OUT`. Vé có thể trở lại khi đơn của người khác hết hạn.
+- **Actor:** Buyer
+- **Main flow:** Choose a ticket type and a quantity. The system holds the tickets and answers at once, with the expiry time.
+- **Error flow:** When nothing is left, the answer is `SOLD_OUT`. Tickets can come back when another order expires.
 
-### UC-04 Trả tiền
+### UC-04 Pay
 
-- **Tác nhân:** Người mua, cổng thanh toán
-- **Luồng chính:** Người mua nhận đường dẫn tới trang thanh toán. Cổng thanh toán thông báo kết quả. Đơn chuyển sang `PAID` và vé được phát.
-- **Luồng lỗi:** Cổng thanh toán không trả lời thì báo `PAYMENT_UNAVAILABLE`, đơn vẫn được giữ.
+- **Actor:** Buyer, payment gateway
+- **Main flow:** The buyer gets a link to the payment page. The payment gateway reports the result. The order becomes `PAID` and the tickets are issued.
+- **Error flow:** When the payment gateway does not answer, the answer is `PAYMENT_UNAVAILABLE`, and the order is still held.
 
-### UC-05 Hủy đơn
+### UC-05 Cancel an order
 
-- **Tác nhân:** Người mua
-- **Kết quả:** Đơn `PENDING` chuyển sang `CANCELLED`, vé trở về tồn.
+- **Actor:** Buyer
+- **Result:** A `PENDING` order becomes `CANCELLED`, and its tickets go back to the inventory.
 
-### UC-06 Đơn hết hạn
+### UC-06 An order expires
 
-- **Tác nhân:** Hệ thống
-- **Luồng chính:** Đơn `PENDING` quá hạn chuyển sang `EXPIRED`, vé trở về tồn.
+- **Actor:** System
+- **Main flow:** A `PENDING` order past its time becomes `EXPIRED`, and its tickets go back to the inventory.
 
-### UC-07 Hoàn tiền
+### UC-07 Refund
 
-- **Tác nhân:** Hệ thống
-- **Luồng chính:** Tiền về cho đơn đã đóng thì đơn chuyển sang `REFUND_DUE`. Khi cổng thanh toán hoàn xong thì thành `REFUNDED`.
+- **Actor:** System
+- **Main flow:** When money arrives for a closed order, the order becomes `REFUND_DUE`. When the payment gateway has refunded it, it becomes `REFUNDED`.
 
-### UC-08 Xem đơn và vé
+### UC-08 View orders and tickets
 
-- **Tác nhân:** Người mua
-- **Luồng chính:** Xem các đơn của mình, mới nhất trước. Mở một đơn đã trả tiền để lấy mã vé.
+- **Actor:** Buyer
+- **Main flow:** List their own orders, newest first. Open a paid order to get the ticket codes.
 
-## Tiêu chí nghiệm thu
+## Acceptance criteria
 
-- **AC-01:** Cho loại vé có 50 vé, khi 200 người cùng đặt 1 vé, thì đúng 50 người nhận 201, còn lại nhận 409 `SOLD_OUT`, tồn bằng 0.
-- **AC-02:** Cho người mua chưa có vé, khi họ gửi song song hai đơn 3 vé, thì chỉ một đơn thành công.
-- **AC-03:** Khi gửi hai lần cùng `Idempotency-Key`, thì nhận cùng một đơn và tồn chỉ giảm một lần.
-- **AC-04:** Cho đơn chưa trả tiền sau 10 phút, khi việc nền chạy ở hai server cùng lúc, thì đơn thành `EXPIRED` và tồn tăng đúng một lần.
-- **AC-05:** Khi cổng thanh toán gửi một thông báo thành công hai lần, thì đơn thành `PAID` và số vé được phát bằng số đã mua.
-- **AC-06:** Khi chữ ký sai, thì nhận 401 và đơn không đổi.
-- **AC-07:** Cho đơn đã hết hạn, khi tiền về, thì đơn thành `REFUNDED` và cổng thanh toán nhận đúng một lệnh hoàn.
-- **AC-08:** Cho sự kiện vừa đổi địa điểm, khi xem lại, thì thấy địa điểm mới.
-- **AC-09:** Khi Redis ngừng chạy, thì trang sự kiện vẫn trả lời.
-- **AC-10:** Khi Kafka ngừng chạy, thì vẫn đặt vé và nhận thông báo thanh toán được. Khi Kafka chạy lại, vé được phát.
-- **AC-11:** Khi cổng thanh toán lỗi liên tục, thì hệ thống ngừng gọi nó một lúc và trả 503 ngay.
-- **AC-12:** Cho người mua B, khi xem đơn của người mua A, thì nhận 404.
-- **AC-13:** Khi tìm `ha noi`, thì thấy sự kiện ở `Hà Nội`.
+- **AC-01:** Given a ticket type with 50 tickets, when 200 people order 1 ticket each at the same time, then exactly 50 people get 201, the others get 409 `SOLD_OUT`, and the inventory is 0.
+- **AC-02:** Given a buyer without tickets, when they send two orders of 3 tickets in parallel, then only one order succeeds.
+- **AC-03:** When the same `Idempotency-Key` is sent twice, then the same order comes back and the inventory goes down only once.
+- **AC-04:** Given an unpaid order after 10 minutes, when the background job runs on two servers at the same time, then the order becomes `EXPIRED` and the inventory goes up exactly once.
+- **AC-05:** When the payment gateway sends a success notification twice, then the order becomes `PAID` and as many tickets are issued as were bought.
+- **AC-06:** When the signature is wrong, then the answer is 401 and the order does not change.
+- **AC-07:** Given an expired order, when the money arrives, then the order becomes `REFUNDED` and the payment gateway gets exactly one refund request.
+- **AC-08:** Given an event whose venue has just changed, when it is viewed again, then the new venue is shown.
+- **AC-09:** When Redis stops, then the event page still answers.
+- **AC-10:** When Kafka stops, then tickets can still be ordered and payment notifications are still received. When Kafka runs again, the tickets are issued.
+- **AC-11:** When the payment gateway keeps failing, then the system stops calling it for a while and answers 503 at once.
+- **AC-12:** Given buyer B, when they view an order of buyer A, then they get 404.
+- **AC-13:** When someone searches `ha noi`, then an event in `Hà Nội` is found.
 
-## Yêu cầu phi chức năng
+## Non-functional requirements
 
-- Với 200 request đọc và 50 request đặt vé mỗi giây trên một máy: 95% request đọc dưới 100 ms, 95% request đặt dưới 300 ms, không có lỗi 5xx.
-- Mỗi request và mọi message do nó sinh ra có chung một trace id trong log.
-- Log không chứa token, chữ ký hay đường dẫn thanh toán.
-- Chạy được nhiều bản cùng lúc.
-- Lỗi nghiệp vụ trả về theo Problem Details (RFC 9457).
+- With 200 read requests and 50 order requests per second on one machine: 95% of reads under 100 ms, 95% of orders under 300 ms, no 5xx errors.
+- A request and every message it causes share one trace id in the logs.
+- Logs never contain a token, a signature or a payment link.
+- Several instances can run at the same time.
+- Business errors are returned as Problem Details (RFC 9457).

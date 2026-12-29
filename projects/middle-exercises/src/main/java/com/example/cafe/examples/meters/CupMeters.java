@@ -16,7 +16,7 @@ class CupMeters {
         metrics.counter("cafe.cups", "size", "small").increment();
         metrics.counter("cafe.cups", "size", "small").increment();
         metrics.counter("cafe.cups", "size", "large").increment();
-        waiting.add("Bạc xỉu");
+        waiting.add("White coffee");
 
         System.out.println(metrics.getMetersAsString());
     }

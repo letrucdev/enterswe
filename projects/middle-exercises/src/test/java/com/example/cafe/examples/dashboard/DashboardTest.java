@@ -13,12 +13,12 @@ class DashboardTest {
     // #region slowest
     @Test
     void thePageTakesAsLongAsTheSlowestQuestion() throws Exception {
-        Dashboard dashboard = new Dashboard(slow(400, 5_000_000L), slow(400, 12), slow(400, "Mưa"));
+        Dashboard dashboard = new Dashboard(slow(400, 5_000_000L), slow(400, 12), slow(400, "Rain"));
         long start = System.nanoTime();
 
         Dashboard.Summary summary = dashboard.load();
 
-        assertThat(summary).isEqualTo(new Dashboard.Summary(5_000_000, 12, "Mưa"));
+        assertThat(summary).isEqualTo(new Dashboard.Summary(5_000_000, 12, "Rain"));
         assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(1000));
     }
     // #endregion slowest

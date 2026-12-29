@@ -24,7 +24,7 @@ class PkceDemoTest {
         TokenDemo.main(new String[0]);
 
         assertThat(output.getOut().lines().toList()).satisfiesExactly(
-                line -> assertThat(line).isEqualTo("Chào an"),
+                line -> assertThat(line).isEqualTo("Hello an"),
                 line -> assertThat(line).contains("aud"),
                 line -> assertThat(line).contains("signature"));
     }

@@ -86,8 +86,8 @@ public class TicketSaleSimulation extends Simulation {
 
     private Object publishEvent() {
         String created = post("/my-events", """
-                {"name": "Thử tải", "venue": "Hà Nội", "startsAt": "%s", "salesOpenAt": "%s",
-                 "ticketTypes": [{"name": "Thường", "price": 200000, "capacity": %d}]}
+                {"name": "Load test", "venue": "Hanoi", "startsAt": "%s", "salesOpenAt": "%s",
+                 "ticketTypes": [{"name": "Standard", "price": 200000, "capacity": %d}]}
                 """.formatted(Instant.now().plus(Duration.ofDays(1)), Instant.now().minusSeconds(60), CAPACITY));
         Integer id = JsonPath.read(created, "$.id");
         return JsonPath.parse(post("/my-events/" + id + "/publish", "")).json();

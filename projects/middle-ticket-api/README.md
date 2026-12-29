@@ -1,14 +1,14 @@
 # Ticket API
 
-Dự án thực hành level Middle: REST API bán vé sự kiện, giữ chỗ 10 phút, trả tiền qua cổng thanh toán, phát vé qua Kafka.
+The Middle level practice project: a REST API that sells event tickets, holds them for 10 minutes, takes payment through a payment gateway and issues tickets through Kafka.
 
-## Yêu cầu
+## Requirements
 
-JDK 21 trở lên, Maven 3.9 trở lên, Docker.
+JDK 21 or later, Maven 3.9 or later, Docker.
 
-## Chạy
+## Run
 
-Ứng dụng cần một nhà cung cấp danh tính. Chạy dự án `middle-idp` ở một cửa sổ khác, rồi:
+The application needs an identity provider. Run the `middle-idp` project in another window, then:
 
 ```bash
 docker compose up -d --wait
@@ -16,7 +16,7 @@ export PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)
 mvn spring-boot:run
 ```
 
-Trên PowerShell:
+In PowerShell:
 
 ```powershell
 docker compose up -d --wait
@@ -26,30 +26,30 @@ $env:PAYMENT_WEBHOOK_SECRET = [Convert]::ToBase64String($bytes)
 mvn spring-boot:run
 ```
 
-API chạy tại http://localhost:8080. Lấy token tại http://localhost:9000.
+The API runs at http://localhost:8080. Get a token at http://localhost:9000.
 
-Máy không có Docker nhưng có PostgreSQL thì chạy cùng một Kafka và một Redis nằm trong tiến trình:
+On a machine without Docker but with PostgreSQL, run it with a Kafka and a Redis that live inside the process:
 
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/tickets_test mvn spring-boot:test-run
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+A variable written in front of a command, as above, works in Git Bash, macOS and Linux. In PowerShell, set each variable first and then run the command, for example `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
 
-Cách này dùng khóa webhook `test-only-secret`.
+This way uses the webhook key `test-only-secret`.
 
-## Xem metric, trace và log
+## Metrics, traces and logs
 
 ```bash
 docker compose --profile observability up -d
 OTLP_ENABLED=true TRACE_SAMPLING=1 mvn spring-boot:run
 ```
 
-Mở Grafana tại http://localhost:3000.
+Open Grafana at http://localhost:3000.
 
-## Giả làm cổng thanh toán
+## Act as the payment gateway
 
-Khi `PAYMENT_GATEWAY_URL` để trống, ứng dụng dùng cổng thanh toán giả. Mã giao dịch của đơn 1 là `fake-1`. Gửi thông báo thành công bằng bash:
+When `PAYMENT_GATEWAY_URL` is empty, the application uses a fake payment gateway. The payment reference of order 1 is `fake-1`. Send a success notification with bash:
 
 ```bash
 body='{"id":"n-1","paymentRef":"fake-1","status":"SUCCEEDED","amount":200000}'
@@ -58,32 +58,32 @@ curl -i http://localhost:8080/api/v1/payment-notifications \
   -H "Content-Type: application/json" -H "X-Signature: $signature" -d "$body"
 ```
 
-## Kiểm thử
+## Tests
 
 ```bash
-mvn test      # unit test và kiểm tra ranh giới module
-mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL, Kafka và Redis
+mvn test      # unit tests and the module boundary check
+mvn verify    # also runs the integration tests, Testcontainers starts PostgreSQL, Kafka and Redis
 ```
 
-Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `tickets_test` và tài khoản `tickets`:
+On a machine without Docker, use an installed PostgreSQL with the database `tickets_test` and the account `tickets`:
 
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/tickets_test mvn verify
 ```
 
-## Thử tải
+## Load test
 
-Kịch bản tự đóng vai nhà cung cấp danh tính ở cổng 9000, nên hãy tắt `middle-idp` trước. Ứng dụng phải đang chạy.
+The scenario plays the part of the identity provider on port 9000, so stop `middle-idp` first. The application must be running.
 
 ```bash
 mvn gatling:test
 ```
 
-Kết quả nằm trong `target/gatling`.
+The results are in `target/gatling`.
 
-## Tài liệu đặc tả
+## Specification
 
-- `specs/001-ticket-sales/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu
-- `specs/001-ticket-sales/plan.md`: công nghệ và quyết định thiết kế
-- `specs/001-ticket-sales/tasks.md`: danh sách việc theo thứ tự
-- `specs/001-ticket-sales/openapi.yaml`: hợp đồng API
+- `specs/001-ticket-sales/spec.md`: requirements, business rules, acceptance criteria
+- `specs/001-ticket-sales/plan.md`: technology and design decisions
+- `specs/001-ticket-sales/tasks.md`: the work list in order
+- `specs/001-ticket-sales/openapi.yaml`: the API contract

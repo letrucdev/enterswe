@@ -15,9 +15,9 @@ class Bar {
     @KafkaListener(topics = "drink-calls", groupId = "bar")
     void make(ConsumerRecord<String, String> call) {
         if (call.value().isBlank()) {
-            throw new IllegalArgumentException("Không rõ món");
+            throw new IllegalArgumentException("Unknown drink");
         }
-        log.info("Pha {} cho {}, partition {}, offset {}",
+        log.info("Making {} for {}, partition {}, offset {}",
                 call.value(), call.key(), call.partition(), call.offset());
     }
     // #endregion make
@@ -25,14 +25,14 @@ class Bar {
     // #region others
     @KafkaListener(topics = "drink-calls", groupId = "screen")
     void show(ConsumerRecord<String, String> call) {
-        log.info("Màn hình hiện {}", call.value());
+        log.info("The screen shows {}", call.value());
     }
     // #endregion others
 
     // #region review
     @KafkaListener(topics = "drink-calls-dlt", groupId = "call-review")
     void review(ConsumerRecord<String, String> call) {
-        log.warn("Cần người xem message của {}", call.key());
+        log.warn("Someone must check the message of {}", call.key());
     }
     // #endregion review
 }

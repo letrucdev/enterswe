@@ -16,14 +16,14 @@ class ThreadExamplesTest {
     void theTaskRunsOnAVirtualThread(CapturedOutput output) throws Exception {
         OneVirtualThread.main(new String[0]);
 
-        assertThat(output).contains("main: Thread[", "pha chế: VirtualThread[");
+        assertThat(output).contains("main: Thread[", "barista: VirtualThread[");
     }
 
     @Test
     void bothTasksWaitAtTheSameTime(CapturedOutput output) throws Exception {
         WaitTogether.main(new String[0]);
 
-        assertThat(output).contains("Cà phê và Bánh");
+        assertThat(output).contains("Coffee and Cake");
         assertThat(numbers(output, "(\\d+) ms")).singleElement().satisfies(millis -> assertThat(millis).isLessThan(600));
     }
 
@@ -31,7 +31,7 @@ class ThreadExamplesTest {
     void theThirdCakeWaitsForAnOven(CapturedOutput output) {
         TwoOvens.main(new String[0]);
 
-        List<Long> done = numbers(output, "sau (\\d+) ms");
+        List<Long> done = numbers(output, "after (\\d+) ms");
         assertThat(done).hasSize(4);
         assertThat(done.get(2) - done.get(0)).isGreaterThan(200);
     }

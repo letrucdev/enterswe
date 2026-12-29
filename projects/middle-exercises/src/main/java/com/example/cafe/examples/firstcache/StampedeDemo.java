@@ -10,10 +10,10 @@ public class StampedeDemo {
     public static void main(String[] args) {
         try (var context = new AnnotationConfigApplicationContext(CacheDemo.class, SlowPrices.class)) {
             SlowPrices prices = context.getBean(SlowPrices.class);
-            tenTimesTogether(() -> prices.of("Bạc xỉu"));
-            System.out.println("Không có sync: " + prices.takeQuestions());
-            tenTimesTogether(() -> prices.ofOneByOne("Bạc xỉu"));
-            System.out.println("Có sync: " + prices.takeQuestions());
+            tenTimesTogether(() -> prices.of("White coffee"));
+            System.out.println("Without sync: " + prices.takeQuestions());
+            tenTimesTogether(() -> prices.ofOneByOne("White coffee"));
+            System.out.println("With sync: " + prices.takeQuestions());
         }
     }
 

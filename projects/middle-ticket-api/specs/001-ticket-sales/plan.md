@@ -1,42 +1,42 @@
-## Công nghệ
+## Technology
 
-| Phần | Lựa chọn | Lý do |
+| Part | Choice | Reason |
 |---|---|---|
-| Nền | Java 21, Spring Boot 4.2.1, PostgreSQL 17, Flyway | Giữ như hai dự án trước |
-| Đăng nhập | OIDC, ứng dụng là resource server | Không giữ mật khẩu, đổi nhà cung cấp không phải sửa code |
-| Cache | Redis qua Spring Cache | Nhiều server dùng chung một cache |
-| Message | Kafka | Giữ thứ tự theo khóa, đọc lại được |
-| Kiểm tra module | Spring Modulith | Phụ thuộc sai là test đỏ |
-| Ngắt mạch | Resilience4j | Spring Framework có thử lại nhưng chưa có circuit breaker |
-| Theo dõi | Micrometer, OpenTelemetry | Có sẵn trong Spring Boot |
-| Thử tải | Gatling | Viết kịch bản bằng Java |
+| Base | Java 21, Spring Boot 4.2.1, PostgreSQL 17, Flyway | Same as the two earlier projects |
+| Login | OIDC, the application is a resource server | No passwords to keep, and the provider can change without code changes |
+| Cache | Redis through Spring Cache | Several servers share one cache |
+| Messages | Kafka | Keeps the order per key, and can be read again |
+| Module checks | Spring Modulith | A wrong dependency makes a test fail |
+| Circuit breaking | Resilience4j | Spring Framework has retries but no circuit breaker yet |
+| Monitoring | Micrometer, OpenTelemetry | Built into Spring Boot |
+| Load testing | Gatling | Scenarios are written in Java |
 
-## Quyết định thiết kế
+## Design decisions
 
-**D-01. Một ứng dụng chia module, không phải nhiều service.** Các module `catalog`, `inventory`, `ordering`, `payment`, `ticketing` nằm trong một lần triển khai. Đặt vé cần trừ tồn và tạo đơn trong cùng một transaction, tách service thì mất điều đó.
+**D-01. One application split into modules, not several services.** The modules `catalog`, `inventory`, `ordering`, `payment` and `ticketing` are deployed together. An order must take from the inventory and create the order in the same transaction, and separate services would lose that.
 
-**D-02. Module phụ thuộc một chiều.** `payment` gọi `ordering` để biết đơn có trả được không. Chiều ngược lại đi bằng message. Mỗi bên tự khai báo phần JSON mình đọc, không dùng chung class.
+**D-02. Modules depend in one direction.** `payment` calls `ordering` to learn whether an order can be paid. The other direction goes through messages. Each side declares the JSON it reads and shares no class.
 
-**D-03. Tồn là một con số được trừ bằng `UPDATE` có điều kiện.** `available >= quantity` nằm trong `WHERE`, nên không cần đọc trước. Câu này chạy sau cùng trong transaction để dòng tồn bị khóa ngắn nhất.
+**D-03. The inventory is a number lowered by a conditional `UPDATE`.** `available >= quantity` is in the `WHERE`, so no read is needed first. This statement runs last in the transaction, so that the inventory row is locked for the shortest time.
 
-**D-04. Giới hạn 4 vé dùng advisory lock theo người mua.** Luật này đếm trên nhiều dòng nên không constraint nào diễn tả được. Khóa theo người mua chỉ chặn chính họ, không chặn người khác.
+**D-04. The limit of 4 tickets uses an advisory lock per buyer.** The rule counts several rows, so no constraint can express it. A lock per buyer only blocks that buyer, not others.
 
-**D-05. Transactional outbox tự viết.** Dữ liệu và message ghi trong cùng transaction, một việc nền gửi sang Kafka theo thứ tự. Tài liệu Spring Modulith nói cơ chế có sẵn của họ thiếu các tính năng quan trọng của một outbox. Cần nhiều hơn thì xem Namastack Outbox hoặc Debezium.
+**D-05. A transactional outbox of our own.** The data and the message are written in the same transaction, and a background job sends them to Kafka in order. The Spring Modulith documentation says its built-in mechanism lacks important features of an outbox. If you need more, look at Namastack Outbox or Debezium.
 
-**D-06. Consumer nhận trùng là chuyện bình thường.** Mỗi consumer ghi mã message vào `processed_message` trong cùng transaction với việc nó làm.
+**D-06. Getting the same message twice is normal for a consumer.** Each consumer records the message id in `processed_message`, in the same transaction as its work.
 
-**D-07. Cache chi tiết sự kiện 10 phút, tồn vé 2 giây.** Chi tiết được xóa khỏi cache sau khi commit. Tồn chỉ để hiển thị nên được phép cũ 2 giây. Quyết định bán luôn dựa vào database. Khi một mục hết hạn giữa lúc đông người, chỉ một request đi hỏi database, những request khác đợi kết quả đó.
+**D-07. Event details are cached for 10 minutes, ticket inventory for 2 seconds.** The details are removed from the cache after the commit. The inventory is only shown, so it may be 2 seconds old. The decision to sell always uses the database. When an entry expires under load, only one request asks the database, and the others wait for its result.
 
-**D-08. Gọi cổng thanh toán ngoài transaction.** Cổng thanh toán chậm không được giữ kết nối database.
+**D-08. The payment gateway is called outside a transaction.** A slow gateway must not hold a database connection.
 
-**D-09. Tiền về muộn thì hoàn, không cố lấy lại vé.** Lấy lại vé có thể thành công hoặc không, và người mua nhận hai kiểu kết quả khó giải thích.
+**D-09. Late money is refunded, the tickets are not taken back.** Taking them again may or may not work, and buyers would get two kinds of results that are hard to explain.
 
-**D-10. Bật virtual thread.** Ứng dụng chủ yếu chờ database và mạng. Số kết nối database vẫn là giới hạn thật.
+**D-10. Virtual threads are on.** The application mostly waits for the database and the network. The number of database connections is still the real limit.
 
-## Điều chưa giải quyết
+## Open questions
 
-- Dòng tồn của một loại vé là điểm nóng: mọi đơn cùng loại vé phải lần lượt. Khi một dòng không đủ nhanh thì chia tồn thành nhiều dòng.
-- Dòng cũ trong `outbox_message` và `processed_message` chưa được dọn.
-- Khi gửi một lô sang Kafka mà một message ở giữa lỗi, những message sau nó được gửi lại. Consumer có thể thấy thứ tự bị đảo trong lúc đó, nên chúng kiểm tra trạng thái đơn chứ không dựa vào thứ tự.
-- Chưa có đối soát hằng ngày với cổng thanh toán.
-- Chưa giới hạn tần suất theo người dùng.
+- The inventory row of a ticket type is a hot spot: all orders of that type take turns. When one row is not fast enough, split the inventory over several rows.
+- Old rows in `outbox_message` and `processed_message` are not cleaned up yet.
+- When a batch is sent to Kafka and a message in the middle fails, the messages after it are sent again. Consumers can see the order reversed for a while, so they check the order status and do not rely on the order of messages.
+- There is no daily reconciliation with the payment gateway yet.
+- There is no rate limit per user yet.

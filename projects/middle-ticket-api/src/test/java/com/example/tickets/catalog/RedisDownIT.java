@@ -24,9 +24,9 @@ class RedisDownIT extends IntegrationTest {
 
     @Test
     void theEventPageStillAnswers() {
-        long ticketType = publishEvent("Đêm nhạc", "Hà Nội", 10);
+        long ticketType = publishEvent("Music night", "Hanoi", 10);
 
-        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Hà Nội");
+        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Hanoi");
         assertThat(get("/api/v1/events/1/availability", null))
                 .bodyJson().extractingPath("$.ticketTypes[0].available").isEqualTo(10);
         assertThat(order("an", ticketType, 1)).hasStatus(201);
@@ -34,11 +34,11 @@ class RedisDownIT extends IntegrationTest {
 
     @Test
     void anEventCanStillBeEdited() {
-        publishEvent("Đêm nhạc", "Hà Nội", 10);
+        publishEvent("Music night", "Hanoi", 10);
 
         assertThat(call(HttpMethod.PUT, "/api/v1/my-events/1", organizer(),
-                "{\"name\": \"Đêm nhạc\", \"venue\": \"Đà Nẵng\"}")).hasStatusOk();
-        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Đà Nẵng");
+                "{\"name\": \"Music night\", \"venue\": \"Da Nang\"}")).hasStatusOk();
+        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Da Nang");
     }
 
     @TestConfiguration(proxyBeanMethods = false)

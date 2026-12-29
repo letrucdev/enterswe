@@ -45,7 +45,7 @@ class PaymentFlowIT extends IntegrationTest {
     void createEvent() {
         gateway.refunds.clear();
         gateway.refundFailures.set(0);
-        type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        type = publishEvent("Music night", "Hanoi", 50);
     }
 
     // #region twice

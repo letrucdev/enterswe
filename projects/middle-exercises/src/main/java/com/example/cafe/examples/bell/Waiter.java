@@ -7,7 +7,7 @@ public class Waiter {
 
     @EventListener
     void on(DrinkReady event) {
-        System.out.println("Phục vụ mang " + event.drink() + " ra bàn");
+        System.out.println("The waiter brings " + event.drink() + " to the table");
     }
 }
 // #endregion waiter

@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class PriceList {
 
-    private static final Map<String, Long> PRICES = Map.of("Bạc xỉu", 35_000L, "Trà đào", 45_000L);
+    private static final Map<String, Long> PRICES = Map.of("White coffee", 35_000L, "Peach tea", 45_000L);
 
     public long of(String drink) {
         return PRICES.get(drink);

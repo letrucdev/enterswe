@@ -30,22 +30,22 @@ class PromoIT extends IntegrationTest {
     void theSixthAttemptHasToWait() {
         now = Instant.parse("2027-03-01T03:00:15Z");
         for (int i = 0; i < 5; i++) {
-            assertThat(redeem(member, "SAI" + i)).hasStatusOk();
+            assertThat(redeem(member, "WRONG" + i)).hasStatusOk();
         }
 
-        assertThat(redeem(member, "CAPHE2027")).hasStatus(429).hasHeader("Retry-After", "45");
+        assertThat(redeem(member, "COFFEE2027")).hasStatus(429).hasHeader("Retry-After", "45");
         now = Instant.parse("2027-03-01T03:00:15.800Z");
-        assertThat(redeem(member, "CAPHE2027")).hasStatus(429).hasHeader("Retry-After", "45");
-        assertThat(redeem("someone else", "CAPHE2027")).hasStatusOk().bodyText().isEqualTo("true");
+        assertThat(redeem(member, "COFFEE2027")).hasStatus(429).hasHeader("Retry-After", "45");
+        assertThat(redeem("someone else", "COFFEE2027")).hasStatusOk().bodyText().isEqualTo("true");
 
         now = Instant.parse("2027-03-01T03:01:00Z");
-        assertThat(redeem(member, "CAPHE2027")).hasStatusOk();
+        assertThat(redeem(member, "COFFEE2027")).hasStatusOk();
     }
     // #endregion limit
 
     @Test
     void everyCounterDisappearsByItself() {
-        redeem(member, "SAI");
+        redeem(member, "WRONG");
 
         assertThat(redis.keys("limit:promo:*")).isNotEmpty()
                 .allSatisfy(key -> assertThat(redis.getExpire(key)).isPositive());

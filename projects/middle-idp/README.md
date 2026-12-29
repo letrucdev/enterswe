@@ -1,28 +1,28 @@
 # Dev IdP
 
-Nhà cung cấp danh tính nhỏ cho level Middle và Senior, viết bằng Spring Authorization Server. Chỉ dùng khi phát triển: người dùng nằm trong bộ nhớ, mật khẩu trùng tên, khóa ký đổi mỗi lần chạy.
+A small identity provider for the Middle and Senior levels, built with Spring Authorization Server. For development only: the users are kept in memory, each password is the user name, and the signing key changes on every start.
 
-## Chạy
+## Run
 
-Cần JDK 21 trở lên và Maven 3.9 trở lên.
+Needs JDK 21 or later and Maven 3.9 or later.
 
 ```bash
 mvn spring-boot:run
 ```
 
-Mở http://localhost:9000, đăng nhập rồi bấm "Lấy token".
+Open http://localhost:9000, log in and press "Get token".
 
-| Người dùng | Mật khẩu | Vai trò |
+| User | Password | Role |
 |---|---|---|
 | `an` | `an` | |
 | `binh` | `binh` | |
 | `organizer` | `organizer` | `ORGANIZER` |
 | `manager` | `manager` | `MANAGER` |
-| `courier1`, `courier2` | trùng tên | `COURIER` |
+| `courier1`, `courier2` | same as the name | `COURIER` |
 | `operator` | `operator` | `OPERATOR` |
 
-Client `tracking-service` (secret trùng tên) lấy token cho chính nó bằng `client_credentials`, scope `couriers.read`.
+The client `tracking-service` (its secret is the same as its name) gets a token for itself with `client_credentials`, scope `couriers.read`.
 
-## Thay bằng nhà cung cấp khác
+## Use another provider
 
-API chỉ biết địa chỉ issuer. Với Keycloak, Auth0 hay một dịch vụ khác, token cần có `aud` là tên API và claim `roles` là danh sách vai trò. Sau đó đặt biến `OIDC_ISSUER` của API.
+An API only knows the address of the issuer. With Keycloak, Auth0 or another service, the token needs an `aud` that is the name of the API and a `roles` claim that lists the roles. Then set the `OIDC_ISSUER` variable of the API.

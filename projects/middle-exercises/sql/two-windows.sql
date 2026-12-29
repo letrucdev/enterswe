@@ -2,7 +2,7 @@
 
 -- #region data
 TRUNCATE barista;
-INSERT INTO barista VALUES ('An', true), ('Bình', true);
+INSERT INTO barista VALUES ('An', true), ('Binh', true);
 -- #endregion data
 
 -- #region read-committed
@@ -10,7 +10,7 @@ INSERT INTO barista VALUES ('An', true), ('Bình', true);
 BEGIN;
 SELECT count(*) FROM barista WHERE on_duty;
 -- Window B
-UPDATE barista SET on_duty = false WHERE name = 'Bình';
+UPDATE barista SET on_duty = false WHERE name = 'Binh';
 -- Window A
 SELECT count(*) FROM barista WHERE on_duty;
 COMMIT;
@@ -21,7 +21,7 @@ COMMIT;
 BEGIN ISOLATION LEVEL REPEATABLE READ;
 SELECT count(*) FROM barista WHERE on_duty;
 -- Window B
-UPDATE barista SET on_duty = false WHERE name = 'Bình';
+UPDATE barista SET on_duty = false WHERE name = 'Binh';
 -- Window A
 SELECT count(*) FROM barista WHERE on_duty;
 COMMIT;
@@ -34,7 +34,7 @@ SELECT count(*) FROM barista WHERE on_duty;
 -- Window B
 BEGIN ISOLATION LEVEL REPEATABLE READ;
 SELECT count(*) FROM barista WHERE on_duty;
-UPDATE barista SET on_duty = false WHERE name = 'Bình';
+UPDATE barista SET on_duty = false WHERE name = 'Binh';
 COMMIT;
 -- Window A
 UPDATE barista SET on_duty = false WHERE name = 'An';
@@ -61,7 +61,7 @@ UPDATE wallet SET points = points + 5 WHERE id = 2;
 
 -- #region jobs
 TRUNCATE brew_job RESTART IDENTITY;
-INSERT INTO brew_job (drink) VALUES ('Bạc xỉu'), ('Trà đào');
+INSERT INTO brew_job (drink) VALUES ('White coffee'), ('Peach tea');
 -- #endregion jobs
 
 -- #region skip

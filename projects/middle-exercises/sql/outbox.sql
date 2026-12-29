@@ -2,8 +2,8 @@
 
 -- #region cancelled
 BEGIN;
-INSERT INTO pickup_order (branch, drink) VALUES ('q1', 'Trà đào');
-INSERT INTO outbox_message (topic, message_key, payload) VALUES ('pickups', '7', 'Trà đào');
+INSERT INTO pickup_order (branch, drink) VALUES ('q1', 'Peach tea');
+INSERT INTO outbox_message (topic, message_key, payload) VALUES ('pickups', '7', 'Peach tea');
 ROLLBACK;
 
 SELECT (SELECT count(*) FROM pickup_order) AS orders,
@@ -12,8 +12,8 @@ SELECT (SELECT count(*) FROM pickup_order) AS orders,
 
 -- #region placed
 BEGIN;
-INSERT INTO pickup_order (branch, drink) VALUES ('q1', 'Trà đào');
-INSERT INTO outbox_message (topic, message_key, payload) VALUES ('pickups', '8', 'Trà đào');
+INSERT INTO pickup_order (branch, drink) VALUES ('q1', 'Peach tea');
+INSERT INTO outbox_message (topic, message_key, payload) VALUES ('pickups', '8', 'Peach tea');
 COMMIT;
 
 SELECT (SELECT count(*) FROM pickup_order) AS orders,

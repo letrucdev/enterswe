@@ -16,7 +16,7 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 @ExtendWith(OutputCaptureExtension.class)
 class CounterOrderIT extends IntegrationTest {
 
-    private static final Pattern IDS = Pattern.compile("\\[([0-9a-f]{32})-([0-9a-f]{16})].*(Nhận đơn|Pha xong)");
+    private static final Pattern IDS = Pattern.compile("\\[([0-9a-f]{32})-([0-9a-f]{16})].*(Order taken|Brewing done)");
 
     @Autowired
     private ObservationRegistry observations;

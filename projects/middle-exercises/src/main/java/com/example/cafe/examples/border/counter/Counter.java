@@ -9,7 +9,7 @@ public class Counter {
 
     public String sell(String drink) {
         drawer.open();
-        return "Đã bán " + drink;
+        return "Sold " + drink;
     }
 }
 // #endregion counter

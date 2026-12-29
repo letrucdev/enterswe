@@ -14,13 +14,13 @@ class SteadyTest {
     void theFourthAttemptSucceeds(CapturedOutput output) {
         MilkOrder.main(new String[0]);
 
-        assertThat(output).contains("Lần 1", "Lần 4", "Đã đặt sữa").doesNotContain("Lần 5");
+        assertThat(output).contains("Attempt 1", "Attempt 4", "Milk ordered").doesNotContain("Attempt 5");
     }
 
     @Test
     void theBreakerOpensAfterFourErrors(CapturedOutput output) {
         BreakerBySteps.main(new String[0]);
 
-        assertThat(output).contains("3: nhà cung cấp lỗi, CLOSED", "4: nhà cung cấp lỗi, OPEN", "5: bị chặn, OPEN");
+        assertThat(output).contains("3: supplier error, CLOSED", "4: supplier error, OPEN", "5: blocked, OPEN");
     }
 }

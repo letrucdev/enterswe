@@ -19,7 +19,7 @@ class RiskyPickupIT extends IntegrationTest {
         KafkaTemplate<String, String> kafka = kafkaIsAway();
         RiskyPickup pickups = new RiskyPickup(jdbc, kafka);
 
-        assertThatThrownBy(() -> pickups.place("q1", "Trà đào")).hasMessageContaining("Send failed");
+        assertThatThrownBy(() -> pickups.place("q1", "Peach tea")).hasMessageContaining("Send failed");
         kafka.getProducerFactory().reset();
 
         assertThat(jdbc.sql("SELECT count(*) FROM pickup_order").query(Long.class).single()).isEqualTo(1);
