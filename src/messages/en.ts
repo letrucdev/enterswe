@@ -164,7 +164,7 @@ export const en: Messages = {
 
   news: {
     title: 'Technology, AI and programming news',
-    description: 'News about AI, programming tools, frameworks and security.',
+    description: 'News about AI, programming tools, frameworks and security, in short summaries for people who write software. Every story links to its sources.',
     credit: (author) => `Collected by AI, reviewed by ${author}`,
     empty: 'There is no news yet.',
     all: 'All news',

@@ -218,7 +218,7 @@ export const vi: Messages = {
 
   news: {
     title: 'Tin công nghệ, AI và lập trình',
-    description: 'Tin mới về AI, công cụ lập trình, framework và bảo mật.',
+    description: 'Tin mới về AI, công cụ lập trình, framework và bảo mật, tóm tắt ngắn gọn cho người viết phần mềm. Mỗi tin đều có link nguồn.',
     credit: (author) => `AI tổng hợp, ${author} duyệt`,
     empty: 'Chưa có tin nào.',
     all: 'Tất cả tin tức',
