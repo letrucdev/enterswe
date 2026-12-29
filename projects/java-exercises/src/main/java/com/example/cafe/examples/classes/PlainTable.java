@@ -1,5 +1,6 @@
 package com.example.cafe.examples.classes;
 
+// #region plain
 public class PlainTable {
     final int number;
 
@@ -7,3 +8,4 @@ public class PlainTable {
         this.number = number;
     }
 }
+// #endregion plain

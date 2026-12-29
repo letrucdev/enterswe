@@ -29,7 +29,9 @@ Exception in thread "main" java.lang.NumberFormatException: For input string: "h
 2. Dòng `at` trên cùng là nơi lỗi xảy ra. Mỗi dòng dưới là method đã gọi nó.
 3. Tìm dòng đầu tiên thuộc code của bạn: `BadQuantity.java:7` là file và số dòng.
 
-Không ai `catch`, nên exception đi ngược lên: `parseQuantity`, rồi `takeOrder`, rồi `main`. Ra khỏi `main` thì luồng chạy dừng, Java in stack trace, và `Xong` không bao giờ được in.
+Kết quả thật còn ba dòng `at java.base/...` nằm trên cùng. Đó là code của Java, bạn bỏ qua.
+
+Không ai `catch`, nên exception đi ngược lên: `parseQuantity`, rồi `takeOrder`, rồi `main`. Ra khỏi `main` thì chương trình dừng, Java in stack trace, và `Xong` không bao giờ được in.
 
 Đọc kỹ hơn: [dev.java: What is an Exception?](https://dev.java/learn/language/annotations-exceptions/exceptions/what-is-an-exception/#intro) và [Java 21 API: printStackTrace](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html#printStackTrace%28%29)
 
@@ -60,7 +62,7 @@ Số ly bằng 0 không làm Java lỗi, nhưng sai nghiệp vụ. Bạn tự n�
 Số ly phải từ 1: 0
 ```
 
-`new IllegalArgumentException(...)` tạo lỗi "tham số không hợp lệ", `throw` ném nó đi. `getMessage` lấy thông báo. Thông báo nên chứa giá trị sai để người đọc log hiểu ngay.
+`new IllegalArgumentException(...)` tạo lỗi "parameter không hợp lệ", `throw` ném nó đi. `getMessage` lấy thông báo. Thông báo nên chứa giá trị sai để người đọc log hiểu ngay.
 
 Đọc kỹ hơn: [dev.java: The Throw Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#throw-statement)
 
@@ -69,7 +71,7 @@ Số ly phải từ 1: 0
 Java chia exception làm hai nhóm:
 
 - **Unchecked**: `RuntimeException` và class con của nó, thường do lỗi lập trình hay dữ liệu sai. Compiler không bắt bạn làm gì.
-- **Checked**: các exception còn lại, trừ `Error` (lỗi của máy ảo). Ví dụ `IOException` khi đọc file. Compiler bắt bạn `catch` nó, hoặc khai báo `throws` để đẩy cho nơi gọi.
+- **Checked**: các exception còn lại, trừ `Error` (lỗi nặng của JVM, chương trình Java chạy bên trong nó, như hết bộ nhớ). Ví dụ `IOException` khi đọc file. Compiler bắt bạn `catch` nó, hoặc khai báo `throws` để đẩy cho nơi gọi.
 
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/CheckedDemo.java#main</include>
 
@@ -138,10 +140,12 @@ jvm ->> jvm : in stack trace, dừng
 
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/SafeMenuLoader.java#loader</include>
 
-- `BufferedReader` đọc từng dòng bằng `readLine`, hết file thì trả `null`. `isBlank` hỏi chuỗi có chỉ toàn khoảng trắng.
+- `BufferedReader` đọc từng dòng bằng `readLine`, hết file thì trả `null`. `isBlank` trả `true` khi chuỗi rỗng hoặc chỉ toàn khoảng trắng.
 - `try (...)` tự đóng file.
 - `IOException` là checked. Method bọc nó trong `UncheckedIOException`, bản unchecked có sẵn, để nơi gọi không buộc phải `throws`.
-- Tham số thứ hai, `exception`, là **cause**: stack trace sẽ có thêm phần `Caused by` chỉ lỗi gốc. Đừng bỏ nó.
+- Parameter thứ hai, `exception`, là **cause**: stack trace sẽ có thêm phần `Caused by` chỉ lỗi gốc. Đừng bỏ nó.
+
+Với file có ba dòng `latte`, dòng trống, `trà`, method trả 2. Không có file thì ném `UncheckedIOException`.
 
 Đọc kỹ hơn: [dev.java: Chained Exceptions](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#chained-exceptions)
 
@@ -150,8 +154,10 @@ jvm ->> jvm : in stack trace, dừng
 <Exercise title="Khởi động: đọc và chặn lỗi">
 [Tải bộ bài tập](/downloads/java-exercises.zip) nếu chưa có, chạy `examples/exceptions/BadQuantity.java`.
 
-1. Từ stack trace, cho biết lỗi xảy ra ở dòng nào trong code của quán.
+1. Trong stack trace, tìm dòng `at` đầu tiên thuộc code của quán. Lỗi ở dòng số mấy?
 2. Sửa `takeOrder` để với `hai` nó in `Nhập lại số ly` và chương trình chạy tới `Xong`.
+
+Test của ví dụ này so đúng kết quả in ra, nên nó sẽ fail sau khi bạn sửa. Làm xong thì hoàn tác.
 
 <Solution>
 Dòng 7, trong `parseQuantity`. Trong `takeOrder`, đặt dòng `println` vào `try { ... }` và thêm `catch (NumberFormatException exception) { System.out.println("Nhập lại số ly"); }`. Chương trình in `Số ly: 2`, `Nhập lại số ly`, `Xong`.
@@ -167,14 +173,14 @@ Mỗi dòng của đơn có dạng `latte;2`. Viết `OrderParser.parse(Reader s
 - `IOException` thì bọc trong `UncheckedIOException`.
 - Luôn đóng `source`, kể cả khi lỗi.
 
-Trong `src/main/java/com/example/cafe/exceptions`: thay thân `parse` trong `OrderParser.java` bằng `return null;`, xóa `parseLine`, xóa thân class `InvalidOrderException`, rồi tự viết. Test báo lỗi biên dịch cho tới khi bạn viết constructor `(String message, Throwable cause)`.
+Thư mục `src/main/java/com/example/cafe/exceptions` đang chứa lời giải. Trước khi đọc, thay thân `parse` trong `OrderParser.java` bằng `return null;`, xóa cả method `parseLine`, và xóa mọi thứ bên trong class `InvalidOrderException`. Lúc này project vẫn biên dịch được và cả bốn test fail. `InvalidOrderException` cần constructor `(String message, Throwable cause)` để giữ lỗi gốc.
 
 ```bash
 mvn test -Dtest=OrderParserTest
 ```
 
 <Hint title="Gợi ý 1">`new BufferedReader(source)` cho bạn `readLine`, đặt trong `try (...)`.</Hint>
-<Hint title="Gợi ý 2">`line.split(";")` cắt chuỗi thành mảng: `"latte;2"` thành `{"latte", "2"}`. `InvalidOrderException` gọi `super(message, cause)`, trong đó `Throwable` là class cha của mọi exception. Khi không có lỗi gốc, truyền cause là `null`.</Hint>
+<Hint title="Gợi ý 2">`line.split(";")` cắt chuỗi thành array: `"latte;2"` thành `{"latte", "2"}`. `InvalidOrderException` gọi `super(message, cause)`, trong đó `Throwable` là class cha của mọi exception. Khi không có lỗi gốc, truyền cause là `null`.</Hint>
 <Solution>
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/exceptions/OrderParser.java#parser</include>
 
