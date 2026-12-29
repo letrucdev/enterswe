@@ -32,7 +32,7 @@ Bốn cái đầu bảo vệ bạn khỏi **nơi bạn gọi**. Cái cuối bả
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/resilience/supplier.ts#supplier</include>
 
 - `create(tùy chọn, tên)` tạo một **policy**: bộ quy tắc bọc quanh lời gọi. `execute` chạy lời gọi trong bộ quy tắc đó.
-- `minimumCalls: 3` và `failureRateThreshold: 50`: ngắt khi đã có ít nhất 3 lần gọi, và từ 50% số đó bị lỗi. Breaker chỉ nhìn 20 lần gọi gần nhất.
+- `minimumCalls: 3` và `failureRateThreshold: 50`: ngắt khi đã có ít nhất 3 lần gọi, và từ 50% số đó bị lỗi. Breaker chỉ nhìn 20 lần gọi gần nhất, đổi bằng `slidingWindow`.
 - `openDuration: '1s'`: ngắt trong một giây, rồi cho gọi thử.
 - `signal` là một `AbortSignal`. Hết 300 ms, policy báo hủy qua nó. Hãy truyền nó cho HTTP client: thiếu nó, bạn thôi đợi nhưng request vẫn chạy và vẫn giữ kết nối.
 
@@ -162,9 +162,9 @@ Mỗi người gửi tối đa 10 lượt trả giá trong 10 giây, tính chung
 Trang menu gọi service khuyến mãi của công ty: `GET /promos/today`. Service đó hay treo. Viết `PromoClient.today()`:
 
 - Không bao giờ ném lỗi, và không làm trang menu chậm thêm quá 300 ms.
-- Khi service hỏng, trả về danh sách lấy được gần nhất. Chưa từng lấy được thì trả về danh sách rỗng.
+- Khi service hỏng, trả về danh sách lấy được gần nhất. Chưa từng có thì trả về danh sách rỗng.
 - Sau 5 lần hỏng liên tiếp thì thôi gọi trong 5 giây.
-- Câu trả lời sai định dạng cũng là hỏng.
+- Câu trả lời sai định dạng, hay lỗi 404, cũng là hỏng.
 
 Trong `src/promo/promo.client.ts` của bộ bài tập, giữ schema `Promos` và các tham số của constructor, xóa phần thân của constructor và của `today`, rồi viết lại. Kiểm tra bằng:
 
@@ -173,7 +173,8 @@ npx vitest run test/unit/promo.client.test.ts
 ```
 
 <Hint title="Gợi ý 1">Bắt đầu từ `Supplier`: tạo policy trong constructor, gọi `http.get` trong `execute`, và thêm `fallback`. Danh sách gần nhất nằm trong một field.</Hint>
-<Hint title="Gợi ý 2">Mặc định, fallback không áp dụng cho lỗi 4xx. Ở đây thì 404 cũng không được làm hỏng trang menu, nên cần `handleIf`.</Hint>
+<Hint title="Gợi ý 2">Mặc định, fallback không áp dụng cho lỗi 4xx. Ở đây thì 404 cũng không được làm hỏng trang menu, nên cần `handleIf`. Breaker cũng bỏ qua lỗi 4xx khi đếm, và `recordIf` đổi được điều đó.</Hint>
+<Hint title="Gợi ý 3">"5 lần liên tiếp" nghĩa là cả 5 lần gần nhất đều hỏng. Breaker phải nhìn bao nhiêu lần, và tỉ lệ lỗi phải là bao nhiêu?</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/promo/promo.client.ts</include>
 
@@ -181,6 +182,7 @@ npx vitest run test/unit/promo.client.test.ts
 
 - Test chạy một server HTTP thật và cho nó im lặng. Giả lập `HttpClient` thì không thử được timeout.
 - Fallback này hợp lệ vì khuyến mãi là phần thêm. Không có nó, menu vẫn dùng được.
-- Ngay sau khi khởi động, 5 lần hỏng là đủ để ngắt. Nhưng breaker nhìn 20 lần gần nhất: chúng tôi đã thử, sau 20 lần tốt thì phải hỏng 10 lần mới ngắt. Muốn luôn đúng 5 lần liên tiếp, đặt `slidingWindow: { type: 'count', size: 5 }` và `failureRateThreshold: 100`.
+- `slidingWindow` có `size: 5` và ngưỡng 100% nghĩa là: cả 5 lần gần nhất đều hỏng. Nếu để mặc định 20 lần và ngưỡng 50%, chúng tôi đã thử: sau 20 lần tốt thì phải hỏng 10 lần mới ngắt.
+- `recordIf: () => true` đếm cả lỗi 4xx. Mặc định breaker bỏ qua chúng, vì 4xx thường là lỗi của người gọi. Ở đây địa chỉ luôn cố định, nên 404 nghĩa là service kia có vấn đề.
 </Solution>
 </Exercise>
