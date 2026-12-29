@@ -16,6 +16,6 @@ test('of two people who leave at the same moment, one stays. Twenty days in a ro
     const results = await Promise.allSettled([roster.leave(date, 'Lan'), roster.leave(date, 'Minh')]);
     expect(results.map(({ status }) => status).sort()).toEqual(['fulfilled', 'rejected']);
     const refused = results.find((result) => result.status === 'rejected');
-    expect(refused?.reason).toMatchObject({ message: 'Ca phải còn ít nhất một người' });
+    expect(refused?.reason).toMatchObject({ message: 'At least one person must stay on the shift' });
   }
 });

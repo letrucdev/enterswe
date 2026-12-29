@@ -16,7 +16,7 @@ export class BellGateway {
   @SubscribeMessage('follow')
   async follow(@ConnectedSocket() client: Socket, @MessageBody() orderId: number): Promise<string> {
     await client.join(`order:${orderId}`);
-    return `Đang theo dõi đơn ${orderId}`;
+    return `Following order ${orderId}`;
   }
 
   announce(text: string): void {

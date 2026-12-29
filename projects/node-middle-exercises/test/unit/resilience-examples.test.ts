@@ -13,17 +13,17 @@ test('three calls that hang open the breaker, a good answer closes it', async ()
   let calls = 0;
   const hang = (signal: AbortSignal) => {
     calls++;
-    return setTimeout(5_000, 'quá muộn', { signal });
+    return setTimeout(5_000, 'too late', { signal });
   };
   const codes: string[] = [];
   for (let n = 1; n <= 5; n++) {
     const started = performance.now();
     await supplier.ask(hang).catch((error: ResilienceError) => codes.push(error.code));
-    console.log(`lần ${n}: ${codes.at(-1)}, đợi ${Math.round((performance.now() - started) / 100) * 100} ms`);
+    console.log(`call ${n}: ${codes.at(-1)}, waited ${Math.round((performance.now() - started) / 100) * 100} ms`);
   }
-  console.log(`đã gọi thật ${calls} lần`);
+  console.log(`real calls: ${calls}`);
   await setTimeout(1_000);
-  console.log(await supplier.ask(() => Promise.resolve('còn hàng')));
+  console.log(await supplier.ask(() => Promise.resolve('in stock')));
   // #endregion calls
   expect(codes).toEqual(['TIMEOUT', 'TIMEOUT', 'TIMEOUT', 'CIRCUIT_OPEN', 'CIRCUIT_OPEN']);
   expect(calls).toBe(3);
@@ -33,11 +33,11 @@ test('the fallback answers when the supplier does not', async () => {
   const testingModule = await Test.createTestingModule({ imports: [ResilienceModule.forRoot({})] }).compile();
   const resilience = testingModule.get(ResilienceService);
   const labels = [
-    await stockLabel(resilience, () => Promise.resolve('còn hàng')),
-    await stockLabel(resilience, () => Promise.reject(new Error('mất mạng'))),
+    await stockLabel(resilience, () => Promise.resolve('in stock')),
+    await stockLabel(resilience, () => Promise.reject(new Error('no network'))),
   ];
   console.log(labels);
-  expect(labels).toEqual(['còn hàng', 'chưa rõ']);
+  expect(labels).toEqual(['in stock', 'unknown']);
 });
 
 test('a fixed window lets twice the limit through at its edge', () => {

@@ -14,7 +14,7 @@ export class OrderingService {
     return this.dataSource.transaction(async (manager) => {
       const { affected } = await manager.update(Order, { id, status: 'PLACED' }, { status: 'PAID' });
       if (affected === 0) {
-        throw new ConflictException('Đơn không còn chờ trả tiền');
+        throw new ConflictException('The order is no longer waiting for payment');
       }
       const { customerId } = await manager.findOneByOrFail(Order, { id });
       await this.listeners.notify(manager, { id, customerId });

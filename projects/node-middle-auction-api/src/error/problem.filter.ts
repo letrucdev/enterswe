@@ -20,7 +20,7 @@ const CODE_BY_CONSTRAINT: Record<string, ErrorCode | undefined> = {
   uq_bid_idempotency_key: 'IDEMPOTENCY_KEY_REUSED',
 };
 
-const INTERNAL_ERROR: Problem = { status: 500, detail: 'Hệ thống gặp lỗi, hãy thử lại sau' };
+const INTERNAL_ERROR: Problem = { status: 500, detail: 'Something went wrong, try again later' };
 
 /** The only place that turns errors into responses, as Problem Details (RFC 9457). */
 @Catch()

@@ -11,10 +11,10 @@ export class BrokenScreen {
   show(@Payload() { drink }: { drink: string }): void {
     if (this.failures > 0) {
       this.failures--;
-      console.log(`${drink}: lỗi`);
+      console.log(`${drink}: error`);
       throw new Error('The screen is off');
     }
-    console.log(`${drink}: đã hiện`);
+    console.log(`${drink}: shown`);
   }
   // #endregion broken
 }

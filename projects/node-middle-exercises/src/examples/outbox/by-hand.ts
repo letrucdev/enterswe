@@ -5,7 +5,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 export async function finishDrink(dataSource: DataSource, name: string): Promise<void> {
   await dataSource.transaction(async (manager) => {
     await manager.query('INSERT INTO finished_drink (name) VALUES ($1)', [name]);
-    await manager.query('INSERT INTO outbox (text) VALUES ($1)', [`${name} đã xong`]);
+    await manager.query('INSERT INTO outbox (text) VALUES ($1)', [`${name} is ready`]);
   });
 }
 // #endregion finish

@@ -8,7 +8,7 @@ export function openBell(port: number): Server {
   server.on('connection', (socket) => {
     socket.on('follow', async (orderId: number, answer: (text: string) => void) => {
       await socket.join(roomOf(orderId));
-      answer(`Đang theo dõi đơn ${orderId}`);
+      answer(`Following order ${orderId}`);
     });
   });
   return server;
@@ -17,6 +17,6 @@ export function openBell(port: number): Server {
 
 // #region ring
 export function ring(server: Server, orderId: number): void {
-  server.to(roomOf(orderId)).emit('order', `Đơn ${orderId} đã xong`);
+  server.to(roomOf(orderId)).emit('order', `Order ${orderId} is ready`);
 }
 // #endregion ring

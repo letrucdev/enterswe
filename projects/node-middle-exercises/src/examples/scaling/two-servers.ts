@@ -7,8 +7,8 @@ const server1 = openBell(3211);
 const server2 = openBell(3212);
 const an = io('http://localhost:3211');
 const binh = io('http://localhost:3212');
-an.on('order', (text) => console.log('An nhận:', text));
-binh.on('order', (text) => console.log('Bình nhận:', text));
+an.on('order', (text) => console.log('An received:', text));
+binh.on('order', (text) => console.log('Binh received:', text));
 await an.emitWithAck('follow', 12);
 await binh.emitWithAck('follow', 12);
 

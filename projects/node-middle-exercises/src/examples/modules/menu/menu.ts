@@ -6,6 +6,6 @@ export class Menu implements SoldOutListener {
   }
 
   soldOut(item: string): void {
-    console.log(`Thực đơn: ẩn ${item}`);
+    console.log(`Menu: hide ${item}`);
   }
 }

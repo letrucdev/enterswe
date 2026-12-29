@@ -14,14 +14,14 @@ test.each([
     ],
   ],
   ['oidc/signature', ['true', 'false']],
-  ['modules/main', ['Kho: vừa lấy bánh sừng bò cuối cùng', 'Thực đơn: ẩn bánh sừng bò']],
+  ['modules/main', ['Stock: the last croissant was taken', 'Menu: hide croissant']],
   ['ddd/money-demo', ['55000 45000', 'true', 'false']],
   ['ddd/order-demo', ['TOO_MANY_CUPS', 'ORDER_ALREADY_PAID', '4']],
-  ['websocket/demo', ['Đang theo dõi đơn 12', 'Đang theo dõi đơn 13', 'Lan nhận: Đơn 12 đã xong']],
-  ['scaling/two-servers', ['Bình nhận: Đơn 12 đã xong']],
-  ['scaling/cup-screen', ['đã xong']],
-  ['cache/stampede', ['Hỏi riêng: 100', 'Đợi chung: 1']],
-  ['cache/outage', ['Hỏi database thay cho Redis']],
+  ['websocket/demo', ['Following order 12', 'Following order 13', 'Lan received: Order 12 is ready']],
+  ['scaling/two-servers', ['Binh received: Order 12 is ready']],
+  ['scaling/cup-screen', ['ready']],
+  ['cache/stampede', ['Asked separately: 100', 'Waited together: 1']],
+  ['cache/outage', ['Asking the database instead of Redis']],
 ])('%s', async (name, lines) => {
   await expect(runExample(name)).resolves.toEqual(lines);
 });

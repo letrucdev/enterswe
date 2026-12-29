@@ -6,7 +6,7 @@ let questions = 0;
 async function askDatabase(): Promise<string> {
   questions++;
   await setTimeout(50);
-  return 'Cà phê muối';
+  return 'Salt coffee';
 }
 
 // #region together
@@ -20,9 +20,9 @@ function askTogether(): Promise<string> {
 
 // #region main
 await Promise.all(Array.from({ length: 100 }, askDatabase));
-console.log('Hỏi riêng:', questions);
+console.log('Asked separately:', questions);
 
 questions = 0;
 await Promise.all(Array.from({ length: 100 }, askTogether));
-console.log('Đợi chung:', questions);
+console.log('Waited together:', questions);
 // #endregion main

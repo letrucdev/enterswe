@@ -44,8 +44,8 @@ const start = run + START_IN_MS;
 const auctions = [];
 for (let i = 0; i < AUCTIONS; i++) {
   const { id } = await post('/my-auctions', seller, {
-    title: `Đồng hồ ${i}`,
-    description: 'Phiên để đo tải',
+    title: `Clock ${i}`,
+    description: 'An auction for the load test',
     startingPrice: 100_000,
     bidStep: 1_000,
     startsAt: new Date(start).toISOString(),

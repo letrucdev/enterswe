@@ -30,10 +30,10 @@ test('a later login does not undo a chosen nickname', async () => {
   await request(cafe.app.getHttpServer() as App)
     .put('/profile')
     .set('Authorization', `Bearer ${identity.token('minh')}`)
-    .send({ nickname: 'Minh cà phê' })
+    .send({ nickname: 'Minh coffee' })
     .expect(200);
   const { body } = await show('minh', { username: 'minh.tran' }).expect(200);
-  expect(body).toEqual({ id: 'minh', nickname: 'Minh cà phê' });
+  expect(body).toEqual({ id: 'minh', nickname: 'Minh coffee' });
 });
 
 test('a token for another application is refused', () => show('lan', { audience: 'other-app' }).expect(401));

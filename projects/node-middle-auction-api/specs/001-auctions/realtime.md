@@ -1,31 +1,31 @@
-# Kênh thời gian thực
+# Realtime channel
 
-Kênh này chỉ để theo dõi. Mọi thay đổi, kể cả trả giá, đi qua REST API ở `openapi.yaml`.
+This channel is only for watching. All changes, bids too, go through the REST API in `openapi.yaml`.
 
-## Kết nối
+## Connection
 
-- Giao thức Socket.IO 4 tại `http://localhost:8080`, chỉ dùng transport `websocket`.
-- Gửi access token ở `auth.token` lúc kết nối. Token thiếu, sai hoặc của ứng dụng khác thì server ngắt kết nối.
-- Token hết hạn thì server ngắt kết nối. Client lấy token mới rồi kết nối lại.
-- Sau mỗi lần kết nối lại, client phải gửi lại `watch`.
+- Socket.IO 4 at `http://localhost:8080`, only the `websocket` transport.
+- Send the access token in `auth.token` when connecting. With a missing or wrong token, or one of another application, the server closes the connection.
+- When the token expires, the server closes the connection. The client gets a new token and reconnects.
+- After every reconnect, the client has to send `watch` again.
 
-## Client gửi
+## The client sends
 
-| Tên | Dữ liệu | Server trả lời |
+| Name | Data | Server answers |
 |---|---|---|
-| `watch` | `{ "auctionId": 12 }` | `{ "ok": true, "auction": AuctionState }` hoặc `{ "ok": false, "code": "AUCTION_NOT_FOUND" }` |
+| `watch` | `{ "auctionId": 12 }` | `{ "ok": true, "auction": AuctionState }` or `{ "ok": false, "code": "AUCTION_NOT_FOUND" }` |
 | `unwatch` | `{ "auctionId": 12 }` | `{ "ok": true }` |
 
-Mã lỗi của `watch`: `VALIDATION_FAILED`, `AUCTION_NOT_FOUND`, và `WATCH_LIMIT_REACHED` khi một kết nối theo dõi quá 20 phiên.
+Error codes of `watch`: `VALIDATION_FAILED`, `AUCTION_NOT_FOUND`, and `WATCH_LIMIT_REACHED` when one connection watches more than 20 auctions.
 
-## Server gửi
+## The server sends
 
-| Tên | Dữ liệu | Khi nào |
+| Name | Data | When |
 |---|---|---|
-| `auction` | `AuctionState` | Giá, giờ kết thúc hoặc trạng thái của phiên đang theo dõi thay đổi |
-| `notice` | `Notice` trong `openapi.yaml` | Có tin báo mới cho chính người dùng này, không cần `watch` |
+| `auction` | `AuctionState` | The price, end time or status of a watched auction changes |
+| `notice` | `Notice` in `openapi.yaml` | There is a new notice for this user, no `watch` needed |
 
-`AuctionState` có `auctionId` là mã phiên, các trường còn lại cùng tên và cùng nghĩa với `Auction` trong `openapi.yaml`:
+`AuctionState` has `auctionId`, the id of the auction. The other fields have the same names and meanings as in `Auction` in `openapi.yaml`:
 
 ```json
 {
@@ -40,8 +40,8 @@ Mã lỗi của `watch`: `VALIDATION_FAILED`, `AUCTION_NOT_FOUND`, và `WATCH_LI
 }
 ```
 
-## Điều client phải làm
+## What the client has to do
 
-- Tin có thể mất hoặc tới sai thứ tự. Bỏ qua tin có `version` không lớn hơn `version` đang có.
-- Gọi `GET /auctions/{id}` mỗi 30 giây khi đang theo dõi, để bù các tin bị mất.
-- Đồng hồ đếm ngược chỉ để xem. Server quyết định phiên còn nhận trả giá hay không.
+- A message can be lost or arrive out of order. Skip a message whose `version` is not higher than the one you have.
+- Call `GET /auctions/{id}` every 30 seconds while watching, to make up for lost messages.
+- The countdown is only for display. The server decides whether the auction still takes bids.

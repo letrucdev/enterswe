@@ -18,7 +18,7 @@ export class BillReminders {
 export class BillWorker extends WorkerHost {
   process(job: Job<{ table: number }>): Promise<void> {
     const waited = Math.round((Date.now() - job.timestamp) / 1000);
-    console.log(`${job.name}: bàn ${job.data.table}, sau ${waited} giây`);
+    console.log(`${job.name}: table ${job.data.table}, after ${waited} s`);
     return Promise.resolve();
   }
 }

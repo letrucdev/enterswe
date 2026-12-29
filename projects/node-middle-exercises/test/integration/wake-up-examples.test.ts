@@ -20,7 +20,7 @@ const lines = () => log.mock.calls.flat() as string[];
 
 test('a job runs after its delay', async () => {
   await cafe.app.get(BillReminders).remind(5, 1_000);
-  await expect.poll(lines, { timeout: 5_000 }).toEqual(['bring-bill: bàn 5, sau 1 giây']);
+  await expect.poll(lines, { timeout: 5_000 }).toEqual(['bring-bill: table 5, after 1 s']);
 });
 
 test('a job that fails is tried again, after a longer pause each time', async () => {
@@ -28,7 +28,7 @@ test('a job that fails is tried again, after a longer pause each time', async ()
   const started = Date.now();
   await expect
     .poll(lines, { timeout: 5_000 })
-    .toEqual(['lần 1: máy in hết giấy', 'lần 2: máy in hết giấy', 'lần 3: đã in hóa đơn bàn 5']);
+    .toEqual(['attempt 1: out of paper', 'attempt 2: out of paper', 'attempt 3: printed the receipt of table 5']);
   // 500 ms, then 1,000 ms.
   expect(Date.now() - started).toBeGreaterThanOrEqual(1_400);
 });
@@ -63,7 +63,7 @@ test('a job that comes too early sends itself back', async () => {
   cafe.app.get(Oven).doneAt = Date.now() + 1_500;
   const queue = new Queue('oven', { connection: connection() });
   await queue.add('check', {}, { delay: 500 });
-  await expect.poll(lines, { timeout: 5_000 }).toEqual(['Bánh chưa chín, lát nữa quay lại', 'Lấy bánh ra']);
+  await expect.poll(lines, { timeout: 5_000 }).toEqual(['The cake is not baked yet, coming back later', 'Taking the cake out']);
   await queue.close();
 });
 

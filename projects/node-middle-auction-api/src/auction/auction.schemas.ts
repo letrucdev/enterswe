@@ -8,19 +8,19 @@ const MAX_KEYWORD_LENGTH = 100;
 /** BR-01 */
 export const AuctionRequest = z
   .object({
-    title: textField('Tên món hàng là bắt buộc', Auction.TITLE_MAX, `Tối đa ${Auction.TITLE_MAX} ký tự`),
+    title: textField('Item name is required', Auction.TITLE_MAX, `At most ${Auction.TITLE_MAX} characters`),
     description: z
-      .string('Mô tả là bắt buộc')
-      .max(Auction.DESCRIPTION_MAX, `Tối đa ${Auction.DESCRIPTION_MAX} ký tự`)
-      .refine((text) => !text.includes('\0'), 'Mô tả có ký tự không hợp lệ'),
+      .string('Description is required')
+      .max(Auction.DESCRIPTION_MAX, `At most ${Auction.DESCRIPTION_MAX} characters`)
+      .refine((text) => !text.includes('\0'), 'Description has a character that is not valid'),
     startingPrice: moneyField({ min: 10_000, max: MAX_STARTING_PRICE, step: 10_000 }),
     bidStep: moneyField({ min: 1_000, max: MAX_STARTING_PRICE, step: 1_000 }),
-    startsAt: instantField('Giờ mở là bắt buộc, dạng ISO 8601 có múi giờ'),
-    endsAt: instantField('Giờ kết thúc là bắt buộc, dạng ISO 8601 có múi giờ'),
+    startsAt: instantField('Start time is required, in ISO 8601 with a time zone'),
+    endsAt: instantField('End time is required, in ISO 8601 with a time zone'),
   })
   .refine(({ bidStep, startingPrice }) => bidStep <= startingPrice, {
     path: ['bidStep'],
-    error: 'Bước giá không lớn hơn giá khởi điểm',
+    error: 'The bid step cannot be more than the starting price',
   });
 
 export type AuctionRequest = z.infer<typeof AuctionRequest>;
@@ -39,7 +39,7 @@ export interface TimeCursor {
 export const encodeCursor = ({ at, id }: TimeCursor): string =>
   Buffer.from(`${at.toISOString()}|${id}`).toString('base64url');
 
-const CURSOR_RULE = 'Dùng giá trị next của trang trước';
+const CURSOR_RULE = 'Use the next value of the previous page';
 
 const TimeCursor = z.string().transform((text, context): TimeCursor => {
   const [at = '', id = ''] = Buffer.from(text, 'base64url').toString().split('|');
@@ -54,10 +54,10 @@ const TimeCursor = z.string().transform((text, context): TimeCursor => {
 export const SearchQuery = z.object({
   keyword: z
     .string()
-    .max(MAX_KEYWORD_LENGTH, `Tối đa ${MAX_KEYWORD_LENGTH} ký tự`)
-    .refine((text) => !text.includes('\0'), 'Từ khóa có ký tự không hợp lệ')
+    .max(MAX_KEYWORD_LENGTH, `At most ${MAX_KEYWORD_LENGTH} characters`)
+    .refine((text) => !text.includes('\0'), 'Keyword has a character that is not valid')
     .default(''),
-  phase: z.enum(PHASES, 'Phải là UPCOMING, LIVE hoặc ENDED').default('LIVE'),
+  phase: z.enum(PHASES, 'Must be UPCOMING, LIVE or ENDED').default('LIVE'),
   cursor: TimeCursor.optional(),
   size: sizeParam,
 });

@@ -2,17 +2,17 @@
 BEGIN;
 CREATE EXTENSION IF NOT EXISTS unaccent;
 CREATE TEMP TABLE drink (name TEXT);
-INSERT INTO drink VALUES ('Cà phê muối'), ('Trà đào'), ('Cà phê sữa đá');
+INSERT INTO drink VALUES ('Café crème'), ('Peach tea'), ('Crème brûlée latte');
 
 -- #region words
-SELECT to_tsvector('simple', unaccent('Cà phê muối'));
+SELECT to_tsvector('simple', unaccent('Crème brûlée latte'));
 -- #endregion words
 
 -- #region search
 SELECT name FROM drink
-WHERE to_tsvector('simple', unaccent(name)) @@ plainto_tsquery('simple', unaccent('ca phe'));
+WHERE to_tsvector('simple', unaccent(name)) @@ plainto_tsquery('simple', unaccent('creme'));
 -- #endregion search
 
 -- Whole words only
-SELECT count(*) FROM drink WHERE to_tsvector('simple', unaccent(name)) @@ plainto_tsquery('simple', 'ph');
+SELECT count(*) FROM drink WHERE to_tsvector('simple', unaccent(name)) @@ plainto_tsquery('simple', 'cr');
 ROLLBACK;

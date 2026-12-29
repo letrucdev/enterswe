@@ -25,7 +25,7 @@ export class Till {
 export class LabelPrinter {
   @OnOutboxMessage('order.paid', { consumer: 'label-printer' })
   print({ orderId }: { orderId: number }): void {
-    console.log(`In nhãn cho đơn ${orderId}`);
+    console.log(`Printing the label of order ${orderId}`);
   }
 }
 // #endregion label

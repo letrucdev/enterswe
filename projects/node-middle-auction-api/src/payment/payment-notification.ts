@@ -30,7 +30,7 @@ export class SignatureGuard implements CanActivate {
     const expected = createHmac('sha256', secret).update(rawBody ?? '').digest();
     const received = Buffer.from(String(headers[SIGNATURE_HEADER] ?? ''), 'hex');
     if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
-      throw new UnauthorizedException('Chữ ký không đúng');
+      throw new UnauthorizedException('The signature is wrong');
     }
     return true;
   }

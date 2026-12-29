@@ -16,11 +16,11 @@ export class OvenWorker extends WorkerHost {
 
   async process(job: Job, token?: string): Promise<void> {
     if (Date.now() < this.oven.doneAt) {
-      console.log('Bánh chưa chín, lát nữa quay lại');
+      console.log('The cake is not baked yet, coming back later');
       await job.moveToDelayed(this.oven.doneAt, token);
       throw new DelayedError();
     }
-    console.log('Lấy bánh ra');
+    console.log('Taking the cake out');
   }
 }
 // #endregion oven
