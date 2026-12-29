@@ -76,6 +76,10 @@ Chủ dự án yêu cầu rà soát mọi bài của Spring Boot và Node.js đ�
 | Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết Middle, Senior và rà soát |
 | Đọc lại | Xong mỗi level thì một subagent mới đọc như người mới học, sửa hết chỗ vướng rồi đọc lại |
 
+Trạng thái: nền tảng và hai bài mẫu đã xong trên branch `docs/beginner-friendly-lessons`, chưa push, đang chờ chủ dự án duyệt. Còn 77 bài và 12 bài mới. `pnpm lessons:check` không kèm đường dẫn sẽ liệt kê những bài chưa theo quy chuẩn.
+
+Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới chỉ mở được sau khi merge.
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
