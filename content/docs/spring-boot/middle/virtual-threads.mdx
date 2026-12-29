@@ -19,7 +19,7 @@ Phần lớn thời gian của một request là **chờ** database hoặc mạn
 
 ### Virtual thread
 
-**Virtual thread** (từ Java 21) là thread do JVM quản lý, rất nhẹ. Khi nó chờ, JVM lấy platform thread bên dưới ra cho virtual thread khác dùng.
+**Virtual thread** (từ Java 21) là thread do JVM quản lý, rất nhẹ. Khi nó chờ, JVM gỡ nó ra, để platform thread bên dưới chạy virtual thread khác.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/OneVirtualThread.java#one</include>
 
@@ -27,6 +27,8 @@ Phần lớn thời gian của một request là **chờ** database hoặc mạn
 main: Thread[#3,main,5,main]
 pha chế: VirtualThread[#36]/runnable@ForkJoinPool-1-worker-1
 ```
+
+Số thread và số mili giây trong các ví dụ của bài này sẽ khác trên máy bạn.
 
 - `Thread.startVirtualThread` tạo một virtual thread và chạy ngay đoạn code bạn đưa vào. `join()` đợi nó xong.
 - `main` là platform thread. Dòng thứ hai là virtual thread số 36, đang chạy nhờ platform thread tên `ForkJoinPool-1-worker-1`. Platform thread cho mượn như vậy gọi là **carrier**.
@@ -72,6 +74,8 @@ Xong một bánh sau 618 ms
 
 `release()` nằm trong `finally` để luôn được gọi, kể cả khi nướng hỏng.
 
+`bake` trả về `Void`, tức không có gì, nên phải viết `return null`. Nhờ có kết quả trả về, Java coi nó là `Callable`. Loại việc này được ném `InterruptedException`, còn `Runnable` thì không.
+
 Đọc kỹ hơn: [Oracle: Use Semaphores to Limit Concurrency](https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html#JSCOR-GUID-E695A4C5-D335-4FA4-B886-FEB88C73F23E)
 
 ### Khi nào có ích
@@ -84,7 +88,7 @@ Xong một bánh sau 618 ms
 
 Trong Spring Boot chỉ cần một dòng: `spring.threads.virtual.enabled=true`. Request HTTP, `@Async`, `@Scheduled` và consumer của Kafka đều chạy trên virtual thread.
 
-Đọc kỹ hơn: [Spring Boot: Virtual threads](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads)
+Đọc kỹ hơn: [Spring Boot: Virtual threads](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads) về dòng cấu hình, [Task Execution and Scheduling](https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html) về `@Async` và `@Scheduled`
 
 ## Cơ chế hoạt động
 
@@ -136,14 +140,16 @@ Ba việc cùng chờ, nên trang mất thời gian bằng việc chậm nhất.
 
 Trước đây 200 thread của Tomcat vô tình bảo vệ những thứ phía sau. Bỏ giới hạn đó thì:
 
-- **Connection pool** thành chỗ xếp hàng. 10.000 request chạy cùng lúc nhưng chỉ có 20 kết nối. Đặt `connection-timeout` ngắn để báo lỗi sớm.
+- **Connection pool** thành chỗ xếp hàng. 10.000 request chạy cùng lúc nhưng pool mặc định chỉ có 10 kết nối. Đặt `spring.datasource.hikari.connection-timeout` ngắn để báo lỗi sớm.
 - **Service bên ngoài** nhận nhiều request hơn hẳn. Hãy tự đặt giới hạn, như bài thực hành dưới đây.
 - **`ThreadLocal`** là chỗ cất dữ liệu riêng của từng thread. Đặt đối tượng nặng vào đó thì tốn bộ nhớ, vì giờ có hàng nghìn thread.
 
 Đọc kỹ hơn: [JEP 444: Thread-local variables](https://openjdk.org/jeps/444#Thread-local-variables) về điểm cuối
 
 <Callout title="Phiên bản JDK">
-Từ JDK 21 tới 23, virtual thread đang chờ bên trong khối `synchronized` sẽ giữ luôn platform thread, gọi là **pinning**. [JEP 491](https://openjdk.org/jeps/491) bỏ giới hạn này từ JDK 24. Nếu bạn chạy JDK 21, hãy dùng `ReentrantLock` ở chỗ vừa khóa vừa chờ, và cập nhật driver, thư viện lên bản mới.
+Từ JDK 21 tới 23, virtual thread đang chờ bên trong khối `synchronized` sẽ giữ luôn platform thread, gọi là **pinning**. `synchronized` là lock có sẵn của Java: mỗi lúc chỉ một thread được vào khối đó. [JEP 491](https://openjdk.org/jeps/491) bỏ giới hạn này từ JDK 24, nên Spring Boot khuyên dùng Java 24 trở lên.
+
+Nếu bạn chạy JDK 21, hãy đổi sang `ReentrantLock` ở chỗ vừa giữ lock vừa chờ. Đó là một class của Java làm cùng việc nhưng không bị pinning. Cập nhật cả driver và thư viện lên bản mới.
 </Callout>
 
 ## Thực hành
@@ -152,14 +158,14 @@ Từ JDK 21 tới 23, virtual thread đang chờ bên trong khối `synchronized
 Tìm giá thấp nhất trong 500 nhà cung cấp. Mỗi lần hỏi mất vài chục mili giây.
 
 - Không hỏi lần lượt.
-- Hệ thống của họ chỉ chịu được **20** request cùng lúc.
+- Hệ thống của họ chỉ chịu được **20** request cùng lúc. Hãy dùng hết 20 chỗ đó khi còn việc.
 
 Bạn sẽ giới hạn bằng pool 20 thread hay bằng cách khác?
 
 Mở [bộ bài tập](/downloads/middle-exercises.zip), file `PriceCheck.java` trong package `pricecheck`. Xóa phần thân của `lowest` và `ask` rồi viết lại. `priceOf.applyAsLong(tên)` hỏi giá một nhà cung cấp, constructor đã tạo sẵn `permits`. Project biên dịch được khi cả hai method đã trả về một giá trị. Bài này không cần Docker:
 
 ```bash
-mvn test -Dtest=PriceCheckTest
+mvn test "-Dtest=PriceCheckTest"
 ```
 
 <Hint title="Gợi ý 1">Pool dùng để tái sử dụng thứ đắt tiền. Virtual thread không đắt.</Hint>

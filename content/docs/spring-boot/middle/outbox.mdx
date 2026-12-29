@@ -15,7 +15,7 @@ Khách đặt món để tới lấy. Ứng dụng lưu đơn vào database, r�
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/handover/RiskyPickup.java#risky</include>
 
-Chạy nó lúc Kafka đang ngừng: `join()` ném lỗi, nhưng câu `INSERT` đã commit rồi. Database có 1 đơn, còn quầy pha chế không hề biết. Ứng dụng tắt đột ngột giữa hai câu lệnh cũng để lại đúng kết quả đó.
+Chạy nó lúc Kafka đang ngừng: dòng gửi ném lỗi, nhưng câu `INSERT` đã commit rồi. Database có 1 đơn, còn quầy pha chế không hề biết. Ứng dụng tắt đột ngột giữa hai câu lệnh cũng để lại đúng kết quả đó. Tự chạy bằng `mvn test "-Dtest=RiskyPickupIT"` trong [bộ bài tập](/downloads/middle-exercises.zip), khi Docker đang bật.
 
 Transaction của database không bao gồm Kafka, nên đổi thứ tự cũng không cứu được:
 
@@ -25,7 +25,7 @@ Transaction của database không bao gồm Kafka, nên đổi thứ tự cũng 
 | Gửi rồi commit | Commit lỗi thì có **message về đơn không tồn tại** |
 | Gửi bên trong transaction | Như trên, và người dùng phải đợi Kafka trong lúc giữ một kết nối database |
 
-Đọc kỹ hơn: [Transactional outbox: Problem](https://microservices.io/patterns/data/transactional-outbox.html#problem)
+Đọc kỹ hơn: [Transactional outbox: Forces](https://microservices.io/patterns/data/transactional-outbox.html#forces)
 
 ### Ghi message vào database trước
 
@@ -51,13 +51,27 @@ Transaction của database không bao gồm Kafka, nên đổi thứ tự cũng 
       1 |        1
 ```
 
-`7` và `8` là số đơn, dùng làm key của message. Lúc này chưa có gì được gửi cho Kafka. Vì vậy Kafka đang ngừng thì khách vẫn đặt được món.
+`7` và `8` là số đơn giả định, dùng làm key của message. Code Java ở dưới lấy số đơn thật. Lúc này chưa có gì được gửi cho Kafka. Vì vậy Kafka đang ngừng thì khách vẫn đặt được món.
+
+Các câu này nằm trong `sql/outbox.sql`. Để tự chạy, bật database và chạy ứng dụng một lần cho nó tạo bảng:
+
+```bash
+docker compose up -d --wait
+mvn spring-boot:run
+```
+
+Sau đó **tắt ứng dụng** bằng Ctrl + C, vì khi đang chạy, nó gửi message trước khi bạn kịp xem. Hai bảng phải còn trống thì số đếm mới giống ở đây:
+
+```bash
+docker compose cp sql/outbox.sql postgres:tmp
+docker compose exec postgres psql -U cafe -d cafe -f tmp/outbox.sql
+```
 
 Đọc kỹ hơn: [Transactional outbox: Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
 
-### Relay: việc nền gửi message đi
+### Relay: background job gửi message đi
 
-Một việc nền đọc bảng outbox và gửi từng message. Nó gọi là **relay**, tức người chuyển tiếp. Cột `sent_at` cho biết message nào đã gửi, `NULL` là chưa:
+Một background job, tức việc chạy mà không ai đứng đợi, đọc bảng outbox và gửi từng message. Nó gọi là **relay**, tức người chuyển tiếp. Cột `sent_at` cho biết message nào đã gửi, `NULL` là chưa:
 
 <include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#relay</include>
 
@@ -121,17 +135,23 @@ Phần này làm lại ba bước trên bằng Java. Điểm mới: chặn ngư�
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/OutboxRelay.java#relay</include>
 
-1. `pg_try_advisory_xact_lock` xin một **advisory lock**: khóa trên một con số do bạn chọn, đã gặp ở [bài 6](/docs/spring-boot/middle/locking). Server khác đang giữ thì hàm trả về `false` ngay, và lượt này nghỉ. Hai server cùng gửi thì thứ tự bị xáo.
+1. `pg_try_advisory_xact_lock` xin một **advisory lock**: lock trên một con số do bạn chọn, đã gặp ở [bài 6](/docs/spring-boot/middle/locking). Server khác đang giữ thì hàm trả về `false` ngay, và lượt này nghỉ. Hai server cùng gửi thì thứ tự bị xáo.
 2. Đọc tối đa 100 message chưa gửi, theo thứ tự ghi vào.
-3. Gửi và đợi bằng `join()`. Lỗi thì ném ra ngoài, message đó không được đánh dấu, và lần chạy sau thử lại.
+3. Gửi và đợi bằng `join()`. Lỗi thì ném ra ngoài, và cả transaction bị rollback: không message nào của lượt này được đánh dấu, kể cả những message đã gửi xong. Lần chạy sau gửi lại tất cả.
 
-Bản này gửi từng message một cho dễ hiểu. Dự án bán vé gửi cả lô rồi mới đợi, nhanh hơn nhiều.
+Điểm 3 có một hệ quả: message không bao giờ gửi được sẽ giữ cả lô lại. Ở test này, message thứ hai dài 2 triệu ký tự, còn Kafka mặc định chỉ nhận khoảng 1 MB:
 
-Đọc kỹ hơn: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS)
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/handover/StuckMessageIT.java#stuck</include>
 
-### Kiểm thử
+Trà đào đã gửi xong, nhưng vẫn nằm trong số 2 message đang đợi, và mỗi lượt lại được gửi thêm một lần. Consumer bỏ qua được message lặp, còn bạn thì cần một cảnh báo, xem [bài 10](/docs/spring-boot/middle/observability).
 
-Test gọi thẳng `relay.relay()` thay vì đợi việc nền. Method trả về số message đã gửi:
+Bản này gửi từng message một cho dễ hiểu. Dự án bán vé gửi cả lô rồi mới đợi, nhanh hơn nhiều. Khi có lỗi, nó vẫn đánh dấu những message đã gửi trước đó.
+
+Đọc kỹ hơn: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS) về điểm 1, [Apache Kafka: max.request.size](https://kafka.apache.org/44/configuration/producer-configs/#max.request.size) về giới hạn 1 MB
+
+### Test
+
+Test gọi thẳng `relay.relay()` thay vì đợi background job. Method trả về số message đã gửi:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#rollback</include>
 
@@ -144,14 +164,14 @@ Test gọi thẳng `relay.relay()` thay vì đợi việc nền. Method trả v�
 </Advanced>
 
 <Callout title="Dọn bảng">
-Bảng outbox lớn mãi nếu không xóa dòng đã gửi. Hãy có một việc nền xóa những dòng cũ hơn vài ngày.
+Bảng outbox lớn mãi nếu không xóa dòng đã gửi. Hãy có một background job xóa những dòng cũ hơn vài ngày.
 </Callout>
 
 <Advanced title="Lựa chọn khác cho relay">
 | Lựa chọn | Khi nào |
 |---|---|
 | Thư viện như Namastack Outbox | Muốn có sẵn việc chia tải, thử lại, dọn dòng cũ |
-| Debezium | Đọc thẳng nhật ký của database, không cần việc nền. Đổi lại phải vận hành thêm một hệ thống |
+| Debezium | Đọc thẳng nhật ký của database, không cần background job. Đổi lại phải vận hành thêm một hệ thống |
 
 Đọc kỹ hơn: [Transaction log tailing](https://microservices.io/patterns/data/transaction-log-tailing.html) về cách đọc nhật ký, và [Debezium: Outbox Event Router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html)
 </Advanced>
@@ -161,15 +181,15 @@ Bảng outbox lớn mãi nếu không xóa dòng đã gửi. Hãy có một vi�
 <Exercise title="Phiếu chào mừng">
 Khách mới đăng ký thành viên thì nhận một phiếu chào mừng. Bảng `member` và `coupon` đã có sẵn trong `V1__create_cafe_tables.sql`.
 
-- Đăng ký phát message `members` qua outbox.
+- `join` trả về id của thành viên mới, và phát message tới topic `members` qua outbox.
 - Consumer tạo phiếu. Message lặp không tạo phiếu thứ hai.
-- Đăng ký trùng email bị từ chối và không phát message nào.
+- Đăng ký trùng email bị từ chối bằng `DuplicateKeyException`, lỗi mà Spring ném khi vi phạm `UNIQUE`, và không phát message nào.
 - Message không chứa email.
 
 Mở [bộ bài tập](/downloads/middle-exercises.zip), package `member`. Trong `MemberService`, xóa phần thân của `join`. Trong `WelcomeCoupons`, xóa `@KafkaListener` và phần thân của `on`. Giữ lại tên method, tham số và record `MemberJoined`, vì test dùng tới. Project chưa biên dịch được cho tới khi `join` trả về một giá trị. Viết xong thì bật Docker và chạy:
 
 ```bash
-mvn test -Dtest=MemberIT
+mvn test "-Dtest=MemberIT"
 ```
 
 <Hint title="Gợi ý 1">Dùng lại `Outbox` của ví dụ. `join` giống `PickupService.place`: thêm một dòng, rồi gọi `outbox.add`.</Hint>

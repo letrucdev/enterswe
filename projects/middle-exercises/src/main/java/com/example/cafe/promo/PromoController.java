@@ -29,7 +29,7 @@ class PromoController {
         Optional<Duration> wait = limit.check(member);
         if (wait.isPresent()) {
             return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(wait.get().toSeconds() + 1))
+                    .header(HttpHeaders.RETRY_AFTER, String.valueOf(Math.ceilDiv(wait.get().toMillis(), 1000)))
                     .build();
         }
         return ResponseEntity.ok("CAPHE2027".equals(code));
