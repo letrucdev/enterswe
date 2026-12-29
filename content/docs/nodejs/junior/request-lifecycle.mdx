@@ -23,7 +23,7 @@ Cần làm gì đó trước cả khi Nest chọn guard, chẳng hạn gắn mã
 
 `implements NestModule` buộc class có method `configure`. `apply(...).forRoutes(...)` chọn middleware và nơi áp dụng.
 
-Đọc kỹ hơn: [NestJS: Middleware, Applying middleware](https://docs.nestjs.com/middleware#applying-middleware)
+Đọc kỹ hơn: [NestJS: Functional middleware](https://docs.nestjs.com/middleware#functional-middleware) và [Applying middleware](https://docs.nestjs.com/middleware#applying-middleware)
 
 ### Guard
 
@@ -41,15 +41,15 @@ Ai cũng tự gửi được `x-staff: yes`. Guard ở đây chỉ để thấy 
 
 ### Interceptor
 
-**Interceptor** chạy được cả trước **và** sau handler, ví dụ để đo thời gian.
+**Handler** là method của controller xử lý route, ở đây là `order`. **Interceptor** chạy được cả trước **và** sau handler, ví dụ để đo thời gian.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/pipeline/timing.interceptor.ts#interceptor</include>
 
-`next.handle()` chạy phần còn lại và trả về một **Observable** của thư viện RxJS: một giá trị sẽ có sau, giống Promise. `tap(fn)` chạy `fn` khi có kết quả. Muốn chạy cả khi lỗi thì dùng `finalize(fn)` thay cho `tap`.
+`next.handle()` chạy phần còn lại và trả về một **Observable** của thư viện RxJS: một dãy giá trị sẽ tới sau. Promise chỉ cho một giá trị, Observable có thể cho nhiều, ở đây chỉ có một là kết quả của handler. `.pipe` là method của RxJS, không liên quan tới Pipe của Nest bên dưới. `tap(fn)` chạy `fn` khi có kết quả. Muốn chạy cả khi lỗi thì dùng `finalize(fn)` thay cho `tap`.
 
 Để ghi log, NestJS có `Logger`: `new Logger('Tên').warn('nội dung')`.
 
-Đọc kỹ hơn: [NestJS: Interceptors, Call handler](https://docs.nestjs.com/interceptors#call-handler)
+Đọc kỹ hơn: [NestJS: Interceptors, Call handler](https://docs.nestjs.com/interceptors#call-handler), [RxJS: Observable](https://rxjs.dev/guide/observable) và [finalize](https://rxjs.dev/api/operators/finalize)
 
 ### Pipe
 
@@ -75,7 +75,7 @@ Ai cũng tự gửi được `x-staff: yes`. Guard ở đây chỉ để thấy 
 
 <include cwd lang="ts">projects/node-junior-exercises/src/pipeline/ticket.controller.ts#controller</include>
 
-`@UseGuards`, `@UseInterceptors`, `@UseFilters` gắn từng loại cho cả controller. `@Query('cups', CupsPipe)` gắn pipe cho đúng một tham số. Guard, interceptor và filter cũng gắn được cho một route hoặc cho cả ứng dụng.
+`@UseGuards`, `@UseInterceptors`, `@UseFilters` gắn từng loại cho cả controller. `@Query('cups', CupsPipe)` gắn pipe cho đúng một tham số. Cả bốn loại guard, interceptor, pipe và filter đều gắn được cho một route, một controller hoặc cả ứng dụng.
 
 Request `cups=2` kèm `x-staff: yes` trả `{"cups":2}` và in:
 
@@ -94,11 +94,11 @@ Guard chạy trước pipe, nên người không có quyền luôn nhận 403 d�
 
 ### Kiểm tra body bằng schema
 
-Với body có nhiều trường, viết pipe tay rất dài. `StandardSchemaValidationPipe` có sẵn nhận schema [Zod](/docs/nodejs/fresher/validation) gắn ngay tại tham số. `@Body()` là tham số nhận body của request:
+Với body có nhiều trường, viết pipe tay rất dài. `StandardSchemaValidationPipe` có sẵn nhận schema của mọi thư viện theo chuẩn Standard Schema, trong đó có [Zod](/docs/nodejs/fresher/validation). Schema gắn ngay tại tham số. `@Body()` là tham số nhận body của request:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/pipeline/drink.controller.ts#schema</include>
 
-Pipe đó phải được bật. `APP_PIPE` là khoá đặc biệt của Nest, áp cho mọi route:
+Pipe đó phải được bật. `APP_PIPE` là khoá đặc biệt của Nest, áp cho mọi route. `useValue` đưa luôn một object có sẵn thay vì class để Nest tạo:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/pipeline/drink.controller.ts#app-pipe</include>
 
@@ -116,7 +116,7 @@ Pipe đó phải được bật. `APP_PIPE` là khoá đặc biệt của Nest, 
 
 ## Cơ chế hoạt động
 
-<Uml kind="flow" title="Đường đi của GET /tickets" caption="Ném lỗi ở bước nào thì các bước sau bị bỏ qua, kể cả nửa sau của interceptor." code={`
+<Uml kind="flow" title="Đường đi của GET /tickets" caption="Ném lỗi ở bước nào thì các bước sau bị bỏ qua, kể cả nửa sau của interceptor nếu nó dùng tap." code={`
 dir TB
 start s
 action mid "1. Middleware requestId"
@@ -159,7 +159,7 @@ Hàm này giữ thông báo đầu tiên của mỗi trường. Filter đổi m�
 <include cwd lang="ts">projects/node-junior-clinic-api/src/error/problem.filter.ts#filter</include>
 
 - `@Catch()` không tham số nghĩa là bắt tất cả. `toProblem` xét lần lượt từng loại lỗi.
-- `HttpException` là lỗi của Nest: 404 khi không có route, 401 và 403 từ guard. Filter giữ mã trạng thái, chỉ đổi định dạng.
+- `HttpException` là lỗi của Nest: 404 khi không có route, 401 và 403 từ guard. Filter giữ status code, chỉ đổi định dạng.
 - Lỗi không nhận ra thì ghi log và trả 500, giống `errorHandler` ở [bài 5 Fresher](/docs/nodejs/fresher/errors).
 
 ## Thực hành
@@ -179,6 +179,7 @@ Mở terminal thứ hai (trên PowerShell gõ `curl.exe` thay cho `curl`):
 ```bash
 curl -i "http://localhost:3000/tickets?cups=2"
 curl -i -H "x-staff: yes" "http://localhost:3000/tickets?cups=0"
+curl -i -H "x-staff: yes" "http://localhost:3000/tickets?cups=9"
 ```
 
 <Solution>

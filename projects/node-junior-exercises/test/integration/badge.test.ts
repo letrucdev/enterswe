@@ -28,15 +28,18 @@ test('leaving ends this badge at once, and no other one', async () => {
 });
 
 test('the list only keeps badges that could still be used', async () => {
+  const badge = await newBadge();
   await leave(await newBadge()).expect(204);
   const count = () => cafe.dataSource.query('SELECT 1 FROM revoked_badge').then((rows: unknown[]) => rows.length);
   const revoked = cafe.app.get(RevokedBadges);
 
   cafe.clock.set('2027-03-01T01:14:59Z');
+  await me(badge).expect(200);
   await revoked.deleteExpired();
   expect(await count()).toBeGreaterThan(0);
 
   cafe.clock.set('2027-03-01T01:15:00Z');
+  await me(badge).expect(401); // The library allows no clock difference by default.
   await revoked.deleteExpired();
   expect(await count()).toBe(0);
 });

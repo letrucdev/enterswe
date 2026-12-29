@@ -11,7 +11,7 @@ icon: Blocks
 
 ### NestJS và controller
 
-**NestJS** là framework lo việc ráp nối đó thay bạn. Bên dưới nó vẫn là Express, nên điều bạn biết về request và response vẫn đúng. **Controller** là class nhận request và trả dữ liệu:
+**NestJS** là framework lo việc ráp nối đó thay bạn. Mặc định, bên dưới nó vẫn là Express, nên điều bạn biết về request và response vẫn đúng. **Controller** là class nhận request và trả dữ liệu:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.controller.ts#controller</include>
 
@@ -19,6 +19,7 @@ icon: Blocks
 - `@Controller('specials')` và `@Get('today')` ghép thành route `GET /specials/today`.
 - Giá trị `return` được đổi thành JSON, không cần `res.json`. `@Post()` khai báo route `POST` cũng theo cách đó, mã trả về mặc định là 201.
 - `constructor` xin một `SpecialService`. Khái niệm sau nói ai đưa nó vào.
+- `private readonly` trước tham số của constructor là cách viết tắt của TypeScript: nó tạo thuộc tính `specials` và gán tham số vào đó, không gán lại được. Vì vậy method bên dưới gọi được `this.specials`.
 
 Đọc kỹ hơn: [NestJS: Controllers, Routing](https://docs.nestjs.com/controllers#routing)
 
@@ -74,27 +75,29 @@ Thuộc tính của service dùng chung cho mọi request. Lưu "người dùng 
 
 ### Đổi bản cài đặt ở một chỗ
 
-Giờ khuyến mãi cần giá khác, mà controller không nên biết. Bạn khai báo một `abstract class`: class chỉ liệt kê method, không `new` được. Class con `extends` nó và viết phần thân:
+Trong giờ khuyến mãi, quán bán giá khác, và controller không cần biết điều đó. Bạn khai báo một `abstract class`: class chỉ liệt kê method, không `new` được. Class con `extends` nó và viết phần thân:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price-list.ts#price-list</include>
 
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price.module.ts#price-controller</include>
+
 <include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price.module.ts#price-module</include>
 
-`{ provide: PriceList, useClass: HappyHourPriceList }` nghĩa là: ai xin `PriceList` thì đưa cho một `HappyHourPriceList`. Controller trong file này chỉ xin `PriceList`, và `GET /prices/coffee` trả `{ "price": 20000 }`. Class con có constructor riêng thì dòng đầu trong đó phải là `super()`.
+`{ provide: PriceList, useClass: HappyHourPriceList }` nghĩa là: ai xin `PriceList` thì đưa cho một `HappyHourPriceList`. Controller chỉ xin `PriceList`, và `GET /prices/coffee` trả `{ "price": 20000 }`. Ví dụ này chạy trong test `test/integration/nest-intro.test.ts` (cần Docker). Class con có constructor riêng thì dòng đầu trong đó phải là `super()`.
 
 Đừng dùng `interface` thay cho `abstract class`: interface không tồn tại lúc chạy nên Nest không có gì để tra.
 
-Đọc kỹ hơn: [NestJS: Custom providers, useClass](https://docs.nestjs.com/fundamentals/custom-providers#class-providers-useclass)
+Đọc kỹ hơn: [NestJS: useClass](https://docs.nestjs.com/fundamentals/custom-providers#class-providers-useclass) và [Interfaces and abstract classes](https://docs.nestjs.com/fundamentals/custom-providers#interfaces-and-abstract-classes)
 
 ### Repository của TypeORM
 
-`TypeOrmModule` nối [TypeORM](/docs/nodejs/fresher/typeorm) vào DI. Module gốc gọi `TypeOrmModule.forRoot({ type: 'postgres', url, autoLoadEntities: true })` một lần để tạo `DataSource`. Module chức năng khai báo entity nó dùng bằng `forFeature`:
+`TypeOrmModule` nối [TypeORM](/docs/nodejs/fresher/typeorm) vào DI. Module gốc gọi `TypeOrmModule.forRoot({ type: 'postgres', url, autoLoadEntities: true })` một lần để tạo `DataSource`. `autoLoadEntities` tự nạp mọi entity đã khai báo bằng `forFeature`. Module chức năng khai báo entity nó dùng bằng `forFeature`:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/drink-count.ts#repository</include>
 
-`@InjectRepository(MenuItem)` xin đúng repository của entity `MenuItem`. Với hai món trong bảng, `count()` trả `2`. `DataSource` thì xin thẳng trong constructor, không cần decorator nào thêm.
+`MenuItem` là entity của bảng `menu_item` (tên, giá), có sẵn trong `src/menu/menu-item.entity.ts`. `@InjectRepository(MenuItem)` xin đúng repository của entity `MenuItem`. Với hai món trong bảng, `count()` trả `2`. `DataSource` thì xin thẳng trong constructor, không cần decorator nào thêm.
 
-Đọc kỹ hơn: [NestJS: TypeORM, Repository pattern](https://docs.nestjs.com/data/typeorm#repository-pattern)
+Đọc kỹ hơn: [NestJS: TypeORM, Repository pattern](https://docs.nestjs.com/data/typeorm#repository-pattern) và [Auto-load entities](https://docs.nestjs.com/data/typeorm#auto-load-entities)
 
 ### Cộng và đọc trong một câu SQL
 
@@ -182,7 +185,7 @@ Mở [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá thư mục 
 
 1. `order.controller.ts`: `OrderController` trả `{ "number": 1 }` cho `POST /orders`. Nó nhận một `OrderNumbers` và không biết số được giữ ở đâu.
 2. `order-numbers.ts`: `OrderNumbers` và `InMemoryOrderNumbers` giữ số trong bộ nhớ.
-3. Quán mở thêm server thứ hai, hai server phát trùng số. Viết `DatabaseOrderNumbers` rồi đổi sang nó trong `ordering.module.ts` (`OrderingModule`) mà **không sửa controller**.
+3. Quán mở thêm server thứ hai, hai server phát trùng số. Viết `DatabaseOrderNumbers` rồi đổi sang nó trong `ordering.module.ts` (`OrderingModule`) mà **không sửa controller**. `DatabaseOrderNumbers` cần `Clock`, nên module phải `imports: [ClockModule]`. Test kiểm tra cả việc module đã dùng bản database.
 
 Đã có sẵn: bảng `daily_order_number (day, last_number)` trong `sql/schema.sql`, và `Clock` trong `src/common/clock.ts` (`clock.today().toString()` cho ngày của quán). Kiểm tra bằng lệnh sau, cần Docker:
 

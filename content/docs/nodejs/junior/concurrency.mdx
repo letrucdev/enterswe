@@ -23,7 +23,7 @@ Quán còn 10 ly trà đào. Hai người bán cùng đọc số 10, mỗi ngư�
 
 Đó là **lost update**: người ghi sau đè mất phần của người ghi trước mà không ai hay.
 
-Đọc kỹ hơn: [RFC 9110: Preconditions](https://www.rfc-editor.org/rfc/rfc9110#section-13.1), đoạn nói về vấn đề "lost update"
+Đọc kỹ hơn: [RFC 9110: If-Match](https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1), phần nói về "lost update"
 
 ### UPDATE có điều kiện
 
@@ -31,13 +31,13 @@ Quán còn 10 ly trà đào. Hai người bán cùng đọc số 10, mỗi ngư�
 
 <include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#conditional</include>
 
-`decrement` gửi `UPDATE ... SET cups = cups - 1 WHERE id = ... AND cups > 0`. `MoreThan(0)` là điều kiện "lớn hơn 0". `affected` là số dòng đã đổi. Hai lần bán cùng lúc khi còn 1 ly trả `true` và `false`, còn 0 ly. Người thứ hai phải đợi người đầu xong, rồi database xét lại `WHERE` trên dòng mới.
+`decrement` gửi `UPDATE ... SET cups = cups - 1 WHERE id = ... AND cups > 0`. Câu thật còn tăng cột `version`, phần sau nói tới. `MoreThan(0)` là điều kiện "lớn hơn 0". `affected` là số dòng đã đổi. Hai lần bán cùng lúc khi còn 1 ly trả `true` và `false`, còn 0 ly. Người thứ hai phải đợi người đầu xong, rồi database xét lại `WHERE` trên dòng mới.
 
 Đọc kỹ hơn: [TypeORM: Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) về `decrement`, và [PostgreSQL 17: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) về việc xét lại `WHERE`
 
 ### Optimistic lock bằng số phiên bản
 
-Khi người dùng xem màn hình lâu rồi mới bấm lưu, không thể giữ khóa. Thay vào đó mỗi dòng mang một **số phiên bản**, tăng sau mỗi lần sửa. Entity có cột `@VersionColumn`, và câu ghi đòi đúng số đã đọc:
+Khi người dùng xem màn hình lâu rồi mới bấm lưu, không thể giữ lock. Thay vào đó mỗi dòng mang một **số phiên bản**, tăng sau mỗi lần sửa. Entity có cột `@VersionColumn`, và câu ghi đòi đúng số đã đọc:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#version</include>
 
@@ -63,7 +63,7 @@ Stock { id: 1, cups: 7, version: 1 }
 
 Cả hai lần đều thành công. Người sau đè `cups`, còn ghi luôn số phiên bản cũ của họ, nên phiên bản lùi từ 2 về 1. Muốn so phiên bản thì tự đặt điều kiện như `setCups`.
 
-Đọc kỹ hơn: [TypeORM: Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) về `save`
+Đọc kỹ hơn: [TypeORM: Special columns](https://typeorm.io/docs/entity/entities/#special-columns): `@VersionColumn` chỉ được mô tả là số được đặt mỗi lần `save`. Việc ghi đè là điều ví dụ trên cho thấy.
 
 ### Constraint
 
@@ -85,12 +85,12 @@ Trả xong (`status = 'PAID'`) thì mở order mới được. Index đúng cả
 
 | Cách | Hợp khi |
 |---|---|
-| Khóa dòng, `FOR UPDATE` ([Fresher bài 8](/docs/nodejs/fresher/transaction)) | Phải đọc nhiều dòng rồi mới quyết định |
+| Row lock, `FOR UPDATE` ([Fresher bài 8](/docs/nodejs/fresher/transaction)) | Phải đọc nhiều dòng rồi mới quyết định |
 | Constraint | Luật viết được bằng `UNIQUE`, `CHECK`, `EXCLUDE` |
 | `UPDATE` có điều kiện | Phép tính viết được trong SQL |
 | Phiên bản | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
 
-Constraint làm được thì chọn constraint. Khóa dòng còn gọi là **pessimistic lock**: khóa ngay lúc đọc, người khác đợi.
+Constraint là luật do database tự giữ. `EXCLUDE` cấm hai dòng đụng nhau, ví dụ hai khung giờ chồng lên nhau. Constraint làm được thì chọn constraint. **Row lock** là lock trên từng dòng, còn gọi là **pessimistic lock**: khóa ngay lúc đọc, người khác đợi.
 
 Đọc kỹ hơn: [PostgreSQL 17: Row-Level Locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
 
@@ -109,7 +109,7 @@ pg --> b : 0 dòng
 b ->> b : báo xung đột
 `} />
 
-Không ai giữ khóa trong lúc người dùng đang xem màn hình. Đổi lại, bên thua phải làm lại.
+Không ai giữ lock trong lúc người dùng đang xem màn hình. Đổi lại, bên thua phải làm lại.
 
 ## Giải thích code
 
@@ -128,11 +128,11 @@ CREATE UNIQUE INDEX uq_appointment_active_slot
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#book</include>
 
-Bước kiểm tra trong service chỉ để trả lời rõ trong trường hợp thường gặp. Hai yêu cầu song song cùng qua được nó, và người thua bị index chặn. `ProblemFilter` đổi tên constraint thành mã lỗi:
+`existsBy` hỏi có dòng nào khớp không, `Not('CANCELLED')` là "khác CANCELLED". Bước kiểm tra trong service chỉ để trả lời rõ trong trường hợp thường gặp. Hai yêu cầu song song cùng qua được nó, và người thua bị index chặn. `ProblemFilter` đổi tên constraint thành mã lỗi:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/error/problem.filter.ts#constraints</include>
 
-<Advanced title="Test chứng minh index, không phải bước kiểm tra">
+<Advanced title="Test chứng minh chính index chặn, không phải bước kiểm tra trong service">
 Test chèn một lịch chưa commit, gửi request, rồi mới commit, nên bước kiểm tra trong service không thấy lịch đó:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#index</include>
