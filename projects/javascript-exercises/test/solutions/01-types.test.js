@@ -21,7 +21,7 @@ describe('orderLine', () => {
   });
 
   it('returns null for a price that is not a whole amount of đồng', () => {
-    for (const price of ['abc', '', null, undefined, -1, 25000.5]) {
+    for (const price of ['abc', '', '   ', null, undefined, -1, 25000.5]) {
       expect(orderLine({ drink: 'Đen đá', price })).toBeNull();
     }
   });
