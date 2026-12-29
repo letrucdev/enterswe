@@ -5,22 +5,111 @@ description: "Thử tải API NestJS bằng k6 với mục tiêu rõ ràng, đ�
 icon: Gauge
 ---
 
+"API phải nhanh" là câu không ai kiểm tra được. Học xong bài này, bạn đặt được mục tiêu đo được, thử tải bằng k6, và tìm ra việc nào đang bắt mọi request khác phải đợi.
+
+Các ví dụ nhỏ nằm trong `src/examples/load` của [bộ bài tập](/downloads/node-middle-exercises.zip). Chạy `npm ci`, rồi `npx vitest run test/unit/percentile-example.test.ts`. Bài này không cần Docker, chỉ cần cài thêm [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/).
+
 ## Lý thuyết
 
-"API phải nhanh" không kiểm tra được. "95% lượt trả giá xong dưới 300 ms khi có 50 lượt mỗi giây" thì được.
+### Percentile
 
-**Percentile** nói về phần lớn người dùng: p95 là 13 ms nghĩa là 95% request xong trong 13 ms hoặc nhanh hơn. Đừng dùng trung bình: 99 request 10 ms và một request 5 giây có trung bình 60 ms, nghe rất ổn.
+99 request mất 10 ms, một request mất 5 giây. Trung bình là 60 ms, nghe rất ổn, dù có người đã đợi 5 giây. Vì vậy người ta dùng **percentile**: p95 là khoảng thời gian mà 95% request xong trong đó.
 
-| Cách tạo tải | Nghĩa | Giống với |
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/load/percentile.ts#percentile</include>
+
+Hàm xếp thời gian từ nhanh tới chậm rồi lấy phần tử ở vị trí 95%. Thử với 100 request:
+
+| Dữ liệu | Trung bình | p95 | Lâu nhất |
+|---|---|---|---|
+| 94 lần 10 ms, 6 lần 1.000 ms | 69,4 | **1.000** | 1.000 |
+| 99 lần 10 ms, 1 lần 5.000 ms | 59,9 | 10 | 5.000 |
+
+Ở dòng đầu, p95 cho thấy có người phải đợi, còn trung bình thì che mất. Ở dòng thứ hai, p95 cũng không thấy, vì chỉ có 1% bị chậm. Muốn thấy nhóm đó thì xem thêm p99 hoặc số lâu nhất.
+
+Giờ thì mục tiêu viết được thành: "95% lượt trả giá xong dưới 300 ms khi có 50 lượt mỗi giây".
+
+Đọc kỹ hơn: [k6: Thresholds](https://grafana.com/docs/k6/latest/using-k6/thresholds/), nơi mục tiêu được viết bằng percentile
+
+### Một script k6
+
+**k6** là công cụ giả làm nhiều người dùng cùng gọi API. Bạn viết kịch bản bằng JavaScript:
+
+<include cwd lang="js">projects/node-middle-exercises/src/examples/load/menu.js#script</include>
+
+- `vus` là số người dùng ảo (virtual user), `iterations` là tổng số lần chạy hàm `default`.
+- `thresholds` là mục tiêu: p95 dưới 100 ms, và không request nào lỗi.
+- `check` ghi lại câu trả lời có đúng không.
+
+Bật server mẫu ở một terminal, chạy k6 ở terminal khác:
+
+```bash
+node src/examples/load/menu-server.ts
+k6 run src/examples/load/menu.js
+```
+
+```text title="Kết quả"
+http_req_duration
+✓ 'p(95)<100' p(95)=2.89ms
+
+http_req_failed
+✓ 'rate==0' rate=0.00%
+```
+
+Không đạt threshold thì k6 kết thúc với mã lỗi, nên CI dùng được. Còn `check` sai thì k6 **không** báo lỗi. Chúng tôi từng chạy nhầm vào một server chỉ trả 404: mọi `check` đều sai, mà threshold về thời gian vẫn đạt, vì trang lỗi trả về rất nhanh. Hãy luôn có threshold cho `http_req_failed`.
+
+Đọc kỹ hơn: [k6: Running k6](https://grafana.com/docs/k6/latest/get-started/running-k6/) về script, và [Checks](https://grafana.com/docs/k6/latest/using-k6/checks/) về việc `check` sai không làm k6 báo lỗi
+
+### Open model và closed model
+
+Script trên có 2 người, xong lần này mới gọi lần sau. Server chậm đi thì họ cũng gọi thưa đi, nên bạn không thấy được lúc quá tải. Có hai cách tạo tải:
+
+| Cách | Nghĩa | Giống với |
 |---|---|---|
-| Open model | Mỗi giây có N request **tới**, dù server nhanh hay chậm | Web công khai |
-| Closed model | Luôn có N người, xong việc này mới làm việc khác | Phần mềm nội bộ |
+| **Closed model** | Luôn có N người, xong việc này mới làm việc khác | Phần mềm nội bộ |
+| **Open model** | Mỗi giây có N request **tới**, dù server nhanh hay chậm | Web công khai |
 
-Với closed model, server chậm thì tải tự giảm theo, và bạn không thấy được lúc quá tải.
+Đọc kỹ hơn: [k6: Open and closed models](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/)
 
-Riêng Node.js còn một câu hỏi nữa: **event loop có bị chặn không?** JavaScript chạy trên một luồng. Một phép tính 100 ms làm mọi request khác đợi 100 ms, kể cả health check.
+### Event loop bị chặn
+
+Node.js chạy JavaScript của bạn trên một luồng. **Event loop** là vòng lặp lần lượt lấy từng việc ra chạy trên luồng đó. Một phép tính 100 ms làm mọi request khác đợi 100 ms, kể cả health check.
+
+Ví dụ này đo bốn việc. Hai việc đầu cùng tính một hash, hai việc sau cùng cộng 3 triệu đơn:
+
+<include cwd lang="ts">projects/node-middle-exercises/event-loop/blocking.ts#compare</include>
+
+Chạy bằng `npm run event-loop`. Kết quả trên máy chúng tôi:
+
+| Việc | Mất | Request khác đợi lâu nhất |
+|---|---|---|
+| Tính hash bằng `pbkdf2Sync` | 100 ms | 100 ms |
+| Tính hash bằng `pbkdf2` | 118 ms | 17 ms |
+| Cộng 3 triệu đơn, một mạch | 107 ms | 108 ms |
+| Cộng 3 triệu đơn, chia nhỏ | 183 ms | 21 ms |
+
+- `pbkdf2Sync` chạy ngay trên event loop. `pbkdf2` chạy trong **thread pool**, nhóm luồng phụ của Node.js, mặc định có 4 luồng.
+- Hẹn giờ của Windows trên máy đo đã trễ sẵn khoảng 16 ms khi không có việc gì. Vậy 17 ms nghĩa là gần như không bị chặn.
+- Chia nhỏ làm việc đó **chậm hơn**, đổi lại mọi người khác không phải đợi.
+
+Đọc kỹ hơn: [Node.js: Don't block the Event Loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#dont-block-the-event-loop)
+
+### Ba cách đưa việc nặng ra ngoài
+
+| Cách | Hợp khi |
+|---|---|
+| Bản bất đồng bộ của Node.js (`pbkdf2`, `fs.promises`) | Hash, nén, đọc ghi file |
+| Chia nhỏ, nhường lượt bằng `setImmediate` | Vòng lặp dài, mỗi bước ngắn |
+| `worker_threads`, tức luồng riêng, hoặc một tiến trình khác | Tính toán nặng: ảnh, PDF, mã hóa lượng lớn |
+
+`setImmediate` xếp phần còn lại vào vòng kế tiếp của event loop, nên các request đang đợi được chạy trước.
+
+Tốt nhất vẫn là không làm trong Node.js: phép cộng trên là một câu `SUM ... GROUP BY`.
+
+Đọc kỹ hơn: [Node.js: Partitioning](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#partitioning) và [Offloading](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#offloading), [Understanding setImmediate()](https://nodejs.org/learn/asynchronous-work/understanding-setimmediate)
 
 ## Cơ chế hoạt động
+
+Thử tải là một vòng lặp:
 
 <Uml kind="activity" title="Vòng lặp đo" caption="Mỗi lần chỉ sửa một thứ. Sửa hai thứ thì không biết thứ nào có tác dụng." code={`
 dir TB
@@ -44,15 +133,20 @@ Chỗ chậm là chỗ có **hàng đợi**. Trong một ứng dụng Node.js, h
 
 ## Giải thích code
 
-### Kịch bản
+### Kịch bản của dự án
+
+[Dự án Đấu giá](/docs/nodejs/middle/project) có hai nhóm người cùng lúc: người xem và người trả giá. Mỗi nhóm là một **scenario**:
 
 <include cwd lang="js">projects/node-middle-auction-api/load/bidding.js#scenarios</include>
 
-- `constant-arrival-rate` là open model.
-- `thresholds` là mục tiêu, chép từ đặc tả. Không đạt thì k6 kết thúc với mã lỗi, nên CI dùng được.
-- `dropped_iterations` phải bằng 0. Lớn hơn 0 nghĩa là **máy phát tải** không theo kịp, và kết quả không còn ý nghĩa.
+- `constant-arrival-rate` là open model: `rate` request mỗi giây, trong `duration`. `exec` là tên hàm để chạy.
+- `preAllocatedVUs` và `maxVUs` là số người dùng ảo chuẩn bị sẵn và tối đa.
+- `{scenario:readers}` lọc số liệu, để mỗi nhóm có mục tiêu riêng. Các con số chép từ đặc tả.
+- `dropped_iterations` phải bằng 0. Lớn hơn 0 nghĩa là k6 không còn người dùng ảo nào rảnh để gửi đủ tải. Hãy tăng `maxVUs`, hoặc xem server có chậm quá không.
 
 409 "có người trả cao hơn" là câu trả lời đúng, nên kịch bản không tính nó là lỗi.
+
+Đọc kỹ hơn: [k6: Constant arrival rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/) và [Dropped iterations](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/)
 
 ### Kết quả
 
@@ -69,42 +163,30 @@ Số trên máy bạn sẽ khác. Mọi thứ chạy cùng máy nên không có 
 
 ### Đo event loop
 
+Đây là hàm `measure` đã tạo ra bảng ở phần lý thuyết:
+
 <include cwd lang="ts">projects/node-middle-exercises/event-loop/blocking.ts#measure</include>
 
-`monitorEventLoopDelay` đặt một hẹn giờ rất ngắn và đo xem nó bị trễ bao nhiêu. Bốn việc được đo:
+`monitorEventLoopDelay` đặt một hẹn giờ rất ngắn và ghi lại nó bị trễ bao nhiêu. `delay.max` là lần trễ nhất, tính bằng nano giây, nên phải chia cho `1e6` để ra mili giây. Hai lần `setTimeout(50)` để hẹn giờ kịp chạy trước và sau việc cần đo.
 
-<include cwd lang="ts">projects/node-middle-exercises/event-loop/blocking.ts#compare</include>
-
-| Việc | Mất | Request khác đợi lâu nhất |
-|---|---|---|
-| Tính hash bằng `pbkdf2Sync` | 100 ms | 100 ms |
-| Tính hash bằng `pbkdf2` | 118 ms | 17 ms |
-| Cộng 3 triệu đơn, một mạch | 107 ms | 108 ms |
-| Cộng 3 triệu đơn, chia nhỏ | 183 ms | 21 ms |
-
-Trên máy đo, hẹn giờ của Windows đã trễ sẵn khoảng 16 ms khi không có việc gì. Vậy 17 ms nghĩa là gần như không bị chặn.
-
-Chia nhỏ làm việc đó **chậm hơn**, nhưng mọi người khác không phải đợi. Đó là một sự đánh đổi, không phải phép màu.
-
-### Ba cách đưa việc nặng ra ngoài
-
-| Cách | Hợp khi |
-|---|---|
-| Dùng bản bất đồng bộ của Node.js (`pbkdf2`, `fs.promises`) | Hash, nén, file. Chạy trong thread pool, mặc định 4 luồng |
-| Chia nhỏ, nhường lượt bằng `setImmediate` | Vòng lặp dài, mỗi bước ngắn |
-| `worker_threads`, hoặc một tiến trình khác | Tính toán nặng thật: ảnh, PDF, mã hóa lượng lớn |
-
-Tốt nhất vẫn là không làm trong Node.js: phép cộng trên là một câu `SUM ... GROUP BY`.
+Đọc kỹ hơn: [Node.js: monitorEventLoopDelay](https://nodejs.org/api/perf_hooks.html#perf_hooksmonitoreventloopdelayoptions)
 
 ## Thực hành
 
 <Exercise title="Báo cáo cuối ngày">
 Mỗi lần quản lý mở báo cáo, cả quán không đặt được món trong nửa giây. Dữ liệu đến từ một file của đối tác, nên không dùng SQL được.
 
-Viết `totalsByItem(sales)` cộng tiền theo món cho vài triệu dòng, mà không chặn event loop quá khoảng 10 ms mỗi lần.
+Viết `totalsByItem(sales)` cộng tiền theo món cho vài triệu dòng, mà không chặn event loop quá khoảng 10 ms mỗi lần. Hàm trả về `Promise<Map<string, number>>`, từ tên món tới tổng tiền.
 
-<Hint title="Gợi ý 1">`await Promise.resolve()` có nhường lượt không? Thử đo. Microtask chạy hết trước khi event loop đi tiếp.</Hint>
-<Hint title="Gợi ý 2">Nhường sau mỗi 1.000 dòng thì phụ thuộc vào việc một dòng mất bao lâu. Nhường theo đồng hồ thì không.</Hint>
+Trong `src/report/daily-report.ts` của bộ bài tập, giữ `Sale` và dòng khai báo hàm, xóa phần thân rồi viết lại. Kiểm tra bằng lệnh đầu, và đo bằng lệnh thứ hai:
+
+```bash
+npx vitest run test/unit/daily-report.test.ts
+npm run event-loop
+```
+
+<Hint title="Gợi ý 1">`await Promise.resolve()` có nhường lượt không? Thử đo. Việc sau `await` như vậy là một **microtask**, và Node.js chạy hết microtask trước khi event loop đi tiếp.</Hint>
+<Hint title="Gợi ý 2">Nhường sau mỗi 1.000 dòng thì phụ thuộc vào việc một dòng mất bao lâu. Nhường theo đồng hồ thì không. `setImmediate` có bản dùng được với `await` trong `node:timers/promises`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/report/daily-report.ts</include>
 
@@ -115,10 +197,3 @@ Test đếm số lượt mà việc khác chen vào được. Thay `setImmediate
 Tham số là `Iterable`, nên người gọi có thể đưa từng dòng, không cần giữ cả file trong bộ nhớ.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [k6: Scenarios](https://grafana.com/docs/k6/latest/using-k6/scenarios/)
-- [k6: Thresholds](https://grafana.com/docs/k6/latest/using-k6/thresholds/)
-- [Node.js: Don't block the event loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop)
-- [Node.js: monitorEventLoopDelay](https://nodejs.org/api/perf_hooks.html#perf_hooksmonitoreventloopdelayoptions)

@@ -5,9 +5,15 @@ description: "Theo dõi ứng dụng NestJS bằng OpenTelemetry: trace đi từ
 icon: Activity
 ---
 
+Một lượt trả giá chậm, mà nó đi qua HTTP, PostgreSQL, Kafka và có khi hai server. Học xong bài này, bạn tìm được nó chậm ở chỗ nào, và đo được điều mà log không nói ra.
+
+Các ví dụ nhỏ nằm trong `src/examples/metrics` của [bộ bài tập](/downloads/node-middle-exercises.zip). Chạy `npm ci`, rồi `npx vitest run test/unit/metrics-examples.test.ts`.
+
 ## Lý thuyết
 
-[Bài 11 Junior](/docs/nodejs/junior/observability) có log và health check. Giờ một lượt trả giá đi qua HTTP, PostgreSQL, outbox, Kafka rồi tới Socket.IO, có khi qua hai server. Cần ba loại dữ liệu:
+### Ba loại dữ liệu
+
+[Bài 11 Junior](/docs/nodejs/junior/observability) có log và health check. Khi một việc đi qua nhiều nơi, bạn cần đủ ba loại:
 
 | Loại | Trả lời | Ví dụ |
 |---|---|---|
@@ -17,34 +23,105 @@ icon: Activity
 
 **OpenTelemetry** là chuẩn chung để tạo và gửi ba loại này. Đổi nơi lưu trữ thì không phải sửa code.
 
-Một **trace** gồm nhiều **span**, mỗi span là một đoạn việc có giờ bắt đầu và kết thúc. Chúng nối với nhau nhờ `traceparent`, một chuỗi được gửi kèm trong header HTTP và header của message.
+Đọc kỹ hơn: [OpenTelemetry: Signals](https://opentelemetry.io/docs/concepts/signals/)
+
+### Metric
+
+**Metric** là những con số gom lại theo thời gian. Quán muốn biết pha một ly mất bao lâu. Lưu từng ly thì quá nhiều, nên ta đếm số ly rơi vào từng khoảng. Loại metric này gọi là **histogram**:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/metrics/brewing.ts#histogram</include>
+
+- `meter` là object tạo ra các metric, lấy bằng `metrics.getMeter('cafe-api')`.
+- `explicitBucketBoundaries` là các mốc chia khoảng: tới 30 giây, tới 60, tới 120, và trên 120.
+- `record(giá trị, attribute)` ghi một lần đo. **Attribute** là nhãn để tách số liệu, ở đây là loại đồ uống.
+
+Ghi bốn ly cà phê mất 25, 40, 50, 200 giây và một ly trà mất 100 giây:
+
+```text title="Kết quả"
+[ [ 'COFFEE', [ 1, 2, 0, 1 ] ], [ 'TEA', [ 0, 0, 1, 0 ] ] ]
+```
+
+Có hai ly cà phê nằm trong khoảng 30 tới 60 giây. Từ các số đếm này, hệ thống metric ước lượng được p95: mốc mà 95% số ly nằm dưới.
+
+Loại thứ hai là **gauge**: con số của lúc này, như số khách đang xếp hàng. Bạn không ghi nó, mà để OpenTelemetry tự hỏi mỗi lần gửi số liệu:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/metrics/brewing.ts#gauge</include>
+
+Với `length` là hàm đếm hàng đợi, lần gửi đầu ghi `3`, khi hàng đã hết thì lần sau ghi `0`. Histogram chỉ có số mới khi có việc xong. Gauge thì luôn có số, kể cả khi mọi thứ đứng yên.
+
+Đọc kỹ hơn: [OpenTelemetry JS: Using Histograms](https://opentelemetry.io/docs/languages/js/instrumentation/#using-histograms) và [Using Observable Gauges](https://opentelemetry.io/docs/languages/js/instrumentation/#using-observable-async-gauges)
+
+### Cardinality
+
+Mỗi tổ hợp giá trị của attribute là một chuỗi số liệu riêng, như cà phê và trà ở trên. Số chuỗi đó gọi là **cardinality**. Chúng tôi thử lấy mã đơn làm attribute, với 3.000 đơn. Thư viện giữ tối đa 2.000 chuỗi, rồi gộp phần thừa vào một chuỗi tên `otel.metric.overflow`:
+
+```text title="Kết quả"
+2.000 chuỗi, chuỗi cuối gộp 1.001 đơn
+```
+
+Vậy là tốn bộ nhớ cho 2.000 chuỗi, mà từ đơn thứ 2.000 trở đi thì không phân biệt được gì. Nếu nâng giới hạn, hệ thống lưu metric phải gánh hết. **Mã số thuộc về trace và log**, attribute của metric chỉ nên có vài giá trị.
+
+Đọc kỹ hơn: [OpenTelemetry: Cardinality limits](https://opentelemetry.io/docs/concepts/signals/metrics/#cardinality-limits)
+
+### Trace, span và traceparent
+
+Một **trace** kể lại một việc từ đầu tới cuối. Nó gồm nhiều **span**, mỗi span là một đoạn việc có giờ bắt đầu và kết thúc: nhận request, chạy một câu SQL, gửi một message. Span nào dài nhất là chỗ chậm.
+
+Khi việc đi sang nơi khác, nơi đó phải biết mình thuộc trace nào. Thông tin đó đi kèm trong một header tên `traceparent`:
+
+| Phần, cách nhau bằng dấu `-` | Nghĩa |
+|---|---|
+| `00` | Phiên bản |
+| 32 ký tự | Mã trace, giống nhau trên cả đường đi |
+| 16 ký tự | Mã span đang gọi, tức span cha |
+| `01` | Trace này có được ghi lại |
+
+Thư viện của OpenTelemetry tự ghi và đọc header này với HTTP và Kafka. Khi phải tự làm, bạn dùng hai hàm:
+
+```ts
+propagation.inject(context.active(), headers); // ghi traceparent của việc đang chạy vào headers
+propagation.extract(ROOT_CONTEXT, headers); // đọc lại từ headers
+```
+
+**Context** là nơi OpenTelemetry giữ span hiện tại. `ROOT_CONTEXT` là context rỗng, chưa có span nào.
+
+Đọc kỹ hơn: [OpenTelemetry: Spans](https://opentelemetry.io/docs/concepts/signals/traces/#spans), [Manual context propagation](https://opentelemetry.io/docs/languages/js/propagation/#manual-context-propagation) và [W3C: traceparent](https://www.w3.org/TR/trace-context/#traceparent-header)
 
 ## Cơ chế hoạt động
 
-<Uml kind="sequence" title="Một trace qua năm chặng" caption="Mũi tên có traceparent là chỗ trace dễ đứt nhất." code={`
+Đây là một lượt trả giá trong [dự án Đấu giá](/docs/nodejs/middle/project):
+
+<Uml kind="sequence" title="Một trace đi qua outbox và Kafka" caption="Relay chạy ngoài request, nên phải tự mở lại traceparent đã lưu." code={`
 boundary c "Trình duyệt"
 control a "API"
 db pg "PostgreSQL"
 control r "Relay"
 participant k "Kafka"
 control n "Consumer"
-c -> a : POST /bids, bắt đầu trace
-a -> pg : INSERT, lưu traceparent vào outbox
+c -> a : POST /bids
+a -> pg : lưu kèm traceparent
 r -> pg : đọc outbox
-r ->> r : mở lại traceparent
-r -> k : gửi, kèm traceparent
+note r : mở lại traceparent
+r -> k : gửi kèm
 k ->> n : cùng trace
 `} />
 
-Thư viện tự nối trace qua HTTP và Kafka. Riêng **outbox làm nó đứt**: relay chạy theo giờ của nó, không nằm trong request nào.
+HTTP và Kafka được nối tự động. Riêng **outbox làm trace đứt**: relay chạy theo giờ của nó, không nằm trong request nào.
 
 ## Giải thích code
 
 ### Nối lại ở outbox
 
-<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/traced-kafka.transport.ts</include>
+Lúc ghi message, dự án gọi `inject` để chép `traceparent` vào cột `headers` của outbox. Lúc gửi, nó mở lại đúng trace đó:
 
-Lúc ghi message, `traceHeaders` chép `traceparent` vào outbox. Lúc gửi, `publish` chạy trong đúng trace đó. BullMQ cũng bị đứt như vậy, và package `bullmq-otel` đã lo sẵn.
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/traced-kafka.transport.ts#transport</include>
+
+- `ClientProxyTransport(KAFKA_CLIENT)` là phần gửi tới Kafka của `@nestjs/outbox`. Class này chỉ bọc thêm `publish`.
+- `context.with(ctx, hàm)` chạy hàm với `ctx` là context hiện tại, nên span gửi Kafka thuộc về trace cũ.
+
+BullMQ cũng bị đứt như vậy, và package `bullmq-otel` đã lo sẵn. Truyền nó cho cả queue lẫn `@Processor`.
+
+Đọc kỹ hơn: [BullMQ: Telemetry](https://docs.bullmq.io/guide/telemetry)
 
 ### Nạp trước mọi thứ
 
@@ -55,33 +132,37 @@ node --experimental-loader=@opentelemetry/instrumentation/hook.mjs \
   --import ./dist/telemetry/register.js dist/main.js
 ```
 
-Dự án dùng ES module, nên cần cả cờ thứ nhất. Chúng tôi đã thử bỏ nó: ứng dụng vẫn chạy, không báo lỗi gì, chỉ là thiếu span và consumer Kafka không có trace.
+`--import` chạy file cấu hình trước ứng dụng. Dự án dùng ES module, nên cần cả cờ thứ nhất. Chúng tôi đã thử bỏ nó: ứng dụng vẫn chạy, không báo lỗi gì, chỉ là thiếu span và consumer Kafka không có trace.
+
+Đọc kỹ hơn: [OpenTelemetry JS: ESM support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md)
 
 ### Bớt tiếng ồn
 
+Relay hỏi database mỗi giây. Không lọc thì phần lớn trace là những câu hỏi rỗng đó. **Sampler** quyết định trace nào được ghi:
+
 <include cwd lang="ts">projects/node-middle-auction-api/src/telemetry/register.ts#sampler</include>
 
-Relay hỏi database mỗi giây. Không lọc thì phần lớn trace là những câu hỏi rỗng đó.
+`kind` cho biết span bắt đầu từ đâu: `SERVER` là nhận request, `CONSUMER` là nhận message hoặc job. Trace bắt đầu bằng thứ khác, như câu hỏi của relay, thì bị bỏ.
+
+Đọc kỹ hơn: [OpenTelemetry: Sampling](https://opentelemetry.io/docs/concepts/sampling/) và [Span Kind](https://opentelemetry.io/docs/concepts/signals/traces/#span-kind)
 
 ### Metric của nghiệp vụ
 
-CPU và RAM không cho biết phiên có đóng đúng giờ hay không. Đặc tả hứa "đóng trong 1 giây", vậy hãy đo đúng điều đó:
+CPU và RAM không cho biết phiên có đóng đúng giờ hay không. Đặc tả hứa "đóng trong 1 giây", vậy hãy đo đúng điều đó bằng một histogram:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/telemetry/close-metrics.ts</include>
 
-BullMQ hỏng thì lượt quét vẫn đóng phiên, chỉ là trễ tới 30 giây. Không có lỗi nào trong log. Metric này là thứ duy nhất cho bạn biết.
+BullMQ hỏng thì lượt quét ở [bài 9](/docs/nodejs/middle/bullmq) vẫn đóng phiên, chỉ là trễ tới 30 giây. Không có lỗi nào trong log. Metric này là thứ duy nhất cho bạn biết.
 
 ### Xem thử
+
+Trong thư mục [source của dự án](/downloads/node-middle-auction-api.zip), chạy:
 
 ```bash
 docker compose --profile observability up -d
 ```
 
-Bật `OTEL_EXPORTER_OTLP_ENDPOINT` trong `.env`, trả giá một lần, lấy `trace_id` trong log rồi tìm nó trong Tempo ở Grafana.
-
-<Callout title="Cardinality">
-Mỗi tổ hợp giá trị của attribute là một chuỗi số liệu riêng. Thêm mã phiên vào metric thì một trăm nghìn phiên thành một trăm nghìn chuỗi, và hệ thống metric gục trước ứng dụng. Mã số thuộc về trace và log.
-</Callout>
+Lệnh này bật thêm Grafana, nơi xem số liệu, và Tempo, nơi lưu trace. Bật `OTEL_EXPORTER_OTLP_ENDPOINT` trong `.env`, trả giá một lần, lấy `trace_id` trong log rồi tìm nó trong Tempo ở Grafana.
 
 ## Thực hành
 
@@ -92,8 +173,19 @@ Quán muốn biết khách đợi đồ uống bao lâu, theo ba nhóm: cà phê
 - Máy pha hỏng, không đơn nào xong nữa: phải có một con số cho thấy điều đó.
 - Một trăm đơn không được tạo ra một trăm chuỗi số liệu.
 
+Trong `src/telemetry/bar-metrics.ts` của bộ bài tập, giữ kiểu `DrinkKind` và class `OpenOrders`, xóa nội dung của `BarMetrics` rồi viết lại. Test cần các tên sau:
+
+- Metric `order.wait` và `order.oldest_wait`, đều tính bằng giây.
+- `constructor(open: OpenOrders)`, `onModuleInit()` và `finished(kind, paidAt, finishedAt)`.
+
+`open.oldestSince()` trả về giờ trả tiền của đơn đang đợi lâu nhất, hoặc `null` khi không có đơn nào. Kiểm tra bằng:
+
+```bash
+npx vitest run test/unit/bar-metrics.test.ts
+```
+
 <Hint title="Gợi ý 1">Histogram chỉ có số liệu khi có đơn **xong**. Quán đứng hình thì nó im lặng, trông y như lúc vắng khách.</Hint>
-<Hint title="Gợi ý 2">`createObservableGauge` hỏi một con số vào mỗi lần gửi số liệu, dù có chuyện gì xảy ra hay không.</Hint>
+<Hint title="Gợi ý 2">Dùng thêm một gauge cho tuổi của đơn cũ nhất. Callback của `addCallback` được phép là hàm `async`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/telemetry/bar-metrics.ts</include>
 
@@ -101,13 +193,6 @@ Tuổi của đơn cũ nhất tăng đều khi mọi thứ dừng lại. Dự á
 
 <include cwd lang="ts">projects/node-middle-exercises/test/unit/bar-metrics.test.ts</include>
 
-`explicitBucketBoundaries` là các mốc của histogram. Chọn chúng quanh con số bạn quan tâm: mốc mặc định không biết một ly cà phê mất mấy phút.
+Chọn các mốc của histogram quanh con số bạn quan tâm: mốc mặc định không biết một ly cà phê mất mấy phút.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [OpenTelemetry: Node.js](https://opentelemetry.io/docs/languages/js/getting-started/nodejs/)
-- [OpenTelemetry: Context propagation](https://opentelemetry.io/docs/concepts/context-propagation/)
-- [OpenTelemetry JS: ESM support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md)
-- [W3C: Trace Context](https://www.w3.org/TR/trace-context/)
