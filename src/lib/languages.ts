@@ -34,10 +34,10 @@ export type Lang = keyof typeof languages;
 export const sourceLanguage: Lang = 'vi';
 
 /** The language without a prefix in its URLs. */
-export const defaultLanguage: Lang = 'vi';
+export const defaultLanguage: Lang = 'en';
 
 /** Languages that readers of the production site can open. */
-const publishedLanguages: Lang[] = ['vi'];
+const publishedLanguages: Lang[] = ['vi', 'en'];
 
 /** Server only: the browser does not know VERCEL_ENV. Previews also show the languages still being translated. */
 export const openLanguages: Lang[] = process.env.VERCEL_ENV === 'production' ? publishedLanguages : (Object.keys(languages) as Lang[]);
