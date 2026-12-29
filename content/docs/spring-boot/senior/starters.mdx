@@ -5,15 +5,40 @@ description: Cách viết Spring Boot starter và auto-configuration riêng, có
 icon: Package
 ---
 
+Mười service đều cần ghi log request giống nhau. Chép code thì sau một năm có mười bản khác nhau. Học xong bài này, bạn đóng gói được phần chung thành một **starter**: service nào thêm dependency đó là chạy.
+
 ## Lý thuyết
 
-Mười service đều cần ghi log request giống nhau. Chép code thì có mười bản khác nhau sau một năm. **Starter** đóng gói nó: thêm một dependency là chạy.
+### Auto-configuration
 
-Spring Boot tự cấu hình bằng đúng cơ chế bạn sắp dùng:
+Bạn thêm `spring-boot-starter-jdbc` thì tự nhiên có `JdbcClient` để dùng, dù không viết `@Bean` nào. Đó là **auto-configuration**: class cấu hình nằm trong thư viện, tạo bean giúp bạn.
 
-1. Khi khởi động, Boot đọc file `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` trong mọi jar.
-2. Mỗi class trong đó có các **điều kiện**. Đúng hết thì các `@Bean` của nó được tạo.
-3. Bean của ứng dụng được xét **trước**. Vì vậy `@ConditionalOnMissingBean` nghĩa là "ứng dụng chưa tự làm thì tôi làm".
+Ta làm một cái nhỏ nhất. Màn hình ở cửa quán cần câu chào, lấy từ interface `Welcome` có một method `text()`. Mặc định là "Quán mở cửa":
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/welcome/WelcomeAutoConfiguration.java#configuration</include>
+
+- `@AutoConfiguration` là `@Configuration` dành cho thư viện.
+- `@ConditionalOnMissingBean`: chỉ tạo bean này khi ứng dụng **chưa** khai báo bean `Welcome` nào.
+
+Ứng dụng không làm gì thì nhận "Quán mở cửa". Ứng dụng tự khai báo một bean `Welcome` trả về "Chào buổi sáng" thì nhận "Chào buổi sáng", và bean mặc định không được tạo.
+
+Đọc kỹ hơn: [Spring Boot: Understanding Auto-configured Beans](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.understanding-auto-configured-beans)
+
+### File imports
+
+Ứng dụng chỉ quét package của mình, nên không thấy class trong thư viện. Thư viện phải tự giới thiệu, bằng một file có tên cố định trong jar:
+
+```text title="META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports"
+com.example.welcome.WelcomeAutoConfiguration
+```
+
+Mỗi dòng là tên đầy đủ của một class. Khi khởi động, Spring Boot đọc file này trong mọi jar.
+
+Bean của ứng dụng được xét **trước**, rồi mới tới các class trong file. Nhờ thứ tự đó, `@ConditionalOnMissingBean` biết ứng dụng đã tự làm hay chưa. Vì vậy **đừng** để class này nằm trong package mà ứng dụng quét: nó sẽ được xét quá sớm, và điều kiện cho kết quả sai.
+
+Đọc kỹ hơn: [Spring Boot: Locating Auto-configuration Candidates](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.locating-auto-configuration-candidates)
+
+### Các điều kiện
 
 | Điều kiện | Nghĩa |
 |---|---|
@@ -22,53 +47,102 @@ Spring Boot tự cấu hình bằng đúng cơ chế bạn sắp dùng:
 | `@ConditionalOnBean` | Đã có bean này. Nhớ khai báo thứ tự bằng `after` |
 | `@ConditionalOnBooleanProperty` | Cấu hình đang bật |
 
-Ba quy tắc cho starter tử tế:
+Điều kiện sai thì class hoặc bean đó bị bỏ qua, **không báo lỗi**. Muốn biết vì sao một bean có hoặc không có, chạy ứng dụng với `--debug` và đọc bảng "CONDITIONS EVALUATION REPORT".
+
+Đọc kỹ hơn: [Spring Boot: Condition Annotations](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.condition-annotations), và [Gradually Replacing Auto-configuration](https://docs.spring.io/spring-boot/reference/using/auto-configuration.html#using.auto-configuration.replacing) về `--debug`
+
+### Test bằng ApplicationContextRunner
+
+Mỗi tổ hợp điều kiện cần một ứng dụng khác nhau. `ApplicationContextRunner` dựng một context nhỏ trong test, không cần chạy cả ứng dụng:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/welcome/WelcomeTest.java#runner</include>
+
+- `withConfiguration` nạp auto-configuration cần thử.
+- `withBean` đóng vai ứng dụng tự khai báo bean. `() -> () -> "..."` là hàm tạo ra một `Welcome`, mà `Welcome` cũng là một lambda.
+- `run` dựng context, đưa cho bạn kiểm tra, rồi đóng lại.
+
+Đọc kỹ hơn: [Spring Boot: Testing your Auto-configuration](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.testing)
+
+### Starter
+
+**Starter** là dependency mà service thêm vào. Nó mang theo auto-configuration và các thư viện cần thiết. Ba quy tắc:
 
 - Chạy được mà **không cần cấu hình**, và thay được **từng phần**.
 - Tên bắt đầu bằng tên của bạn: `acme-spring-boot-starter`. Dạng `spring-boot-starter-*` dành cho Spring.
 - Chỉ chứa **code kỹ thuật**. Class nghiệp vụ trong thư viện chung buộc mọi service phải triển khai cùng nhau.
 
+Đọc kỹ hơn: [Spring Boot: Creating Your Own Starter](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.custom-starter)
+
+### HandlerInterceptor
+
+Starter hay phải chen vào trước mỗi request. **`HandlerInterceptor`** của Spring MVC chạy ngay trước và sau method của controller. Ví dụ này từ chối đơn không ghi số bàn:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/table/TableInterceptor.java#interceptor</include>
+
+- `preHandle` chạy trước. Trả về `true` thì đi tiếp. Ném exception thì controller không chạy.
+- `afterCompletion` chạy khi request đã xong, kể cả khi thất bại, nếu `preHandle` của nó đã trả về `true`.
+- `handler` là method sắp được gọi. Nó thường có kiểu `HandlerMethod`, và `hasMethodAnnotation(...)` cho biết method đó có annotation nào.
+
+Gửi đơn không có header `Table` thì nhận 400. Có `Table: 7` thì nhận 200, và log ghi:
+
+```text title="Kết quả"
+Table 7: 200
+```
+
+Spring MVC chỉ dùng interceptor đã đăng ký trong một bean `WebMvcConfigurer`, ở method `addInterceptors(registry)`:
+
+```java
+registry.addInterceptor(new TableInterceptor());
+```
+
+Đọc kỹ hơn: [Spring Framework: Interception](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet/handlermapping-interceptor.html) và [Interceptors](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-config/interceptors.html) về cách đăng ký
+
 ## Cơ chế hoạt động
 
-<Uml kind="activity" title="Có tạo RequestLogFormat không?" caption="Bất kỳ điều kiện nào sai thì starter đứng yên, không báo lỗi." code={`
-dir TB
-action file "Đọc file imports"
-decision web "Là ứng dụng web?"
-decision on "enabled = true?"
-decision own "Ứng dụng có format riêng?"
-action skip "Không làm gì"
-action use "Dùng bean của ứng dụng"
-action make "Tạo bean mặc định"
-file -> web
-web -> skip : không
-web -> on : có
-on -> skip : không
-on -> own : có
-own -> use : có
-own -> make : không
-`} />
+Khi một ứng dụng có `WelcomeAutoConfiguration` khởi động:
 
-Muốn biết vì sao một bean có hoặc không có: chạy ứng dụng với `--debug` và đọc bảng "CONDITIONS EVALUATION REPORT".
+<Uml kind="sequence" title="Ai tạo bean Welcome?" caption="Ứng dụng được xét trước, nên ứng dụng luôn thắng." code={`
+control b "Spring Boot"
+participant a "Ứng dụng"
+participant l "Thư viện"
+b -> a : quét package, lấy các bean
+b -> l : đọc file imports
+l --> b : WelcomeAutoConfiguration
+b ->> b : đã có bean Welcome chưa?
+alt chưa có
+b -> l : tạo "Quán mở cửa"
+else ứng dụng đã khai báo
+b ->> b : bỏ qua bean mặc định
+end
+`} />
 
 ## Giải thích code
 
+`request-log-spring-boot-starter` ghi một dòng log cho mỗi request. So với `Welcome`, nó có thêm điều kiện cho cả class và có cấu hình:
+
 <include cwd lang="java">projects/senior-exercises/request-log-spring-boot-starter/src/main/java/com/example/requestlog/RequestLogAutoConfiguration.java#configuration</include>
 
-File `AutoConfiguration.imports` chỉ có một dòng là tên class đó. **Đừng** để class này nằm trong package mà ứng dụng quét, nếu không các điều kiện chạy sai lúc.
+- Không phải ứng dụng web, hoặc `cafe.request-log.enabled=false`, thì cả class đứng yên. `matchIfMissing = true` nghĩa là không ghi cấu hình thì coi như bật.
+- `RequestLogFormat` quyết định dòng log trông thế nào. Ứng dụng thay được riêng phần này.
+- Bean thứ hai là filter, phần chạy quanh mỗi request.
+
+Cấu hình là một record, như bạn đã quen:
 
 <include cwd lang="java">projects/senior-exercises/request-log-spring-boot-starter/src/main/java/com/example/requestlog/RequestLogProperties.java</include>
 
 Thêm `spring-boot-configuration-processor` thì IDE gợi ý được `cafe.request-log.slow` kèm mô tả lấy từ Javadoc.
 
-### Kiểm thử
-
-`ApplicationContextRunner` dựng một context nhỏ trong vài chục mili giây, nên thử được từng tổ hợp điều kiện:
+Test thử bốn trường hợp. `send` gửi một request giả qua filter, và `CapturedOutput` giữ lại những gì đã in ra:
 
 <include cwd lang="java">projects/senior-exercises/request-log-spring-boot-starter/src/test/java/com/example/requestlog/RequestLogTest.java#runner</include>
 
-Dự án giao hàng dùng starter cho outbox. `FilteredClassLoader` giả vờ một thư viện không có mặt:
+<Advanced title="Khi một thư viện không có mặt">
+Dự án giao hàng dùng starter cho outbox. `FilteredClassLoader` giả vờ một thư viện không có mặt, để thử `@ConditionalOnClass`:
 
 <include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/test/java/com/example/platform/StarterTest.java#conditions</include>
+
+Đọc kỹ hơn: [Spring Boot: Overriding the Classpath](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.testing.overriding-classpath)
+</Advanced>
 
 <Callout title="Starter là một sản phẩm">
 Mỗi lỗi trong đó là lỗi của mọi service. Nó cần đánh số phiên bản, ghi chú thay đổi và người chịu trách nhiệm. Chỉ hai service cần thì chép 30 dòng vẫn rẻ hơn.
@@ -84,18 +158,39 @@ Nhiều API của quán bị gọi hai lần vì khách bấm nút hai lần. Vi
 - Mặc định lưu khóa trong database. Ứng dụng tự thay được bằng cách khác.
 - Không có chỗ nào để lưu khóa thì ứng dụng **không khởi động**.
 
-<Hint title="Gợi ý 1">`HandlerInterceptor` có `preHandle` và `afterCompletion`.</Hint>
+Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở module `once-only-spring-boot-starter`. Hãy xóa ba file lời giải: `OnceOnlyInterceptor`, `JdbcSeenKeys`, `OnceOnlyAutoConfiguration`. Giữ lại:
+
+- `OnceOnly`: annotation. `@Target(METHOD)` cho phép ghi nó lên method. `@Retention(RUNTIME)` giữ nó lại để đọc được lúc chạy.
+- `SeenKeys`: interface nơi lưu khóa, có `take` và `giveBack`.
+- File imports và test. Module này, và module `lessons` dùng nó, chỉ biên dịch lại được khi bạn đã viết `OnceOnlyAutoConfiguration`.
+
+Kiểm tra từ thư mục gốc, không cần Docker:
+
+```bash
+mvn test -pl once-only-spring-boot-starter
+```
+
+Test này lưu khóa trong bộ nhớ, nên nó không kiểm tra `JdbcSeenKeys`. Câu lệnh tạo bảng `seen_key` nằm trong README. Hãy tự so phần đó với lời giải.
+
+<Hint title="Gợi ý 1">`HandlerInterceptor` có `preHandle` và `afterCompletion`. `request.setAttribute` giữ được khóa từ method này tới method kia.</Hint>
 <Hint title="Gợi ý 2">Hai request cùng khóa tới cùng lúc: để database chọn người thắng.</Hint>
 <Hint title="Gợi ý 3">Vì sao "không có chỗ lưu" phải là lỗi, trong khi các điều kiện khác chỉ đứng yên?</Hint>
+<Hint title="Gợi ý 4">Method trả về `CompletableFuture` thì Spring MVC gọi `preHandle` hai lần cho cùng một request: lúc nhận và lúc có kết quả.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/main/java/com/example/onceonly/OnceOnlyInterceptor.java#interceptor</include>
 
+`TAKEN` là tên của attribute giữ khóa, `HEADER` là `Idempotency-Key`.
+
 <include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/main/java/com/example/onceonly/JdbcSeenKeys.java#take</include>
+
+Khóa là khóa chính của bảng. `ON CONFLICT DO NOTHING` làm cho chỉ một trong hai request thêm được dòng.
 
 <include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/main/java/com/example/onceonly/OnceOnlyAutoConfiguration.java#configuration</include>
 
+`onceOnlyInterceptor` cần một `SeenKeys` và không có điều kiện nào. Thiếu `SeenKeys` thì ứng dụng không khởi động. Đó là điều ta muốn: một annotation bảo vệ mà âm thầm không làm gì thì nguy hiểm hơn không có.
+
 <include cwd lang="java">projects/senior-exercises/once-only-spring-boot-starter/src/test/java/com/example/onceonly/OnceOnlyTest.java#behaviour</include>
 
-Một annotation bảo vệ mà âm thầm không làm gì thì nguy hiểm hơn không có. Giới hạn của bản này: ứng dụng tắt đột ngột giữa chừng thì khóa bị giữ luôn, và khách nhận 409 thay vì kết quả cũ. Cần chắc hơn thì ghi khóa trong cùng transaction với nghiệp vụ, như phần đặt đơn của dự án giao hàng.
+Giới hạn của bản này: ứng dụng tắt đột ngột giữa chừng thì khóa bị giữ luôn, và khách nhận 409 thay vì kết quả cũ. Cần chắc hơn thì ghi khóa trong cùng transaction với nghiệp vụ, như phần đặt đơn của dự án giao hàng.
 </Solution>
 </Exercise>

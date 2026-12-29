@@ -1,0 +1,25 @@
+# promtool test rules alerts-test.yaml
+rule_files: [alerts.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    # 1000 requests a minute. From minute 10 on, 20 of them fail.
+    input_series:
+      - series: 'http_server_requests_seconds_count{uri="/menu", outcome="SUCCESS"}'
+        values: 0+1000x10 10980+980x10
+      - series: 'http_server_requests_seconds_count{uri="/menu", outcome="SERVER_ERROR"}'
+        values: 0x10 20+20x10
+    promql_expr_test:
+      - expr: menu:errors:ratio5m
+        eval_time: 9m
+        exp_samples: [{ labels: 'menu:errors:ratio5m', value: 0 }]
+      - expr: menu:errors:ratio5m
+        eval_time: 20m
+        exp_samples: [{ labels: 'menu:errors:ratio5m', value: 0.02 }]
+    alert_rule_test:
+      - { alertname: MenuFails, eval_time: 9m }
+      - alertname: MenuFails
+        eval_time: 20m
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations: { summary: The menu burns its error budget 14 times too fast }

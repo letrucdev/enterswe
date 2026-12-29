@@ -5,37 +5,104 @@ description: "Chạy Spring Boot trên Kubernetes: probe, tài nguyên, tự m�
 icon: Container
 ---
 
+Bạn đã đóng gói ứng dụng thành image ở [level Junior](/docs/spring-boot/junior/docker-ci). Học xong bài này, bạn viết được file cấu hình để Kubernetes chạy nhiều bản của image đó, và giải thích được vì sao lúc khởi động hay lúc tắt không ai nhận lỗi.
+
 ## Lý thuyết
 
-Bạn mô tả trạng thái **mong muốn**, Kubernetes làm cho thực tế giống như vậy. Năm khái niệm đủ để bắt đầu:
+### Pod và Deployment
+
+Với một server, bạn gõ `docker run`. Với ba bản trên nhiều máy, phải có ai đó canh: bản nào chết thì chạy bản khác. **Kubernetes** làm việc đó. Bạn không ra lệnh từng bước, bạn viết ra trạng thái **mong muốn**, rồi Kubernetes làm cho thực tế giống như vậy.
+
+File mô tả trạng thái đó gọi là **manifest**. Quán muốn luôn có ba bản của ứng dụng thực đơn:
+
+<include cwd lang="yaml">projects/senior-exercises/k8s/menu/deployment.yaml#desired</include>
+
+- `kind: Deployment`: loại đối tượng. **Deployment** giữ đủ số bản và lo việc thay phiên bản. `apiVersion` là phiên bản API của loại này.
+- `replicas: 3`: luôn có ba bản.
+- `template`: khuôn để tạo **pod**. Một pod là một bản đang chạy của ứng dụng.
+- `labels` dán nhãn `app: cafe-menu` lên pod. `selector` cho Deployment biết pod nào là của nó.
+
+Lệnh `kubectl apply -f deployment.yaml` gửi file cho Kubernetes. Sau đó có ba pod. Xóa một pod thì Deployment tạo pod khác thay thế, vì thực tế đang khác với mong muốn. Vì vậy pod có thể biến mất bất kỳ lúc nào.
+
+Đọc kỹ hơn: [Kubernetes: Creating a Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#creating-a-deployment)
+
+### Service
+
+Pod mới có địa chỉ mới, nên không ai gọi thẳng vào pod. **Service** là một địa chỉ cố định đứng trước các pod:
+
+<include cwd lang="yaml">projects/senior-exercises/k8s/menu/service.yaml#service</include>
+
+Ứng dụng khác gọi `http://cafe-menu`. Service chuyển request tới cổng 8080 của một pod có nhãn `app: cafe-menu` và đang sẵn sàng.
+
+Ba khái niệm nữa bạn sẽ gặp:
 
 | Khái niệm | Là gì |
 |---|---|
-| Pod | Một bản đang chạy của ứng dụng. Có thể biến mất bất kỳ lúc nào |
-| Deployment | "Luôn có 3 pod bản 1.0.0", và cách thay chúng |
-| Service | Một địa chỉ cố định đứng trước các pod |
-| ConfigMap, Secret | Cấu hình và bí mật đưa vào pod |
-| Ingress, Gateway API | Cửa từ internet vào |
+| ConfigMap | Cấu hình đưa vào pod |
+| Secret | Như ConfigMap, dành cho mật khẩu và khóa |
+| Ingress, Gateway API | Cửa từ internet vào các Service |
 
-Kubernetes không biết ứng dụng của bạn khỏe hay không. **Probe** nói cho nó biết:
+Đọc kỹ hơn: [Kubernetes: Defining a Service](https://kubernetes.io/docs/concepts/services-networking/service/#defining-a-service)
 
-| Probe | Câu hỏi | Thất bại thì |
+### Probe
+
+Kubernetes thấy tiến trình đang chạy, nhưng không biết ứng dụng có khỏe hay không. **Probe** là câu hỏi mà Kubernetes gửi tới pod theo chu kỳ:
+
+| Probe | Câu hỏi | Trả lời "không" thì |
 |---|---|---|
-| startup | Khởi động xong chưa? | Các probe khác đợi |
+| startup | Khởi động xong chưa? | Hai probe kia đợi. Quá hạn thì khởi động lại |
 | readiness | Nhận request được chưa? | Ngừng gửi request tới, **không** khởi động lại |
 | liveness | Có bị kẹt không cứu được không? | Khởi động lại |
 
-**Liveness không được kiểm tra database.** Database chậm 30 giây thì mọi pod bị khởi động lại cùng lúc, và một trục trặc nhỏ thành sự cố lớn. Spring Boot tách sẵn: `/actuator/health/liveness` chỉ nhìn chính ứng dụng.
+<include cwd lang="yaml">projects/senior-exercises/k8s/menu/deployment.yaml#probes</include>
 
-**Tài nguyên:**
+- `httpGet`: gọi HTTP. Mã từ 200 tới 399 là khỏe.
+- `periodSeconds: 10`, `failureThreshold: 6`: hỏi mỗi 10 giây, hỏng sáu lần liền, tức khoảng một phút, mới khởi động lại.
 
-- `requests` là phần được giữ chỗ. Kubernetes dựa vào nó để chọn máy.
-- `limits.memory` vượt quá thì pod bị giết ngay (OOMKilled). JVM dùng nhiều hơn heap: còn thread, class, buffer. Đặt heap khoảng 60 tới 75% giới hạn.
-- `limits.cpu` vượt quá thì pod bị **làm chậm**. JVM khởi động rất ngốn CPU, nên giới hạn CPU thấp làm nó khởi động lâu và giật khi cao tải.
+Hai đường dẫn này có sẵn trong Spring Boot Actuator. Chúng chỉ nhìn chính ứng dụng. Chúng tôi thử tắt PostgreSQL khi ứng dụng bài tập Junior đang chạy:
+
+```text title="Kết quả sau khi tắt database"
+/actuator/health            503  DOWN, trả lời sau 30 giây
+/actuator/health/liveness   200  UP
+/actuator/health/readiness  200  UP
+```
+
+Đây là quy tắc quan trọng nhất của bài: **liveness không được kiểm tra database**. Nếu nó trỏ vào `/actuator/health`, database chậm một phút là mọi pod bị khởi động lại cùng lúc. Một trục trặc nhỏ thành sự cố lớn, mà khởi động lại cũng không sửa được database.
+
+Đọc kỹ hơn: [Kubernetes: Types of probe](https://kubernetes.io/docs/concepts/workloads/pods/probes/#types-of-probe) và [Spring Boot: Checking External State With Kubernetes Probes](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.kubernetes-probes.external-state)
+
+### Requests và limits
+
+Nhiều pod ở chung một máy, nên mỗi pod phải nói nó cần bao nhiêu:
+
+<include cwd lang="yaml">projects/senior-exercises/k8s/menu/deployment.yaml#resources</include>
+
+- `requests` là phần được giữ chỗ. Kubernetes dựa vào nó để chọn máy. `250m` là 0,25 CPU.
+- `limits.memory`: dùng quá thì container bị hệ điều hành dừng, với lý do `OOMKilled`.
+- `limits.cpu`: dùng quá thì container bị **làm chậm**, không bị dừng. JVM khởi động rất ngốn CPU, nên giới hạn thấp làm nó khởi động lâu và giật khi cao tải. Vì vậy ví dụ không đặt.
+
+JVM dùng nhiều hơn **heap**, vùng chứa các object: còn thread, class và buffer. Hãy đặt heap khoảng 60 tới 75% giới hạn, ví dụ `-XX:MaxRAMPercentage=60`. Không đặt thì JVM chỉ lấy 25%.
+
+Đọc kỹ hơn: [Kubernetes: Requests and limits](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#requests-and-limits), và [MaxRAMPercentage](https://docs.oracle.com/en/java/javase/25/docs/specs/man/java.html#advanced-garbage-collection-options-for-java) trong tài liệu lệnh `java`
+
+### Tắt pod mà không rơi request
+
+Mỗi lần lên bản mới, pod cũ bị tắt trong khi khách vẫn đang gọi. Kubernetes gửi tín hiệu `SIGTERM`. Spring Boot nhận tín hiệu, ngừng nhận request mới, làm nốt request đang dở rồi mới tắt. Cách tắt này gọi là **graceful shutdown**, có sẵn và đợi tối đa 30 giây.
+
+Vẫn còn một khoảng hở: các máy khác chưa kịp biết pod này sắp tắt, nên tiếp tục gửi request tới. Cách sửa là cho pod đợi vài giây trước khi nhận `SIGTERM`:
+
+<include cwd lang="yaml">projects/senior-exercises/k8s/menu/deployment.yaml#stop</include>
+
+- `preStop`: việc chạy trước `SIGTERM`. `sleep` 5 giây là chỉ đợi, ứng dụng vẫn phục vụ.
+- `terminationGracePeriodSeconds`: hạn cho cả quá trình. Quá hạn thì pod bị tắt cứng bằng `SIGKILL`. Nó phải lớn hơn 5 giây đợi cộng 30 giây của Spring, nên ở đây là 40.
+
+Đọc kỹ hơn: [Spring Boot: Kubernetes Container Lifecycle](https://docs.spring.io/spring-boot/how-to/deployment/cloud.html#howto.deployment.cloud.kubernetes.container-lifecycle)
 
 ## Cơ chế hoạt động
 
-<Uml kind="sequence" title="Tắt một pod" caption="Hai việc chạy song song: báo cho các máy khác, và tắt ứng dụng. Pod phải đợi tin tới nơi rồi mới tắt." code={`
+Đây là lúc một pod của `cafe-menu` bị tắt, từ trên xuống dưới:
+
+<Uml kind="sequence" title="Tắt một pod của cafe-menu" caption="Hai việc chạy song song: báo cho các máy khác, và tắt ứng dụng. Pod phải đợi tin tới nơi rồi mới tắt." code={`
 control k "Kubernetes"
 control n "Các máy khác"
 participant p "Pod"
@@ -50,43 +117,62 @@ p --> n : vẫn trả lời
 k -> p : SIGTERM
 p ->> p : không nhận thêm, làm nốt việc
 p --> k : đã tắt
-note k,p : quá 35 giây thì SIGKILL
+note k,p : quá 40 giây thì SIGKILL
 `} />
 
 Không có `preStop` thì ứng dụng tắt trước khi các máy khác biết tin. Request tới lúc đó bị từ chối. Đây là lý do "cứ triển khai là có vài lỗi 502".
 
 ## Giải thích code
 
-Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project).
+Code của phần này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project). So với `cafe-menu`, nó có thêm startup probe, vì ứng dụng chạy migration lúc khởi động:
 
 <include cwd lang="yaml">projects/senior-delivery-platform/k8s/order-service.yaml#probes</include>
 
-Ba con số phải khớp nhau: `preStop` 5 giây, cộng 20 giây Spring đợi request đang chạy, phải nhỏ hơn `terminationGracePeriodSeconds` 35 giây.
+- `port: http` là tên của cổng, khai báo trong phần `ports`.
+- Startup probe hỏi mỗi 2 giây, tối đa 60 lần: migration có hai phút để chạy.
+- Dự án đặt Spring đợi request đang chạy 20 giây. Vậy 5 giây `preStop` cộng 20 giây nhỏ hơn `terminationGracePeriodSeconds` là 35 giây.
 
-<include cwd lang="yaml">projects/senior-delivery-platform/k8s/order-service.yaml#resources</include>
-
-Kubernetes thường chỉ cảnh báo khi gặp một trường viết sai tên, rồi bỏ qua nó. Bạn tưởng có `preStop` mà thật ra không có. Test đọc manifest sẽ bắt được:
+Viết sai tên một trường thì sao? `kubectl apply` từ chối file. Nhưng API của Kubernetes mặc định chỉ **cảnh báo** rồi bỏ trường đó, nên một công cụ triển khai khác có thể để lọt. Bạn tưởng có `preStop` mà thật ra không có. Test đọc manifest bắt được lỗi này trước khi triển khai:
 
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/ManifestTest.java#typo</include>
 
+`YAML.unmarshal` đổi một đoạn YAML thành object Java. Thư viện fabric8 giữ lại các trường nó không biết, và `collectUnknown` gom chúng. Test thứ hai kiểm tra các con số vừa nói, cho từng Deployment:
+
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/ManifestTest.java#deployment</include>
 
-Các file trong `k8s/` còn có:
+`getMaxUnavailable` là số pod được phép thiếu khi thay phiên bản. [Bài 8](/docs/spring-boot/senior/zero-downtime) giải thích nó.
 
-- **SecurityContext:** không chạy bằng root, không leo quyền, hệ thống file chỉ đọc.
-- **NetworkPolicy:** mặc định không ai gọi được ai, rồi mở từng đường. Chặn cả chiều ra thì nhớ mở DNS.
-- **PodDisruptionBudget:** bảo trì máy thì mỗi lần chỉ một pod được rời đi.
+Đọc kỹ hơn: [Kubernetes: Server side field validation](https://kubernetes.io/docs/concepts/overview/working-with-objects/#server-side-field-validation)
 
 <Callout title="Nhiều pod thì nhiều kết nối">
-Mặc định mỗi pod mở tối đa 10 kết nối tới PostgreSQL. Tự động mở rộng lên 30 pod là 300 kết nối, trong khi mặc định database cho 100. Đặt `maxReplicas` theo database, không theo ước mơ. Các service chung một máy chủ database thì phải **cộng lại**, kể cả pod thêm ra trong lúc triển khai. Dự án đặt `DB_POOL` cho từng service, và tổng lớn nhất là 90.
+Mặc định mỗi pod mở tối đa 10 kết nối tới PostgreSQL. 30 pod là 300 kết nối, trong khi mặc định database cho 100. Hãy đặt số pod tối đa theo database. Các service chung một máy chủ database thì phải **cộng lại**, kể cả pod thêm ra trong lúc triển khai. Dự án đặt `DB_POOL` cho từng service, và tổng lớn nhất là 90.
 </Callout>
 
-Hai chỗ dễ sai trong manifest, đều có test:
+<Advanced title="HorizontalPodAutoscaler và replicas">
+**HorizontalPodAutoscaler** (HPA) tự tăng, giảm số pod theo tải, trong khoảng `minReplicas` tới `maxReplicas`. Manifest có cả `replicas` lẫn HPA thì mỗi lần `kubectl apply` kéo số pod về con số trong file, ngay giữa giờ cao điểm. Đã có HPA thì bỏ `replicas`.
 
-- **`replicas` và HorizontalPodAutoscaler.** Có cả hai thì mỗi lần `kubectl apply` kéo số pod về con số trong file, ngay giữa giờ cao điểm. Đã có HPA thì bỏ `replicas`.
-- **Headless Service.** Client gRPC cần thấy từng pod để chia đều lời gọi. Client HTTP thì nhớ địa chỉ của pod một lúc và gọi tiếp vào pod đã tắt. Vì vậy `dispatch-service` có hai Service.
+Đọc kỹ hơn: [Kubernetes: Migrating Deployments to horizontal autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#migrating-deployments-and-statefulsets-to-horizontal-autoscaling)
+</Advanced>
+
+<Advanced title="Headless Service cho gRPC">
+Service thường có một địa chỉ duy nhất. Client gRPC mở một kết nối rồi dùng mãi, nên mọi lời gọi dồn vào một pod. **Headless Service** (`clusterIP: None`) trả về địa chỉ của từng pod, để client tự chia đều:
 
 <include cwd lang="yaml">projects/senior-delivery-platform/k8s/dispatch-service.yaml#headless</include>
+
+Client HTTP thì ngược lại: nó nhớ địa chỉ của pod một lúc và gọi tiếp vào pod đã tắt. Vì vậy `dispatch-service` có hai Service, một cho HTTP và một cho gRPC.
+
+Đọc kỹ hơn: [Kubernetes: Headless Services](https://kubernetes.io/docs/concepts/services-networking/service/#headless-services)
+</Advanced>
+
+<Advanced title="Quyền và mạng của pod">
+Các file trong `k8s/` của dự án còn có:
+
+- **SecurityContext:** không chạy bằng root, không leo quyền, hệ thống file chỉ đọc.
+- **NetworkPolicy:** Kubernetes mặc định cho mọi pod gọi nhau. Dự án chặn hết chiều vào, rồi mở từng đường. Chặn cả chiều ra thì nhớ mở DNS.
+- **PodDisruptionBudget:** bảo trì máy thì mỗi lần chỉ một pod được rời đi.
+
+Đọc kỹ hơn: [Security Context](https://kubernetes.io/docs/tasks/configure-pod-container/security-context/), [Network Policies: Default policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/#default-policies) và [Pod disruption budgets](https://kubernetes.io/docs/concepts/workloads/pods/disruptions/#pod-disruption-budgets)
+</Advanced>
 
 ## Thực hành
 
@@ -97,13 +183,33 @@ Hai chỗ dễ sai trong manifest, đều có test:
 
 Tìm tám vấn đề và sửa.
 
+Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở thư mục đó. `k8s/after.yaml` là lời giải: chép nội dung của `k8s/before.yaml` đè lên nó, rồi sửa trong `after.yaml`. Không cần có Kubernetes, test đọc file đó và in ra tên các vấn đề còn lại:
+
+```bash
+mvn test -pl lessons -am -Dtest=ManifestTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 <Hint title="Gợi ý 1">Đi theo ba lúc: khởi động, đang chạy, tắt.</Hint>
 <Hint title="Gợi ý 2">Triển khai lại đúng file này vào tuần sau có chắc chạy đúng bản hôm nay không?</Hint>
+<Hint title="Gợi ý 3">Ai đọc được mật khẩu trong file này? Và ứng dụng đang chạy bằng tài khoản nào? `runAsNonRoot: true` trong `securityContext` cấm chạy bằng root.</Hint>
 <Solution>
 <include cwd lang="yaml">projects/senior-exercises/k8s/after.yaml</include>
 
-<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/ManifestTest.java#manifests</include>
-
 Nặng nhất là liveness trỏ vào `/actuator/health`. Đường dẫn đó kiểm tra cả database, nên database chậm là cả hệ thống khởi động lại.
+
+| Vấn đề | Cách sửa |
+|---|---|
+| Chỉ một pod | `replicas: 2`, và luôn có pod mới sẵn sàng trước khi pod cũ đi |
+| Image `latest` đổi nội dung theo ngày | Ghi đúng phiên bản |
+| Mật khẩu nằm trong file | Secret gắn vào thư mục `/etc/secrets`. `configtree:` bảo Spring Boot đọc mỗi file ở đó thành một cấu hình |
+| Không có readiness probe | Thêm, để pod chưa sẵn sàng không nhận request |
+| Liveness kiểm tra cả database | `/actuator/health/liveness` |
+| Giới hạn CPU | Bỏ, chỉ giữ `requests` |
+| Tắt ngay | `preStop` 5 giây |
+| Có thể chạy bằng root | `runAsNonRoot: true` |
+
+Test kiểm tra đúng tám điều này:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/ManifestTest.java#manifests</include>
 </Solution>
 </Exercise>
