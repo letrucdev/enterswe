@@ -5,76 +5,144 @@ description: "Phân quyền trong Spring Boot: đúng role chưa đủ, phần l
 icon: UserCheck
 ---
 
+Authorization là quyết định người đã đăng nhập được làm gì. Học xong bài này, bạn chặn được theo vai trò, và chặn được người này xem hay sửa dữ liệu của người kia.
+
 ## Lý thuyết
 
-| Kiểu | Câu hỏi | Ví dụ |
-|---|---|---|
-| Theo vai trò (RBAC) | Người này là ai trong tổ chức? | Quản lý được xóa đánh giá |
-| Theo quyền sở hữu | Dữ liệu này có phải của họ không? | Khách chỉ sửa đánh giá của mình |
+### Kiểm tra vai trò ngay trên method
 
-Một ứng dụng thật cần cả hai. Lỗi phổ biến nhất là chỉ kiểm tra vai trò: khách A đăng nhập đúng, có vai trò khách, rồi đổi số trong `/gift-cards/7` thành `/gift-cards/8` và xem được thẻ của khách B. OWASP xếp nhóm lỗi này, broken access control, ở vị trí số một trong Top 10:2025.
+Ở [bài 2](/docs/spring-boot/junior/spring-security) bạn chặn theo đường dẫn. **Method security** chặn ngay ở method, nên gọi từ đâu cũng bị kiểm tra. Quán có hai method:
 
-## Cơ chế hoạt động
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoard.java#rules</include>
 
-Kiểm tra vai trò không cần dữ liệu, nên làm được ngay ở filter hoặc ở đầu method. Kiểm tra sở hữu thì phải biết dữ liệu của ai, nên cần tra database. Có hai chỗ để làm:
+`@PreAuthorize` chứa một biểu thức, được tính **trước** khi method chạy. Sai thì method không chạy. `hasRole('MANAGER')` là người gọi có vai trò quản lý. Chia quyền theo vai trò như vậy gọi là **RBAC** (role-based access control). Dòng thứ hai giải thích ở mục sau.
 
-<Uml kind="flow" title="Hai chỗ kiểm tra chủ sở hữu" caption="Cách bên phải khó quên hơn, vì không có dữ liệu nào được đọc ra trước khi kiểm tra." code={`
-dir TB
-start s
-decision how "Kiểm tra ở đâu?"
-action pre "Trước method: @PreAuthorize gọi bean kiểm tra"
-action q "Trong truy vấn: WHERE code = ? AND owner = ?"
-action deny "403 Forbidden"
-action none "Không có dòng nào: 404"
-s -> how
-how -> pre : theo hành động
-how -> q : theo dữ liệu
-pre -> deny : không phải chủ
-q -> none : không phải chủ
-`} />
+Một đoạn chạy thử, đăng nhập giả là `an`, một pha chế:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoardDemo.java#main</include>
+
+```text title="Kết quả"
+Access Denied
+Tiền tip của an
+Access Denied
+```
+
+- `@EnableMethodSecurity` trên class `PriceBoardDemo` bật method security. Thiếu nó thì `@PreAuthorize` không có tác dụng, và không có cảnh báo nào.
+- `TestingAuthenticationToken` là người đăng nhập giả: tên, mật khẩu (bỏ trống), quyền. `SecurityContextHolder` giữ người đang gọi.
+- `attempt` là hàm của ví dụ: in kết quả, hoặc in thông báo của `AccessDeniedException`. Trong web, lỗi này thành 403.
+
+Đọc kỹ hơn: [Spring Security: Method Security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html) và [@PreAuthorize](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#use-preauthorize)
+
+### Kiểm tra chủ sở hữu
+
+Đúng vai trò chưa đủ. Khách A đăng nhập đúng, đổi số trong `/gift-cards/7` thành `/gift-cards/8` và xem được thẻ của khách B. Bạn phải hỏi thêm: **dữ liệu này có phải của họ không**? OWASP xếp nhóm lỗi này, broken access control, số một trong Top 10:2025.
+
+Trong biểu thức `#owner == authentication.name`:
+
+- `#owner` là giá trị của tham số `owner`.
+- `authentication` là người đang gọi, `name` là tên của họ.
+
+Nên `an` đọc được tip của mình, không đọc được của `binh`.
+
+Khi chủ sở hữu nằm trong database, biểu thức gọi một bean bằng `@tênBean`, ví dụ `@reviewAccess.isAuthor(#id, authentication)`.
+
+Đọc kỹ hơn: [OWASP: A01 Broken Access Control](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/#description) và [Spring Security: Using Method Parameters](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#using_method_parameters)
+
+### Lọc theo chủ trong truy vấn
+
+Khi **đọc** dữ liệu, cách khó quên hơn là đưa chủ sở hữu vào câu truy vấn. Bạn đã viết repository theo tên method:
+
+```java
+Optional<Reservation> findByIdAndGuest(Long id, String guest);
+```
+
+Spring Data sinh `WHERE id = ? AND guest = ?`. Đơn của người khác và đơn không tồn tại đều cho `Optional` rỗng, và controller trả 404. Trong controller, `Authentication user` là một tham số Spring tự đưa vào, `user.getName()` là tên để lọc.
+
+Trả 403 cho dữ liệu của người khác là đã nói với họ rằng dữ liệu đó có thật. Khi mã là số tăng dần, họ đếm được bạn có bao nhiêu khách. Vì thế nên trả 404.
 
 | | `@PreAuthorize` | Điều kiện trong truy vấn |
 |---|---|---|
-| Hợp với | Hành động có tên: sửa, xóa, duyệt | Đọc một dòng, đọc danh sách |
-| Trả lời khi không được phép | 403 | 404, không lộ dữ liệu có tồn tại hay không |
-| Với danh sách | Không dùng được | Lọc ngay trong SQL |
+| Hợp với | Hành động: sửa, xóa, duyệt | Đọc một dòng, đọc danh sách |
+| Khi không được phép | 403 | 404 |
+| Với danh sách | Không lọc được bằng điều kiện này | Lọc ngay trong SQL |
 
-Trả 403 cho dữ liệu của người khác là đã nói với họ rằng dữ liệu đó có thật. Khi mã là số tăng dần, người ta đếm được bạn có bao nhiêu khách. Vì thế nên trả 404.
+Đọc kỹ hơn: [Spring Data JPA: Query Creation](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.query-creation) và [RFC 9110: 404 Not Found](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5)
+
+## Cơ chế hoạt động
+
+Bạn gọi `board.readTips("binh")`, nhưng `board` thật ra là một **proxy**: object Spring đặt trước object thật, như với `@Transactional`.
+
+<Uml kind="sequence" title="board.readTips(&quot;binh&quot;) khi an đăng nhập" caption="Proxy tính biểu thức trước. Sai thì method thật không được gọi." code={`
+actor app "PriceBoardDemo"
+boundary proxy "Proxy"
+control ctx "SecurityContext"
+entity board "PriceBoard"
+app -> proxy : readTips("binh")
+proxy -> ctx : ai đang gọi?
+ctx --> proxy : an
+note proxy : "binh" khác "an"
+proxy --> app : AccessDeniedException
+`} />
+
+Vì vậy gọi `this.changePrices()` từ trong cùng class thì **không được kiểm tra**: lời gọi không đi qua proxy.
+
+Đọc kỹ hơn: [Spring Framework: Understanding AOP Proxies](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html#aop-understanding-aop-proxies)
 
 ## Giải thích code
 
+Đánh giá của khách: chỉ tác giả được sửa lời. Quản lý xóa được, nhưng không sửa được lời của khách.
+
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/review/ReviewService.java#rules</include>
 
-- `@PreAuthorize` cũng chạy qua proxy, nên có đúng nhược điểm của `@Transactional`: gọi `this.delete()` trong cùng class thì **không được kiểm tra**.
-- Cần `@EnableMethodSecurity`. Quên bật thì annotation nằm đó mà không có tác dụng, và không có cảnh báo nào.
-- `#id` là tham số của method, `@reviewAccess` là một bean:
+`or` là "một trong hai đúng". `reviewAccess` là bean này, tra database xem người gọi có phải tác giả:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/review/ReviewAccess.java</include>
 
-Quản lý xóa được nhưng không sửa được lời của khách. Test nói rõ cả điều được phép và điều bị cấm:
+`@EnableMethodSecurity` của ứng dụng nằm trong class `MethodSecurity` cùng package. Test nói rõ cả điều được phép và điều bị cấm. `@WithMockUser("an")` đặt sẵn người dùng `an` vào `SecurityContext`, nên test được service mà không cần đăng nhập.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/review/ReviewServiceIT.java#rules</include>
 
-`@WithMockUser` đặt sẵn một người dùng vào `SecurityContext`, nhờ đó test được service mà không cần đăng nhập.
-
 ## Thực hành
+
+<Exercise title="Khởi động: đổi vai">
+Tải [bộ bài tập](/downloads/junior-exercises.zip), mở package `examples.authzbasics` và chạy `PriceBoardDemo`.
+
+1. Đổi `"ROLE_BARISTA"` thành `"ROLE_MANAGER"`. Đoán ba dòng in ra rồi chạy.
+2. Sửa `PriceBoard` để quản lý đọc được tip của mọi người, người khác chỉ đọc của mình. Xong thì hoàn tác cả hai.
+
+<Solution>
+Bước 1: `Đã đổi bảng giá`, `Tiền tip của an`, `Access Denied`. Vai trò quản lý không tự mở dữ liệu của người khác.
+
+Bước 2: `@PreAuthorize("hasRole('MANAGER') or #owner == authentication.name")`. Dòng cuối thành `Tiền tip của binh`.
+</Solution>
+</Exercise>
 
 <Exercise title="Thẻ quà tặng">
 Viết `GiftCardService` trên bảng `gift_card`:
 
+- `Optional<GiftCard> find(String code, Authentication user)` và `List<GiftCard> list(Authentication user)`.
 - Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ.
 - Thu ngân (vai trò `CASHIER`) thấy mọi thẻ.
 - Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**.
 - Chưa đăng nhập thì không gọi được gì.
 
+Trong `src/main/java/com/example/cafe/giftcard`, xóa `GiftCardService.java` (lời giải), giữ entity và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy:
+
+```bash
+mvn verify -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GiftCardServiceIT
+```
+
 <Hint title="Gợi ý 1">Khách và thu ngân cần hai câu truy vấn khác nhau. Đừng đọc hết rồi lọc bằng Java.</Hint>
-<Hint title="Gợi ý 2">`@PreAuthorize` đặt trên class áp dụng cho mọi method của nó.</Hint>
+<Hint title="Gợi ý 2: chưa đăng nhập">`@PreAuthorize("isAuthenticated()")` đặt trên class áp dụng cho mọi method của nó.</Hint>
+<Hint title="Gợi ý 3: đọc vai trò">`user.getAuthorities()` là danh sách quyền, `getAuthority()` cho tên như `ROLE_CASHIER`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/giftcard/GiftCardService.java</include>
 
 - `find` trả `Optional` rỗng cho cả hai trường hợp, nên controller chỉ có một nhánh 404.
-- Việc chọn phạm vi nằm ở một method `seesEverything`. Khi thêm vai trò mới thì chỉ sửa một chỗ.
+- Việc chọn phạm vi nằm ở một method `seesEverything`. Thêm vai trò mới thì chỉ sửa một chỗ.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/giftcard/GiftCardServiceIT.java</include>
+
+Đọc kỹ hơn: [Spring Security: Annotations at the Class Level](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#class-or-interface-annotations)
 </Solution>
 </Exercise>

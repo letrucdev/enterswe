@@ -5,82 +5,162 @@ description: "JPA nâng cao: tránh lost update khi hai người sửa cùng m�
 icon: GitMerge
 ---
 
+Học xong bài này, bạn giữ được dữ liệu đúng khi hai người cùng sửa một dòng, đọc đúng những cột cần, và ghép được bộ lọc nhiều phần tùy chọn.
+
 ## Lý thuyết
 
-**Lost update** là khi hai người cùng đọc một dòng, cùng sửa, rồi người ghi sau đè mất phần của người ghi trước mà không ai hay biết.
+### Lost update
+
+Hai pha chế cùng lấy sữa trong kho. Kho ghi 10 hộp:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/LostUpdate.java#main</include>
+
+```text title="Kết quả"
+Còn 5
+```
+
+Đáng lẽ còn 2. **Lost update** là vậy: hai bên cùng đọc, cùng sửa, người ghi sau đè mất phần của người ghi trước mà không ai hay.
 
 | Cách chống | Ý tưởng | Hợp khi |
 |---|---|---|
-| Pessimistic lock | Khóa dòng ngay lúc đọc, người khác phải đợi | Hay va chạm. Đã học ở dự án Fresher |
+| Pessimistic lock | Khóa dòng ngay lúc đọc, người khác phải đợi | Hay va chạm. Đã gặp ở dự án Fresher |
 | Optimistic lock | Không khóa. Lúc ghi mới kiểm tra dòng có bị ai đổi chưa | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
 | Một câu `UPDATE` có điều kiện | `SET grams = grams - 300 WHERE grams >= 300` | Phép tính đủ đơn giản để viết trong SQL |
 
-**Projection** là đọc thẳng vài cột vào một record, không tạo entity. Dùng cho màn hình chỉ xem.
+Đọc kỹ hơn: [Hibernate: Optimistic locking](https://docs.hibernate.org/orm/current/userguide/html_single/#locking-optimistic)
 
-**Specification** là một điều kiện `WHERE` viết thành object, ghép được với nhau. Dùng khi bộ lọc có nhiều phần tùy chọn.
+### Version
+
+Optimistic lock thêm cho mỗi dòng một số **version**: mỗi lần lưu tăng 1, và chỉ lưu được khi version vẫn bằng số bạn đã đọc.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/VersionCheck.java#save</include>
+
+```text title="Kết quả"
+true
+false
+Còn 7
+```
+
+`milk` và `version` của `row` đóng vai dòng trong database. Bình bị từ chối thay vì đè mất phần của An.
+
+Với JPA, bạn không viết `if` này. Chỉ cần đánh dấu một trường bằng `@Version`. `take` là method trừ số gram hạt:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#version</include>
+
+Đọc kỹ hơn: [Hibernate: Dedicated version number](https://docs.hibernate.org/orm/current/userguide/html_single/#locking-optimistic-version-number)
+
+### Specification
+
+Màn hình tìm lô hạt có nhiều ô, ô nào cũng có thể bỏ trống. **Specification** là một điều kiện `WHERE` viết thành object, ghép được với nhau:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/LotSpecs.java#specs</include>
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/jpabasics/LotSpecsIT.java#use</include>
+
+Với ba lô (Cầu Đất 1000 g, Cầu Đất 200 g, Buôn Hồ 900 g), kết quả chỉ có lô Cầu Đất 1000 g. SQL có `where origin=? and grams>=?`.
+
+- Lambda nhận ba tham số: `lot` là dòng đang xét, `query` là câu truy vấn, `cb` (criteria builder) tạo phép so sánh.
+- `lot.get("origin")` là trường `origin`. `cb.equal` là `=`, `greaterThanOrEqualTo` là `>=`, còn có `lessThanOrEqualTo` là `<=`.
+- `cb.like` với `%chữ%` tìm chuỗi con, `cb.lower` đổi về chữ thường, ví dụ `cb.like(cb.lower(lot.get("origin")), "%đất%")`.
+- `and` ghép hai điều kiện. `Specification.allOf(a, b, c)` ghép nhiều hơn. `Specification.unrestricted()` là không lọc gì.
+
+Repository phải kế thừa thêm `JpaSpecificationExecutor<BeanLot>` thì `findAll` mới nhận điều kiện.
+
+Đọc kỹ hơn: [Spring Data JPA: Specifications](https://docs.spring.io/spring-data/jpa/reference/jpa/specifications.html)
+
+### Projection
+
+**Projection** là đọc thẳng vài giá trị vào một record, không tạo entity. Dùng cho màn hình chỉ xem.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLotRepository.java</include>
+
+`LotSummary` là record `(origin, lots, grams)`. `select new ...` gọi constructor của nó với tên class đầy đủ. `group by` gộp các lô cùng nơi trồng: hai lô Cầu Đất 1000 g và 500 g thành `LotSummary[origin=Cầu Đất, lots=2, grams=1500]`.
+
+Đọc kỹ hơn: [Spring Data JPA: Projections, JPQL Queries](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html#_jpql_queries)
 
 ## Cơ chế hoạt động
 
-Trường có `@Version` khiến Hibernate thêm số phiên bản vào điều kiện của câu `UPDATE`:
+Trường `@Version` khiến Hibernate thêm version vào câu lệnh: `update bean_lot set grams=?,origin=?,version=? where id=? and version=?`.
 
-<Uml kind="sequence" title="Optimistic locking" caption="Người ghi sau không tìm thấy phiên bản mình đã đọc, nên biết là có người đã sửa." code={`
+<Uml kind="sequence" title="Optimistic locking với BeanLot" caption="Người ghi sau không tìm thấy version mình đã đọc, nên biết đã có người sửa." code={`
 control a "Transaction A"
 control b "Transaction B"
 db pg "bean_lot"
-a -> pg : SELECT, version = 3
-pg --> a : 1000 g
-b -> pg : SELECT, version = 3
-pg --> b : 1000 g
-a -> pg : UPDATE ... SET version = 4 WHERE version = 3
-pg --> a : 1 dòng
-b -> pg : UPDATE ... SET version = 4 WHERE version = 3
+a -> pg : SELECT
+pg --> a : 1000 g, version 0
+b -> pg : SELECT
+pg --> b : 1000 g, version 0
+a -> pg : UPDATE còn 700 WHERE version = 0
+pg --> a : 1 dòng, version thành 1
+b -> pg : UPDATE còn 500 WHERE version = 0
 pg --> b : 0 dòng
 b ->> b : ObjectOptimisticLockingFailureException
 `} />
 
-Không có bên nào phải đợi. Đổi lại, bên thua phải làm lại: hoặc máy tự thử lại, hoặc báo cho người dùng.
+Không bên nào phải đợi. Đổi lại, bên thua phải làm lại: máy tự thử lại, hoặc báo cho người dùng.
 
 ## Giải thích code
 
-<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#version</include>
-
-Không có dòng nào so sánh `version`. Hibernate lo việc đó:
+Test này giữ hai bản `first`, `second` của cùng một lô rồi lưu lần lượt. Bản sau bị từ chối, lô còn 700 g:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/lot/BeanLotIT.java#stale</include>
 
-Khi phép tính vẫn đúng trên dữ liệu mới, máy tự thử lại được:
+Lấy hạt đi rang thì phép trừ vẫn đúng trên dữ liệu mới, nên máy tự thử lại được:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/RoastingService.java#roast</include>
 
-`@Retryable` nằm **ngoài** `@Transactional`, nên mỗi lần thử là một transaction mới và đọc lại từ đầu. Tài liệu của Spring Framework nêu rõ thứ tự này. `jitter` thêm một khoảng chờ ngẫu nhiên để hai bên không va nhau lần nữa.
+- `@Retryable` chạy lại method khi có lỗi trong `includes`. `maxRetries` là số lần thử thêm, `delay` là số mili giây chờ. `jitter` cộng trừ ngẫu nhiên vào thời gian chờ để hai bên không va nhau lần nữa.
+- Cần `@EnableResilientMethods`, project đã bật trong `BackgroundConfig`.
+- Retry nằm **ngoài** transaction, nên mỗi lần thử là một transaction mới và đọc lại từ đầu.
 
-### Projection
+Đọc kỹ hơn: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable) và [@Retryable với @Transactional](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable-combining-transactional)
 
-<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLotRepository.java</include>
-
-### Ghi hàng loạt
-
-`saveAll` với 50 entity mặc định vẫn gửi 50 câu `INSERT` riêng. Muốn gộp cần hai điều:
+<Advanced title="Ghi hàng loạt">
+`saveAll` với 50 entity mặc định vẫn gửi 50 câu `INSERT` riêng. Muốn gộp (batch) cần hai điều:
 
 1. `hibernate.jdbc.batch_size: 50` trong cấu hình.
-2. Khóa chính lấy từ **sequence**, không phải `IDENTITY`. Với `IDENTITY`, Hibernate phải chèn từng dòng mới biết `id`, nên không gộp được.
+2. Khóa chính lấy từ **sequence** (bộ đếm của database), không phải `IDENTITY`. Với `IDENTITY`, Hibernate tắt việc gộp `INSERT`.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#id</include>
+
+Test đếm số lần chuẩn bị câu lệnh:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/lot/BeanLotIT.java#batch</include>
 
 `allocationSize` phải bằng `INCREMENT BY` của sequence trong migration. Lệch nhau thì hoặc trùng khóa, hoặc phí số.
 
+Đọc kỹ hơn: [Hibernate: Session batching](https://docs.hibernate.org/orm/current/userguide/html_single/#batch-session-batch)
+</Advanced>
+
 ## Thực hành
+
+<Exercise title="Khởi động: Bình thử lại">
+Tải [bộ bài tập](/downloads/junior-exercises.zip), mở `VersionCheck` trong package `examples.jpabasics`.
+
+Sửa `main` để khi Bình bị từ chối, Bình đọc lại `milk`, `version` rồi lưu lần nữa. Kết quả phải là `Còn 2`. Xong thì hoàn tác.
+
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/VersionRetry.java#retry</include>
+
+Điều quan trọng là **đọc lại** trước khi tính. Lưu lại số cũ `milk - 5` với version mới thì vẫn mất phần của An.
+</Solution>
+</Exercise>
 
 <Exercise title="Sửa giá trong menu">
 Hai quản lý cùng mở màn hình sửa giá. Người thứ nhất lưu 49.000. Năm phút sau người thứ hai lưu 39.000 mà không biết giá đã đổi.
 
-1. Viết `changePrice` để người thứ hai bị từ chối. Client gửi kèm phiên bản mà họ đã nhìn thấy.
-2. Viết `search` lọc theo từ khóa, giá thấp nhất, giá cao nhất. Phần nào không gửi thì bỏ qua. Tìm không phân biệt hoa thường.
+1. Viết `MenuService.changePrice(Long id, long newPrice, int seenVersion)` để người thứ hai bị từ chối bằng `ObjectOptimisticLockingFailureException`. `seenVersion` là version client đã thấy trên màn hình.
+2. Viết `List<MenuItem> search(MenuFilter filter)`, với record `MenuFilter(String keyword, Long minPrice, Long maxPrice)`. Phần nào `null` thì bỏ qua. Tìm tên không phân biệt hoa thường.
 
-<Hint title="Gợi ý 1: vì sao @Version chưa đủ">Transaction của người thứ hai đọc dòng sau khi người thứ nhất đã lưu, nên nó thấy phiên bản mới nhất. Phiên bản cũ chỉ có trên màn hình.</Hint>
-<Hint title="Gợi ý 2: điều kiện rỗng">`Specification.unrestricted()` là điều kiện không lọc gì.</Hint>
+Trong `src/main/java/com/example/cafe/menu`, xóa `MenuService.java` và `MenuFilter.java` (lời giải), giữ `MenuItem` và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy:
+
+```bash
+mvn verify -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=MenuServiceIT
+```
+
+<Hint title="Gợi ý 1: vì sao @Version chưa đủ">Transaction của người thứ hai đọc dòng sau khi người thứ nhất đã lưu, nên nó thấy version mới nhất. Version cũ chỉ có trên màn hình. So `item.getVersion()` với `seenVersion`.</Hint>
+<Hint title="Gợi ý 2: ném lỗi">`new ObjectOptimisticLockingFailureException(MenuItem.class, id)`.</Hint>
+<Hint title="Gợi ý 3: phần bỏ trống">Phần `null` thì trả `Specification.unrestricted()`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/menu/MenuService.java</include>
 
@@ -88,7 +168,7 @@ Hai quản lý cùng mở màn hình sửa giá. Người thứ nhất lưu 49.0
 
 - So `seenVersion` bắt trường hợp năm phút. `@Version` bắt trường hợp hai lệnh lưu cách nhau vài mili giây. Cần cả hai.
 - Ở đây **không** tự thử lại. Máy không biết 39.000 có còn đúng ý người dùng không, nên phải hỏi lại họ.
-- Viết ba điều kiện tùy chọn bằng tên method sẽ cần tám method. Specification chỉ cần ba.
+- `readOnly = true` báo method chỉ đọc. Viết ba điều kiện tùy chọn bằng tên method sẽ cần tám method, Specification chỉ cần ba.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/menu/MenuServiceIT.java</include>
 </Solution>
