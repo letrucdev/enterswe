@@ -1,112 +1,112 @@
 ---
-title: "Bài 2: Service boundary"
-seoTitle: "Chia microservice: bounded context và context map"
-description: "Chia microservice thế nào cho đúng: tìm bounded context bằng ngôn ngữ của người dùng, và dùng anticorruption layer để giữ boundary."
+title: "Lesson 2: Service boundaries"
+seoTitle: "Splitting microservices: bounded contexts and context maps"
+description: "How to split microservices in the right places: find bounded contexts in the words of users, and keep the boundaries with an anticorruption layer."
 icon: Split
 ---
 
-[Bài 1](/docs/spring-boot/senior/architecture) trả lời "có nên tách không". Học xong bài này, bạn trả lời được "tách ở chỗ nào", và giữ cho hệ thống bên ngoài không làm hỏng **boundary** đó, tức đường ngăn giữa các service.
+[Lesson 1](/docs/spring-boot/senior/architecture) answers "should you split at all". After this lesson, you can answer "where to split", and you can stop external systems from damaging that **boundary**, which is the line between services.
 
-## Lý thuyết
+## Theory
 
 ### Distributed monolith
 
-Quán tách ứng dụng thành ba service: `controller-service`, `validate-service` và `database-service`. Tuần sau, quán muốn thêm cột "ghi chú" cho đơn. Cả ba service phải sửa, và phải deploy cùng lúc.
+A cafe splits its application into three services: `controller-service`, `validate-service` and `database-service`. A week later, the cafe wants to add a "note" column to orders. All three services have to change, and they have to be deployed at the same time.
 
-Kết quả đó tên là **distributed monolith**: nhiều service nhưng dính chặt vào nhau như một khối. Bạn trả mọi chi phí của microservice mà không được lợi ích nào. Nguyên nhân là cắt sai chỗ.
+The name for this result is a **distributed monolith**: many services that are stuck together like one block. You pay all the costs of microservices and get none of the benefits. The cause is that the application was cut in the wrong places.
 
-Một cách thử trên giấy: lấy mười yêu cầu gần nhất của khách hàng, đếm số service phải sửa cho từng yêu cầu.
+One way to test this on paper: take the last ten change requests from your customers, and for each one, count the services that have to change.
 
-| Kết quả đếm | Nghĩa |
+| Result of the count | Meaning |
 |---|---|
-| Phần lớn là 1 | Boundary tốt |
-| Phần lớn là 3 | Nên gộp lại |
+| Mostly 1 | Good boundaries |
+| Mostly 3 | Merge them again |
 
-Đọc kỹ hơn: [Microsoft: From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices), danh sách tiêu chí kiểm tra ở cuối mục
+Read more: [Microsoft: From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices), the list of criteria to check at the end of the section
 
 ### Bounded context
 
-Hỏi ba người trong quán "đơn là gì", bạn nhận ba câu trả lời. Với quầy, đơn là số tiền và đã trả hay chưa. Với bếp, đơn là những món phải pha. Với kế toán, đơn là một dòng doanh thu.
+Ask three people at the cafe "what is an order", and you get three answers. For the counter, an order is an amount of money and whether it has been paid. For the kitchen, an order is the drinks to make. For the bookkeeper, an order is a line of revenue.
 
-Vùng mà một từ chỉ có **một** nghĩa gọi là **bounded context**. Quán có ba vùng, nên có ba class khác nhau:
+An area where a word has only **one** meaning is called a **bounded context**. The cafe has three such areas, so it has three different classes:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/threeorders/ThreeOrders.java#orders</include>
 
-Cùng một đơn số 12, mỗi nơi thấy một thứ:
+For the same order number 12, each area sees something different:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/threeorders/ThreeOrders.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Order[number=12, total=80000, paid=true]
 DrinksToMake[number=12, drinks=[Latte, Peach tea]]
 RevenueLine[day=2027-01-05, amount=80000]
 ```
 
-Bếp không biết giá tiền, nên đổi cách tính giá không đụng tới bếp. Nếu cả quán chung một class `Order`, nó chứa mọi thứ của mọi người, phình dần và ai cũng sợ sửa.
+The kitchen does not know the price, so a change to the way prices are calculated does not touch the kitchen. If the whole cafe shared one `Order` class, it would hold everything that everyone needs. It would keep growing, and everyone would be afraid to change it.
 
-Đọc kỹ hơn: [Martin Fowler: Bounded Context](https://martinfowler.com/bliki/BoundedContext.html)
+Read more: [Martin Fowler: Bounded Context](https://martinfowler.com/bliki/BoundedContext.html)
 
-### Tìm boundary ở đâu
+### Where to find the boundaries
 
-Mỗi service nên nằm trọn trong một bounded context. Ba dấu hiệu giúp bạn tìm ra chúng:
+Each service should be entirely inside one bounded context. Three signs help you to find the contexts:
 
-| Dấu hiệu | Ví dụ | Kết luận |
+| Sign | Example | Conclusion |
 |---|---|---|
-| Cùng một từ, hai nhóm người hiểu khác nhau | "Đơn" của quầy và của bếp | Hai context |
-| Hai phần đổi vì hai lý do, do hai người yêu cầu | Quản lý đổi giá, bếp trưởng đổi công thức | Hai context |
-| Dữ liệu phải đúng **cùng lúc** | Số dư thẻ và lần trừ tiền | Để chung một service |
+| Two groups of people understand the same word differently | The "order" of the counter and of the kitchen | Two contexts |
+| Two parts change for two reasons, at the request of two people | The manager changes prices, the head of the kitchen changes recipes | Two contexts |
+| Data has to be correct **at the same moment** | The balance of a card and a charge to it | Keep them in one service |
 
-Dữ liệu được phép lệch vài giây thì tách được. Doanh thu trong ngày tới chậm năm giây, không ai thiệt.
+Data that may differ for a few seconds can be split. When the revenue of the day arrives five seconds late, nobody is harmed.
 
-Hai cách cắt nên tránh: theo tầng kỹ thuật, như ba service ở đầu bài, và theo bảng dữ liệu, như một "service khách hàng" mà mọi service khác đều phải gọi.
+Avoid two ways of splitting: by technical layer, like the three services at the start of this lesson, and by database table, such as a "customer service" that every other service has to call.
 
-Đọc kỹ hơn: [Microsoft: Define bounded contexts](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis#define-bounded-contexts) về cùng một thứ có hai mô hình, và [From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices) về một service trong một context và dữ liệu phải đúng cùng lúc
+Read more: [Microsoft: Define bounded contexts](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis#define-bounded-contexts) about one thing that has two models, and [From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices) about a service inside one context and data that has to be correct at the same moment
 
 ### Anticorruption layer
 
-Nhà cung cấp hạt cà phê báo tình trạng hàng bằng mã: `A1` là còn, `X9` là hết. Nếu bạn dùng thẳng `"X9"` trong code, mọi class đều phải nhớ nghĩa của nó, và đổi nhà cung cấp là sửa khắp nơi.
+The supplier of the coffee beans reports the stock with codes: `A1` means in stock, `X9` means sold out. If you use `"X9"` directly in your code, every class has to remember what it means, and when you change suppliers, you have to change code everywhere.
 
-**Anticorruption layer** là lớp dịch đặt ngay ở cửa vào. Nó đổi ngôn ngữ của bên ngoài sang ngôn ngữ của bạn, một lần, ở một chỗ:
+An **anticorruption layer** is a translation layer placed right at the entrance. It turns the language of the outside into your language, once, in one place:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/supplier/SupplierTranslator.java#translate</include>
 
-```text title="Kết quả"
+```text title="Output"
 SOLD_OUT
 Exception in thread "main" java.lang.IllegalArgumentException: Unknown supplier code: B7
 ```
 
-`BeanStock` là enum của quán, chỉ có `IN_STOCK` và `SOLD_OUT`. Mã lạ thì báo lỗi ngay (`Unknown supplier code`). Nếu đoán là "còn hàng", số liệu sẽ sai mà không ai biết.
+`BeanStock` is an enum of the cafe, with only `IN_STOCK` and `SOLD_OUT`. An unknown code causes an error at once (`Unknown supplier code`). If the code guessed "in stock", the numbers would be wrong and nobody would know.
 
-Đọc kỹ hơn: [Microsoft: Anti-Corruption Layer pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer#solution)
+Read more: [Microsoft: Anti-Corruption Layer pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer#solution)
 
 ### Context map
 
-Khi có nhiều context, bạn cần một bức tranh cho biết ai nói chuyện với ai, và ai phải theo ai. Bức tranh đó là **context map**. Những quan hệ hay gặp:
+When there are several contexts, you need a picture that shows who talks to whom, and who has to follow whom. That picture is a **context map**. These relationships are common:
 
-| Quan hệ | Nghĩa | Ở quán |
+| Relationship | Meaning | At the cafe |
 |---|---|---|
-| Customer/Supplier | Bên dùng được quyền đề xuất, bên cung cấp có lắng nghe | Kế toán xin đội bán hàng thêm mã số thuế vào event `SaleClosed` |
-| Conformist | Bên dùng theo y nguyên mô hình của bên kia | Quán dùng đúng mẫu hóa đơn điện tử của cơ quan thuế |
-| Anticorruption Layer | Bên dùng dịch ngay tại cửa | Mã `X9` ở trên |
-| Open Host Service | Một API công khai cho nhiều bên | API thực đơn cho mọi ứng dụng đặt món |
-| Shared Kernel | Hai bên dùng chung một ít code, sửa phải hỏi nhau | Class `Money` |
-| Separate Ways | Không tích hợp | Lịch nghỉ của nhân viên và thực đơn |
+| Customer/Supplier | The side that uses the data may ask for changes, and the side that provides it listens | The bookkeeper asks the sales team to add the tax number to the `SaleClosed` event |
+| Conformist | The side that uses the data follows the model of the other side exactly | The cafe uses exactly the e-invoice format of the tax authority |
+| Anticorruption Layer | The side that uses the data translates it at the entrance | The code `X9` above |
+| Open Host Service | One public API for many users | The menu API for every ordering app |
+| Shared Kernel | Both sides share a little code, and have to agree before they change it | The `Money` class |
+| Separate Ways | No integration | The staff holiday schedule and the menu |
 
-Đọc kỹ hơn: [DDD Crew: Context Map Patterns](https://github.com/ddd-crew/context-mapping#context-map-patterns). Đây là nhóm cộng đồng về DDD, các định nghĩa trích từ sách của Eric Evans
+Read more: [DDD Crew: Context Map Patterns](https://github.com/ddd-crew/context-mapping#context-map-patterns). This is a community group about DDD, and the definitions are quoted from the book by Eric Evans
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là context map của quán. Mũi tên chỉ chiều dữ liệu đi:
+This is the context map of the cafe. The arrows show the direction in which data moves:
 
-<Uml kind="component" title="Context map của quán" caption="Hai hệ thống bên ngoài không đổi theo ý ta, nên cửa vào có lớp dịch." code={`
+<Uml kind="component" title="Context map of the cafe" caption="The two external systems do not change to suit us, so there is a translation layer at the entrance." code={`
 dir TB
-component till "Máy tính tiền cũ"
-component partner "Đối tác giao hàng"
-component acl1 "Lớp dịch"
-component acl2 "Lớp dịch"
-component sales "Bán hàng"
-component kitchen "Pha chế"
-component report "Báo cáo"
+component till "Old till"
+component partner "Delivery partner"
+component acl1 "Translation layer"
+component acl2 "Translation layer"
+component sales "Sales"
+component kitchen "Kitchen"
+component report "Reports"
 till -> acl1
 partner -> acl2
 acl1 -> sales
@@ -115,65 +115,65 @@ sales -> kitchen : OrderPlaced
 sales -> report : SaleClosed
 `} />
 
-Ba context bên trong nói với nhau bằng event của chính quán, nên không cần lớp dịch.
+The three contexts inside talk to each other with the events of the cafe itself, so they need no translation layer.
 
-## Giải thích code
+## Code explained
 
-Máy tính tiền mua năm 2009 gửi dữ liệu thế này. Khác ví dụ nhỏ, cả tên trường cũng khó hiểu, không chỉ giá trị:
+A till bought in 2009 sends data like this. Unlike in the small example, the field names are hard to understand too, not only the values:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillSale.java#foreign</include>
 
-`maHang` là mã món, `sl` là số lượng, `ngay` là ngày bán. `tt` là tình trạng: `"9"` nghĩa là hóa đơn đã hủy. Lớp dịch đổi nó thành `DrinkSold`, một record của quán gồm món, số ly và ngày:
+`maHang` is the drink code, `sl` is the quantity, `ngay` is the day of the sale. `tt` is the status: `"9"` means that the receipt was voided. The translation layer turns this data into `DrinkSold`, a record of the cafe with the drink, the number of cups and the day:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillTranslator.java#translate</include>
 
-- `DRINKS` là bảng tra: mã `CF02` là latte. Mã không có trong bảng thì ném `UnknownTillCodeException`.
-- Hóa đơn đã hủy trả về `Optional.empty()`, tức không có gì. Bên trong không cần biết khái niệm "hủy trên máy tính tiền".
-- `OldTillSale` và `OldTillTranslator` không phải `public`. Ngoài package này không ai dùng được chúng, nên các tên khó hiểu không lọt vào trong.
+- `DRINKS` is a lookup table: the code `CF02` is a latte. A code that is not in the table throws `UnknownTillCodeException`.
+- A voided receipt returns `Optional.empty()`, which means nothing. The rest of the application does not need to know that a receipt can be "voided on the till".
+- `OldTillSale` and `OldTillTranslator` are not `public`. Nothing outside this package can use them, so the unclear names do not get inside.
 
-Ba test kiểm tra mã được dịch đúng, hóa đơn đã hủy, và mã lạ. Chúng không cần Spring hay database:
+Three tests check a correct translation, a voided receipt and an unknown code. They need neither Spring nor a database:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/till/OldTillTranslatorTest.java#till</include>
 
-## Thực hành
+## Practice
 
-<Exercise title="Đối tác giao hàng">
-Đối tác báo tình trạng người giao tới lấy món. Mỗi message có `orderRef` dạng `CAFE-42`, status code (mã cho biết tình trạng), tên và số điện thoại người giao, và giờ dự kiến. Giờ là số giây kể từ đầu năm 1970, `Instant.ofEpochSecond` đổi nó thành thời điểm.
+<Exercise title="Delivery partner">
+The partner reports the status of the courier who comes to collect the drinks. Each message has an `orderRef` like `CAFE-42`, a status code, the name and phone number of the courier, and the expected time. The time is the number of seconds since the start of 1970, and `Instant.ofEpochSecond` turns it into a point in time.
 
-| Mã của họ | Nghĩa |
+| Their code | Meaning |
 |---|---|
-| 100 | Đang tìm người giao |
-| 200, 210 | Đang tới |
-| 300 | Đã tới quán |
-| 900, 910, 999 | Bỏ đơn vì ba lý do khác nhau |
+| 100 | Looking for a courier |
+| 200, 210 | On the way |
+| 300 | Arrived at the cafe |
+| 900, 910, 999 | Gave up the order, for three different reasons |
 
-Bếp chỉ cần biết: người giao đang tới, đã tới, hay bỏ đơn. Mã 100 thì trả về `Optional.empty()` ngay, không cần xem `orderRef`. Mã trong bảng là tất cả những gì bạn biết: gặp mã khác, hoặc `orderRef` không bắt đầu bằng `CAFE-`, thì ném `IllegalArgumentException`.
+The kitchen only needs to know whether the courier is on the way, has arrived, or has given up the order. For code 100, return `Optional.empty()` at once, without looking at `orderRef`. The codes in the table are all that you know: for any other code, or an `orderRef` that does not start with `CAFE-`, throw `IllegalArgumentException`.
 
-Hãy viết lớp dịch và test.
+Write the translation layer and its tests.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở thư mục `lessons/src/main/java/com/example/cafe/partner`:
+Download the [exercise project](/downloads/senior-exercises.zip) and open the folder `lessons/src/main/java/com/example/cafe/partner`:
 
-1. Giữ `PartnerPickup`: đó là message của đối tác. Giữ `PickupChanged`: đó là record của quán, để test có sẵn biên dịch được. Muốn tự thiết kế thì hãy phác ra giấy trước khi mở nó.
-2. Trong `PartnerTranslator`, xóa phần thân của `translate`, rồi tự viết lại. Project sẽ không biên dịch được cho tới khi `translate` trả về một giá trị.
-3. Viết test của bạn trong một class mới, cùng thư mục với `PartnerTranslatorTest`.
-4. Chạy test có sẵn, từ thư mục `senior-exercises`. Muốn chạy cả test của bạn thì thêm dấu phẩy và tên class sau `PartnerTranslatorTest`.
+1. Keep `PartnerPickup`: it is the message of the partner. Keep `PickupChanged`: it is the record of the cafe, so that the existing test compiles. If you want to design it yourself, draw it on paper before you open it.
+2. In `PartnerTranslator`, delete the body of `translate`, then write it again yourself. The project will not compile until `translate` returns a value.
+3. Write your tests in a new class, in the same folder as `PartnerTranslatorTest`.
+4. Run the existing test from the `senior-exercises` folder. To run your tests too, add a comma and the name of your class after `PartnerTranslatorTest`.
 
 ```bash
 mvn test -pl lessons -am "-Dtest=PartnerTranslatorTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-`-pl lessons` chỉ chọn module `lessons`, `-am` build thêm các module mà nó cần. Tùy chọn cuối để Maven không báo lỗi khi các module kia không có test trùng tên.
+`-pl lessons` selects only the `lessons` module, and `-am` also builds the modules that it needs. The last option stops Maven from reporting an error when those other modules have no test with a matching name.
 
-<Hint title="Gợi ý 1">Bắt đầu từ `PickupChanged`: với mỗi trường của nó, tìm xem message của họ có gì để điền vào.</Hint>
-<Hint title="Gợi ý 2">Bếp có cần số điện thoại người giao không? Không cần thì đừng cho vào.</Hint>
-<Hint title="Gợi ý 3">Mã 100 không phải tin mới với bếp. Hãy xem `OldTillTranslator` xử lý hóa đơn đã hủy.</Hint>
+<Hint title="Hint 1">Start from `PickupChanged`: for each of its fields, find what in their message can fill it.</Hint>
+<Hint title="Hint 2">Does the kitchen need the phone number of the courier? If not, leave it out.</Hint>
+<Hint title="Hint 3">Code 100 is not news to the kitchen. Look at how `OldTillTranslator` handles a voided receipt.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/partner/PartnerTranslator.java#translate</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/partner/PartnerTranslatorTest.java#partner</include>
 
-`@CsvSource` chạy test một lần cho mỗi cặp mã và trạng thái.
+`@CsvSource` runs the test once for each pair of code and state.
 
-Đổi đối tác thì chỉ viết lại một class. Dữ liệu cá nhân của người giao dừng ngay ở cửa.
+When you change partners, you only rewrite one class. The personal data of the courier stops at the entrance.
 </Solution>
 </Exercise>

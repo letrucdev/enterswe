@@ -17,7 +17,7 @@ Cần Node.js 22 trở lên và pnpm. Trạng thái và việc tiếp theo nằm
 
 ## Viết một bài blog
 
-Tạo `content/blog/<ten-bai>.mdx`, tên file là đường dẫn của bài:
+Viết tiếng Anh trong `content/blog/<ten-bai>.mdx`, tên file là đường dẫn của bài. Bản dịch tiếng Việt cùng tên nằm trong `content/translations/vi/blog`:
 
 ```mdx
 ---
@@ -43,7 +43,7 @@ description: Một câu có từ khóa người học hay tìm, 90 đến 160 k�
 
 ## Viết bài học
 
-Cách viết nằm trong `.claude/skills/write-lesson/SKILL.md`. Kiểm tra một bài hoặc cả thư mục, `--links` thử thêm mọi link ra ngoài:
+Bài viết bằng tiếng Anh trong `content/docs`, bản dịch tiếng Việt cùng đường dẫn trong `content/translations/vi/docs`. Cách viết nằm trong `.claude/skills/write-lesson/SKILL.md`, cách dịch trong `.claude/skills/translate-content/SKILL.md`. `pnpm translations status` liệt kê bản dịch thiếu và cũ. Kiểm tra một bài hoặc cả thư mục, `--links` thử thêm mọi link ra ngoài:
 
 ```bash
 pnpm lessons:check --links content/docs/spring-boot/fresher
@@ -53,7 +53,7 @@ Nhãn tên file và path trên ô code tự sinh từ `<include>`, không cần 
 
 ## Tin tức
 
-Mỗi ngày một file `content/news/<YYYY-MM-DD>.yaml`, tối đa bảy tin. Schema ở `src/lib/news.ts`, danh sách nguồn cho phép ở `src/lib/news-sources.ts`: sai một trong hai thì build báo lỗi. Cách chọn và viết tin nằm trong `.claude/skills/daily-news/SKILL.md`, lịch chạy hằng ngày cũng đọc file đó.
+Mỗi ngày một file tiếng Anh `content/news/<YYYY-MM-DD>.yaml`, tối đa bảy tin, và bản dịch tiếng Việt cùng tên trong `content/translations/vi/news`. Schema ở `src/lib/news.ts`, danh sách nguồn cho phép ở `src/lib/news-sources.ts`: sai một trong hai thì build báo lỗi. Cách chọn và viết tin nằm trong `.claude/skills/daily-news/SKILL.md`, lịch chạy hằng ngày cũng đọc file đó.
 
 ## Thêm một mảng
 

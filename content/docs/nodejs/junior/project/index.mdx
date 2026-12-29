@@ -1,101 +1,101 @@
 ---
-title: "Dự án: Đặt lịch khám"
-seoTitle: "Dự án NestJS cho Junior: API đặt lịch khám"
-description: "Dự án NestJS có source mẫu: API đặt lịch khám với JWT, ba role, dữ liệu riêng tư, lời nhắc tự động, Docker và CI."
+title: "Project: Clinic appointments"
+seoTitle: "NestJS project for juniors: clinic appointment API"
+description: "A NestJS project with sample source: a clinic appointment API with JWT, three roles, private data, automatic reminders, Docker and CI."
 icon: Stethoscope
 ---
 
-Bạn nhận một đặc tả đã duyệt và tự xây hệ thống theo nó. Dự án Fresher có một người dùng đáng tin. Dự án này có ba role, và ai cũng có thể thử xem dữ liệu của người khác.
+You get an approved specification and build the system from it yourself. The Fresher project has one trusted user. This project has three roles, and anyone may try to see the data of somebody else.
 
-## Bạn sẽ luyện
+## What you will practice
 
-| Phần của dự án | Bài học liên quan |
+| Part of the project | Related lesson |
 |---|---|
-| Đăng nhập, đổi token, phát hiện token bị lộ | [Bài 3](/docs/nodejs/junior/jwt) |
-| Lịch của người khác trả lời như không tồn tại | [Bài 4](/docs/nodejs/junior/authorization) |
-| Hai người đặt cùng một khung giờ | [Bài 6](/docs/nodejs/junior/concurrency) |
-| Lọc theo ngày của phòng khám, dùng được index | [Bài 7](/docs/nodejs/junior/queries) |
-| Gửi lời nhắc, thử lại, không gửi trùng | [Bài 8](/docs/nodejs/junior/external-services), [Bài 9](/docs/nodejs/junior/background-jobs) |
-| Test trên database thật, log, image, pipeline | [Bài 10](/docs/nodejs/junior/testing), [Bài 11](/docs/nodejs/junior/observability), [Bài 12](/docs/nodejs/junior/docker-ci) |
+| Login, token exchange, detecting a leaked token | [Lesson 3](/docs/nodejs/junior/jwt) |
+| The appointment of somebody else is answered as if it did not exist | [Lesson 4](/docs/nodejs/junior/authorization) |
+| Two people book the same time slot | [Lesson 6](/docs/nodejs/junior/concurrency) |
+| Filtering by the date at the clinic, in a way that can use an index | [Lesson 7](/docs/nodejs/junior/queries) |
+| Sending reminders, retrying, no duplicates | [Lesson 8](/docs/nodejs/junior/external-services), [Lesson 9](/docs/nodejs/junior/background-jobs) |
+| Tests on a real database, logs, image, pipeline | [Lesson 10](/docs/nodejs/junior/testing), [Lesson 11](/docs/nodejs/junior/observability), [Lesson 12](/docs/nodejs/junior/docker-ci) |
 
-## Đặc tả dùng chung với Spring Boot
+## Specification shared with Spring Boot
 
-Yêu cầu và API contract không phụ thuộc ngôn ngữ, nên hai mảng dùng chung các trang sau:
-
-<LinkGrid>
-  <LinkCell href="/docs/spring-boot/junior/project/spec" title="1. Đặc tả yêu cầu">Phạm vi, mười bốn quy tắc, chín use case, tiêu chí nghiệm thu.</LinkCell>
-  <LinkCell href="/docs/spring-boot/junior/project/user-flow" title="2. User flow">Đường đi của bệnh nhân, bác sĩ và vòng đời lịch khám.</LinkCell>
-  <LinkCell href="/docs/spring-boot/junior/project/database" title="3. Database">ERD, exclusion constraint và partial unique index.</LinkCell>
-  <LinkCell href="/docs/spring-boot/junior/project/sequences" title="4. Sequence">Đăng nhập, đặt lịch song song, nhắc lịch.</LinkCell>
-  <LinkCell href="/docs/spring-boot/junior/project/api" title="5. API contract">Đường dẫn, quyền, mã lỗi, OpenAPI.</LinkCell>
-</LinkGrid>
-
-Khi đọc các trang đó, nhớ bốn điểm khác ở bản Node.js:
-
-- **Phiên đăng nhập nằm ở hai bảng.** `login_session` giữ phiên, `refresh_token` giữ từng token. Thư viện cần cả token đã dùng để nhận ra lần dùng thứ hai.
-- **401 và 403 có thân** dạng Problem Details, như mọi lỗi khác.
-- **Lỗi ở tham số trên URL** cũng có `code` và `errors`.
-- **Gọi sai phương thức HTTP** nhận 404, không phải 405.
-
-## Riêng cho Node.js
+The requirements and the API contract do not depend on the language, so both tracks share these pages:
 
 <LinkGrid>
-  <LinkCell href="/docs/nodejs/junior/project/plan" title="6. Kế hoạch">Công nghệ, chín quyết định và điều chưa giải quyết.</LinkCell>
-  <LinkCell href="/docs/nodejs/junior/project/tasks" title="7. Task">Mười tám việc theo thứ tự.</LinkCell>
-  <LinkCell href="/docs/nodejs/junior/project/source" title="8. Giải thích source mẫu">Đọc sau khi đã tự làm.</LinkCell>
-  <LinkCell href="/docs/nodejs/junior/project/checklist" title="9. Nghiệm thu">Bằng chứng cho từng tiêu chí.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/spec" title="1. Requirements specification">Scope, fourteen rules, nine use cases, acceptance criteria.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/user-flow" title="2. User flow">The paths of the patient and the doctor, and the life cycle of an appointment.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/database" title="3. Database">ERD, exclusion constraint and partial unique index.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/sequences" title="4. Sequences">Login, concurrent booking, reminders.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/api" title="5. API contract">Endpoints, permissions, error codes, OpenAPI.</LinkCell>
 </LinkGrid>
 
-## Cấu trúc
+When you read those pages, remember four points where the Node.js version differs:
 
-Dự án Fresher chia theo tầng: `web`, `service`, `domain`. Ở đây có năm chức năng. Chia theo tầng thì sửa một chức năng phải mở mọi thư mục. Chia theo chức năng thì chỉ mở một.
+- **A login session is stored in two tables.** `login_session` keeps the session, `refresh_token` keeps each token. The library also needs the used tokens to notice a second use.
+- **401 and 403 have a body** in the Problem Details format, like every other error.
+- **Errors in URL parameters** also have `code` and `errors`.
+- **A call with the wrong HTTP method** gets 404, not 405.
 
-<Uml kind="package" title="src" caption="Mũi tên nghĩa là phụ thuộc vào. Các thư mục dùng chung common, config, error, database và health không vẽ." code={`
+## Only for Node.js
+
+<LinkGrid>
+  <LinkCell href="/docs/nodejs/junior/project/plan" title="6. Plan">The technology, nine decisions and what is not solved.</LinkCell>
+  <LinkCell href="/docs/nodejs/junior/project/tasks" title="7. Tasks">Eighteen tasks in order.</LinkCell>
+  <LinkCell href="/docs/nodejs/junior/project/source" title="8. Sample source explained">Read it after you have built it yourself.</LinkCell>
+  <LinkCell href="/docs/nodejs/junior/project/checklist" title="9. Acceptance check">Evidence for each criterion.</LinkCell>
+</LinkGrid>
+
+## Structure
+
+The Fresher project is split by layer: `web`, `service`, `domain`. This project has five features. If you split by layer, a change to one feature makes you open every folder. If you split by feature, you open only one.
+
+<Uml kind="package" title="src" caption="An arrow points to what a package depends on. The shared folders common, config, error, database and health are not drawn." code={`
 dir TB
 package reminder "reminder"
-| nhận việc, gửi lời nhắc
+| claim work, send reminders
 package appointment "appointment"
-| đặt, hủy, chuyển, ghi kết quả
+| book, cancel, move, record result
 package slot "slot"
-| khung giờ của bác sĩ
+| time slots of a doctor
 package auth "auth"
-| đăng nhập, token, guard
+| login, tokens, guards
 package account "account"
-| người dùng, role
+| users, roles
 appointment ..> slot
 appointment ..> auth
 appointment ..> account
 slot ..> auth
 slot ..> account
 auth ..> account
-slot ..> appointment : chỉ entity
-account ..> auth : chỉ @Roles
+slot ..> appointment : entity only
+account ..> auth : only @Roles
 `} />
 
-Hai cặp phụ thuộc lẫn nhau. `slot` cần entity `Appointment` để biết khung nào còn trống, và `account` dùng decorator `@Roles` của `auth`. Các module Nest thì không import vòng, nên ứng dụng vẫn khởi động bình thường.
+Two pairs depend on each other. `slot` needs the entity `Appointment` to know which slots are still free, and `account` uses the `@Roles` decorator of `auth`. The Nest modules do not import each other in a circle, so the application still starts normally.
 
-`reminder` không có mũi tên nào, nhưng nó sửa bảng `appointment` bằng SQL. Phụ thuộc qua database dễ bị quên, vì nó không hiện thành `import`.
+`reminder` has no arrow, but it changes the `appointment` table with SQL. A dependency through the database is easy to forget, because it does not show up as an `import`.
 
-## Cách làm
+## How to do it
 
-1. Đọc trang 1 tới trang 6. Với mỗi quy tắc, tự hỏi: ai có thể phá nó, và điều gì chặn họ?
-2. Tạo thư mục mới, chạy `npm init`, và chép `specs/`, `compose.yaml`, `docker/`, `tsconfig.json`, `tsconfig.build.json`, `eslint.config.js` từ source mẫu sang. Đây là đầu vào của bạn, không phải lời giải. Đặt `"type": "module"` trong `package.json`, rồi cài thư viện:
+1. Read pages 1 to 6. For each rule, ask yourself: who could break it, and what stops them?
+2. Create a new folder, run `npm init`, and copy `specs/`, `compose.yaml`, `docker/`, `tsconfig.json`, `tsconfig.build.json` and `eslint.config.js` from the sample source. These are your input, not the solution. Set `"type": "module"` in `package.json`, then install the libraries:
 
    ```bash
    npm install @nestjs/common @nestjs/core @nestjs/platform-express @nestjs/config @nestjs/typeorm @nestjs/authentication @nestjs/http-client @nestjs/schedule @nestjs/terminus nestjs-pino pino pino-http typeorm pg zod reflect-metadata rxjs
    npm install -D typescript@6.0 vitest supertest @nestjs/testing @testcontainers/postgresql eslint typescript-eslint @types/express @types/node @types/pg @types/supertest
    ```
 
-3. Làm từng task. Hết một giai đoạn thì so với source mẫu.
-4. Điền bảng nghiệm thu.
+3. Do the tasks one at a time. At the end of each phase, compare with the sample source.
+4. Fill in the acceptance table.
 
-## Source mẫu
+## Sample source
 
-Tải [node-junior-clinic-api.zip](/downloads/node-junior-clinic-api.zip). Test chỉ cần Docker đang chạy:
+Download [node-junior-clinic-api.zip](/downloads/node-junior-clinic-api.zip). The tests only need Docker to be running:
 
 ```bash
 npm ci
 npm run verify
 ```
 
-Muốn chạy ứng dụng thì cần thêm một signing key để ký token. Cách tạo nằm trong `README.md` của source.
+To run the application, you also need a signing key to sign the tokens. The `README.md` of the source shows how to create it.

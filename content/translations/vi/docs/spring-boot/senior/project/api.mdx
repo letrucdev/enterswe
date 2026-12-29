@@ -1,0 +1,70 @@
+---
+title: Contract
+description: "Contract của nền tảng giao hàng: REST cho bên ngoài, gRPC và message cho bên trong, và mã lỗi."
+icon: Plug
+---
+
+## REST, qua gateway
+
+Đường dẫn bắt đầu bằng `/api/v1`. Client không biết service nào trả lời.
+
+| Method | Đường dẫn | Ai | Service |
+|---|---|---|---|
+| POST | `/deliveries` | Khách, có `Idempotency-Key` | order |
+| GET | `/deliveries`, `/deliveries/{id}` | Chủ đơn | order |
+| POST | `/deliveries/{id}/cancel` | Chủ đơn | order |
+| GET | `/wallet` | Khách | order |
+| GET | `/tracking/{code}` | Ai có mã | tracking |
+| PUT, DELETE | `/couriers/me/shift` | Tài xế | dispatch |
+| PUT | `/couriers/me/location` | Tài xế | dispatch |
+| GET | `/couriers/me/job` | Tài xế | dispatch |
+| POST | `/couriers/me/jobs/{id}/pick-up`, `.../deliver` | Tài xế | dispatch |
+
+Đường dẫn này giống hệt ứng dụng cũ. Đó là điều kiện để đổi service phía sau mà không phải sửa client.
+
+## Chỉ trong mạng nội bộ
+
+Gateway không có đường tới các API này. Chúng cần role `OPERATOR`.
+
+| Method | Đường dẫn | Việc |
+|---|---|---|
+| POST | `/wallets/{customerId}/top-ups` | Nạp ví. Cần `Idempotency-Key`, key tính riêng cho từng khách |
+| POST | `/operations/deliveries/replay?after=0` | Gửi lại trạng thái đơn, từng lô |
+| POST | `/operations/dispatch-handover` | Bàn giao, chỉ có trong lúc chuyển đổi |
+
+## gRPC
+
+<include cwd lang="proto">projects/senior-delivery-platform/dispatch-api/src/main/proto/courier_locations.proto</include>
+
+Cần token của service với scope `couriers.read`. Token của người dùng nhận `PERMISSION_DENIED`.
+
+## Message
+
+Mỗi message có header chứa loại, mã message và trace. Key là mã đơn, nên message của một đơn giữ đúng thứ tự.
+
+<include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/message/DeliveryChanged.java</include>
+
+Bên nhận dựa vào `version`: nhỏ hơn hoặc bằng cái đang có thì bỏ qua. Vì message mang **toàn bộ** trạng thái, bỏ lỡ một message cũng không sao nếu message sau tới.
+
+Điều mỗi bên nhận cần nằm trong thư mục `pacts`. Đổi message mà thiếu thứ họ cần thì build của bên gửi thất bại.
+
+## Mã lỗi
+
+| Mã | HTTP | Khi nào |
+|---|---|---|
+| `VALIDATION_FAILED` | 400 | Thiếu trường, sai kiểu |
+| `INSUFFICIENT_BALANCE` | 409 | Ví không đủ |
+| `KEY_REUSED` | 409 | Nạp ví với key đã dùng cho một số tiền khác |
+| `ZONE_NOT_SERVED` | 409 | Khu vực không có trong bảng phí |
+| `DELIVERY_CLOSED` | 409 | Đã lấy hàng, đã giao, hoặc hết hạn |
+| `NO_SUCH_JOB` | 409 | Tài xế không còn giữ đơn này |
+| `JOB_IN_PROGRESS` | 409 | Nghỉ khi đang giữ đơn |
+| `DELIVERY_NOT_FOUND`, `TRACKING_NOT_FOUND` | 404 | Không có, hoặc là đơn của người khác |
+
+Gateway trả 502 khi không kết nối được, 504 khi service trả lời quá lâu, cùng một mẫu lỗi.
+
+## OpenAPI
+
+File này mô tả các API REST đi qua gateway bằng tiếng Anh, cùng nội dung với bảng ở đầu trang.
+
+<include cwd lang="yaml">projects/senior-delivery-platform/specs/001-split-monolith/openapi.yaml</include>

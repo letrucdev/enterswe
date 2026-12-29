@@ -1,10 +1,10 @@
 ---
 title: Database
-description: "Thiết kế database cho hệ thống bán vé: ERD, constraint đứng sau từng quy tắc, và cách để các module dùng chung một database."
+description: "Database design of a ticket sales system: ERD, the constraint behind each rule, and how the modules share one database."
 icon: Database
 ---
 
-<Uml kind="erd" title="Bán vé" caption="Tồn vé tách khỏi loại vé: một bên được đọc liên tục, một bên bị ghi liên tục." code={`
+<Uml kind="erd" title="Ticket sales" caption="Ticket inventory is separate from ticket type: the type is read all the time, the inventory is written all the time." code={`
 dir TB
 entity event "event"
 | PK id : bigint
@@ -45,42 +45,42 @@ entity ticket "ticket"
 | FK order_id : bigint
 | -- seat_no : integer
 | -- customer_id : varchar(64)
-event ||--o{ type : có
-type ||--o| stock : còn
-type ||--o{ ord : được đặt
-ord ||--o| pay : trả bằng
-ord ||--o{ ticket : phát ra
+event ||--o{ type : has
+type ||--o| stock : "has left"
+type ||--o{ ord : "is ordered in"
+ord ||--o| pay : "is paid by"
+ord ||--o{ ticket : issues
 `} />
 
-Ba bảng không có foreign key nào nên không vẽ: `outbox_message`, `processed_message`, `payment_notification`. Chúng phục vụ việc gửi, nhận và chống trùng. `ticket_order` còn trỏ tới `event`, cũng được bỏ khỏi hình cho gọn.
+Three tables have no foreign key, so they are not drawn: `outbox_message`, `processed_message`, `payment_notification`. They are there for sending, receiving and removing duplicates. `ticket_order` also points to `event`, and this line is left out to keep the diagram simple.
 
-## Quyết định
+## Decisions
 
-**Không có bảng người dùng.** Tài khoản nằm ở identity provider. `customer_id` và `organizer_id` là claim `sub` của token.
+**There is no user table.** The accounts are in the identity provider. `customer_id` and `organizer_id` are the `sub` claim of the token.
 
-**`unit_price` được chép vào đơn.** Đây không phải lặp dữ liệu: giá lúc mua và giá hiện tại là hai thông tin khác nhau.
+**`unit_price` is copied into the order.** This is not duplicated data: the price at the time of purchase and the current price are two different facts.
 
-**`event_id` trong `ticket_order` là cột suy ra được**, vì loại vé đã biết sự kiện của nó. Nó được giữ lại để đếm BR-06 mà không phải nối sang bảng của module `catalog`. Loại vé không bao giờ chuyển sang sự kiện khác, nên hai cột không thể lệch nhau.
+**`event_id` in `ticket_order` is a column that could be derived**, because the ticket type already knows its event. It is kept so that BR-06 can be counted without a join to a table of the `catalog` module. A ticket type never moves to another event, so the two columns can never disagree.
 
-**Module dùng chung database nhưng không đọc bảng của nhau.** Mỗi bảng có một module sở hữu, ghi trong comment của migration. Foreign key giữa hai module vẫn có, vì chúng nằm chung một lần deploy. Tách service thì phải bỏ những foreign key đó trước.
+**The modules share the database but do not read each other's tables.** Each table has one module that owns it, written in a comment in the migration. There are still foreign keys between modules, because the modules are deployed together. To split them into services, you would have to remove those foreign keys first.
 
-## Quy tắc nào được database bảo vệ
+## Which rules the database protects
 
-| Quy tắc | Constraint | Ứng dụng có kiểm tra không |
+| Rule | Constraint | Does the application check it too? |
 |---|---|---|
-| BR-05 Không bán quá | `ck_ticket_stock_available` | Có, trong `WHERE` của câu `UPDATE` |
-| BR-08 Một key, một đơn | `uq_ticket_order_key` | Có, trong lúc giữ advisory lock |
-| BR-10 Một thông báo, một lần | Primary key của `payment_notification` | Không, để primary key trả lời |
-| BR-12 Đúng số vé | `uq_ticket_order_seat` | Có, nhờ `processed_message` |
-| Một message, một lần mỗi consumer | Primary key của `processed_message` | Không, để primary key trả lời |
-| BR-06 Tối đa 4 vé | Không, vì phải đếm nhiều dòng | Có, trong lúc giữ advisory lock |
-| BR-04, BR-07 | Không, vì phụ thuộc giờ hiện tại | Có |
+| BR-05 No overselling | `ck_ticket_stock_available` | Yes, in the `WHERE` of the `UPDATE` |
+| BR-08 One key, one order | `uq_ticket_order_key` | Yes, while holding an advisory lock |
+| BR-10 One notification, once | Primary key of `payment_notification` | No, the primary key gives the answer |
+| BR-12 Exact number of tickets | `uq_ticket_order_seat` | Yes, with `processed_message` |
+| One message, once per consumer | Primary key of `processed_message` | No, the primary key gives the answer |
+| BR-06 At most 4 tickets | None, because several rows must be counted | Yes, while holding an advisory lock |
+| BR-04, BR-07 | None, because they depend on the current time | Yes |
 
-Cột bên phải có "Có" mà vẫn cần constraint, vì code viết sau này có thể quên. Constraint thì không quên.
+Where the right column says "Yes", a constraint is still needed, because code written later can forget the check. A constraint does not forget.
 
-## Index chỉ chứa phần cần tìm
+## Indexes that hold only what is searched
 
-Bốn index có `WHERE`: một cho đơn đang `PENDING`, một cho message chưa gửi, hai cho sự kiện đã công bố. Bảng đơn hàng lớn lên mãi, còn số đơn đang đợi trả tiền thì không. Background job chạy 5 giây một lần chỉ nhìn vào phần nhỏ đó.
+Four indexes have a `WHERE`: one for orders that are `PENDING`, one for messages that are not sent, and two for events that are published. The order table grows forever, but the number of orders that wait for payment does not. The background job that runs every 5 seconds looks only at that small part.
 
 ## Migration
 

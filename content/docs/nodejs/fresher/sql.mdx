@@ -1,15 +1,15 @@
 ---
-title: "Bài 6: SQL và migration"
-seoTitle: "PostgreSQL với Node.js: SQL injection và migration"
-description: "Dùng PostgreSQL từ Node.js: constraint bảo vệ dữ liệu, parameter chống SQL injection, LEFT JOIN trong báo cáo và migration viết tay."
+title: "Lesson 6: SQL and migrations"
+seoTitle: "PostgreSQL with Node.js: SQL injection and migrations"
+description: "Use PostgreSQL from Node.js: constraints that protect data, parameters against SQL injection, LEFT JOIN in reports and handwritten migrations."
 icon: Database
 ---
 
-Sau bài này bạn query (hỏi dữ liệu) PostgreSQL không bị SQL injection, viết báo cáo không sót dòng, và đổi bảng bằng migration.
+After this lesson, you can query PostgreSQL (ask it for data) without SQL injection, write reports that miss no rows, and change tables with migrations.
 
-## Lý thuyết
+## Theory
 
-Ví dụ nằm ở `src/sql/tour/` trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Mở Docker, rồi chạy trong thư mục dự án (lệnh thứ hai khởi động PostgreSQL và đợi tới khi nó sẵn sàng):
+The examples are in `src/sql/tour/` in the [exercise project](/downloads/node-fresher-exercises.zip). Start Docker, then run these commands in the project folder (the second command starts PostgreSQL and waits until it is ready):
 
 ```bash
 npm ci
@@ -17,35 +17,35 @@ docker compose up -d --wait
 node src/sql/tour/constraints.ts
 ```
 
-### SQL cơ bản
+### Basic SQL
 
-**Database** (ở đây là PostgreSQL) lưu dữ liệu lâu dài, và **SQL** là ngôn ngữ ra lệnh cho database. Dữ liệu nằm trong **table** (bảng): mỗi **column** (cột) có tên và kiểu, mỗi **row** (dòng) là một bản ghi. Quán có bảng nhóm đồ uống và bảng món:
+A **database** (here PostgreSQL) stores data for the long term, and **SQL** is the language that gives it commands. The data is in **tables**: each **column** has a name and a type, and each **row** is one record. The cafe has a table of drink categories and a table of drinks:
 
 <include cwd lang="sql">projects/node-fresher-exercises/src/sql/tour/basics.sql#table</include>
 
-- `CREATE TABLE` tạo bảng. `TEMP`: bảng tạm, tự mất khi đóng kết nối, nên ví dụ không đụng dữ liệu của bạn.
-- `INTEGER` là số nguyên, `TEXT` là chuỗi. `INSERT INTO ... VALUES` thêm dòng, theo thứ tự cột. Câu lệnh kết thúc bằng `;`.
+- `CREATE TABLE` creates a table. `TEMP` means a temporary table that disappears when the connection closes, so the example does not touch your data.
+- `INTEGER` is a whole number, and `TEXT` is a string. `INSERT INTO ... VALUES` adds rows, with values in the order of the columns. A statement ends with `;`.
 
-`SELECT` đọc các cột bạn nêu, `WHERE` chỉ giữ dòng đúng điều kiện:
+`SELECT` reads the columns that you name, and `WHERE` keeps only the rows that meet the condition:
 
 <include cwd lang="sql">projects/node-fresher-exercises/src/sql/tour/basics.sql#select</include>
 
-`UPDATE ... SET` sửa dòng khớp `WHERE`. Thiếu `WHERE` thì sửa mọi dòng:
+`UPDATE ... SET` changes the rows that match `WHERE`. Without `WHERE`, it changes every row:
 
 <include cwd lang="sql">projects/node-fresher-exercises/src/sql/tour/basics.sql#update</include>
 
-Cột `category_id` giữ `id` của nhóm. `JOIN ... ON` ghép mỗi món với nhóm có `id` đó, `AS` đặt tên cho cột kết quả, và `ORDER BY` sắp thứ tự dòng:
+The column `category_id` holds the `id` of a category. `JOIN ... ON` pairs each drink with the category that has that `id`, `AS` names a column of the result, and `ORDER BY` sorts the rows:
 
 <include cwd lang="sql">projects/node-fresher-exercises/src/sql/tour/basics.sql#join</include>
 
-Chép file vào container rồi chạy bằng `psql`, chương trình gửi SQL tới PostgreSQL. Trên Windows dùng PowerShell, vì Git Bash đổi mất đường dẫn `/tmp`:
+Copy the file into the container, then run it with `psql`, a program that sends SQL to PostgreSQL. On Windows use PowerShell, because Git Bash changes the `/tmp` path:
 
 ```bash
 docker compose cp src/sql/tour/basics.sql postgres:/tmp/basics.sql
 docker compose exec postgres psql -U cafe -d cafe -f /tmp/basics.sql
 ```
 
-```text title="Kết quả (Iced black coffee: cà phê đen đá, White coffee: bạc xỉu, Peach tea: trà đào)"
+```text title="Output"
        name        | price 
 -------------------+-------
  Iced black coffee | 25000
@@ -62,90 +62,90 @@ docker compose exec postgres psql -U cafe -d cafe -f /tmp/basics.sql
  Peach tea         | Tea
 ```
 
-Đây là ba bảng kết quả của ba câu `SELECT`, đã bỏ dòng báo lệnh. Xem thêm [bài SQL bên Spring Boot](/docs/spring-boot/fresher/sql).
+These are the three result tables of the three `SELECT` statements, with the command status lines left out. See also the [SQL lesson of Spring Boot](/docs/spring-boot/fresher/sql).
 
-Đọc kỹ hơn: PostgreSQL tutorial: [Creating a new table](https://www.postgresql.org/docs/17/tutorial-table.html#TUTORIAL-TABLE), [Populating a table](https://www.postgresql.org/docs/17/tutorial-populate.html#TUTORIAL-POPULATE), [Querying a table](https://www.postgresql.org/docs/17/tutorial-select.html#TUTORIAL-SELECT), [Updates](https://www.postgresql.org/docs/17/tutorial-update.html#TUTORIAL-UPDATE) và [Joins](https://www.postgresql.org/docs/17/tutorial-join.html#TUTORIAL-JOIN)
+Read more: PostgreSQL tutorial: [Creating a new table](https://www.postgresql.org/docs/17/tutorial-table.html#TUTORIAL-TABLE), [Populating a table](https://www.postgresql.org/docs/17/tutorial-populate.html#TUTORIAL-POPULATE), [Querying a table](https://www.postgresql.org/docs/17/tutorial-select.html#TUTORIAL-SELECT), [Updates](https://www.postgresql.org/docs/17/tutorial-update.html#TUTORIAL-UPDATE) and [Joins](https://www.postgresql.org/docs/17/tutorial-join.html#TUTORIAL-JOIN)
 
-### Constraint
+### Constraints
 
-Code có thể có lỗi, và có người sửa thẳng dữ liệu bằng tay. Database là nơi cuối cùng chặn dữ liệu sai, bằng các **constraint**, tức luật gắn vào bảng:
+Code can have bugs, and somebody may edit the data by hand. The database is the last place that can stop wrong data, with **constraints**, which are rules attached to a table:
 
-| Constraint | Bảo đảm |
+| Constraint | Guarantees |
 |---|---|
-| `PRIMARY KEY` | Mỗi dòng có một định danh, không trùng |
-| `FOREIGN KEY` | Dòng được trỏ tới phải tồn tại |
-| `UNIQUE` | Không có hai dòng cùng giá trị |
-| `NOT NULL` | Luôn có giá trị |
-| `CHECK` | Một điều kiện trên dòng luôn đúng |
+| `PRIMARY KEY` | Each row has an identifier that is not repeated |
+| `FOREIGN KEY` | The row that is pointed to must exist |
+| `UNIQUE` | No two rows have the same value |
+| `NOT NULL` | There is always a value |
+| `CHECK` | A condition on the row is always true |
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/constraints.ts#table</include>
 
-- `db` là `Client` của thư viện `pg`: một kết nối tới PostgreSQL. `db.query` gửi một câu SQL.
-- `BIGINT` là số nguyên lớn. `GENERATED BY DEFAULT AS IDENTITY`: database tự sinh 1, 2, 3 khi bạn không đưa giá trị.
-- `.catch(print)`: câu lệnh bị từ chối thì in thông báo lỗi và chạy tiếp.
+- `db` is a `Client` from the `pg` library: one connection to PostgreSQL. `db.query` sends one SQL statement.
+- `BIGINT` is a large whole number. `GENERATED BY DEFAULT AS IDENTITY`: the database generates 1, 2, 3 by itself when you give no value.
+- `.catch(print)`: when a statement is rejected, print the error message and go on.
 
-Đoạn cuối của file tạo bảng `sale`, rồi thêm một dòng bán cho món số 99 không tồn tại. `REFERENCES drink (id)` là `FOREIGN KEY`:
+The last part of the file creates the table `sale`, then adds a sale for drink number 99, which does not exist. `REFERENCES drink (id)` is a `FOREIGN KEY`:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/constraints.ts#foreign</include>
 
-File in ra:
+The file prints:
 
-```text title="Kết quả"
+```text title="Output"
 duplicate key value violates unique constraint "drink_name_key"
 new row for relation "drink" violates check constraint "drink_price_check"
 insert or update on table "sale" violates foreign key constraint "sale_drink_id_fkey"
 ```
 
-Ba quy tắc khi thiết kế bảng: tiền dùng số nguyên hoặc `numeric`, không dùng số thực vì nó chỉ gần đúng. Thời điểm dùng `timestamptz`, kiểu lưu theo UTC. Mỗi sự thật lưu ở một chỗ.
+Three rules for table design: use whole numbers or `numeric` for money, not floating-point numbers, because those are only approximate. For points in time, use `timestamptz`, a type that stores them in UTC. Store each fact in one place.
 
-Đọc kỹ hơn: [PostgreSQL: Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html#DDL-CONSTRAINTS), [Identity columns](https://www.postgresql.org/docs/17/ddl-identity-columns.html#DDL-IDENTITY-COLUMNS), [Floating-point types](https://www.postgresql.org/docs/17/datatype-numeric.html#DATATYPE-FLOAT) và [Time zones](https://www.postgresql.org/docs/17/datatype-datetime.html#DATATYPE-TIMEZONES)
+Read more: [PostgreSQL: Constraints](https://www.postgresql.org/docs/17/ddl-constraints.html#DDL-CONSTRAINTS), [Identity columns](https://www.postgresql.org/docs/17/ddl-identity-columns.html#DDL-IDENTITY-COLUMNS), [Floating-point types](https://www.postgresql.org/docs/17/datatype-numeric.html#DATATYPE-FLOAT) and [Time zones](https://www.postgresql.org/docs/17/datatype-datetime.html#DATATYPE-TIMEZONES)
 
 ### Pool
 
-Mở kết nối tới PostgreSQL tốn thời gian. Vì vậy server giữ sẵn một nhóm kết nối, gọi là **pool**. `pool.query` mượn một kết nối, chạy câu lệnh rồi trả lại.
+Opening a connection to PostgreSQL takes time. So a server keeps a group of connections ready, called a **pool**. `pool.query` borrows a connection, runs the statement and returns the connection.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/pool.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 [ { id: '1', name: 'Iced black coffee', price: 25000 } ]
 ```
 
-- `connectionString`: địa chỉ database, dạng `postgres://user:password@host:port/database`.
-- `SELECT` không có `FROM` trả về một dòng gồm chính các giá trị đó. `::bigint` đổi giá trị sang kiểu `BIGINT`. `rows` là mảng các dòng, mỗi dòng là một object.
-- `id` là chuỗi `'1'`, không phải số. Mặc định `pg` trả `bigint` về dạng chuỗi, vì `number` của JavaScript không giữ chính xác được số quá lớn.
-- `pool.end()` đóng các kết nối để script thoát.
+- `connectionString` is the address of the database, in the form `postgres://user:password@host:port/database`.
+- A `SELECT` without `FROM` returns one row made of those values. `::bigint` converts a value to the `BIGINT` type. `rows` is the array of rows, and each row is an object.
+- `id` is the string `'1'`, not a number. By default `pg` returns a `bigint` as a string, because a JavaScript `number` cannot hold very large numbers exactly.
+- `pool.end()` closes the connections so that the script can exit.
 
-Mặc định pool mở tối đa 10 kết nối. Khi cả 10 đang bận, câu lệnh sau phải đợi.
+By default a pool opens at most 10 connections. When all 10 are busy, the next statement has to wait.
 
-Đọc kỹ hơn: [node-postgres: pool.query](https://node-postgres.com/apis/pool#poolquery), [giới hạn max](https://node-postgres.com/apis/pool#new-pool), [hàng đợi khi pool đầy](https://node-postgres.com/apis/pool#poolconnect) và [pg-types: vì sao int8 là chuỗi](https://github.com/brianc/node-pg-types#use)
+Read more: [node-postgres: pool.query](https://node-postgres.com/apis/pool#poolquery), [the max limit](https://node-postgres.com/apis/pool#new-pool), [the queue when the pool is full](https://node-postgres.com/apis/pool#poolconnect) and [pg-types: why int8 is a string](https://github.com/brianc/node-pg-types#use)
 
-### Parameter, không ghép chuỗi
+### Parameters, not string concatenation
 
-Bạn cần tìm món theo tên mà người dùng gõ. Đoạn này cố ý viết sai:
+You need to find drinks by a name that the user types. This code is wrong on purpose:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/find-drinks.ts#unsafe</include>
 
-`${keyword}` dán chữ người dùng gõ vào giữa câu SQL. Gõ `' OR 1=1 --` thì dấu nháy đóng chuỗi sớm và phần còn lại thành SQL: `OR 1=1` luôn đúng, còn `--` biến phần sau thành ghi chú. `AND` được tính trước `OR`, nên giới hạn giá không còn tác dụng. Đó là **SQL injection**. `<DrinkRow>` chỉ khai báo kiểu của mỗi dòng cho TypeScript.
+`${keyword}` pastes what the user typed into the middle of the SQL statement. If the user types `' OR 1=1 --`, the quote closes the string early and the rest becomes SQL: `OR 1=1` is always true, and `--` turns everything after it into a comment. `AND` is evaluated before `OR`, so the price limit no longer works. This is **SQL injection**. `<DrinkRow>` only declares the type of each row for TypeScript.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/find-drinks.ts#safe</include>
 
-`$1` là **parameter**: chỗ dành cho giá trị đầu tiên trong mảng. Câu lệnh và giá trị đi riêng tới PostgreSQL, nên giá trị không bao giờ được đọc như SQL.
+`$1` is a **parameter**: the place for the first value in the array. The statement and the value travel to PostgreSQL separately, so the value is never read as SQL.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/integration/sql.test.ts#injection</include>
 
-Test đầu cho thấy bản sai trả về cả món `Test drink` giá 900.000, dù câu lệnh chỉ lấy món dưới 100.000. Bản đúng tìm món có tên đúng là `' OR 1=1 --`, không có, nên trả mảng rỗng. Parameter chỉ thay được giá trị. Tên bảng, tên cột hay `ASC`, `DESC` thì không, nên hãy chọn chúng từ một danh sách cho phép.
+The first test shows that the wrong version also returns `Test drink`, which costs 900,000 VND, although the statement only takes drinks under 100,000 VND. The correct version looks for a drink whose name is exactly `' OR 1=1 --`. There is none, so it returns an empty array. A parameter can only replace a value. It cannot replace a table name, a column name, or `ASC` and `DESC`, so choose those from a list of allowed values.
 
-Đọc kỹ hơn: [node-postgres: Parameterized query](https://node-postgres.com/features/queries#parameterized-query), [PostgreSQL: Comments](https://www.postgresql.org/docs/17/sql-syntax-lexical.html#SQL-SYNTAX-COMMENTS) và [Operator precedence](https://www.postgresql.org/docs/17/sql-syntax-lexical.html#SQL-PRECEDENCE)
+Read more: [node-postgres: Parameterized query](https://node-postgres.com/features/queries#parameterized-query), [PostgreSQL: Comments](https://www.postgresql.org/docs/17/sql-syntax-lexical.html#SQL-SYNTAX-COMMENTS) and [Operator precedence](https://www.postgresql.org/docs/17/sql-syntax-lexical.html#SQL-PRECEDENCE)
 
-### LEFT JOIN: ON khác WHERE
+### LEFT JOIN: ON differs from WHERE
 
-Báo cáo bán hàng phải có cả món chưa bán được. `LEFT JOIN` ghép hai bảng và giữ mọi dòng bên trái, kể cả khi bên phải không có dòng nào khớp. Ví dụ có món `Iced black coffee` với hai lần bán (2 ly và 1 ly), và món `White coffee` chưa bán:
+A sales report must also list the drinks that have not sold. `LEFT JOIN` pairs two tables and keeps every row on the left, even when no row on the right matches. The example has the drink `Iced black coffee` with two sales (2 cups and 1 cup), and the drink `White coffee`, which has not sold:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/join.ts#join</include>
 
-`d` và `s` là tên tắt của `drink` và `sale`. Chạy `node src/sql/tour/join.ts`, hai mảng đầu tiên là:
+`d` and `s` are short names for `drink` and `sale`. Run `node src/sql/tour/join.ts`. The first two arrays are:
 
-```text title="Kết quả"
+```text title="Output"
 [
   { name: 'Iced black coffee', quantity: 2 },
   { name: 'White coffee', quantity: null }
@@ -153,127 +153,127 @@ Báo cáo bán hàng phải có cả món chưa bán được. `LEFT JOIN` ghép
 [ { name: 'Iced black coffee', quantity: 2 } ]
 ```
 
-Điều kiện trong `ON` chỉ quyết định dòng bán nào được ghép, nên `White coffee` còn lại với `null`. Điều kiện trong `WHERE` lọc sau khi ghép: `null > 1` không đúng, nên `White coffee` biến mất.
+A condition in `ON` only decides which sale rows are paired, so `White coffee` stays with `null`. A condition in `WHERE` filters after the pairing: `null > 1` is not true, so `White coffee` disappears.
 
-Đọc kỹ hơn: [PostgreSQL: Joined tables](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-JOIN)
+Read more: [PostgreSQL: Joined tables](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-JOIN)
 
-### GROUP BY và coalesce
+### GROUP BY and coalesce
 
-Báo cáo cần mỗi món một dòng, không phải mỗi lần bán một dòng.
+The report needs one row per drink, not one row per sale.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/join.ts#group</include>
 
-```text title="Kết quả"
+```text title="Output"
 [
   { name: 'Iced black coffee', cups: 3 },
   { name: 'White coffee', cups: 0 }
 ]
 ```
 
-- `GROUP BY d.id` gom các dòng của cùng một món. Vì `id` là primary key, bạn được chọn thêm `d.name`.
-- `sum` cộng cả nhóm. Nhóm không có giá trị nào thì `sum` là `NULL`, không phải 0.
-- `coalesce(a, 0)` trả về giá trị đầu tiên không phải `NULL`.
-- `sum` của cột `INTEGER` là `bigint`, nên `::int` đổi lại để có số.
-- `ORDER BY cups DESC, d.name`: nhiều ly đứng trước, bằng nhau thì theo tên.
+- `GROUP BY d.id` collects the rows of the same drink. Because `id` is the primary key, you may also select `d.name`.
+- `sum` adds up the whole group. When a group has no values, `sum` is `NULL`, not 0.
+- `coalesce(a, 0)` returns the first value that is not `NULL`.
+- The `sum` of an `INTEGER` column is a `bigint`, so `::int` converts it back, and you get a number.
+- `ORDER BY cups DESC, d.name`: more cups come first, and equal numbers are sorted by name.
 
-Đọc kỹ hơn: [PostgreSQL: GROUP BY](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-GROUP), [sum](https://www.postgresql.org/docs/17/functions-aggregate.html#FUNCTIONS-AGGREGATE), [COALESCE](https://www.postgresql.org/docs/17/functions-conditional.html#FUNCTIONS-COALESCE-NVL-IFNULL) và [ORDER BY](https://www.postgresql.org/docs/17/sql-select.html#SQL-ORDERBY)
+Read more: [PostgreSQL: GROUP BY](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-GROUP), [sum](https://www.postgresql.org/docs/17/functions-aggregate.html#FUNCTIONS-AGGREGATE), [COALESCE](https://www.postgresql.org/docs/17/functions-conditional.html#FUNCTIONS-COALESCE-NVL-IFNULL) and [ORDER BY](https://www.postgresql.org/docs/17/sql-select.html#SQL-ORDERBY)
 
-### Migration
+### Migrations
 
-Bạn thêm một bảng trên máy mình, còn máy đồng nghiệp và server thật chưa có. **Migration** là một bước đổi **schema** (cấu trúc bảng) được viết thành code, để mọi máy chạy cùng các bước theo cùng thứ tự.
+You add a table on your machine, but your colleague's machine and the real server do not have it yet. A **migration** is one step that changes the **schema** (the structure of the tables), written as code, so that every machine runs the same steps in the same order.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/migration.ts#migration</include>
 
-- `implements MigrationInterface` là lời hứa class có đủ `up` và `down`. `up` làm thay đổi, `down` hoàn lại. `runner.query` chạy một câu SQL.
-- Số cuối tên class là thời điểm tạo. Migration chạy theo thứ tự của số này.
-- `tour.bean` là bảng `bean` trong `tour`. Ở đây schema là tên nhóm chứa bảng, khác nghĩa trên.
+- `implements MigrationInterface` is a promise that the class has both `up` and `down`. `up` makes the change, and `down` undoes it. `runner.query` runs one SQL statement.
+- The number at the end of the class name is the time of creation. Migrations run in the order of this number.
+- `tour.bean` is the table `bean` in `tour`. Here a schema is the name of a group that holds tables, which is a different meaning from the one above.
 
-`DataSource` của TypeORM là object giữ địa chỉ database và danh sách migration ([bài 7](/docs/nodejs/fresher/typeorm) dùng kỹ hơn). File này gọi `runMigrations()` hai lần, và in số migration vừa chạy:
+The `DataSource` of TypeORM is an object that holds the address of the database and the list of migrations ([lesson 7](/docs/nodejs/fresher/typeorm) uses it in more detail). This file calls `runMigrations()` twice, and prints the number of migrations that each call ran:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/migration.ts#run</include>
 
-```text title="Kết quả"
+```text title="Output"
 1
 0
 ```
 
-Lần hai là 0 vì TypeORM đã ghi tên migration vào bảng `migrations`. Do đó **migration đã chạy thì không sửa**: máy đã ghi nhận sẽ không chạy lại. Muốn đổi thì thêm file mới.
+The second number is 0 because TypeORM has written the name of the migration into the table `migrations`. So **do not edit a migration that has already run**: a machine that has recorded it will not run it again. To change something, add a new file.
 
-Đọc kỹ hơn: [TypeORM: How migrations work?](https://typeorm.io/docs/migrations/why/), [up và down](https://typeorm.io/docs/migrations/creating/), [thứ tự chạy](https://typeorm.io/docs/migrations/executing/) và [bảng migrations](https://typeorm.io/docs/migrations/setup/#migrationstablename)
+Read more: [TypeORM: How migrations work?](https://typeorm.io/docs/migrations/why/), [up and down](https://typeorm.io/docs/migrations/creating/), [the run order](https://typeorm.io/docs/migrations/executing/) and [the migrations table](https://typeorm.io/docs/migrations/setup/#migrationstablename)
 
-## Cơ chế hoạt động
+## How it works
 
-Với `findDrinks(pool, "' OR 1=1 --")`, chữ của người dùng không bao giờ nằm trong câu SQL.
+With `findDrinks(pool, "' OR 1=1 --")`, the user's text is never part of the SQL statement.
 
-<Uml kind="sequence" title="Câu lệnh và giá trị đi riêng" caption="PostgreSQL đọc câu lệnh có $1, còn giá trị chỉ được dùng để so sánh." code={`
+<Uml kind="sequence" title="The statement and the value travel separately" caption="PostgreSQL reads the statement that has $1, and the value is only used for comparing." code={`
 control app "findDrinks"
 participant pool "Pool"
 db pg "PostgreSQL"
-app -> pool : query(SQL có $1, [keyword])
-pool -> pg : câu lệnh: name = $1
-pool -> pg : giá trị: ' OR 1=1 --
-pg ->> pg : tìm món có tên đúng như vậy
-pg --> pool : 0 dòng
+app -> pool : query(SQL with $1, [keyword])
+pool -> pg : statement: name = $1
+pool -> pg : value: ' OR 1=1 --
+pg ->> pg : find a drink with that exact name
+pg --> pool : 0 rows
 pool --> app : rows = []
 `} />
 
-## Giải thích code
+## Code explained
 
-Migration tạo ba bảng của [dự án Mượn trả sách](/docs/nodejs/fresher/project). Nó có thêm index.
+This migration creates the three tables of the [Library lending project](/docs/nodejs/fresher/project). It also adds indexes.
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/database/migrations/1767225600000-create-library-tables.ts</include>
 
-- Mỗi constraint có tên đặt bằng `CONSTRAINT`. Khi vi phạm, lỗi nói rõ `uq_book_isbn` thay vì một tên tự sinh.
-- `DEFAULT now()`: không đưa giá trị thì lấy giờ hiện tại.
-- `ON DELETE RESTRICT`: không cho xóa sách hay bạn đọc còn dòng nào trong bảng `loan`, kể cả phiếu đã trả.
-- **Index** giúp tìm nhanh. `uq_loan_open_member_book` còn cấm trùng, và có `WHERE returned_at IS NULL` (cột chưa có giá trị, tức chưa trả): chỉ cấm giữa các phiếu chưa trả, nên mượn lại sách đã trả vẫn được.
-- `BR-06` trong comment là mã quy tắc trong đặc tả của dự án.
-- `down` xóa bảng `loan` cùng `member` và `book`.
+- Each constraint gets a name with `CONSTRAINT`. When it is violated, the error says `uq_book_isbn` instead of a generated name.
+- `DEFAULT now()`: when no value is given, use the current time.
+- `ON DELETE RESTRICT`: a book or a member cannot be deleted while any row in the table `loan` points to it, including returned loans.
+- An **index** makes searching fast. `uq_loan_open_member_book` also forbids duplicates, and it has `WHERE returned_at IS NULL` (the column has no value yet, so the book has not been returned): duplicates are forbidden only among loans that have not been returned, so you can borrow a returned book again.
+- `BR-06` in a comment is the code of a rule in the specification of the project.
+- `down` drops the table `loan` together with `member` and `book`.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: bỏ ::int và coalesce">
-Trong `src/sql/tour/join.ts`, đoán mảng cuối đổi thế nào trong hai trường hợp, rồi chạy `node src/sql/tour/join.ts` để kiểm tra:
+<Exercise title="Warm-up: remove ::int and coalesce">
+In `src/sql/tour/join.ts`, guess how the last array changes in these two cases, then run `node src/sql/tour/join.ts` to check:
 
-1. Xóa `::int`.
-2. Xóa tiếp `coalesce`, chỉ còn `sum(s.quantity) AS cups`.
+1. Remove `::int`.
+2. Also remove `coalesce`, so that only `sum(s.quantity) AS cups` is left.
 
 <Solution>
-1. `cups: '3'` và `cups: '0'`: thành chuỗi, vì `bigint`.
-2. `[ { name: 'White coffee', cups: null }, { name: 'Iced black coffee', cups: '3' } ]`. Không có `coalesce` thì món chưa bán là `null`, và `ORDER BY ... DESC` của PostgreSQL xếp `NULL` lên đầu.
+1. `cups: '3'` and `cups: '0'`: they become strings, because of `bigint`.
+2. `[ { name: 'White coffee', cups: null }, { name: 'Iced black coffee', cups: '3' } ]`. Without `coalesce`, a drink that has not sold is `null`, and the `ORDER BY ... DESC` of PostgreSQL puts `NULL` first.
 
-Xong thì sửa lại như cũ.
+Put the code back when you are done.
 </Solution>
 </Exercise>
 
-<Exercise title="Báo cáo doanh thu theo món">
-Bảng của quán:
+<Exercise title="Revenue report by drink">
+These are the tables of the cafe:
 
 <include cwd lang="sql">projects/node-fresher-exercises/src/sql/schema.sql</include>
 
-Viết `salesByDrink(pool, from, to)` trả về mỗi món một dòng gồm `name`, `cups` (số ly bán) và `revenue` (doanh thu: số ly nhân giá).
+Write `salesByDrink(pool, from, to)`, which returns one row per drink with `name`, `cups` (the number of cups sold) and `revenue` (the number of cups times the price).
 
-- Món không bán được ly nào vẫn có mặt, với số 0.
-- Tính từ `from`, và **không** tính đúng thời điểm `to`.
-- Doanh thu cao đứng trước, bằng nhau thì theo tên.
+- A drink with no cups sold is still listed, with 0.
+- Count from `from`, and do **not** count the exact moment `to`.
+- Higher revenue comes first, and equal revenue is sorted by name.
 
-Mở [bộ bài tập](/downloads/node-fresher-exercises.zip), file `src/sql/sales-report.ts`. File đang chứa lời giải: xóa phần thân của `salesByDrink` trước khi đọc, rồi tự viết lại. Kiểm tra bằng test có sẵn:
+Open the [exercise project](/downloads/node-fresher-exercises.zip), file `src/sql/sales-report.ts`. The file contains the solution: delete the body of `salesByDrink` before you read it, then write it again yourself. Check your work with the test that is already there:
 
 ```bash
 docker compose up -d --wait
 npx vitest run test/integration/sql.test.ts
 ```
 
-<Hint title="Gợi ý 1: món mất tích">Bạn dùng `LEFT JOIN` mà món không bán được vẫn biến mất? Xem điều kiện ngày đang nằm ở `ON` hay `WHERE`.</Hint>
-<Hint title="Gợi ý 2: null">`sum` của không dòng nào là `NULL`, không phải 0.</Hint>
-<Hint title="Gợi ý 3: kiểu">`sum` của số nguyên là `bigint`, và `pg` trả `bigint` về dạng chuỗi.</Hint>
+<Hint title="Hint 1: a missing drink">You use `LEFT JOIN`, but a drink with no sales still disappears? Check whether the date condition is in `ON` or in `WHERE`.</Hint>
+<Hint title="Hint 2: null">The `sum` of no rows is `NULL`, not 0.</Hint>
+<Hint title="Hint 3: types">The `sum` of whole numbers is a `bigint`, and `pg` returns a `bigint` as a string.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/sales-report.ts</include>
 
-- `revenue` cộng số ly nhân giá. Hai giá trị `from` và `to` đi vào `$1` và `$2`.
-- Điều kiện ngày nằm trong `ON`. Đặt ở `WHERE` thì dòng không ghép được có `sold_at` là `NULL` và bị loại.
-- Khoảng thời gian lấy đầu, bỏ cuối. Báo cáo ngày 1 và ngày 2 ghép lại không đếm trùng dòng nào.
+- `revenue` adds up the number of cups times the price. The two values `from` and `to` go into `$1` and `$2`.
+- The date condition is in `ON`. In `WHERE`, a row without a pair has `NULL` as `sold_at` and would be removed.
+- The time range includes its start and excludes its end. A report for day 1 and a report for day 2, put together, count no row twice.
 
-Báo cáo này nhân với giá **hiện tại**. Quán đổi giá thì doanh thu cũ cũng đổi theo. Cách tránh: lưu giá lúc bán vào `sale`. Đó không phải là lưu trùng, vì giá lúc bán và giá hiện tại là hai sự thật khác nhau.
+This report multiplies by the **current** price. When the cafe changes a price, past revenue changes too. To avoid this, store the price at the time of the sale in `sale`. That is not storing the same thing twice, because the price at the time of the sale and the current price are two different facts.
 </Solution>
 </Exercise>

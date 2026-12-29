@@ -1,125 +1,125 @@
 ---
-title: "Bài 6: System security"
-seoTitle: "Bảo mật hệ thống backend: threat model, zero trust"
-description: "Bảo mật hệ thống backend: lập threat model bằng STRIDE trước khi viết code, giữ secret đúng cách, và không tin mạng nội bộ."
+title: "Lesson 6: System security"
+seoTitle: "Backend system security: threat models and zero trust"
+description: "Backend system security: make a threat model with STRIDE before you write code, keep secrets the right way, and do not trust the internal network."
 icon: LockKeyhole
 ---
 
-Ở level Middle, bạn bảo vệ một API. Ở đây có nhiều service, và mỗi đường nối là một cửa. Học xong bài này, bạn biết cửa nào có thể bị phá, và khóa được nó.
+At Middle level, you protected one API. Here there are several services, and every connection between them is a door. After this lesson, you know which doors can be broken, and you can lock them.
 
-## Lý thuyết
+## Theory
 
 ### Threat model
 
-**Threat model** là việc trả lời bốn câu hỏi trước khi viết code, thay vì đợi bị tấn công. Ví dụ với API xem kho của quán:
+Making a **threat model** means answering four questions before you write code, instead of waiting until you are attacked. For example, for the API that shows the stock of the cafe:
 
-| Câu hỏi | Trả lời |
+| Question | Answer |
 |---|---|
-| Chúng ta đang làm gì? | `report-service` gọi `stock-service` để lấy số lượng tồn kho |
-| Điều gì có thể sai? | Khách gọi thẳng `stock-service`, thấy quán sắp hết món gì |
-| Làm gì với nó? | `stock-service` chỉ nhận token của service |
-| Đã làm đủ tốt chưa? | Có test: token của khách bị từ chối |
+| What are we working on? | `report-service` calls `stock-service` to get the quantities in stock |
+| What can go wrong? | A customer calls `stock-service` directly and sees which drinks the cafe is running out of |
+| What are we going to do about it? | `stock-service` only accepts tokens of services |
+| Did we do a good enough job? | There is a test: the token of a customer is rejected |
 
-Hệ thống lớn thì vẽ sơ đồ các service, rồi hỏi câu thứ hai cho từng mũi tên.
+For a large system, draw a diagram of the services, then ask the second question for each arrow.
 
-Đọc kỹ hơn: [OWASP: Threat Modeling, Overview](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html#overview)
+Read more: [OWASP: Threat Modeling, Overview](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html#overview)
 
 ### STRIDE
 
-"Điều gì có thể sai?" quá rộng. **STRIDE** là sáu chữ cái nhắc bạn sáu loại mối đe dọa:
+"What can go wrong?" is too broad. **STRIDE** is six letters that remind you of six kinds of threats:
 
-| Chữ | Mối đe dọa | Ví dụ ở dự án giao hàng | Chống bằng |
+| Letter | Threat | Example in the delivery project | Defense |
 |---|---|---|---|
-| S (Spoofing) | Giả danh | Gọi thẳng `dispatch-service`, bỏ qua gateway | Mỗi service tự kiểm tra token |
-| T (Tampering) | Sửa dữ liệu | Sửa message trên đường | TLS, quyền ghi theo topic |
-| R (Repudiation) | Chối bỏ | "Tôi không hủy đơn đó" | Ghi ai làm gì, lúc nào |
-| I (Information disclosure) | Lộ thông tin | Đoán mã theo dõi | Mã ngẫu nhiên đủ dài, trả ít dữ liệu |
-| D (Denial of service) | Làm nghẽn | Tải trang theo dõi liên tục | Giới hạn tốc độ, cách ly |
-| E (Elevation of privilege) | Leo quyền | Khách gọi API của tài xế | Role và quyền sở hữu |
+| S (Spoofing) | Pretending to be someone else | Calling `dispatch-service` directly, without going through the gateway | Each service checks the token itself |
+| T (Tampering) | Changing data | Changing a message on the way | TLS, write permissions for each topic |
+| R (Repudiation) | Denying an action | "I did not cancel that order" | Record who did what, and when |
+| I (Information disclosure) | Leaking information | Guessing tracking codes | Long enough random codes, return little data |
+| D (Denial of service) | Overloading the system | Loading the tracking page again and again | Rate limits, isolation |
+| E (Elevation of privilege) | Gaining more rights | A customer calls the API of the couriers | Roles and ownership checks |
 
-Gateway là địa chỉ duy nhất mà client được biết. TLS là lớp mã hóa đường truyền, như ở HTTPS.
+The gateway is the only address that clients know. TLS is the layer that encrypts the connection, as in HTTPS.
 
-Đọc kỹ hơn: [OWASP: Threat Identification](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html#threat-identification)
+Read more: [OWASP: Threat Identification](https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html#threat-identification)
 
 ### Zero trust
 
-"Service này chỉ mở trong mạng nội bộ nên không cần kiểm tra." Nếu vậy, kẻ tấn công vào được một máy trong mạng là vào được mọi service. **Zero trust** nghĩa là: ở trong mạng nội bộ không làm ai đáng tin hơn. Mỗi lời gọi đều phải chứng minh mình là ai.
+"This service is only open on the internal network, so it does not need checks." With this way of thinking, an attacker who gets into one machine on the network gets into every service. **Zero trust** means that being inside the internal network does not make anyone more trustworthy. Every call has to prove who the caller is.
 
-Token đã học ở [bài OIDC](/docs/spring-boot/middle/oidc) làm được việc này. `stock-service` kiểm tra thêm hai điều, sau khi chữ ký đã đúng:
+Tokens, which you learned in the [OIDC lesson](/docs/spring-boot/middle/oidc), can do this. After the signature has been verified, `stock-service` checks two more things:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsecurity/StockDoor.java#door</include>
 
-- **Audience**: token này dành cho ai. Sai thì trả 401, coi như không có token.
-- **Scope**: ứng dụng này được phép làm gì. Thiếu thì trả 403.
+- **Audience**: who this token is meant for. If it is wrong, return 401, as if there were no token.
+- **Scope**: what this application is allowed to do. If it is missing, return 403.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsecurity/StockDoor.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 200
 403
 401
 ```
 
-Token thứ ba có đúng scope, nhưng được cấp để gọi `mail-service`. Nếu bỏ qua audience, kẻ lấy được token ở một ứng dụng vô hại dùng được nó ở mọi nơi.
+The third token has the right scope, but it was issued for calling `mail-service`. If the audience were ignored, someone who gets a token from a harmless application could use it everywhere.
 
-Đọc kỹ hơn: [NIST SP 800-207: Zero Trust Architecture](https://csrc.nist.gov/pubs/sp/800/207/final) về zero trust, và [RFC 7519: "aud" Claim](https://datatracker.ietf.org/doc/html/rfc7519#section-4.1.3) về audience
+Read more: [NIST SP 800-207: Zero Trust Architecture](https://csrc.nist.gov/pubs/sp/800/207/final) about zero trust, and [RFC 7519: "aud" Claim](https://datatracker.ietf.org/doc/html/rfc7519#section-4.1.3) about the audience
 
 ### Client credentials
 
-Service lấy token ở đâu? Nó không có người dùng để đăng nhập. Với **client credentials**, service gửi id và secret của chính nó cho identity provider (IdP), và nhận token mang tên nó:
+Where does a service get a token? It has no user who can log in. With **client credentials**, the service sends its own id and secret to the identity provider (IdP), and gets a token in its own name:
 
 ```text
 client-id: tracking-service
 scope: couriers.read
 ```
 
-`client-id` là tên của service, `scope` là quyền nó xin.
+`client-id` is the name of the service, and `scope` is the permission that it asks for.
 
-Đừng mượn token của khách để gọi service khác. Khi đó bên nhận không biết ai đang gọi: khách hay một service.
+Do not borrow the token of a customer to call another service. The receiver then does not know who is calling: the customer or a service.
 
-Đọc kỹ hơn: [OWASP: Service-to-service authentication](https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html#service-to-service-authentication), phần Token-based
+Read more: [OWASP: Service-to-service authentication](https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html#service-to-service-authentication), section Token-based
 
-### Secret
+### Secrets
 
-**Secret** là thứ ai có thì vào được: mật khẩu database, API key, khóa ký. Đừng để nó trong git, trong image, trong tin nhắn, hay trong biến môi trường bị in ra log.
+A **secret** is something that lets in anyone who has it: a database password, an API key, a signing key. Do not put it in git, in an image, in a chat message, or in an environment variable that gets printed to a log.
 
-Kubernetes, hoặc một kho như Vault, đưa mỗi secret vào ứng dụng dưới dạng một file. Spring đọc cả thư mục bằng `configtree`: tên file là tên cấu hình, nội dung là giá trị.
+Kubernetes, or a store such as Vault, gives each secret to the application as a file. Spring reads a whole folder with `configtree`: the file name is the name of the setting, and the content is its value.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsecurity/SecretFromFile.java#main</include>
 
-Spring in banner và vài dòng log trước. Dòng cuối là:
+Spring first prints its banner and a few log lines. The last line is:
 
-```text title="Kết quả"
+```text title="Output"
 The password has 13 characters
 ```
 
-Hai dòng đầu đóng vai Kubernetes. `start(folder)` khởi động Spring với `spring.config.import=configtree:<thư mục>/`. Ví dụ chỉ in độ dài (13 ký tự): secret không được vào log.
+The first two lines play the role of Kubernetes. `start(folder)` starts Spring with `spring.config.import=configtree:<folder>/`. The example only prints the length (13 characters): a secret must not get into a log.
 
-Mỗi secret phải **đổi được** mà không dừng hệ thống. Việc đổi đó gọi là **rotation**. Nếu không, ngày bị lộ bạn phải dừng cả hệ thống.
+You must be able to **change** every secret without stopping the system. Changing it like this is called **rotation**. Without it, on the day a secret leaks, you have to stop the whole system.
 
-Đọc kỹ hơn: [Spring Boot: Using Configuration Trees](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.files.configtree), và [OWASP: Secret Lifecycle](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#27-secret-lifecycle) về cách đưa và đổi secret
+Read more: [Spring Boot: Using Configuration Trees](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.files.configtree), and [OWASP: Secret Lifecycle](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#27-secret-lifecycle) about how to deliver and change secrets
 
-### Chữ ký HMAC
+### HMAC signatures
 
-Đối tác gửi "2 latte" qua mạng. Làm sao biết không ai sửa thành "9 latte"? Hai bên giữ chung một khóa. Bên gửi trộn nội dung với khóa thành một chuỗi gọi là **chữ ký**. Bên nhận tính lại, và so với chuỗi nhận được. **HMAC** là cách trộn chuẩn:
+A partner sends `2 latte` over the network. How do you know that nobody changed it to `9 latte`? Both sides hold a shared key. The sender mixes the content with the key into a string called the **signature**. The receiver calculates it again, and compares it with the string that it received. **HMAC** is the standard way to mix them:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsecurity/SignedNote.java#sign</include>
 
-```text title="Kết quả"
+```text title="Output"
 fe40d9436ff4d31a383901964abab7bf84e725d2d57515026e3eef604373ee3b
 false
 ```
 
-`Mac` là class của Java để tính HMAC, `init` đưa khóa vào, `doFinal` trả về các byte, `formatHex` đổi chúng thành chữ. Đổi một ký tự thì chữ ký khác hẳn. Không có khóa thì không tạo được chữ ký đúng.
+`Mac` is the Java class that calculates an HMAC, `init` gives it the key, `doFinal` returns the bytes, and `formatHex` turns them into text. If you change one character, the signature is completely different. Without the key, nobody can create a correct signature.
 
-Đọc kỹ hơn: [RFC 2104: HMAC, Introduction](https://datatracker.ietf.org/doc/html/rfc2104#section-1)
+Read more: [RFC 2104: HMAC, Introduction](https://datatracker.ietf.org/doc/html/rfc2104#section-1)
 
-## Cơ chế hoạt động
+## How it works
 
-Người xem mở trang theo dõi. `tracking-service` hỏi `dispatch-service` vị trí tài xế:
+A viewer opens the tracking page. `tracking-service` asks `dispatch-service` where the courier is:
 
-<Uml kind="sequence" title="Service gọi service" caption="Client credentials: service có danh tính riêng, không mượn token của khách." code={`
-actor v "Người xem"
+<Uml kind="sequence" title="One service calls another" caption="Client credentials: the service has its own identity and does not borrow the token of a customer." code={`
+actor v "Viewer"
 control t "tracking-service"
 participant i "IdP"
 control d "dispatch-service"
@@ -127,98 +127,98 @@ v -> t : GET /tracking
 t -> i : id, secret
 i --> t : token
 t -> d : GetLocation, token
-d ->> d : kiểm tra token
-d --> t : vị trí
-t --> v : trạng thái, vị trí
+d ->> d : check token
+d --> t : location
+t --> v : status, location
 `} />
 
-## Giải thích code
+## Code explained
 
-Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project).
+The code of this lesson comes from the [delivery project](/docs/spring-boot/senior/project).
 
-**Con người có role, service có scope.** Role là nhóm quyền theo công việc, như `COURIER`. Cấu hình chung cho các service:
+**People have roles, services have scopes.** A role is a group of permissions for a kind of work, such as `COURIER`. This is the shared configuration of the services:
 
 <include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/security/SecurityAutoConfiguration.java#chain</include>
 
-Bean đầu giống các bài trước. Phần mới là bean thứ hai: nó gộp hai cách đọc quyền. Scope trong token thành `SCOPE_x`, role trong claim `roles` thành `ROLE_x`.
+The first bean is like the one in the earlier lessons. The new part is the second bean: it combines two ways of reading permissions. A scope in the token becomes `SCOPE_x`, and a role in the `roles` claim becomes `ROLE_x`.
 
-Hai đường dẫn `/actuator` không cần token. Ngoại lệ này chấp nhận được: chúng chỉ cho xem tình trạng và số đo, và **network policy**, tức luật mạng của Kubernetes ([bài 7](/docs/spring-boot/senior/kubernetes)), chặn lời gọi từ bên ngoài.
+The two `/actuator` paths need no token. This exception is acceptable: they only show the health and the metrics, and a **network policy**, which is a network rule of Kubernetes ([lesson 7](/docs/spring-boot/senior/kubernetes)), blocks calls from outside.
 
-API nội bộ chỉ nhận scope, và từ chối mọi thứ chưa được nêu tên (`denyAll`):
+The internal API only accepts scopes, and rejects everything that has not been named (`denyAll`):
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/grpc/GrpcSecurityConfig.java#security</include>
 
-`@GlobalServerInterceptor` cho đoạn kiểm tra này chạy trước mọi method gRPC. `AC-11` là số của yêu cầu trong [checklist của dự án](/docs/spring-boot/senior/project/checklist). Test thử ba token sai: của một người, của service khác, và một chuỗi bịa:
+`@GlobalServerInterceptor` makes this check run before every gRPC method. `AC-11` is the number of a requirement in the [acceptance check of the project](/docs/spring-boot/senior/project/checklist). A test tries three wrong tokens: one of a person, one of another service, and a made-up string:
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/test/java/com/example/delivery/dispatch/CourierLocationsIT.java#tokens</include>
 
-`PERMISSION_DENIED` và `UNAUTHENTICATED` của gRPC ứng với 403 và 401 của HTTP.
+`PERMISSION_DENIED` and `UNAUTHENTICATED` in gRPC match 403 and 401 in HTTP.
 
-Đọc kỹ hơn: [Spring Security: Configuring Authorization](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-authorization) về `SCOPE_`
+Read more: [Spring Security: Configuring Authorization](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-authorization) about `SCOPE_`
 
-<Advanced title="Bên gọi lấy token thế nào">
-Bên gọi lấy token cho chính nó và gắn vào mọi lời gọi của kênh `dispatch`:
+<Advanced title="How the caller gets a token">
+The caller gets a token for itself and attaches it to every call on the `dispatch` channel:
 
 <include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/location/LocationClientConfig.java#token</include>
 
-- `manager` của Spring Security gọi IdP bằng client credentials.
-- `BearerTokenAuthenticationInterceptor` gọi `token.value()` trước mỗi lời gọi.
+- The `manager` of Spring Security calls the IdP with client credentials.
+- `BearerTokenAuthenticationInterceptor` calls `token.value()` before each call.
 
-`ServiceToken` giữ token và dùng lại tới gần lúc hết hạn:
+`ServiceToken` keeps the token and uses it again until it is close to expiring:
 
 <include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/location/ServiceToken.java#value</include>
 
-1. Chưa có token, hoặc đã hết hạn: xin mới và đợi, nhưng rất ngắn.
-2. Sắp hết hạn trong một phút: xin mới ở background thread, và vẫn dùng token cũ.
-3. Còn hạn: dùng luôn.
+1. There is no token yet, or it has expired: ask for a new one and wait, but only very briefly.
+2. It expires within a minute: ask for a new one in a background thread, and keep using the old one.
+3. It is still valid: use it.
 
-Vì sao phải làm vậy? Deadline của gRPC chỉ tính từ lúc đã có token. Nếu lấy token ngay trong lời gọi, một IdP chậm sẽ làm chậm trang của khách, dù deadline là 200 ms.
+Why do this? The gRPC deadline only counts from the moment when the token is there. If the service fetched the token inside the call, a slow IdP would slow down the page of the customer, even though the deadline is 200 ms.
 
-Đọc kỹ hơn: [Spring Security: Client Credentials](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html#oauth2-client-client-credentials)
+Read more: [Spring Security: Client Credentials](https://docs.spring.io/spring-security/reference/servlet/oauth2/client/authorization-grants.html#oauth2-client-client-credentials)
 </Advanced>
 
-<Callout title="Khi một secret bị lộ">
-Đổi trước, điều tra sau. Xóa commit không giúp gì: ai đó đã có thể sao chép nó.
+<Callout title="When a secret leaks">
+Change it first, investigate later. Deleting the commit does not help: someone may already have copied it.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Đổi khóa mà không dừng">
-Quán và đối tác giao hàng ký message cho nhau bằng HMAC với một khóa chung. Khóa phải đổi mỗi quý. Hai bên không bao giờ khởi động lại cùng một lúc.
+<Exercise title="Change a key without stopping">
+The cafe and the delivery partner sign their messages to each other with HMAC and a shared key. The key has to change every quarter. The two sides never restart at the same time.
 
-- Trong lúc đổi, không message nào bị từ chối.
-- Chữ ký sai, hoặc không đúng dạng, thì `isValid` trả về `false`, không ném lỗi.
-- Khóa đọc từ thư mục secret. `active` không có trong `keys` thì ứng dụng không khởi động: constructor ném `IllegalArgumentException` với nội dung `No key named k3`, trong đó `k3` là tên sai.
-- Khóa không bao giờ xuất hiện trong log.
+- While the key is being changed, no message is rejected.
+- For a signature that is wrong or has the wrong format, `isValid` returns `false` and does not throw an error.
+- The keys are read from the secret folder. If `active` is not in `keys`, the application does not start: the constructor throws `IllegalArgumentException` with the message `No key named k3`, where `k3` is the wrong name.
+- A key never appears in a log.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở thư mục `lessons/src/main/java/com/example/cafe/signing`:
+Download the [exercise project](/downloads/senior-exercises.zip) and open the folder `lessons/src/main/java/com/example/cafe/signing`:
 
-1. Trong `Signatures`, xóa phần thân của `sign` và `isValid`. Giữ method `hmac`: nó giống ví dụ ở trên. Project sẽ không biên dịch được cho tới khi hai method này trả về giá trị.
-2. Trong `SigningKeys`, xóa phần thân của constructor và cả method `toString`. Record này có `keys`, các khóa theo tên, và `active`, tên của khóa dùng để ký.
-3. Viết lại cả bốn chỗ, rồi chạy từ thư mục `senior-exercises`:
+1. In `Signatures`, delete the bodies of `sign` and `isValid`. Keep the method `hmac`: it is like the example above. The project will not compile until these two methods return values.
+2. In `SigningKeys`, delete the body of the constructor and the whole method `toString`. This record has `keys`, the keys by name, and `active`, the name of the key that is used for signing.
+3. Write all four places again, then run this from the `senior-exercises` folder:
 
 ```bash
 mvn test -pl lessons -am "-Dtest=SigningTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-<Hint title="Gợi ý 1">Cho phép hai khóa cùng hợp lệ một thời gian, nhưng chỉ ký bằng một khóa.</Hint>
-<Hint title="Gợi ý 2">Bên nhận biết dùng khóa nào bằng cách nào? Có thể gửi tên khóa kèm chữ ký, ví dụ `k1=fe40...`.</Hint>
-<Hint title="Gợi ý 3">Record tự in ra mọi trường khi gọi `toString()`. Một dòng log có `SigningKeys` là lộ hết khóa.</Hint>
+<Hint title="Hint 1">Let two keys be valid at the same time for a while, but sign with only one of them.</Hint>
+<Hint title="Hint 2">How does the receiver know which key to use? You can send the name of the key with the signature, for example `k1=fe40...`.</Hint>
+<Hint title="Hint 3">A record prints all its fields by itself when `toString()` is called. One log line with `SigningKeys` leaks all the keys.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/signing/Signatures.java#sign</include>
 
-`MessageDigest.isEqual` so sánh với thời gian như nhau cho mọi chữ ký sai. `equals` dừng ở ký tự sai đầu tiên, nên đo thời gian trả lời có thể đoán dần ra chữ ký.
+`MessageDigest.isEqual` takes the same time to compare every wrong signature. `equals` stops at the first wrong character, so by measuring the response time, someone could slowly guess the signature.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/signing/SigningKeys.java#check</include>
 
-`toString` chỉ in tên các khóa, không in giá trị.
+`toString` only prints the names of the keys, not their values.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/signing/SigningTest.java#rotation</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/signing/SigningTest.java#files</include>
 
-Ba bước: hai bên **biết** khóa mới, rồi hai bên **ký** bằng khóa mới, rồi hai bên **quên** khóa cũ. Mỗi bước chỉ bắt đầu khi bước trước đã xong ở cả hai bên. Đổi mật khẩu database, chứng chỉ hay API key đều theo cùng một kiểu.
+There are three steps: both sides **learn** the new key, then both sides **sign** with the new key, then both sides **forget** the old key. Each step only starts when the step before it is finished on both sides. Changing a database password, a certificate or an API key follows the same pattern.
 
-Đọc kỹ hơn: [OWASP: Architectural Patterns for Automated Rotation](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#241-architectural-patterns-for-automated-rotation), mục Dual-Credential Phased Rotation
+Read more: [OWASP: Architectural Patterns for Automated Rotation](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#241-architectural-patterns-for-automated-rotation), section Dual-Credential Phased Rotation
 </Solution>
 </Exercise>

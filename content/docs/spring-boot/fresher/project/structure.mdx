@@ -1,26 +1,26 @@
 ---
-title: Package và class
-seoTitle: Cấu trúc package của API mượn trả sách Spring Boot
-description: "Cấu trúc package của dự án mượn trả sách: bốn tầng, hướng phụ thuộc một chiều, và trách nhiệm của từng class."
+title: Packages and classes
+seoTitle: Package structure of the library lending API
+description: "Package structure of the library lending project: four layers, dependencies in one direction only, and the responsibility of each class."
 icon: Boxes
 ---
 
-## Package
+## Packages
 
-<Uml kind="package" title="com.example.library" caption="Mũi tên nghĩa là phụ thuộc vào. Không có mũi tên nào đi ngược từ dưới lên tầng web hay service. Package config chỉ được service dùng nên không vẽ." code={`
+<Uml kind="package" title="com.example.library" caption="An arrow points to what a package depends on. No arrow goes back up to the web or service layer. The config package is not drawn, because only the service uses it." code={`
 dir TB
 package web "web"
-| controller, đổi lỗi sang HTTP
+| controllers, errors to HTTP
 package service "service"
-| quy tắc, transaction
+| rules, transactions
 package repository "repository"
-| query, row lock
+| queries, row locks
 package domain "domain"
-| entity
+| entities
 package dto "dto"
-| dữ liệu vào và ra
+| data in and out
 package error "error"
-| mã lỗi
+| error codes
 web ..> service
 web ..> dto
 web ..> error
@@ -32,19 +32,19 @@ repository ..> dto
 dto ..> domain
 `} />
 
-| Package | Được phép | Không được phép |
+| Package | Allowed | Not allowed |
 |---|---|---|
-| `web` | Đọc request, gọi service, chọn mã HTTP | Gọi repository, chứa quy tắc nghiệp vụ |
-| `service` | Quy tắc, transaction, đổi entity sang DTO | Biết về request hay JSON |
-| `repository` | Query, lock | Quyết định đúng sai |
-| `domain` | Dữ liệu và quy tắc của chính nó | Phụ thuộc vào tầng khác |
-| `config` | Tạo `Clock`, đọc `LoanPolicy` từ cấu hình | Chứa quy tắc nghiệp vụ |
+| `web` | Read the request, call the service, choose the HTTP status code | Call a repository, hold business rules |
+| `service` | Rules, transactions, turning entities into DTOs | Know about requests or JSON |
+| `repository` | Queries, locks | Decide what is right or wrong |
+| `domain` | Its data and its own rules | Depend on another layer |
+| `config` | Create the `Clock`, read `LoanPolicy` from the configuration | Hold business rules |
 
-`repository` phụ thuộc `dto` vì câu tìm sách trả thẳng `BookResponse`. Đó là đánh đổi có chủ ý để lấy số bản còn lại trong một câu SQL.
+`repository` depends on `dto` because the book search returns `BookResponse` directly. This is a deliberate trade-off to get the available copies in one SQL statement.
 
-## Class của phần mượn trả
+## Classes for borrowing and returning
 
-<Uml kind="class" title="Mượn trả sách" caption="LoanService phối hợp, còn Loan tự giữ quy tắc về hạn trả và trả một lần." code={`
+<Uml kind="class" title="Borrowing and returning books" caption="LoanService coordinates the work, and Loan keeps its own rules about the due time and returning only once." code={`
 dir TB
 class ctl "LoanController" <<boundary>>
 | + borrow(LoanRequest) : LoanResponse
@@ -84,4 +84,4 @@ loan "0..*" -> "1" member
 loan "0..*" -> "1" book
 `} />
 
-`Book` và `Member` không có danh sách `loans`. Một bạn đọc lâu năm có hàng trăm phiếu, và không chức năng nào cần tải hết. Query từ phía `Loan` là đủ.
+`Book` and `Member` have no list of `loans`. A long-time member has hundreds of loans, and no feature needs to load all of them. Queries that start from `Loan` are enough.

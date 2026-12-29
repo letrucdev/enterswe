@@ -1,22 +1,22 @@
 ---
 title: User flow
-description: "User flow của hệ thống bán vé: người mua đi từ trang sự kiện tới mã vé ra sao, và một đơn hàng đi qua những trạng thái nào."
+description: "User flow of the ticket sales system: how a buyer gets from the event page to the ticket code, and which states an order goes through."
 icon: Workflow
 ---
 
-## Mua vé
+## Buying tickets
 
-<Uml kind="activity" title="Người mua" caption="Đặt vé trả lời ngay. Vé tới sau khi cổng thanh toán báo kết quả. Liên quan UC-02, UC-03, UC-04." code={`
+<Uml kind="activity" title="Buyer" caption="An order is answered at once. The tickets arrive after the payment gateway reports the result. Related to UC-02, UC-03, UC-04." code={`
 dir TB
 start s
-action view "Xem sự kiện, số vé còn"
-action order "Chọn loại vé, đặt"
-decision ok "Kết quả?"
-action hold "Đơn PENDING, giữ 10 phút"
-action pay "Trả tiền ở cổng thanh toán"
-decision time "Tiền về khi đơn còn PENDING?"
-action ticket "Nhận mã vé"
-action refund "Được hoàn tiền"
+action view "View the event, tickets left"
+action order "Choose a ticket type, order"
+decision ok "Result?"
+action hold "PENDING order, held for 10 minutes"
+action pay "Pay at the payment gateway"
+decision time "Money arrives while the order is PENDING?"
+action ticket "Get the ticket codes"
+action refund "Get a refund"
 end e
 s -> view
 view -> order
@@ -25,59 +25,59 @@ ok -> view : 409 SOLD_OUT
 ok -> hold : 201
 hold -> pay
 pay -> time
-time -> ticket : đúng
-time -> refund : không
+time -> ticket : yes
+time -> refund : no
 ticket -> e
 refund -> e
 `} />
 
-Số vé hiển thị có thể cũ 2 giây (D-07). Vì vậy `SOLD_OUT` dù màn hình còn ghi "còn 3 vé" là chuyện bình thường. Ứng dụng nên nói "vé vừa hết", đừng nói "có lỗi".
+The number of tickets on the screen can be 2 seconds old (D-07). So it is normal to get `SOLD_OUT` while the screen still says "3 tickets left". The app should say "the tickets have just sold out", not "something went wrong".
 
-Sau khi trả tiền, ứng dụng quay về từ trang của cổng thanh toán thường **sớm hơn** vé. Hãy hiện "đang phát vé" và hỏi lại `GET /orders/{id}/tickets` sau mỗi giây hoặc hai giây.
+After paying, the app usually comes back from the page of the payment gateway **before** the tickets are there. Show "issuing your tickets" and call `GET /orders/{id}/tickets` again every second or two.
 
-## Khi mạng chập chờn
+## When the network is unstable
 
-Người mua bấm "Đặt vé", mạng đứt trước khi có câu trả lời. Đơn đã được tạo hay chưa? Ứng dụng không biết, nhưng có thể an toàn gửi lại:
+The buyer presses "Order", and the network drops before the answer arrives. Was the order created or not? The app does not know, but it can safely send the request again:
 
-<Uml kind="activity" title="Gửi lại với cùng key" caption="Key được tạo một lần khi người dùng bấm nút, không phải mỗi lần gửi. Liên quan BR-08." code={`
+<Uml kind="activity" title="Sending again with the same key" caption="The key is created once when the user presses the button, not on every send. Related to BR-08." code={`
 dir TB
 start s
-action key "Tạo Idempotency-Key"
-action send "Gửi POST /orders"
-decision got "Có câu trả lời?"
-action show "Hiện đơn"
+action key "Create an Idempotency-Key"
+action send "Send POST /orders"
+decision got "Did an answer arrive?"
+action show "Show the order"
 end e
 s -> key
 key -> send
 send -> got
-got -> send : không, gửi lại cùng key
-got -> show : có
+got -> send : no, send again with the same key
+got -> show : yes
 show -> e
 `} />
 
-## Vòng đời của đơn hàng
+## Life cycle of an order
 
-<Uml kind="state" title="TicketOrder" caption="Đơn đã đóng mà tiền vẫn về thì đi sang nhánh hoàn tiền, không quay lại PAID." code={`
+<Uml kind="state" title="TicketOrder" caption="When money still arrives for a closed order, the order goes to the refund branch and does not go back to PAID." code={`
 dir TB
 start s
 state pending "PENDING"
-| vé đang được giữ
+| tickets are held
 state paid "PAID"
-| vé được phát
+| tickets are issued
 state expired "EXPIRED"
-| vé đã trả về tồn
+| tickets are back in the inventory
 state cancelled "CANCELLED"
-| vé đã trả về tồn
+| tickets are back in the inventory
 state due "REFUND_DUE"
-| đợi cổng thanh toán hoàn
+| waiting for the gateway to refund
 state refunded "REFUNDED"
-s -> pending : đặt
-pending -> paid : tiền về
-pending -> expired : quá 10 phút
-pending -> cancelled : người mua hủy
-expired -> due : tiền về muộn
-cancelled -> due : tiền về muộn
-due -> refunded : đã hoàn
+s -> pending : order
+pending -> paid : money arrives
+pending -> expired : over 10 minutes
+pending -> cancelled : buyer cancels
+expired -> due : money arrives late
+cancelled -> due : money arrives late
+due -> refunded : refunded
 `} />
 
-Có một khoảng nhỏ giữa lúc đơn quá 10 phút và lúc background job đóng nó (tối đa khoảng 5 giây). Tiền về trong khoảng đó thì đơn vẫn thành `PAID`, vì vé vẫn đang được giữ cho người này.
+There is a small gap between the moment an order passes 10 minutes and the moment the background job closes it (at most about 5 seconds). If money arrives in that gap, the order still becomes `PAID`, because the tickets are still held for this person.

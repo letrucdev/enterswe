@@ -1,115 +1,113 @@
 ---
-title: "Bài 3: Distributed data và saga"
-seoTitle: Saga pattern là gì? Dữ liệu phân tán giữa microservice
-description: "Saga pattern: một việc trải qua nhiều service, không có transaction chung, mà không bao giờ kẹt ở giữa nhờ compensation."
+title: "Lesson 3: Distributed data and sagas"
+seoTitle: What is the saga pattern? Data across microservices
+description: "The saga pattern: one piece of work goes through several services with no shared transaction, and compensation keeps it from getting stuck halfway."
 icon: Route
 ---
 
-Học xong bài này, bạn viết được một việc đi qua nhiều service mà không bao giờ kẹt ở giữa, kể cả khi một service không trả lời.
+After this lesson, you can build a process that goes through several services and never gets stuck halfway, even when a service does not answer.
 
-## Lý thuyết
+## Theory
 
-### Vì sao @Transactional không đủ
+### Why @Transactional is not enough
 
-Quán nhận nấu tiệc. Mỗi đơn cần ba việc: giữ lịch bếp, thu tiền cọc, đặt xe chở. Mỗi việc nằm ở một service có database riêng. Đó là **distributed data**: dữ liệu của một việc nằm rải ở nhiều nơi.
+The cafe takes catering orders. Each order needs three things: reserve the kitchen, take a deposit, and book a van. Each of the three is done by a service with its own database. This is **distributed data**: the data of one piece of work is spread over several places.
 
-| Bước | Database bếp | Database cọc | Database xe |
+| Step | Kitchen database | Deposit database | Van database |
 |---|---|---|---|
-| 1. Giữ lịch bếp | đã commit | | |
-| 2. Thu cọc | | đã commit | |
-| 3. Đặt xe | | | hết xe, rollback |
+| 1. Reserve the kitchen | committed | | |
+| 2. Take the deposit | | committed | |
+| 3. Book the van | | | no van left, rollback |
 
-`@Transactional` chỉ với tới một database, nên rollback ở bước 3 không gỡ được lịch bếp và tiền cọc.
+`@Transactional` only reaches one database, so the rollback in step 3 does not undo the kitchen reservation or the deposit.
 
-Đọc kỹ hơn: [Microsoft: Challenges in microservices architectures](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#challenges-in-microservices-architectures)
+Read more: [Microsoft: Challenges in microservices architectures](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#challenges-in-microservices-architectures)
 
-### Saga và compensation
+### Sagas and compensation
 
-**Saga** là một chuỗi transaction nhỏ, mỗi cái ở một service. Khi một bước thất bại, saga chạy các bước **compensation**: mỗi bước gỡ một việc đã xong.
+A **saga** is a chain of small transactions, each in one service. When a step fails, the saga runs **compensation** steps: each of them undoes one thing that is already done.
 
-Đây là saga nhỏ nhất. Mỗi dòng chữ thay cho một transaction ở một service:
+This is the smallest saga. Each line of text stands for one transaction in one service:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsaga/CateringByHand.java#book</include>
 
-`Deque` ở đây là chồng giấy: `push` đặt lên trên, `addAll` chép từ trên xuống, nên việc làm sau được gỡ trước. Gọi `book(true)` rồi `book(false)`:
+The `Deque` here works like a stack of paper: `push` puts on top, and `addAll` copies from the top down, so the work done last is undone first. Call `book(true)`, then `book(false)`:
 
-```text title="Kết quả"
+```text title="Output"
 [Reserve kitchen, Take deposit, Book van]
 [Reserve kitchen, Take deposit, Return deposit, Release kitchen]
 ```
 
-`Return deposit` là trả cọc, `Release kitchen` là nhả bếp.
+Compensation is not a rollback: the customer has already seen the money leave, and only later sees it come back.
 
-Compensation không phải rollback: khách đã thấy tiền bị trừ, rồi mới thấy tiền về.
-
-Đọc kỹ hơn: [microservices.io: Pattern: Saga](https://microservices.io/patterns/data/saga.html#solution) và [Microsoft: Compensating Transaction pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#solution)
+Read more: [microservices.io: Pattern: Saga](https://microservices.io/patterns/data/saga.html#solution) and [Microsoft: Compensating Transaction pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#solution)
 
 ### Eventual consistency
 
-Giữa lúc thu cọc và lúc trả cọc, dữ liệu của các service không khớp nhau. **Eventual consistency** nghĩa là: dữ liệu được phép lệch một lúc, miễn là cuối cùng sẽ đúng.
+Between taking the deposit and returning it, the data of the services does not match. **Eventual consistency** means that the data may differ for a while, as long as it is correct in the end.
 
-| Lúc | Khách thấy |
+| Time | What the customer sees |
 |---|---|
-| 10:00:00 | Đang xử lý, đã trừ 500.000 đồng |
-| 10:00:03 | Đang hủy, sẽ trả lại 500.000 đồng |
-| 10:00:05 | Đã hủy, đã trả lại 500.000 đồng |
+| 10:00:00 | Processing, 500,000 VND charged |
+| 10:00:03 | Canceling, 500,000 VND will be returned |
+| 10:00:05 | Canceled, 500,000 VND returned |
 
-Giao diện phải nói thật điều này. Nếu không, khách nhìn vào lúc 10:00:03 sẽ nghĩ mình mất tiền.
+The user interface has to show this honestly. Otherwise, a customer who looks at 10:00:03 will think that the money is lost.
 
-Đọc kỹ hơn: [Microsoft: Compensating Transaction, Context and problem](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#context-and-problem)
+Read more: [Microsoft: Compensating Transaction, Context and problem](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#context-and-problem)
 
-### Choreography và orchestration
+### Choreography and orchestration
 
-Ai quyết định bước tiếp theo? Có hai cách:
+Who decides the next step? There are two ways:
 
-- **Choreography**: không ai chỉ huy. Bếp giữ lịch xong thì phát event `KitchenReserved`, service cọc nghe thấy thì tự thu tiền.
-- **Orchestration**: một service đứng ra điều phối. Nó gửi lệnh `TAKE_DEPOSIT`, đợi câu trả lời, rồi gửi lệnh kế tiếp. Method `book` ở trên là kiểu này.
+- **Choreography**: nobody is in charge. When the kitchen has made the reservation, it publishes the event `KitchenReserved`, and the deposit service hears it and takes the money by itself.
+- **Orchestration**: one service coordinates. It sends the command `TAKE_DEPOSIT`, waits for the answer, then sends the next command. The `book` method above works like this.
 
 | | Choreography | Orchestration |
 |---|---|---|
-| Hợp khi | 2 tới 3 bước, ít nhánh | Nhiều bước, có hạn giờ, có compensation |
-| Điểm yếu | Không ai thấy toàn cảnh | Service điều phối biết nhiều thứ |
+| Good for | 2 to 3 steps, few branches | Many steps, with time limits and compensation |
+| Weak point | Nobody sees the whole picture | The coordinating service knows many things |
 
-Đọc kỹ hơn: [Microsoft: Saga implementation approaches](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#saga-implementation-approaches)
+Read more: [Microsoft: Saga implementation approaches](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#saga-implementation-approaches)
 
-### Thứ tự các bước
+### The order of the steps
 
-Tiền trả lại được, còn email đã gửi thì không thu về được. Vì vậy các bước chia làm ba loại, và đứng theo đúng thứ tự này:
+Money can be returned, but an email that was sent cannot be taken back. So there are three kinds of steps, and they come in exactly this order:
 
-1. **Compensable**: gỡ được. Ví dụ giữ chỗ, thu cọc.
-2. **Pivot**: điểm không quay lại. Ví dụ bếp đã nấu: thịt đã nướng không trả lại được, nên từ đây đơn chỉ còn đi tới.
-3. **Retryable**: thử lại tới khi được. Ví dụ gửi email xác nhận.
+1. **Compensable**: can be undone. For example, reserving a place or taking a deposit.
+2. **Pivot**: the point of no return. For example, the kitchen has cooked: grilled meat cannot be returned, so from here the order can only go forward.
+3. **Retryable**: try again until it works. For example, sending the confirmation email.
 
-Nếu gửi email xác nhận trước khi đặt xe, bạn có thể phải gửi thêm một email xin lỗi.
+If you send the confirmation email before you book the van, you may have to send a second email to apologize.
 
-Bước không gỡ được mà không ai trả lời thì gửi lại đúng lệnh đó tới khi có câu trả lời. Bên nhận phải nhận ra lệnh lặp và chỉ làm một lần.
+When a step that cannot be undone gets no answer, send the same command again until an answer comes. The receiver has to recognize a repeated command and carry it out only once.
 
-Đọc kỹ hơn: [Microsoft: Key concepts in the Saga pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#key-concepts-in-the-saga-pattern)
+Read more: [Microsoft: Key concepts in the Saga pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#key-concepts-in-the-saga-pattern)
 
-### State machine và sự im lặng
+### State machines and silence
 
-Khi đợi, service điều phối cần nhớ đang ở bước nào. Cách gọn nhất là **state machine**: một danh sách trạng thái, và luật "ở trạng thái này, nhận câu trả lời kia, thì sang trạng thái nào".
+While it waits, the coordinating service needs to remember which step it is in. The simplest way is a **state machine**: a list of states, and rules that say "in this state, when this answer arrives, go to that state".
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsaga/DepositState.java#state</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsaga/DepositState.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 TAKEN
 GIVING_BACK
 GIVING_BACK
 ```
 
-- Dòng 2: hết giờ (`TIMEOUT`) thì đi trả cọc, vì cọc là bước gỡ được. **Im lặng không có nghĩa là thất bại**: tiền có thể đã thu rồi, chỉ câu trả lời bị mất.
-- Dòng 3: "đã thu cọc" tới sau khi hết giờ. Trạng thái không còn là `WAITING`, nên câu trả lời muộn bị bỏ qua.
+- Line 2: when time runs out (`TIMEOUT`), go and return the deposit, because the deposit is a step that can be undone. **Silence does not mean failure**: the money may already have been taken, and only the answer was lost.
+- Line 3: "deposit taken" arrives after the time ran out. The state is no longer `WAITING`, so the late answer is ignored.
 
-Đọc kỹ hơn: [Microsoft: Saga implementation approaches](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#saga-implementation-approaches), phần Orchestration, về việc service điều phối lưu trạng thái từng bước, và [Compensating Transaction, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#problems-and-considerations), ý đầu tiên, về bước không trả lời
+Read more: [Microsoft: Saga implementation approaches](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#saga-implementation-approaches), section Orchestration, about a coordinating service that stores the state of each step, and [Compensating Transaction, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#problems-and-considerations), the first point, about a step that does not answer
 
-## Cơ chế hoạt động
+## How it works
 
-Đơn tiệc có tám trạng thái:
+A catering order has eight states:
 
-<Uml kind="state" title="Đơn tiệc" caption="Đi xuống là tiến tới. Thất bại thì gỡ những gì đã làm, theo thứ tự ngược lại, rồi kết thúc ở REJECTED." code={`
+<Uml kind="state" title="Catering order" caption="Going down means moving forward. On failure, undo what was done, in the reverse order, then end at REJECTED." code={`
 dir TB
 start s
 state k "RESERVING_KITCHEN"
@@ -121,91 +119,91 @@ state rd "RETURNING_DEPOSIT"
 state rk "RELEASING_KITCHEN"
 state no "REJECTED"
 s -> k
-k -> d : giữ được bếp
-k -> no : bếp kín
-k -> rk : im lặng
-d -> v : đã thu cọc
-d -> rk : thẻ bị từ chối
-d -> rd : im lặng
-v -> ok : có xe
-v -> rd : hết xe
-v -> cv : im lặng
+k -> d : kitchen reserved
+k -> no : kitchen full
+k -> rk : silence
+d -> v : deposit taken
+d -> rk : card declined
+d -> rd : silence
+v -> ok : van found
+v -> rd : no van
+v -> cv : silence
 cv -> rd
 rd -> rk
 rk -> no
 `} />
 
-So hai mũi tên rời `BOOKING_VAN`: "hết xe" thì chỉ cần trả cọc, còn "im lặng" thì phải hủy xe trước, vì có thể xe đã được đặt. Xe đã đặt vẫn hủy được: cả ba bước đều là compensable.
+Compare the two arrows that leave `BOOKING_VAN`: with "no van", you only need to return the deposit, but with "silence", you have to cancel the van first, because the van may have been booked. A booked van can still be cancelled: all three steps are compensable.
 
-## Giải thích code
+## Code explained
 
-`CateringState` là sơ đồ trên viết thành enum. Khác ví dụ nhỏ, mỗi trạng thái có method `on` riêng, trong ngoặc nhọn ngay sau tên:
+`CateringState` is the diagram above, written as an enum. Unlike in the small example, each state has its own `on` method, in braces right after its name:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringState.java#forward</include>
 
-- `Command` là các lệnh gửi đi, `Answer` là các câu trả lời nhận về. Đó là hai enum ở cuối cùng file này.
-- `new Step(TAKING_DEPOSIT, Command.TAKE_DEPOSIT)`: trạng thái mới, và lệnh cần gửi.
-- `null`: câu trả lời không được chờ đợi, tức là lặp hoặc muộn. Bỏ qua.
-- `true` trong `RESERVING_KITCHEN(true)`: trạng thái này có hạn giờ.
+- `Command` holds the commands that are sent, and `Answer` holds the answers that come back. They are the two enums at the end of this file.
+- `new Step(TAKING_DEPOSIT, Command.TAKE_DEPOSIT)`: the new state, and the command to send.
+- `null`: an answer that was not expected, which means that it is a repeat or it is late. Ignore it.
+- `true` in `RESERVING_KITCHEN(true)`: this state has a time limit.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringState.java#backward</include>
 
-Đường lui có `false`: không có hạn giờ, vì bỏ cuộc giữa chừng là giữ tiền của khách.
+The way back has `false`: there is no time limit, because giving up halfway means keeping the money of the customer.
 
-`CateringSaga` lưu trạng thái và lệnh tiếp theo **trong một transaction**:
+`CateringSaga` saves the state and the next command **in one transaction**:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringSaga.java#on</include>
 
-1. Đọc trạng thái. `FOR UPDATE` khóa dòng, nên hai câu trả lời tới cùng lúc phải xếp hàng.
-2. Hỏi state machine. Không có gì đổi thì dừng.
-3. Lưu trạng thái mới và hạn giờ mới.
-4. `send` ghi lệnh vào bảng `catering_command`. Đây là outbox của [level Middle](/docs/spring-boot/middle/outbox).
+1. Read the state. `FOR UPDATE` locks the row, so two answers that arrive at the same time have to wait in line.
+2. Ask the state machine. If nothing changes, stop.
+3. Save the new state and the new time limit.
+4. `send` writes the command to the table `catering_command`. This is the outbox from the [Middle level](/docs/spring-boot/middle/outbox).
 
-Ứng dụng thật cần thêm hai **background job**, tức việc tự chạy theo lịch. Một job gửi các lệnh trong bảng đi. Job kia gọi `overdue()` để tìm đơn quá hạn, rồi gọi `on(id, TIMEOUT)` cho từng đơn. Code mẫu có `overdue()` nhưng chưa có hai job này.
+A real application needs two more **background jobs**, which are tasks that run by themselves on a schedule. One job sends out the commands in the table. The other calls `overdue()` to find the orders that are past their time limit, then calls `on(id, TIMEOUT)` for each of them. The sample code has `overdue()`, but it does not have these two jobs yet.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/catering/CateringSagaIT.java#compensate</include>
 
-`after(...)` tạo đơn rồi lần lượt đưa vào câu trả lời. `commands(id)` là lệnh đã ghi.
+`after(...)` creates an order, then feeds it the answers one by one. `commands(id)` returns the commands that were written.
 
-<Advanced title="Bên nhận lệnh phải giữ điều gì?">
-- Nhận cùng một lệnh hai lần thì làm một lần.
-- Lệnh gỡ có thể tới **trước** lệnh làm. Khi đó phải ghi nhớ, để từ chối lệnh làm khi nó tới. [Dự án giao hàng](/docs/spring-boot/senior/project) có đúng tình huống này.
+<Advanced title="What must the receiver of a command guarantee?">
+- When it receives the same command twice, it carries it out once.
+- A command that undoes something may arrive **before** the command that does it. The receiver then has to remember it, so that it can reject the other command when that one arrives. The [delivery project](/docs/spring-boot/senior/project) has exactly this situation.
 </Advanced>
 
-<Callout title="Tránh được saga thì tránh">
-Hai dữ liệu phải luôn khớp nhau thì hãy để chúng chung một service và một transaction.
+<Callout title="Avoid sagas when you can">
+If two pieces of data must always match, keep them in one service and one transaction.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Lớp học vẽ latte art">
-Đăng ký lớp học gồm ba việc ở ba service: giữ ghế, thu học phí, gửi hộp hạt cà phê về nhà học viên. Hộp đã gửi thì không lấy lại được.
+<Exercise title="Latte art class">
+Signing up for a class has three steps in three services: hold a seat, take the fee, and send a box of coffee beans to the home of the student. A box that has been sent cannot be taken back.
 
-- Sắp xếp thứ tự các bước.
-- Viết các trạng thái như ví dụ. Khác ví dụ, mọi bước đều có hạn giờ, kể cả đường lui: hết giờ ở đường lui thì gửi lại đúng lệnh đó.
-- Viết test thử **mọi** chuỗi câu trả lời: đơn bị từ chối thì ghế đã nhả và không có hộp nào được gửi.
+- Put the steps in order.
+- Write the states as in the example. Unlike in the example, every step has a time limit, also on the way back: when time runs out on the way back, send the same command again.
+- Write a test that tries **every** sequence of answers: when a sign-up is rejected, the seat has been released and no box was sent.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip). Bài này không cần database.
+Download the [exercise project](/downloads/senior-exercises.zip). This exercise needs no database.
 
-1. Vẽ sơ đồ trạng thái ra giấy trước khi mở code.
-2. Mở `workshop/WorkshopState.java` trong `lessons/src/main/java/com/example/cafe`. Với năm trạng thái đầu, xóa phần trong ngoặc nhọn, chỉ giữ tên và dấu phẩy. Giữ nguyên từ `BOOKED` trở xuống: enum `Command` và `Answer` có sẵn ở đó. Project vẫn biên dịch được, nhưng test sẽ đỏ.
-3. Viết lại `on` cho từng trạng thái, và viết test của bạn trong một class mới, trước khi xem `WorkshopStateTest`.
-4. Chạy test có sẵn, từ thư mục `senior-exercises`:
+1. Draw the state diagram on paper before you open the code.
+2. Open `workshop/WorkshopState.java` in `lessons/src/main/java/com/example/cafe`. For the first five states, delete the part in braces, and keep only the names and the commas. Keep everything from `BOOKED` down as it is: the enums `Command` and `Answer` are already there. The project still compiles, but the test fails.
+3. Write `on` again for each state, and write your test in a new class, before you look at `WorkshopStateTest`.
+4. Run the existing test from the `senior-exercises` folder:
 
 ```bash
 mvn test -pl lessons -am "-Dtest=WorkshopStateTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-<Hint title="Gợi ý 1">Bước không quay lại được đứng cuối cùng. Nó hết giờ thì làm gì?</Hint>
-<Hint title="Gợi ý 2">State machine không đụng tới database, nên một hàm đệ quy có thể đi hết mọi đường trong vài mili giây.</Hint>
-<Hint title="Gợi ý 3">Hàm đệ quy nhận trạng thái hiện tại và danh sách lệnh đã gửi. Với mỗi `Answer`, nó gọi `state.on(answer)`. Khác `null` thì đi tiếp từ trạng thái mới. Bước thử lại có thể lặp mãi, nên cần giới hạn độ dài.</Hint>
+<Hint title="Hint 1">The step that cannot be undone comes last. What should it do when its time runs out?</Hint>
+<Hint title="Hint 2">The state machine does not touch the database, so a recursive function can follow every path in a few milliseconds.</Hint>
+<Hint title="Hint 3">The recursive function takes the current state and the list of commands that were sent. For each `Answer`, it calls `state.on(answer)`. If the result is not `null`, continue from the new state. A step that retries can repeat forever, so you need a limit on the length.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/workshop/WorkshopState.java#states</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/workshop/WorkshopStateTest.java#everypath</include>
 
-`walk` chia các chuỗi lệnh thành hai nhóm, `booked` và `rejected`. `allSatisfy` kiểm tra điều kiện cho **mọi** phần tử của nhóm.
+`walk` divides the sequences of commands into two groups, `booked` and `rejected`. `allSatisfy` checks a condition on **every** element of a group.
 
-`SENDING_BOX` không có đường lui. Hết giờ thì gửi lại lệnh, và bên giao hàng phải nhận ra lệnh lặp.
+`SENDING_BOX` has no way back. When time runs out, it sends the command again, and the delivery side has to recognize the repeated command.
 </Solution>
 </Exercise>

@@ -1,213 +1,213 @@
 ---
-title: "Bài 3: Authentication bằng JWT"
-seoTitle: JWT là gì? Đăng nhập bằng JWT với Spring Boot
-description: JWT là gì, token chứa gì, vì sao sửa một ký tự là hỏng, và cách dùng refresh token để thu hồi thứ vốn không thu hồi được.
+title: "Lesson 3: Authentication with JWT"
+seoTitle: What is JWT? Login with JWT in Spring Boot
+description: What a JWT is, what a token holds, why changing one character breaks it, and how refresh tokens let you end a login although a JWT cannot be revoked.
 icon: KeyRound
 ---
 
-Học xong bài này, bạn đăng nhập được bằng token, biết token chứa gì, vì sao không sửa được nó, và làm gì khi nó bị đánh cắp.
+After this lesson, you can log users in with a token, and you know what a token holds, why it cannot be changed, and what to do when it is stolen.
 
-## Lý thuyết
+## Theory
 
 ### JWT
 
-Gửi mật khẩu theo từng request thì mật khẩu đi khắp nơi. Thay vào đó, client đổi mật khẩu một lần lấy một **token**: một chuỗi có hạn dùng, rồi gửi token. **JWT** (JSON Web Token) là một định dạng token. Đoạn này in một token và hai phần đầu của nó:
+If the client sends the password with every request, the password travels everywhere. Instead, the client exchanges the password once for a **token**, a string with an expiry time, and then sends the token. **JWT** (JSON Web Token) is one format of token. This code prints a token and its first two parts:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/ReadToken.java#main</include>
 
-```text title="Kết quả (token đã rút gọn)"
+```text title="Output (token shortened)"
 eyJraWQiOiJBOEV4...IiwiYWxnIjoiSFMyNTYifQ.eyJleHAiOjE4MDM4OTYxMDAsInN1YiI6ImJhcmlzdGEifQ.WSsMgY71...9NGyL8
 {"kid":"A8ExfHWSSXWUryExcvy7KbvkqegJiGJ-eS9x7bqFAIQ","alg":"HS256"}
 {"exp":1803896100,"sub":"barista"}
 ```
 
-- `Tokens.issue(tên, hạn)` là hàm của ví dụ, tạo một token đã ký. `Instant` là một mốc thời gian.
-- Ba phần cách nhau bằng dấu chấm: **header** (`alg` là thuật toán ký, `kid` là mã của khóa), **payload** (dữ liệu), **signature** (chữ ký của hai phần kia).
-- `split` cắt chuỗi tại dấu chấm, `decode` đổi Base64 về chữ.
+- `Tokens.issue(name, expiry)` is a function of the example that creates a signed token. An `Instant` is a point in time.
+- Three parts are separated by dots: the **header** (`alg` is the signing algorithm, `kid` is the id of the key), the **payload** (the data) and the **signature** (the signature of the other two parts).
+- `split` cuts the string at the dots, and `decode` turns Base64 back into text.
 
-Payload **không được giấu**: ai cầm token cũng đọc được, như đoạn code trên. Đừng đặt email, số điện thoại hay mật khẩu vào đó.
+The payload is **not hidden**: anyone who holds the token can read it, as the code above does. Do not put an email address, a phone number or a password in it.
 
-Đọc kỹ hơn: [RFC 7519: JSON Web Token Overview](https://www.rfc-editor.org/rfc/rfc7519.html#section-3)
+Read more: [RFC 7519: JSON Web Token Overview](https://www.rfc-editor.org/rfc/rfc7519.html#section-3)
 
-### Claim
+### Claims
 
-Mỗi mục trong payload là một **claim**. Các tên có sẵn:
+Each entry in the payload is a **claim**. These names are predefined:
 
-| Claim | Nghĩa |
+| Claim | Meaning |
 |---|---|
-| `sub` | Token nói về ai |
-| `iss` | Ai phát token |
-| `aud` | Phát cho ứng dụng nào |
-| `exp` | Hết hạn lúc nào, tính bằng giây từ năm 1970 |
-| `jti` | Mã riêng của token này |
+| `sub` | Who the token is about |
+| `iss` | Who issued the token |
+| `aud` | Which application it was issued for |
+| `exp` | When it expires, in seconds since 1970 |
+| `jti` | The unique id of this token |
 
-Đọc kỹ hơn: [RFC 7519: Registered Claim Names](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1)
+Read more: [RFC 7519: Registered Claim Names](https://www.rfc-editor.org/rfc/rfc7519.html#section-4.1)
 
-### Kiểm tra token
+### Verifying a token
 
-Chữ ký được tính từ nội dung và một khóa bí mật. Sửa nội dung thì chữ ký không còn khớp. Đoạn này đưa cho `JwtDecoder` ba token: token thật, token ghép payload khác, và token đã hết hạn.
+The signature is computed from the content and a secret key. If the content changes, the signature no longer matches. This code gives `JwtDecoder` three tokens: a real one, one whose payload was replaced with that of another token, and an expired one.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/VerifyToken.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Accepted barista
 An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
 An error occurred while attempting to decode the Jwt: Jwt expired at 2020-01-01T00:00:00Z
 ```
 
-`decode` trả về nội dung khi mọi kiểm tra đạt, không thì ném `JwtException`. `plusSeconds(900)` là 15 phút nữa.
+`decode` returns the content when every check passes, and otherwise throws `JwtException`. `plusSeconds(900)` means 15 minutes from now.
 
-Đọc kỹ hơn: [Spring Security: Trusting a Single Symmetric Key](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-secret-key) và [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) về hạn và độ lệch đồng hồ
+Read more: [Spring Security: Trusting a Single Symmetric Key](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-secret-key) and [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) about expiry and clock skew
 
-### Luật kiểm tra của riêng bạn
+### Your own validation rules
 
-Chữ ký đúng chưa chắc đã đủ: nhân viên nghỉ việc vẫn cầm token còn hạn. **Validator** là một kiểm tra bạn thêm vào decoder:
+A correct signature may not be enough: an employee who has left still holds a token that has not expired. A **validator** is a check that you add to the decoder:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/OwnRule.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 An error occurred while attempting to decode the Jwt: an has left
 ```
 
-- `OAuth2TokenValidator<Jwt>` nhận token, trả `success` hoặc `failure`. `OAuth2Error` gồm mã lỗi và mô tả.
-- `token -> ... ? ... : ...` là lambda: nếu `sub` là `an` thì từ chối, không thì cho qua.
-- `Tokens.decoder()` trả `NimbusJwtDecoder`, một loại `JwtDecoder`. `setJwtValidator` thay bộ kiểm tra của nó.
-- `createDefaultWithValidators` giữ các kiểm tra mặc định và thêm kiểm tra của bạn.
+- `OAuth2TokenValidator<Jwt>` receives the token and returns `success` or `failure`. An `OAuth2Error` has an error code and a description.
+- `token -> ... ? ... : ...` is a lambda: if `sub` is `an`, reject the token, otherwise let it through.
+- `Tokens.decoder()` returns a `NimbusJwtDecoder`, which is one kind of `JwtDecoder`. `setJwtValidator` replaces its set of checks.
+- `createDefaultWithValidators` keeps the default checks and adds yours.
 
-Đọc kỹ hơn: [Spring Security: Configuring a Custom Validator](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-custom)
+Read more: [Spring Security: Configuring a Custom Validator](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-custom)
 
-### Access token và refresh token
+### Access tokens and refresh tokens
 
-Server không lưu JWT, nên không cần tra database, nhưng cũng không "xóa" được token đã phát. Vì vậy **access token**, thứ gửi theo từng request, nên sống ngắn, thường 5 đến 15 phút. **Refresh token** sống dài hơn, chỉ dùng để xin access token mới, và thu hồi được.
+The server does not store a JWT, so it does not need to query the database, but it also cannot "delete" a token that it has issued. That is why an **access token**, which is sent with every request, should be short-lived, usually 5 to 15 minutes. A **refresh token** lives longer, is only used to ask for a new access token, and can be revoked.
 
-Mỗi lần dùng, server đổi refresh token lấy cái mới (**rotation**):
+Each time it is used, the server exchanges the refresh token for a new one (**rotation**):
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/RefreshSession.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 R2 differs from R1: true
 401
 401
 ```
 
-`rotate` tạo token mới. `use` nhận token hiện tại thì trả token mới, nhận chuỗi khác thì trả `401` và hủy cả phiên đăng nhập. Token cũ quay lại thì có thể đã có người chép nó. Client gửi lại vì mạng đứt cũng trông y hệt. Server không phân biệt được, nên hủy cho an toàn.
+`rotate` creates a new token. When `use` receives the current token, it returns a new one. When it receives any other string, it returns `401` and cancels the whole login session. If an old token comes back, someone may have copied it. A client that sends again because the network dropped looks exactly the same. The server cannot tell them apart, so it cancels the session to be safe.
 
-Server chỉ lưu **hash** (bản băm) của token, một chuỗi tính từ token và không đổi ngược lại được: lộ database thì không có token để dùng.
+The server only stores a **hash** of the token, a string computed from it that cannot be reversed: if the database leaks, there is no usable token.
 
-<Advanced title="Code của RefreshSession">
+<Advanced title="The code of RefreshSession">
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/RefreshSession.java#rotate</include>
 
-`Base64StringKeyGenerator(32)` tạo chuỗi từ 32 byte ngẫu nhiên, như dự án cuối level.
+`Base64StringKeyGenerator(32)` creates a string from 32 random bytes, as the level project does.
 
-`hash` là SHA-256, một hàm băm nhanh. Mật khẩu thì không dùng được: người ta đặt mật khẩu dễ đoán, và hàm nhanh cho kẻ trộm database thử rất nhiều mật khẩu mỗi giây. Mật khẩu cần hàm băm chậm có salt (chuỗi ngẫu nhiên trộn thêm), như bcrypt ở bài 2. Refresh token là chuỗi ngẫu nhiên dài, không đoán được, nên hàm nhanh là đủ.
+`hash` uses SHA-256, a fast hash function. It cannot be used for passwords: people choose passwords that are easy to guess, and a fast function lets someone who stole the database try a very large number of passwords per second. Passwords need a slow hash function with a salt (a random string mixed in), such as bcrypt in lesson 2. A refresh token is a long random string that cannot be guessed, so a fast function is enough.
 
-Đọc kỹ hơn: [OWASP: Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#introduction) về mật khẩu, [RFC 6819: No Cleartext Storage of Credentials](https://www.rfc-editor.org/rfc/rfc6819.html#section-5.1.4.1.3) về việc chỉ lưu hash
+Read more: [OWASP: Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#introduction) about passwords, [RFC 6819: No Cleartext Storage of Credentials](https://www.rfc-editor.org/rfc/rfc6819.html#section-5.1.4.1.3) about storing only the hash
 </Advanced>
 
-Đọc kỹ hơn: [RFC 9700: Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2) về rotation, [RFC 6750: Recommendations](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3) về access token sống ngắn
+Read more: [RFC 9700: Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700.html#section-4.14.2) about rotation, [RFC 6750: Recommendations](https://www.rfc-editor.org/rfc/rfc6750.html#section-5.3) about short-lived access tokens
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="Refresh token bị đánh cắp" caption="Token cũ xuất hiện lần thứ hai thì cả phiên bị hủy." code={`
-actor u "Người dùng"
-actor t "Kẻ trộm"
+<Uml kind="sequence" title="A stolen refresh token" caption="When an old token appears a second time, the whole session is cancelled." code={`
+actor u "User"
+actor t "Thief"
 control s "RefreshSession"
-u -> s : rotate(), đăng nhập
+u -> s : rotate(), log in
 s --> u : R1
-note u,t : kẻ trộm chép được R1
+note u,t : the thief copies R1
 u -> s : use(R1)
 s --> u : R2
 t -> s : use(R1)
-note s : R1 đã cũ, hủy phiên
+note s : R1 is old, cancel the session
 s --> t : 401
 u -> s : use(R2)
-s --> u : 401, phải đăng nhập lại
+s --> u : 401, log in again
 `} />
 
-Server không biết ai là kẻ trộm, chỉ biết token cũ được dùng lại. Người dùng thật đăng nhập lại được, kẻ trộm thì không. [Dự án cuối level](/docs/spring-boot/junior/project/source) làm đúng cách này với database.
+The server does not know who the thief is, only that an old token was used again. The real user can log in again, but the thief cannot. The [level project](/docs/spring-boot/junior/project/source) does it this way with a database.
 
-Access token đã phát vẫn dùng được tới khi hết hạn, vì server không tra database. Muốn chặn ngay thì làm như bài thực hành.
+An access token that was issued earlier still works until it expires, because the server does not query the database. To block it at once, do what the exercise does.
 
-## Giải thích code
+## Code explained
 
-Đừng tự viết phần tạo và kiểm tra token. Spring Security có `JwtEncoder` và `JwtDecoder`, ở đây khai báo thành bean:
+Do not write your own code to create and verify tokens. Spring Security has `JwtEncoder` and `JwtDecoder`, declared here as beans:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/token/TokenSecurity.java#codec</include>
 
-- `@Value("${cafe.token-secret}")` đọc khóa từ cấu hình.
-- `macAlgorithm(HS256)` chốt thuật toán được chấp nhận, không tin thuật toán ghi trong token.
-- Kiểm tra cả `iss` và `aud`. Thiếu `aud` thì token phát cho ứng dụng khác, ký cùng khóa, cũng dùng được ở đây.
-- `JwtTimestampValidator` cho đồng hồ các máy lệch nhau 60 giây. `Clock` được đưa vào để test tua được thời gian.
-- `revoked` là phần bạn viết ở bài thực hành.
+- `@Value("${cafe.token-secret}")` reads the key from the configuration.
+- `macAlgorithm(HS256)` sets the only algorithm that is accepted, instead of trusting the one written in the token.
+- Check both `iss` and `aud`. Without `aud`, a token that was issued for another application and signed with the same key would also work here.
+- `JwtTimestampValidator` allows the clocks of the machines to differ by 60 seconds. The `Clock` is passed in so that a test can move time.
+- `revoked` is the part that you write in the exercise.
 
-`POST /token` phát token. `Authentication user` là người vừa đăng nhập, `getAuthorities` là các quyền, trong đó có role:
+`POST /token` issues a token. `Authentication user` is the person who has just logged in, and `getAuthorities` returns their authorities, which include the role:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/token/TokenController.java#issue</include>
 
-Hai chain tách hai việc: một nơi nhận mật khẩu, nơi kia chỉ nhận token, gửi trong header `Authorization: Bearer <token>`.
+Two chains separate two jobs: one accepts the password, the other only accepts the token, sent in the header `Authorization: Bearer <token>`.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/token/TokenSecurity.java#chains</include>
 
-`stateless` là hàm riêng của class: tắt CSRF và không tạo session. Chain `/shifts/**` tắt được vì token do code của client tự gắn. Chain `/token` nhận HTTP Basic, nên chỉ tắt được khi trình duyệt không gọi nó, như chain của bếp ở bài 2.
+`stateless` is a private function of the class: it turns CSRF protection off and creates no session. The chain `/shifts/**` can turn it off because the code of the client adds the token itself. The chain `/token` accepts HTTP Basic, so it may only turn it off when no browser calls it, like the chain of the kitchen in lesson 2.
 
-`oauth2ResourceServer` bật việc đọc Bearer token (tên theo chuẩn OAuth2). `rolesFromToken` lấy role từ claim `roles`. Controller đọc token bằng `@AuthenticationPrincipal Jwt token`.
+`oauth2ResourceServer` turns on the reading of Bearer tokens (the name comes from the OAuth2 standard). `rolesFromToken` takes the role from the claim `roles`. The controller reads the token with `@AuthenticationPrincipal Jwt token`.
 
-Test sửa `barista` thành `manager` trong payload:
+The test changes `barista` to `manager` in the payload:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/token/TokenIT.java#tamper</include>
 
-<Callout title="Khóa ký token">
-Ai có khóa thì tự phát được token cho bất kỳ ai. Khóa phải là chuỗi ngẫu nhiên, ít nhất 32 byte với `HS256`, và không nằm trong Git. Project bài tập ghi khóa trong file cấu hình chỉ cho dễ học. Dự án cuối level đọc nó từ biến môi trường, không có giá trị mặc định, và từ chối khởi động khi thiếu.
+<Callout title="The signing key">
+Anyone who has the key can issue a token for anyone. The key must be a random string of at least 32 bytes for `HS256`, and it must not be in Git. The exercise project writes the key in the configuration file only to make learning easy. The level project reads it from an environment variable, has no default value, and refuses to start without it.
 </Callout>
 
-Đọc kỹ hơn: [RFC 8725: Algorithm Verification](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.1), [Audience](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.9), [Key Entropy](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.5), [RFC 7518: khóa cho HS256](https://www.rfc-editor.org/rfc/rfc7518.html#section-3.2), [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) và [Spring Security: @AuthenticationPrincipal](https://docs.spring.io/spring-security/reference/servlet/integrations/mvc.html#mvc-authentication-principal)
+Read more: [RFC 8725: Algorithm Verification](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.1), [Audience](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.9), [Key Entropy](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.5), [RFC 7518: the key for HS256](https://www.rfc-editor.org/rfc/rfc7518.html#section-3.2), [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) and [Spring Security: @AuthenticationPrincipal](https://docs.spring.io/spring-security/reference/servlet/integrations/mvc.html#mvc-authentication-principal)
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: nghịch token">
-Tải [bộ bài tập](/downloads/junior-exercises.zip), mở package `examples.jwtbasics`.
+<Exercise title="Warm-up: experiment with tokens">
+Download the [exercise project](/downloads/junior-exercises.zip) and open the package `examples.jwtbasics`.
 
-1. Trong `Tokens.issue`, ở đoạn bắt đầu bằng `JwtClaimsSet.builder()`, thêm `.claim("shift", "morning")` trước `.build()` của đoạn đó. Chạy `ReadToken` và tìm claim mới.
-2. Trong `VerifyToken`, ở dòng `good`, đổi `900` thành `-30` rồi chạy, sau đó thành `-120`. Xong thì hoàn tác.
+1. In `Tokens.issue`, in the block that starts with `JwtClaimsSet.builder()`, add `.claim("shift", "morning")` before the `.build()` of that block. Run `ReadToken` and find the new claim.
+2. In `VerifyToken`, on the line that creates `good`, change `900` to `-30` and run it, then to `-120`. Undo the change when you are done.
 
 <Solution>
-Bước 1: payload có thêm `"shift":"morning"`. Ai cầm token cũng đọc được claim này.
+Step 1: the payload now also has `"shift":"morning"`. Anyone who holds the token can read this claim.
 
-Bước 2: với `-30`, token hết hạn 30 giây trước mà vẫn được nhận, vì decoder cho lệch 60 giây. Với `-120`, dòng đầu báo `Jwt expired at ...`.
+Step 2: with `-30`, the token expired 30 seconds ago and is still accepted, because the decoder allows 60 seconds of difference. With `-120`, the first line reports `Jwt expired at ...`.
 </Solution>
 </Exercise>
 
-<Exercise title="Trả thẻ khi hết ca">
-Nhân viên gọi `POST /shifts/leave` với token của mình, nhận 204. Từ đó token ấy phải bị từ chối ngay, không đợi hết 15 phút.
+<Exercise title="Hand in the badge at the end of the shift">
+An employee calls `POST /shifts/leave` with their own token and gets 204. From then on, that token must be rejected at once, without waiting for the 15 minutes to pass.
 
-- Token khác của cùng nhân viên vẫn dùng được.
-- Việc kiểm tra nằm trong bước authentication, không rải ở từng controller.
-- Danh sách token bị thu hồi không được phình mãi: `deleteExpired` xóa những dòng không còn cần. Token còn được decoder nhận thì dòng của nó phải ở lại.
-- `RevokedBadges` nhận `Clock` qua constructor và lấy giờ bằng `clock.instant()`. Test tua đồng hồ này, nên `now()` của SQL hay `Instant.now()` sẽ sai.
+- Other tokens of the same employee still work.
+- The check is part of the authentication step, not spread over the controllers.
+- The list of revoked tokens must not grow forever: `deleteExpired` deletes the rows that are no longer needed. While the decoder still accepts a token, its row must stay.
+- `RevokedBadges` receives a `Clock` through its constructor and gets the time with `clock.instant()`. The test moves this clock, so `now()` in SQL or `Instant.now()` would be wrong.
 
-Bảng `revoked_token` (`token_id`, `expires_at`) đã có. Chuẩn bị trong `src/main/java/com/example/cafe`:
+The table `revoked_token` (`token_id`, `expires_at`) already exists. Prepare in `src/main/java/com/example/cafe`:
 
-1. Xóa `badge/RevokedBadges.java` và `badge/BadgeController.java` (lời giải).
-2. Trong `examples/token/TokenSecurity.java`, xóa dòng `import` của `RevokedBadges`, tham số `RevokedBadges revoked`, và `revoked` cuối danh sách validator cùng dấu phẩy đứng trước nó.
+1. Delete `badge/RevokedBadges.java` and `badge/BadgeController.java` (the solution).
+2. In `examples/token/TokenSecurity.java`, delete the `import` line of `RevokedBadges`, the parameter `RevokedBadges revoked`, and `revoked` at the end of the list of validators together with the comma before it.
 
-Viết trong package `badge` một class `RevokedBadges` có method `int deleteExpired()` (trả số dòng đã xóa), và một controller. Kiểm tra khi Docker Desktop đang chạy. Lệnh này chỉ chạy một integration test (test chạy cùng database thật). Test tự tạo PostgreSQL tạm trong Docker rồi tự xóa ([bài 9](/docs/spring-boot/junior/testcontainers)), nên không cần `docker compose up`:
+In the package `badge`, write a class `RevokedBadges` with a method `int deleteExpired()` (returns the number of rows deleted), and a controller. Check your work while Docker Desktop is running. This command runs only one integration test (a test that runs against a real database). The test creates a temporary PostgreSQL in Docker by itself and deletes it afterwards ([lesson 9](/docs/spring-boot/junior/testcontainers)), so you do not need `docker compose up`:
 
 ```bash
 mvn test -Dtest=RevokedBadgesIT
 ```
 
-<Hint title="Gợi ý 1: nhận ra token">`token.getId()` là claim `jti`, `token.getExpiresAt()` là hạn.</Hint>
-<Hint title="Gợi ý 2: chỗ cắm vào">Cho `RevokedBadges` là một `@Component` implement interface `OAuth2TokenValidator<Jwt>`, tức viết method `validate`. Đưa nó lại vào `jwtDecoder`.</Hint>
-<Hint title="Gợi ý 3: SQL">Dùng `JdbcClient`. `SELECT EXISTS (...)` trả `true` hoặc `false`, đọc bằng `.query(Boolean.class).single()`. Cột thời gian nhận `instant.atOffset(ZoneOffset.UTC)`.</Hint>
-<Hint title="Gợi ý 4: dọn dẹp">Decoder còn nhận token tới 60 giây sau khi hết hạn. Chỉ xóa dòng của token đã hết hạn quá 60 giây.</Hint>
+<Hint title="Hint 1: identify a token">`token.getId()` is the claim `jti`, and `token.getExpiresAt()` is the expiry time.</Hint>
+<Hint title="Hint 2: where to plug it in">Make `RevokedBadges` a `@Component` that implements the interface `OAuth2TokenValidator<Jwt>`, which means writing the method `validate`. Put it back into `jwtDecoder`.</Hint>
+<Hint title="Hint 3: SQL">Use `JdbcClient`. `SELECT EXISTS (...)` returns `true` or `false`, which you read with `.query(Boolean.class).single()`. A time column accepts `instant.atOffset(ZoneOffset.UTC)`.</Hint>
+<Hint title="Hint 4: cleaning up">The decoder still accepts a token for up to 60 seconds after it expires. Only delete the rows of tokens that expired more than 60 seconds ago.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/badge/RevokedBadges.java</include>
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/badge/BadgeController.java</include>
 
-- `CLOCK_SKEW` là 60 giây lệch đồng hồ mà decoder cho phép. Xóa dòng ngay lúc `exp` thì token đã thu hồi lại dùng được trong 60 giây đó.
-- Mỗi request giờ tốn thêm một câu SQL. Đó là cái giá của thu hồi ngay. Nhiều hệ thống chấp nhận chờ access token hết hạn để khỏi trả giá này.
-- `deleteExpired` có thể gọi định kỳ, theo cách ở [bài 8](/docs/spring-boot/junior/background-jobs).
+- `CLOCK_SKEW` is the 60 seconds of clock difference that the decoder allows. If you delete the row exactly at `exp`, the revoked token works again during those 60 seconds.
+- Every request now costs one more SQL query. That is the price of revoking at once. Many systems wait for the access token to expire instead, to avoid this price.
+- `deleteExpired` can be called periodically, as shown in [lesson 8](/docs/spring-boot/junior/background-jobs).
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/badge/RevokedBadgesIT.java</include>
 </Solution>

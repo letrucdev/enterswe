@@ -1,0 +1,208 @@
+---
+title: "Bài 3: DDD cơ bản"
+seoTitle: "DDD cơ bản với TypeScript: aggregate, value object"
+description: "Domain-Driven Design ở mức vừa đủ với TypeScript: ngôn ngữ chung, entity, value object, aggregate và nơi đặt quy tắc nghiệp vụ."
+icon: Shapes
+---
+
+Học xong bài này, bạn đặt được mỗi quy tắc nghiệp vụ vào đúng một chỗ, để không service nào quên kiểm tra nó.
+
+## Lý thuyết
+
+### Domain và ngôn ngữ chung
+
+**Domain** là phần nghiệp vụ mà phần mềm phục vụ: pha chế, đặt bàn, đấu giá. **Domain-Driven Design (DDD)** là cách thiết kế đặt nghiệp vụ vào giữa, còn database và framework ở xung quanh. Bài này lấy bốn khái niệm của DDD dùng được ngay. Danh sách đầy đủ nằm trong [DDD Reference](https://www.domainlanguage.com/ddd/reference/) của Eric Evans, người đặt ra DDD.
+
+Khái niệm đầu tiên là **ubiquitous language**, ngôn ngữ chung: người làm nghiệp vụ và code gọi một thứ bằng một tên. Chủ quán nói "khách hủy đặt bàn", thì code cũng nói như vậy:
+
+```ts
+reservation.cancel(now); // thay cho reservation.setStatus(3)
+```
+
+Dòng này đọc cho chủ quán nghe được, và họ chỉ ra được chỗ sai. Trong một dự án thật, các tên đó nằm trong bảng thuật ngữ của đặc tả.
+
+Đọc kỹ hơn: [Martin Fowler: Ubiquitous Language](https://martinfowler.com/bliki/UbiquitousLanguage.html)
+
+### Entity và value object
+
+Hai đơn hàng cùng có một ly đen đá vẫn là **hai** đơn khác nhau, vì mỗi đơn có mã riêng. Hai tờ 50.000 đồng thì dùng tờ nào cũng được, vì bạn chỉ quan tâm giá trị.
+
+- **Entity** có danh tính, thường là `id`, và thay đổi theo thời gian. Đơn hàng là entity. Từ này rộng hơn entity của TypeORM ở Fresher: nó nói về ý nghĩa, không nói về bảng.
+- **Value object** không có danh tính. Hai value object bằng nhau khi giá trị bằng nhau. Số tiền là value object.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/money.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/money-demo.ts#main</include>
+
+```text title="Kết quả"
+55000 45000
+true
+false
+```
+
+- `readonly`: gán lại từ bên ngoài thì TypeScript báo lỗi. Value object **không đổi**, nên `plus` trả về một object mới và `coffee` vẫn là 45.000.
+- Constructor từ chối số âm và số lẻ. Đã có một `Money` trong tay thì chắc chắn nó hợp lệ, không cần kiểm tra lại ở mỗi service.
+- `===` cho `false`, vì JavaScript so hai object xem có phải **cùng một object** không. Muốn so giá trị thì phải có `equals`.
+
+Đọc kỹ hơn: [Martin Fowler: Evans Classification](https://martinfowler.com/bliki/EvansClassification.html) về hai loại object, và [Value Object](https://martinfowler.com/bliki/ValueObject.html) về so sánh bằng và không đổi
+
+### Aggregate
+
+Quán có luật: một đơn tối đa 10 ly, và đơn đã trả tiền thì không thêm món. Nếu code ở nhiều nơi tự sửa dữ liệu của đơn, sẽ có nơi quên một luật.
+
+**Aggregate** là một cụm dữ liệu phải đúng **cùng nhau**, và chỉ được sửa qua một cửa. Object làm cửa đó gọi là **aggregate root**. Ở đây là `Order`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/order.ts#rules</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/order-demo.ts#main</include>
+
+```text title="Kết quả"
+TOO_MANY_CUPS
+ORDER_ALREADY_PAID
+4
+```
+
+- `private`: bên ngoài không gán được `paid` và `total`, nên phải đi qua `add` và `pay`.
+- `get cups()` là **getter**: đọc như một thuộc tính, `order.cups`, nhưng không gán được.
+- `attempt` là hàm nhỏ trong file ví dụ: chạy việc được đưa vào và in thông báo lỗi.
+
+Hai lần thêm phạm luật đều bị từ chối, nên đơn vẫn có 4 ly.
+
+Đơn cũng không được sinh ra sai cách. Constructor là `private`, nên ai cũng phải gọi `Order.open(...)`, một method `static`, tức là gọi trên class chứ không trên object:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/order.ts#open</include>
+
+Đọc kỹ hơn: [Martin Fowler: DDD Aggregate](https://martinfowler.com/bliki/DDD_Aggregate.html)
+
+### Aggregate lớn bao nhiêu
+
+Sửa một aggregate thì phải lock cả cụm. Vì vậy câu hỏi là: **để giữ đúng luật, phải lock bao nhiêu là đủ?** Câu trả lời là ít nhất có thể.
+
+Luật 10 ly chỉ cần **tổng số ly**, nên `Order` giữ một con số, không cần danh sách từng ly.
+
+Dữ liệu ngoài cụm thì trỏ tới bằng mã số. Đơn hàng giữ `customerId`, không giữ object `customer`. Nhờ vậy, sửa đơn không kéo theo việc tải và lock dòng của khách hàng.
+
+Đọc kỹ hơn: hai quy tắc trong sách của Vaughn Vernon, [Design Small Aggregates](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=3) và [Reference Other Aggregates by Identity](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=4)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Đơn hàng tự giữ luật" caption="Bên gọi không kiểm tra gì. Order từ chối trước khi dữ liệu bị đổi." code={`
+control app "main"
+entity order "Order 12"
+app -> order : open(12)
+order --> app : 0 ly
+app -> order : add(4)
+order --> app : 4 ly
+app -> order : add(7)
+note order : 4 + 7 > 10
+order --> app : TOO_MANY_CUPS
+app -> order : pay()
+order --> app : đã trả tiền
+app -> order : add(1)
+order --> app : ORDER_ALREADY_PAID
+`} />
+
+## Giải thích code
+
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), aggregate root là phiên đấu giá `Auction`. Người mua trả giá trong một phiên, và luật là: giá mới phải cao hơn giá đang có ít nhất một bước giá.
+
+<Uml kind="class" title="Phiên đấu giá là một cửa" caption="Service lo transaction và lưu trữ. Quy tắc nằm trong Auction." code={`
+dir LR
+class svc "BiddingService" <<service>>
+| + place(caller, bid)
+class locked "LockedAuctions" <<service>>
+| + changePublished(id, work)
+class auction "Auction" <<aggregate root>>
+| + currentPrice : number
+| + endsAt : Date
+| + status : AuctionStatus
+| ---
+| + requireBiddingOpen(bidderId, now)
+| + accept(bidder, amount, now)
+| + close(now)
+class bid "Bid" <<entity>>
+| + amount : number
+svc -> locked : mở
+locked -> auction : lock dòng
+svc -> auction : accept
+svc -> bid : ghi thêm
+`} />
+
+`Bid` là một lượt trả giá. `Auction` không chứa array `bids`: một phiên có thể có hàng nghìn lượt, và để nhận lượt mới chỉ cần biết giá hiện tại. `Bid` trỏ về phiên bằng `auctionId`.
+
+### Quy tắc nằm trong entity
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction.entity.ts#bid</include>
+
+- Tên method là lời của nghiệp vụ: `accept`, `close`, `giveUp`. Không có `setStatus`.
+- `extend` kéo dài phiên khi có người trả giá trong 2 phút cuối. Nó là `private`, vì đó là hệ quả của một lượt trả giá hợp lệ, không phải việc ai cũng gọi được.
+- `now` là tham số. Entity không tự hỏi giờ, nên unit test thử được đúng mốc 2 phút mà không cần database.
+- Lỗi mang theo `minimumNextBid`, để người dùng biết phải trả ít nhất bao nhiêu.
+
+### Service chỉ điều phối
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/bidding/bidding.service.ts#place</include>
+
+Đọc phần từ `const now`: hỏi giờ, xem phiên có đang mở không, xem người này đã đặt cọc chưa, nhận giá, ghi lượt trả giá, báo cho người vừa bị vượt. `changePublished` lock dòng của phiên và mở transaction. `findReplay` trả lại kết quả cũ khi client gửi lại cùng một request, bằng idempotency key đã học ở [bài 5 Junior](/docs/nodejs/junior/api-design).
+
+<Advanced title="Chỗ dự án chưa làm đúng DDD">
+Các cột của entity TypeORM vẫn là thuộc tính công khai, nên không gì cản ai đó viết `auction.status = 'SOLD'`. DDD thuần sẽ tách class nghiệp vụ khỏi class lưu trữ. Dự án không tách, vì phải thêm một lớp chuyển đổi cho mỗi entity, và lợi ích chưa đáng. Bài tập dưới đây không có database, nên giữ được trọn vẹn.
+</Advanced>
+
+<Advanced title="Khi nào không cần DDD">
+Dấu hiệu bạn cần: một quy tắc nằm ở ba service khác nhau, và một chỗ đã quên.
+
+Dấu hiệu bạn **không** cần: phần đó chỉ đọc vào rồi ghi ra. Bảng `notice` (tin báo) của dự án không có quy tắc nào, nên entity của nó chỉ là các cột.
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Đặt bàn">
+Viết class `Reservation` không dùng database, không dùng NestJS:
+
+- Số khách không quá số ghế. Giờ bắt đầu phải ở tương lai. Mỗi lượt giữ bàn 90 phút.
+- Khách hủy được tới đúng 2 giờ trước giờ bắt đầu.
+- Khách ngồi vào bàn được sớm nhất 15 phút trước giờ. Từ đúng 15 phút sau giờ hẹn mà khách chưa tới thì bàn được nhường cho người khác.
+- `blocks(period)` cho biết đơn này có chiếm bàn trong khoảng đó không. Đơn đã hủy hoặc đã nhường bàn thì không. Hai khoảng chỉ chạm đầu nhau (khoảng này kết thúc đúng lúc khoảng kia bắt đầu) thì cũng không.
+- Hủy, ngồi vào bàn và nhường bàn chỉ làm được khi đơn còn ở trạng thái đã đặt.
+
+Không ai bên ngoài đổi được trạng thái, trừ khi gọi đúng method.
+
+Tải [bộ bài tập](/downloads/node-middle-exercises.zip), chạy `npm ci`, rồi xóa hai file lời giải trong `src/reservation`. Tạo lại chúng với đúng những tên mà test dùng:
+
+| File | Cần có |
+|---|---|
+| `period.ts` | `new Period(start, minutes)` |
+| `reservation.ts` | `Reservation.book(table, guests, start, now)`, `cancel(now)`, `seat(now)`, `giveAway(now)`, `blocks(period)`, `status` |
+
+`table` có `id` và `seats`. `giveAway` là nhường bàn. `status` là `BOOKED`, `SEATED`, `CANCELLED` hoặc `NO_SHOW` (đã nhường bàn). Lỗi có `message` như sau:
+
+| `message` | Khi nào |
+|---|---|
+| `TABLE_TOO_SMALL` | Nhiều khách hơn số ghế |
+| `TIME_IN_THE_PAST` | Giờ bắt đầu không ở tương lai |
+| `TOO_LATE_TO_CANCEL` | Hủy khi còn ít hơn 2 giờ |
+| `TOO_EARLY` | Ngồi vào bàn hoặc nhường bàn quá sớm |
+| `NOT_BOOKED` | Đơn không còn ở trạng thái đã đặt |
+
+Kiểm tra, không cần Docker:
+
+```bash
+npx vitest run --project unit test/unit/reservation.test.ts
+```
+
+<Hint title="Gợi ý 1">Khoảng thời gian là một value object. Hai khoảng chồng nhau khi khoảng này bắt đầu trước khi khoảng kia kết thúc, và ngược lại.</Hint>
+<Hint title="Gợi ý 2">Constructor `private` cùng một method `static book(...)` thì không ai tạo được một đơn đặt bàn phạm luật.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/reservation/period.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/reservation/reservation.ts</include>
+
+- `readonly tableId: number` ngay trong ngoặc của constructor là cách viết ngắn: vừa khai báo thuộc tính, vừa gán giá trị cho nó.
+- `status` chỉ có getter. TypeScript báo lỗi khi gán từ bên ngoài.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/reservation.test.ts</include>
+
+Test thử hai phía của mỗi mốc giờ: 17:00 hủy được, 17:01 thì không. Đổi `<` thành `<=` trong code là có test đỏ ngay.
+</Solution>
+</Exercise>

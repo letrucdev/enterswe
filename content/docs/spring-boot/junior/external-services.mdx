@@ -1,213 +1,207 @@
 ---
-title: "Bài 7: Gọi external service"
-seoTitle: Gọi API bên ngoài trong Spring Boot với RestClient
-description: "Gọi API bên ngoài bằng RestClient trong Spring Boot: timeout, thử lại, fallback, và cách test lúc service bên kia chậm hoặc lỗi."
+title: "Lesson 7: Calling external services"
+seoTitle: Calling external APIs in Spring Boot with RestClient
+description: "Call external APIs with RestClient in Spring Boot: timeouts, retries, fallbacks, and how to test what happens when the other service is slow or fails."
 icon: Globe
 ---
 
-Học xong bài này, bạn gọi được một service khác qua HTTP, biết lỗi nào đáng thử lại, và viết được test cho lúc service bên kia hỏng.
+After this lesson, you can call another service over HTTP, you know which errors are worth retrying, and you can write tests for the case where the other service is broken.
 
-## Lý thuyết
+## Theory
 
-Gọi một **external service** (một chương trình khác, ở máy khác) khác hẳn gọi một method. Nó có thể chậm, có thể lỗi, và có thể đã làm xong mà câu trả lời bị mất.
+Calling an **external service** (another program, on another machine) is very different from calling a method. It can be slow, it can fail, and it can finish the work while its answer gets lost.
 
-Các ví dụ nằm trong package `examples.remote` của [bộ bài tập](/downloads/junior-exercises.zip). Class `Supplier` ở đó là một nhà cung cấp hạt cà phê giả, chạy ngay trong chương trình, nên bạn không cần mạng. Bấm nút Run cạnh `main` để chạy, và bỏ qua các dòng log của Spring.
+The examples are in the package `examples.remote` of the [exercise project](/downloads/junior-exercises.zip). The class `Supplier` there is a fake coffee bean supplier that runs inside the program, so you do not need a network. Click Run next to `main` to run an example, and ignore the Spring log lines.
 
-### RestClient: gọi HTTP
+### RestClient: calling over HTTP
 
-**RestClient** là class của Spring để gửi request HTTP và đọc câu trả lời:
+**RestClient** is the Spring class that sends HTTP requests and reads the responses:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/CallDemo.java#call</include>
 
-```text title="Kết quả"
+```text title="Output"
 Bean[gramPrice=450]
 ```
 
-- `RestClient.create(url)` tạo client gọi tới địa chỉ đó.
-- `get().uri(...)` chọn cách gọi và đường dẫn. `{name}` được thay bằng `"arabica"`, và ký tự đặc biệt được mã hóa giúp bạn.
-- `retrieve().body(Bean.class)` gửi request rồi đổi JSON `{"gramPrice": 450}` thành record `Bean(long gramPrice)` khai báo trong cùng file.
+- `RestClient.create(url)` creates a client that calls that address.
+- `get().uri(...)` chooses the HTTP method and the path. `{name}` is replaced with `"arabica"`, and special characters are encoded for you.
+- `retrieve().body(Bean.class)` sends the request and turns the JSON `{"gramPrice": 450}` into the record `Bean(long gramPrice)`, which is declared in the same file.
 
-Đọc kỹ hơn: [Spring Framework: RestClient](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#rest-restclient)
+Read more: [Spring Framework: RestClient](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#rest-restclient)
 
-### Lỗi trả về dưới dạng exception
+### Errors arrive as exceptions
 
-Service bên kia trả 4xx, 5xx hoặc không trả lời thì `retrieve()` ném exception. Ví dụ gọi một đường dẫn trả 404, một đường dẫn trả 503, rồi một cổng không ai nghe:
+When the other service returns 4xx or 5xx, or does not answer, `retrieve()` throws an exception. This example calls a path that returns 404, a path that returns 503, and then a port that nothing listens on:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/ErrorDemo.java#calls</include>
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/ErrorDemo.java#errors</include>
 
-```text title="Kết quả"
+```text title="Output"
 NotFound
 ServiceUnavailable
 ResourceAccessException
 ```
 
-Hai tên đầu là class con của `HttpClientErrorException` (4xx) và `HttpServerErrorException` (5xx). `ResourceAccessException` là không kết nối được hoặc mất kết nối. Cả ba đều là `RestClientException`.
+The first two names are subclasses of `HttpClientErrorException` (4xx) and `HttpServerErrorException` (5xx). `ResourceAccessException` means that no connection could be made or that the connection was lost. All three are subclasses of `RestClientException`.
 
-Muốn ném exception của riêng mình cho một status code (mã số của câu trả lời, như 404), dùng `onStatus`:
+To throw an exception of your own for a status code (the number of the response, such as 404), use `onStatus`:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/StatusDemo.java#status</include>
 
-```text title="Kết quả"
+```text title="Output"
 No such coffee bean
 ```
 
-`No such coffee bean` nghĩa là không có loại hạt này.
+`onStatus` takes two lambdas: a condition on the status code, and what to do when the condition is true (it receives the request and the response).
 
-`onStatus` nhận hai lambda: điều kiện trên status code, và việc cần làm khi điều kiện đúng (nhận request và response).
+Read more: [Spring Framework: Error handling](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#_error_handling)
 
-Đọc kỹ hơn: [Spring Framework: Error handling](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#_error_handling)
+### Timeouts
 
-### Timeout
-
-Một service treo không báo lỗi gì, nó chỉ im lặng. Không đặt giới hạn chờ thì thread của bạn chờ mãi, hết thread thì ứng dụng của bạn treo theo. Giới hạn đó là **timeout**, có hai loại: *connect timeout* (chờ mở kết nối) và *read timeout* (chờ dữ liệu).
+A service that hangs reports no error. It just stays silent. If you set no limit on the waiting, your thread waits forever, and when no threads are left, your application hangs too. That limit is a **timeout**, and there are two kinds: the *connect timeout* (waiting to open the connection) and the *read timeout* (waiting for data).
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/TimeoutDemo.java#timeout</include>
 
-```text title="Kết quả"
+```text title="Output"
 Timed out: ResourceAccessException
 ```
 
-`Timed out` nghĩa là hết thời gian chờ.
-
-Đường dẫn `/beans/slow` trả lời sau 500 ms, còn client chỉ chờ 100 ms. `JdkClientHttpRequestFactory` là phần thật sự gửi request. Trong ứng dụng Spring Boot bạn không viết nó, chỉ cấu hình:
+The path `/beans/slow` answers after 500 ms, but the client only waits 100 ms. `JdkClientHttpRequestFactory` is the part that really sends the request. In a Spring Boot application, you do not write this part. You only configure it:
 
 ```yaml title="application.yml"
 spring.http.clients.connect-timeout: 1s
 spring.http.clients.read-timeout: 2s
 ```
 
-Cấu hình này chỉ áp dụng cho client tạo từ `RestClient.Builder` do Spring đưa vào, không cho `RestClient.create()`.
+This configuration only applies to clients created from the `RestClient.Builder` that Spring passes in, not to `RestClient.create()`.
 
-Đọc kỹ hơn: [Spring Boot: Applying Global Configuration to All HTTP Clients](https://docs.spring.io/spring-boot/reference/io/rest-client.html#io.rest-client.global-configuration)
+Read more: [Spring Boot: Applying Global Configuration to All HTTP Clients](https://docs.spring.io/spring-boot/reference/io/rest-client.html#io.rest-client.global-configuration)
 
-### Thử lại
+### Retries
 
-Có lỗi tự hết sau một lát, có lỗi thì không:
+Some errors go away by themselves after a moment, and others do not:
 
-| Kết quả | Thử lại không | Vì sao |
+| Result | Retry? | Why |
 |---|---|---|
-| Không kết nối được, hết thời gian chờ | Có | Có thể do mạng chập chờn |
-| 5xx | Có | Lỗi phía họ, có thể tạm thời |
-| 4xx | Không | Request của bạn sai, gửi lại vẫn sai |
-| Thao tác tạo mới, không có [idempotency key](/docs/spring-boot/junior/api-design) | Không | Có thể tạo hai lần |
+| No connection, or timed out | Yes | The network may be unstable for a moment |
+| 5xx | Yes | The error is on their side and may be temporary |
+| 4xx | No | Your request is wrong, and it is still wrong when you send it again |
+| An operation that creates something, without an [idempotency key](/docs/spring-boot/junior/api-design) | No | It may create the thing twice |
 
-`@Retryable` làm việc thử lại giúp bạn:
+`@Retryable` does the retrying for you:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/RetryDemo.java#bean</include>
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/RetryDemo.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Call 1
 Call 2
 Call 3
 Printed
 ```
 
-`Call 1` là lần gọi thứ nhất, `Printed` là đã in.
+- `maxRetries = 2`: call at most 2 **more** times after the first call. The default is 3.
+- `delay = 50`: wait 50 ms between two calls. The default is 1 second.
+- `@EnableResilientMethods` turns this feature on. Without it, `@Retryable` is ignored.
+- Like `@Transactional`, it works through a **proxy**, so you have to call the method from another class.
+- When all attempts have failed, the last exception is thrown.
 
-- `maxRetries = 2`: gọi **thêm** tối đa 2 lần sau lần đầu. Mặc định là 3.
-- `delay = 50`: nghỉ 50 ms giữa hai lần. Mặc định là 1 giây.
-- `@EnableResilientMethods` bật tính năng này. Thiếu nó thì `@Retryable` bị bỏ qua.
-- Giống `@Transactional`, nó chạy qua **proxy**, nên phải gọi method từ class khác.
-- Hết lượt mà vẫn lỗi thì exception cuối cùng được ném ra.
+In a real system, each wait should be longer than the one before (`multiplier`), plus a random amount (`jitter`). A thousand clients that all retry at the same moment can crash a service that has just recovered.
 
-Ở hệ thống thật, lần nghỉ sau nên lâu hơn lần trước (`multiplier`), cộng một khoảng ngẫu nhiên (`jitter`). Một nghìn client cùng thử lại đúng một thời điểm sẽ làm sập service vừa hồi phục.
+Read more: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable)
 
-Đọc kỹ hơn: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable)
+### Fallbacks
 
-### Fallback
+A **fallback** is a substitute answer for when the call fails. Use one only when the substitute answer makes sense: suggesting a default drink is fine, but guessing an account balance is not.
 
-**Fallback** là câu trả lời tạm khi không gọi được. Chỉ dùng khi câu trả lời tạm có nghĩa: gợi ý một món mặc định thì được, đoán số dư tài khoản thì không.
-
-Quán gợi ý món theo nhiệt độ. `weather.temperatureIn(city)` hỏi service thời tiết, và trả `OptionalDouble`: "một số `double` hoặc không có gì", giống `Optional`.
+The cafe suggests a drink based on the temperature. `weather.temperatureIn(city)` asks the weather service and returns an `OptionalDouble`: "a `double` number or nothing", like `Optional`.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/DrinkSuggestion.java#fallback</include>
 
-Từ 30 độ (`HOT_FROM_DEGREES`) là "Iced peach tea" (trà đào đá), thấp hơn là "Hot coffee" (cà phê nóng). Không có nhiệt độ thì `orElse` trả "Milk coffee" (cà phê sữa): đó là fallback. `stream`, `mapToObj`, `findFirst` đổi số (nếu có) thành tên món.
+From 30 degrees (`HOT_FROM_DEGREES`) the suggestion is "Iced peach tea", and below that it is "Hot coffee". When there is no temperature, `orElse` returns "Milk coffee": that is the fallback. `stream`, `mapToObj` and `findFirst` turn the number, if there is one, into the name of a drink.
 
-Đọc kỹ hơn: [Java: OptionalDouble.stream](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/OptionalDouble.html)
+Read more: [Java: OptionalDouble.stream](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/OptionalDouble.html)
 
-### Test không cần mạng
+### Tests without a network
 
-`MockRestServiceServer` đứng thay phần mạng: bạn dặn trước nó sẽ nhận request nào và trả gì.
+`MockRestServiceServer` takes the place of the network: you tell it in advance which request it will receive and what it returns.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/remote/FakeSupplierTest.java#fake</include>
 
-- `expect(requestTo(...))` là request được chờ đợi, `andRespond` là câu trả lời. `withSuccess` là 200. Còn có `withServerError()` và `withResourceNotFound()`.
-- `server.verify()` làm test đỏ nếu request được dặn chưa xảy ra.
+- `expect(requestTo(...))` is the request that is expected, and `andRespond` is the answer. `withSuccess` is 200. There are also `withServerError()` and `withResourceNotFound()`.
+- `server.verify()` makes the test fail if an expected request did not happen.
 
-Server giả này không kiểm tra được timeout thật, vì không có kết nối nào được mở. [Dự án cuối level](/docs/spring-boot/junior/project) dùng một HTTP server nhỏ để làm việc đó.
+This fake server cannot test a real timeout, because no connection is opened. The [level project](/docs/spring-boot/junior/project) uses a small HTTP server for that.
 
-Đọc kỹ hơn: [Spring Framework: Testing Client Applications](https://docs.spring.io/spring-framework/reference/testing/spring-mvc-test-client.html)
+Read more: [Spring Framework: Testing Client Applications](https://docs.spring.io/spring-framework/reference/testing/spring-mvc-test-client.html)
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="RetryDemo: hai lần lỗi, một lần được" caption="Người gọi chỉ thấy một lần gọi chậm hơn bình thường." code={`
+<Uml kind="sequence" title="RetryDemo: two failures, then one success" caption="The caller only sees one call that is slower than usual." code={`
 actor app "main"
-boundary proxy "Proxy @Retryable"
+boundary proxy "@Retryable proxy"
 control p "Printer"
 app -> proxy : print()
-proxy -> p : lần 1
+proxy -> p : attempt 1
 p --> proxy : IllegalStateException
-note proxy,p : nghỉ 50 ms
-proxy -> p : lần 2
+note proxy,p : wait 50 ms
+proxy -> p : attempt 2
 p --> proxy : IllegalStateException
-note proxy,p : nghỉ 50 ms
-proxy -> p : lần 3
+note proxy,p : wait 50 ms
+proxy -> p : attempt 3
 p --> proxy : "Printed"
 proxy --> app : "Printed"
 `} />
 
-Tính trước thời gian xấu nhất: read timeout 2 giây, thử 3 lần là hơn 6 giây người dùng phải chờ. Và đừng gọi service ngoài khi đang giữ transaction: suốt thời gian chờ đó, bạn giữ một connection tới database.
+Calculate the worst case in advance: with a read timeout of 2 seconds and 3 attempts, the user has to wait more than 6 seconds. Also, do not call an external service while a transaction is open: during the whole wait, you keep a connection to the database.
 
-## Giải thích code
+## Code explained
 
-`WeatherClient` là class mà `DrinkSuggestion` gọi để hỏi nhiệt độ. Khác ví dụ nhỏ ở ba chỗ: builder do Spring đưa vào, địa chỉ lấy từ cấu hình, và có fallback.
+`WeatherClient` is the class that `DrinkSuggestion` calls to ask for the temperature. It differs from the small examples in three ways: Spring passes in the builder, the address comes from the configuration, and there is a fallback.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/WeatherClient.java#client</include>
 
-- Trả `OptionalDouble` buộc người gọi nghĩ tới trường hợp không có nhiệt độ.
-- `catch (RestClientException ex)` bắt cả ba loại lỗi ở trên, ghi log cảnh báo, rồi trả rỗng.
+- Returning `OptionalDouble` forces the caller to think about the case where there is no temperature.
+- `catch (RestClientException ex)` catches all three kinds of errors above, writes a warning to the log, and returns an empty value.
 
-`@RestClientTest` chỉ nạp các class bạn liệt kê, `RestClient.Builder` và một `MockRestServiceServer` gắn sẵn vào builder đó:
+`@RestClientTest` loads only the classes that you list, a `RestClient.Builder` and a `MockRestServiceServer` that is already attached to that builder:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/weather/WeatherClientTest.java#test</include>
 
-`requestToUriTemplate` giống `requestTo` nhưng điền `{city}` cho bạn. `withException` giả lập lỗi mạng.
+`requestToUriTemplate` is like `requestTo`, but it fills in `{city}` for you. `withException` simulates a network error.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đổi số lần thử">
-Mở `RetryDemo`, đổi `maxRetries` thành 1 rồi chạy. Đoán trước: in mấy dòng "Call", và có "Printed" không?
+<Exercise title="Warm-up: change the number of attempts">
+Open `RetryDemo`, change `maxRetries` to 1 and run it. Guess first: how many "Call" lines are printed, and is "Printed" there?
 
 <Solution>
-Chỉ có `Call 1` và `Call 2`, không có "Printed". Chương trình dừng với `IllegalStateException: The printer is jammed` (máy in đang kẹt), là exception của lần cuối. Đổi lại `maxRetries = 2` sau khi thử.
+There are only `Call 1` and `Call 2`, and no "Printed". The program stops with `IllegalStateException: The printer is jammed`, which is the exception of the last attempt. Change it back to `maxRetries = 2` after you have tried.
 </Solution>
 </Exercise>
 
-<Exercise title="Báo giá giao hàng">
-Viết `DeliveryClient.quote(district)` gọi `GET /quotes?district=...`, nhận `{"fee": 15000}`.
+<Exercise title="Delivery quote">
+Write `DeliveryClient.quote(district)` that calls `GET /quotes?district=...` and receives `{"fee": 15000}`.
 
-- Lỗi 5xx hoặc lỗi kết nối: thử tối đa 3 lần, cách nhau 50 ms.
-- 404 nghĩa là không giao tới quận đó: ném `DistrictNotServedException`, **không** thử lại.
-- Test có sẵn `DeliveryClientTest` kiểm tra đúng số lần gọi.
+- A 5xx error or a connection error: try at most 3 times, 50 ms apart.
+- 404 means that there is no delivery to that district: throw `DistrictNotServedException`, and do **not** retry.
+- The existing test `DeliveryClientTest` checks the exact number of calls.
 
-Lời giải có sẵn trong `src/main/java/com/example/cafe/delivery/DeliveryClient.java`. Trước khi làm, xóa `@Retryable` và thay thân `quote` bằng `return 0;`, rồi tự viết lại. Kiểm tra bằng `mvn test -Dtest=DeliveryClientTest` (không cần Docker).
+The solution is in `src/main/java/com/example/cafe/delivery/DeliveryClient.java`. Before you start, delete `@Retryable` and replace the body of `quote` with `return 0;`, then write it again yourself. Check your work with `mvn test -Dtest=DeliveryClientTest` (Docker is not needed).
 
-<Hint title="Gợi ý 1: 3 lần gọi">`maxRetries` là số lần gọi **thêm** sau lần đầu.</Hint>
-<Hint title="Gợi ý 2: chọn lỗi để thử lại">`@Retryable` có thuộc tính `includes`, nhận danh sách class exception.</Hint>
-<Hint title="Gợi ý 3: đổi 404 thành lỗi của mình">Dùng `onStatus` để xử lý riêng status code 404. Xem mục "Lỗi trả về dưới dạng exception".</Hint>
+<Hint title="Hint 1: 3 calls">`maxRetries` is the number of **additional** calls after the first one.</Hint>
+<Hint title="Hint 2: choosing what to retry">`@Retryable` has an attribute `includes`, which takes a list of exception classes.</Hint>
+<Hint title="Hint 3: turning 404 into your own exception">Use `onStatus` to handle the status code 404 separately. See the section "Errors arrive as exceptions".</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/delivery/DeliveryClient.java</include>
 
-- `includes` liệt kê đúng hai loại lỗi đáng thử lại. Bỏ trống thì `@Retryable` thử lại với mọi exception, kể cả 404.
-- `HttpStatus.NOT_FOUND::isSameCodeAs` là điều kiện "status code là 404".
-- Không có fallback. Báo sai phí giao hàng thì quán chịu lỗ, nên để người gọi quyết định.
+- `includes` lists exactly the two kinds of errors that are worth retrying. If you leave it empty, `@Retryable` retries on every exception, including 404.
+- `HttpStatus.NOT_FOUND::isSameCodeAs` is the condition "the status code is 404".
+- There is no fallback. If the delivery fee is wrong, the cafe loses money, so let the caller decide.
 
-Test dùng `times(2)`, `times(3)`, `once()` để nói mỗi câu trả lời được dùng mấy lần. `@Import(BackgroundConfig.class)` nạp cấu hình có `@EnableResilientMethods`, vì `@RestClientTest` không tự nạp nó:
+The test uses `times(2)`, `times(3)` and `once()` to say how many times each answer is used. `@Import(BackgroundConfig.class)` loads the configuration that has `@EnableResilientMethods`, because `@RestClientTest` does not load it by itself:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/delivery/DeliveryClientTest.java</include>
 </Solution>

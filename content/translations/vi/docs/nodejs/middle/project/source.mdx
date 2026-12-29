@@ -1,0 +1,80 @@
+---
+title: Giải thích source mẫu
+seoTitle: "Giải thích source: API đấu giá với NestJS"
+description: "Đọc source mẫu API đấu giá bằng NestJS: khởi động, cấu hình, thông báo thanh toán, tiền cọc, quyền mua, và những chỗ đáng tự hỏi."
+icon: FileCode
+---
+
+Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+
+Trả giá, locking, cache, hẹn giờ, Kafka, outbox và kênh realtime đã được giải thích trong các bài học. Trang này nói phần còn lại, chủ yếu là **tiền**.
+
+## Khởi động
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/main.ts</include>
+
+- `enableShutdownHooks` cho ứng dụng làm nốt request và message đang dở khi nhận `SIGTERM`. Thiếu nó, mỗi lần deploy là một lần cắt ngang.
+- `rawBody` trong `APP_OPTIONS` giữ lại từng byte của body, để kiểm tra chữ ký bên dưới.
+
+## Cấu hình
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/config/env.ts</include>
+
+Hai `refine` cuối là phần đáng đọc nhất. Cổng thanh toán giả cho ai cũng bấm "đã trả tiền". Nếu nó là mặc định khi thiếu cấu hình, một lần quên đặt biến ở production là mất hàng. Vì vậy phải bật nó bằng tên, và production thì từ chối luôn.
+
+## Kiểm tra chữ ký
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-notification.ts#signature</include>
+
+- Đường dẫn này không có token, vì bên gọi là một hệ thống. Chữ ký là thứ duy nhất phân biệt cổng thanh toán với người lạ.
+- Tính trên byte gốc. Parse JSON rồi viết lại có thể đổi khoảng trắng hoặc thứ tự, và chữ ký đúng thành sai.
+- `timingSafeEqual` so sánh trong thời gian như nhau dù sai ở byte nào. So bằng `===` để lộ dần từng phần của chữ ký qua thời gian trả lời.
+
+## Xin đường dẫn trả tiền
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/payments.ts#open</include>
+
+Không có transaction nào ở đây, vì có một lời gọi mạng ở giữa. Hai lần bấm cùng lúc đều gửi cùng một key, cổng thanh toán trả cùng một phiên, và `orIgnore` để lại một dòng.
+
+## Tiền về
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/payment/payments.ts#confirm</include>
+
+Câu cuối là chỗ gặp nhau của mọi trường hợp muộn. `paid` trả về `false` nghĩa là "tôi không nhận khoản này nữa", và tiền quay về. `payment` không cần biết vì sao.
+
+### Khoản đó là tiền cọc
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/deposit/deposits.ts#paid</include>
+
+Số thứ tự được đếm rồi cộng một. Bình thường đó là lỗi khi có hai người cùng lúc. Ở đây phiên đang bị lock, nên không có người thứ hai.
+
+### Khoản đó là tiền mua
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/settlement/offers.ts#paid</include>
+
+`status: 'PENDING'` nằm trong điều kiện của câu `UPDATE`. Không đổi được dòng nào thì quyền mua đã đóng, và hàm trả về `false`.
+
+## Không ai trả tiền
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/settlement/offers.ts#expire</include>
+
+- `givenUpAt` là hạn cộng 5 phút (BR-27). Người trả tiền ở giây cuối không bị mất hàng vì thông báo tới chậm.
+- `wake` có cùng hình dạng với việc đóng phiên ở [bài 9](/docs/nodejs/middle/bullmq): lock, hỏi lại, rồi mới làm hoặc hẹn lại.
+
+## Hoàn cọc
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/deposit/deposits.ts#refund</include>
+
+Hàm này chỉ ghi "phải hoàn". Việc gọi cổng thanh toán chạy sau, ngoài transaction. Phiên có 200 người thua thì đóng phiên vẫn nhanh.
+
+## Test với giờ giả
+
+Test không đợi 24 giờ. `Clock` được thay bằng một đồng hồ vặn tới được, còn PostgreSQL, Redis và Kafka vẫn là thật. Riêng các test về giây cuối dùng giờ thật, vì chính cái đồng hồ là thứ đang được kiểm tra.
+
+## Tự hỏi sau khi so sánh
+
+1. Trong code của bạn, có đường nào sửa phiên mà không lock nó trước không?
+2. Tắt server ngay sau mỗi lời gọi tới cổng thanh toán: có khoản tiền nào bị kẹt không?
+3. Xóa sạch Redis giữa một phiên đang diễn ra: chuyện gì xảy ra với phiên đó?
+4. Gửi lại mọi message của Kafka từ đầu: người dùng có thấy gì khác không?
+5. Trong câu trả lời API và trong log, có chỗ nào lộ mã tài khoản của người khác không?

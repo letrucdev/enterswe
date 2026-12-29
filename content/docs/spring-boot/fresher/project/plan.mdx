@@ -1,35 +1,35 @@
 ---
-title: Kế hoạch
-description: "Kế hoạch kỹ thuật cho dự án mượn trả sách: công nghệ, sáu quyết định thiết kế và những giới hạn đã chấp nhận."
+title: Plan
+description: "Technical plan of the library lending project: the technology, six design decisions and the limits that the project accepts."
 icon: Map
 ---
 
-## Công nghệ
+## Technology
 
-| Phần | Lựa chọn | Lý do |
+| Part | Choice | Reason |
 |---|---|---|
-| Ngôn ngữ | Java 21 | Có record và text block, được Spring Boot 4.2 hỗ trợ |
-| Framework | Spring Boot 4.2.1, Spring MVC | Phù hợp REST API đồng bộ, dễ học |
-| Truy cập dữ liệu | Spring Data JPA | Giảm code lặp cho CRUD |
-| Database | PostgreSQL 17 | Có partial unique index, cần cho BR-06 |
-| Quản lý schema | Flyway | Schema có lịch sử, chạy giống nhau ở mọi máy |
-| Kiểm thử | JUnit, Mockito, AssertJ, MockMvcTester | Có sẵn trong test starter |
+| Language | Java 21 | Has records and text blocks, supported by Spring Boot 4.2 |
+| Framework | Spring Boot 4.2.1, Spring MVC | Fits a synchronous REST API, easy to learn |
+| Data access | Spring Data JPA | Less repeated code for CRUD |
+| Database | PostgreSQL 17 | Has partial unique indexes, needed for BR-06 |
+| Schema management | Flyway | The schema has a history and is built the same way on every machine |
+| Testing | JUnit, Mockito, AssertJ, MockMvcTester | Included in the test starters |
 
-## Quyết định thiết kế
+## Design decisions
 
-**D-01. Không lưu số bản còn lại.** Giá trị này tính được từ tổng số bản trừ số phiếu đang mở. Lưu thêm một cột sẽ tạo ra hai nguồn dữ liệu có thể lệch nhau. Đổi lại, mỗi lần đọc phải đếm phiếu, nên có index `ix_loan_open_book`.
+**D-01. Available copies are not stored.** The value is the total copies minus the number of open loans. One more column would create two sources of data that can disagree. The price is that every read must count loans, so there is the index `ix_loan_open_book`.
 
-**D-02. Khóa dòng khi mượn sách.** Đếm rồi mới thêm phiếu là hai bước. Hai request chạy song song có thể cùng thấy còn một bản. Service khóa dòng `member` rồi dòng `book` bằng `SELECT ... FOR UPDATE`, luôn theo thứ tự đó để không deadlock.
+**D-02. Lock rows when a book is borrowed.** Counting and then adding a loan are two steps. Two requests running in parallel can both see one copy left. The service locks the `member` row and then the `book` row with `SELECT ... FOR UPDATE`, always in that order so that there is no deadlock.
 
-**D-03. Database giữ lớp bảo vệ cuối.** Unique constraint cho ISBN, email và phiếu đang mở vẫn đúng kể cả khi code có lỗi. Vi phạm được đổi thành 409 với mã `DATA_CONFLICT`.
+**D-03. The database keeps the last line of defense.** The unique constraints for ISBN, email and open loans still hold when the code has a bug. A violation becomes a 409 with the code `DATA_CONFLICT`.
 
-**D-04. Service trả về DTO.** `open-in-view` bị tắt, nên quan hệ lazy phải được đọc xong trong transaction. Đổi sang DTO ngay trong service làm điều đó rõ ràng.
+**D-04. Services return DTOs.** `open-in-view` is off, so lazy relations must be read inside the transaction. Mapping to a DTO in the service makes that clear.
 
-**D-05. Lấy giờ qua `Clock`.** Test có thể cố định thời gian để kiểm tra hạn trả.
+**D-05. Time comes from `Clock`.** Tests can fix the time to check due dates.
 
-**D-06. Tham số nằm trong cấu hình.** Số phiếu tối đa và số ngày mượn đọc từ `library.loan`, vì thư viện có thể đổi quy định.
+**D-06. Limits are configuration.** The maximum number of open loans and the loan period are read from `library.loan`, because a library can change its rules.
 
-## Điều chưa giải quyết
+## Open questions
 
-- Lỗi ở tham số trên URL (ví dụ `size=51`) trả về 400 theo mẫu mặc định của Spring, không có trường `code`.
-- Tìm kiếm dùng `LIKE '%từ khóa%'` nên không tận dụng được index. Chấp nhận được với vài nghìn đầu sách. Level Middle sẽ học cách xử lý.
+- An error in a URL parameter (for example `size=51`) returns 400 in the default format of Spring, without a `code` field.
+- Search uses `LIKE '%keyword%'`, so it cannot use an index. This is acceptable for a few thousand books. The Middle level teaches how to solve it.

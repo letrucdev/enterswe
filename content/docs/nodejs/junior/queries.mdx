@@ -1,23 +1,23 @@
 ---
-title: "Bài 7: Query và index"
-seoTitle: "Đọc EXPLAIN và keyset pagination với PostgreSQL"
-description: "Đọc EXPLAIN ANALYZE để biết index có được dùng không, lọc theo ngày đúng múi giờ, và keyset pagination thay cho OFFSET trong Node.js."
+title: "Lesson 7: Queries and indexes"
+seoTitle: "EXPLAIN and keyset pagination with PostgreSQL"
+description: "Read EXPLAIN ANALYZE to see whether an index is used, filter by day in the right time zone, and use keyset pagination instead of OFFSET in Node.js."
 icon: ChartColumn
 ---
 
-Học xong bài này, bạn đọc được kế hoạch chạy của một câu SQL, biết vì sao có index mà vẫn chậm, và làm **pagination** (chia trang) cho một danh sách dài.
+After this lesson, you can read the execution plan of a SQL statement, you know why a query can be slow even though there is an index, and you can do **pagination** (splitting into pages) for a long list.
 
-## Lý thuyết
+## Theory
 
-### Index và EXPLAIN
+### Indexes and EXPLAIN
 
-Tìm một hóa đơn trong 100.000 hóa đơn chưa sắp xếp thì phải xem từng cái. **Index** là một cấu trúc đã sắp xếp theo vài cột, kèm chỗ trỏ về dòng gốc, để tìm nhanh.
+To find one receipt among 100,000 receipts that are not sorted, you have to look at each one. An **index** is a structure that is sorted by some columns, with pointers back to the original rows, so that a search is fast.
 
-`EXPLAIN` in **kế hoạch chạy**: các bước database định làm. `EXPLAIN ANALYZE` chạy thật câu lệnh rồi in kèm số đo.
+`EXPLAIN` prints the **execution plan**: the steps that the database intends to take. `EXPLAIN ANALYZE` really runs the statement, then prints the plan with measurements.
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/examples/index.sql#index</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Seq Scan on receipt (actual rows=1 loops=1)
   Filter: (id = 7)
   Rows Removed by Filter: 99999
@@ -26,30 +26,30 @@ Index Scan using ix_receipt_id on receipt (actual rows=1 loops=1)
   Index Cond: (id = 7)
 ```
 
-- `TEMP TABLE`: bảng tạm, tự mất khi đóng kết nối. `generate_series(1, 100000)` sinh các số từ 1 tới 100000.
-- `ANALYZE receipt`: cập nhật thống kê của bảng. PostgreSQL dựa vào đó để chọn kế hoạch.
-- `COSTS OFF`: giấu các con số ước lượng.
-- `loops`: số lần bước đó chạy. `actual rows`: số dòng trung bình của **mỗi** lần chạy.
+- `TEMP TABLE`: a temporary table, which disappears when the connection closes. `generate_series(1, 100000)` produces the numbers from 1 to 100000.
+- `ANALYZE receipt`: updates the statistics of the table. PostgreSQL uses them to choose a plan.
+- `COSTS OFF`: hides the estimated numbers.
+- `loops`: how many times that step ran. `actual rows`: the average number of rows in **each** run.
 
-| Dòng trong kế hoạch | Nghĩa |
+| Line in the plan | Meaning |
 |---|---|
-| `Seq Scan` | Đọc cả bảng |
-| `Index Scan` | Tra index, rồi lấy dòng từ bảng |
-| `Index Cond` | Điều kiện được index xử lý |
-| `Filter` | Điều kiện kiểm tra trên từng dòng đã đọc |
-| `Rows Removed by Filter` | Số dòng đọc lên rồi bỏ đi |
+| `Seq Scan` | Reads the whole table |
+| `Index Scan` | Looks in the index, then gets the rows from the table |
+| `Index Cond` | A condition that the index handles |
+| `Filter` | A condition that is checked on each row that was read |
+| `Rows Removed by Filter` | The number of rows that were read and then thrown away |
 
-`Rows Removed by Filter` lớn nghĩa là database đang đọc nhiều hơn mức cần. Nhưng mỗi lần ghi phải cập nhật thêm index, nên đừng tạo index "cho chắc".
+A large `Rows Removed by Filter` means that the database reads more than it needs. But every write has to update the indexes too, so do not create an index "just in case".
 
-Đọc kỹ hơn: [PostgreSQL 17: Indexes, Introduction](https://www.postgresql.org/docs/17/indexes-intro.html) và [EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
+Read more: [PostgreSQL 17: Indexes, Introduction](https://www.postgresql.org/docs/17/indexes-intro.html) and [EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
 
-### Index nhiều cột
+### Multicolumn indexes
 
-Danh bạ xếp theo họ rồi mới tới tên. Biết họ thì tìm nhanh, chỉ biết tên thì phải lật hết. Index trên `(table_no, id)` cũng vậy:
+A phone book is sorted by family name, then by given name. If you know the family name, you find a person quickly. If you only know the given name, you have to go through every page. An index on `(table_no, id)` works the same way:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/examples/composite-index.sql#composite</include>
 
-```text title="Kết quả"
+```text title="Output"
 Index Scan using ix_receipt_table_id on receipt
   Index Cond: ((table_no = 7) AND (id = 7))
 
@@ -57,159 +57,159 @@ Seq Scan on receipt
   Filter: (id = 7)
 ```
 
-`n % 100` là phần dư, nên có 100 bàn. Index trên `(a, b)` phục vụ tốt điều kiện trên `a`, hoặc trên `a` và `b`. Điều kiện chỉ có `b` thì gần như không được lợi.
+`n % 100` is the remainder, so there are 100 tables. An index on `(a, b)` works well for conditions on `a`, or on both `a` and `b`. A condition on `b` alone gets almost no benefit.
 
-Đọc kỹ hơn: [PostgreSQL 17: Multicolumn Indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html)
+Read more: [PostgreSQL 17: Multicolumn Indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html)
 
-### Bọc cột trong hàm
+### Wrapping a column in a function
 
-Bảng `sale` của quán có 200.000 dòng, cột `sold_at` là giờ bán, và một index trên `(sold_at, id)`. Bạn cần doanh thu ngày 15/12/2026. Cách viết đầu tiên đổi `sold_at` ra ngày ở Việt Nam rồi so sánh:
+The `sale` table of the cafe has 200,000 rows, a `sold_at` column with the time of the sale, and an index on `(sold_at, id)`. You need the revenue of December 15, 2026. The first way converts `sold_at` to a date in Vietnam, then compares:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#wrapped</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Parallel Seq Scan on sale (actual rows=276 loops=2)
   Filter: (((sold_at AT TIME ZONE 'Asia/Ho_Chi_Minh'))::date = '2026-12-15')
   Rows Removed by Filter: 99724
 Execution Time: 27.697 ms
 ```
 
-`AT TIME ZONE` đổi thời điểm thành giờ địa phương, `::date` lấy phần ngày. `Parallel` nghĩa là hai tiến trình chia nhau đọc bảng, nên `loops=2`, và 276 là trung bình của mỗi tiến trình: cả hai đọc được khoảng 551 dòng. Cách viết thứ hai để nguyên cột:
+`AT TIME ZONE` turns a moment into a local time, and `::date` takes the date part. `Parallel` means that two processes share the work of reading the table. That is why `loops=2`, and 276 is the average for each process: together they read about 551 rows. The second way leaves the column as it is:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#range</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Index Scan using ix_sale_sold_at on sale (actual rows=551 loops=1)
   Index Cond: ((sold_at >= '2026-12-14 17:00:00+00') AND (sold_at < '2026-12-15 17:00:00+00'))
 Execution Time: 0.090 ms
 ```
 
-Index lưu giá trị của `sold_at`, không lưu kết quả của biểu thức bọc quanh nó. Bọc cột trong hàm là index thường mất tác dụng. Hãy biến đổi **giá trị so sánh**, để nguyên cột.
+The index stores the values of `sold_at`, not the results of an expression around it. When you wrap a column in a function, the index usually stops helping. Change the **value that you compare with**, and leave the column as it is.
 
-Đọc kỹ hơn: [PostgreSQL 17: Indexes on Expressions](https://www.postgresql.org/docs/17/indexes-expressional.html)
+Read more: [PostgreSQL 17: Indexes on Expressions](https://www.postgresql.org/docs/17/indexes-expressional.html)
 
 ### OFFSET
 
-Danh sách dài được chia trang: `LIMIT 20` lấy 20 dòng, `OFFSET` bỏ qua các dòng đứng trước. Nhưng `OFFSET 150000` không nhảy tới dòng 150.001:
+A long list is split into pages: `LIMIT 20` takes 20 rows, and `OFFSET` skips the rows before them. But `OFFSET 150000` does not jump to row 150,001:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#offset</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Index Scan Backward using ix_sale_sold_at on sale (actual rows=150020 loops=1)
 Execution Time: 14.848 ms
 ```
 
-Nó đọc rồi bỏ 150.000 dòng, nên trang càng sâu càng chậm. `Backward` là đọc index từ cuối lên, vì `DESC` cần mới nhất trước.
+It reads 150,000 rows and throws them away, so the deeper the page, the slower it is. `Backward` means that the index is read from the end, because `DESC` asks for the newest first.
 
-Đọc kỹ hơn: [PostgreSQL 17: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html)
+Read more: [PostgreSQL 17: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html)
 
 ### Keyset pagination
 
-**Keyset pagination** nhớ dòng cuối của trang trước, rồi hỏi "20 dòng tiếp theo sau dòng đó". PostgreSQL so được cả một cặp giá trị: `(sold_at, id) < (x, y)` so `sold_at` trước, bằng nhau mới so tới `id`.
+**Keyset pagination** remembers the last row of the previous page, then asks for "the next 20 rows after that row". PostgreSQL can compare a whole pair of values: `(sold_at, id) < (x, y)` compares `sold_at` first, and compares `id` only when the times are equal.
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#keyset</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Index Scan Backward using ix_sale_sold_at on sale (actual rows=20 loops=1)
   Index Cond: (ROW(sold_at, id) < ROW((InitPlan 1).col1, 50001))
 Execution Time: 0.078 ms
 ```
 
-Dòng cuối trang trước có `id = 50001`. `InitPlan 1` là câu con lấy `sold_at` của dòng đó, chạy một lần trước câu chính. Chỉ đọc đúng 20 dòng.
+The last row of the previous page has `id = 50001`. `InitPlan 1` is the subquery that gets the `sold_at` of that row, and it runs once before the main query. Exactly 20 rows are read.
 
 | | `OFFSET` | Keyset |
 |---|---|---|
-| Trang sâu | Chậm dần | Nhanh như trang đầu |
-| Có dòng mới chen vào giữa lúc xem | Lặp dòng ở trang sau | Không lặp |
-| Nhảy tới trang 57 | Được | Không |
+| Deep pages | Get slower | As fast as the first page |
+| A new row arrives while the user is reading | The next page repeats a row | No repeated row |
+| Jump to page 57 | Possible | Not possible |
 
-Bảng quản trị có số trang dùng `OFFSET`. Danh sách cuộn mãi, và API để hệ thống khác đồng bộ dữ liệu, dùng keyset.
+An admin table with page numbers uses `OFFSET`. A list that scrolls forever, and an API that other systems use to synchronize data, use keyset pagination.
 
-Đọc kỹ hơn: [PostgreSQL 17: Row Constructor Comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON)
+Read more: [PostgreSQL 17: Row Constructor Comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON)
 
-### Một ngày ở quán
+### One day at the cafe
 
-Lọc theo ngày cần biết "ngày 15/12 ở Việt Nam" bắt đầu lúc nào. Cần tách hai thứ: ngày trên lịch (`Temporal.PlainDate`, có từ Node.js 26) và thời điểm (`Date`).
+To filter by day, you need to know when "December 15 in Vietnam" starts. You have to separate two things: a date on the calendar (`Temporal.PlainDate`, available since Node.js 26) and a moment in time (`Date`).
 
-Chạy bằng `node src/examples/queries/clinic-day.ts` trong bộ bài tập:
+Run it with `node src/examples/queries/clinic-day.ts` in the exercise project:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/clinic-day.ts#day</include>
 
-```text title="Kết quả"
+```text title="Output"
 2026-12-15T00:00:00+07:00[Asia/Ho_Chi_Minh]
 2026-12-14T17:00:00.000Z
 2026-12-16
 ```
 
-`toZonedDateTime` cho ra 0 giờ ngày đó tại múi giờ đó. `epochMilliseconds` là thời điểm ấy tính bằng mili giây, dùng để tạo `Date`. Chữ `Z` là giờ UTC. `add` trả về một ngày mới, ngày cũ giữ nguyên.
+`toZonedDateTime` gives 00:00 on that day in that time zone. `epochMilliseconds` is that moment in milliseconds, and it is used to create a `Date`. The letter `Z` means UTC. `add` returns a new date, and the old date stays the same.
 
-Đọc kỹ hơn: [MDN: Temporal.PlainDate.prototype.toZonedDateTime](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal/PlainDate/toZonedDateTime)
+Read more: [MDN: Temporal.PlainDate.prototype.toZonedDateTime](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal/PlainDate/toZonedDateTime)
 
-### Pagination bằng query builder
+### Pagination with the query builder
 
-Điều kiện client không gửi thì không thêm vào câu SQL. Với [query builder](/docs/nodejs/fresher/typeorm) bạn đã học:
+A condition that the client does not send is not added to the SQL statement. This is how to do it with the [query builder](/docs/nodejs/fresher/typeorm) that you already know:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/paid-sales.ts#page</include>
 
-Với ba hóa đơn đã trả 30.000, 55.000 và 45.000, gọi không có `min` trả về `{ totals: [30000, 55000], count: 3 }`.
+With three paid receipts of 30,000, 55,000 and 45,000 VND, a call without `min` returns `{ totals: [30000, 55000], count: 3 }`.
 
-- `andWhere` thêm một điều kiện, nối bằng `AND`.
-- `offset` và `limit` là `OFFSET` và `LIMIT`. TypeORM còn có `skip` và `take`, dùng khi câu có nối bảng.
-- `getManyAndCount` trả về các entity của trang và tổng số dòng khớp.
+- `andWhere` adds a condition, joined with `AND`.
+- `offset` and `limit` are `OFFSET` and `LIMIT`. TypeORM also has `skip` and `take`, for queries that join tables.
+- `getManyAndCount` returns the entities of the page and the total number of rows that match.
 
-Đọc kỹ hơn: [TypeORM: WHERE](https://typeorm.io/docs/query-builder/select-query-builder/#adding-where-expression) và [pagination](https://typeorm.io/docs/query-builder/select-query-builder/#using-pagination)
+Read more: [TypeORM: WHERE](https://typeorm.io/docs/query-builder/select-query-builder/#adding-where-expression) and [pagination](https://typeorm.io/docs/query-builder/select-query-builder/#using-pagination)
 
-## Cơ chế hoạt động
+## How it works
 
-PostgreSQL lập kế hoạch trước khi chạy, dựa trên thống kê về bảng.
+PostgreSQL makes a plan before it runs a query, based on statistics about the table.
 
-<Uml kind="flow" title="Câu SELECT trên bảng receipt" caption="Cùng một câu lệnh, có hay không có ix_receipt_id thì kế hoạch khác nhau." code={`
+<Uml kind="flow" title="A SELECT on the receipt table" caption="The same statement gets a different plan with and without ix_receipt_id." code={`
 dir TB
 start s
 action sql "WHERE id = 7"
-decision plan "Có index dùng được?"
-action seq "Seq Scan trên receipt"
-action idx "Index Scan bằng ix_receipt_id"
+decision plan "Is there a usable index?"
+action seq "Seq Scan on receipt"
+action idx "Index Scan with ix_receipt_id"
 end e
 s -> sql
 sql -> plan
-plan -> seq : không
-plan -> idx : có
+plan -> seq : no
+plan -> idx : yes
 seq -> e
 idx -> e
 `} />
 
-<Advanced title="Khi nào có index mà không dùng">
-Bảng rất nhỏ, hoặc điều kiện khớp phần lớn bảng, thì đọc cả bảng rẻ hơn. Vì vậy hãy thử với dữ liệu giống thật. Thời gian đo trên máy bạn sẽ khác trong bài, còn các bước của kế hoạch thì giống.
+<Advanced title="When there is an index but it is not used">
+When the table is very small, or the condition matches most of the table, reading the whole table is cheaper. So test with data that looks like real data. The times that you measure on your machine will differ from those in this lesson, but the steps of the plan will be the same.
 </Advanced>
 
-## Giải thích code
+## Code explained
 
-Danh sách lịch khám của [dự án](/docs/nodejs/junior/project) có bộ lọc tùy chọn. Mới so với ví dụ nhỏ: `visibleAppointments` trả về một query builder đã nối sẵn khung giờ, bác sĩ, bệnh nhân, và chỉ thấy lịch mà người gọi được xem.
+The appointment list of the [project](/docs/nodejs/junior/project) has optional filters. What is new compared with the small example: `visibleAppointments` returns a query builder that already joins the time slot, the doctor and the patient, and that returns only the appointments that the caller may view.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#search</include>
 
-- `calendar.startOf(day)` đổi "ngày ở phòng khám" thành `Date`, như ví dụ Temporal. Điều kiện là nửa khoảng: từ đầu ngày này tới **trước** đầu ngày sau. So với `23:59:59` thì sót giây cuối.
-- `orderBy` rồi `addOrderBy` sắp theo giờ, trùng giờ thì theo `id`, nên thứ tự không đổi giữa các trang.
-- `offset` và `limit` đếm theo dòng của câu SQL. Ở đây đúng vì mọi phép nối đều tới một dòng. Nối tới nhiều dòng thì phải dùng `skip` và `take`, TypeORM sẽ chạy thêm một câu để lấy đúng số bản ghi.
-- Quan hệ được nối sẵn trong một câu, nên không có N+1.
+- `calendar.startOf(day)` turns a "day at the clinic" into a `Date`, like the Temporal example. The condition is a half-open range: from the start of this day up to, but **not including**, the start of the next day. A comparison with `23:59:59` would miss the last second.
+- `orderBy` and then `addOrderBy` sort by time, and by `id` when the times are equal, so the order stays the same across pages.
+- `offset` and `limit` count the rows of the SQL statement. That is correct here, because every join leads to one row. When a join leads to many rows, you have to use `skip` and `take`, and TypeORM runs one more query to get the right number of records.
+- The relations are joined in one statement, so there is no N+1.
 
-`startOf` nằm ở đây:
+`startOf` is here:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/common/clinic-calendar.ts</include>
 
-`at` làm chiều ngược lại: đổi `Date` thành giờ tại phòng khám, qua `Temporal.Instant` (một thời điểm). Lẫn "ngày" với "thời điểm" là nguồn gốc của hầu hết lỗi múi giờ.
+`at` goes the other way: it turns a `Date` into the time at the clinic, through `Temporal.Instant` (a moment in time). Confusing "a day" with "a moment" is the cause of most time zone bugs.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đoán kế hoạch">
-Tải [bộ bài tập](/downloads/node-junior-exercises.zip), bật Docker. Trong `sql/examples/composite-index.sql`, thêm dòng này ngay trên `-- #endregion`:
+<Exercise title="Warm-up: predict the plan">
+Download the [exercise project](/downloads/node-junior-exercises.zip) and start Docker. In `sql/examples/composite-index.sql`, add this line just above `-- #endregion`:
 
 ```sql
 EXPLAIN (COSTS OFF) SELECT * FROM receipt WHERE table_no = 7;
 ```
 
-Đoán xem kế hoạch có dùng index không, rồi chạy trong thư mục bộ bài tập. Sau lệnh đầu, đợi vài giây cho PostgreSQL khởi động.
+Predict whether the plan uses the index, then run the following in the folder of the exercise project. After the first command, wait a few seconds for PostgreSQL to start.
 
 ```bash
 docker run --name lesson-pg -e POSTGRES_PASSWORD=cafe -d postgres:17-alpine
@@ -217,7 +217,7 @@ docker cp sql/examples/composite-index.sql lesson-pg:/
 docker exec lesson-pg psql -U postgres -f composite-index.sql
 ```
 
-<Advanced title="Chạy lại số đo của bài">
+<Advanced title="Run the measurements of this lesson again">
 
 ```bash
 docker cp sql/schema.sql lesson-pg:/
@@ -228,51 +228,51 @@ docker exec lesson-pg psql -U postgres -f explain.sql
 
 </Advanced>
 
-Xong thì `docker rm -f lesson-pg`.
+When you have finished, run `docker rm -f lesson-pg`.
 
 <Solution>
-Có dùng, vì `table_no` là cột đầu của index:
+Yes, it uses the index, because `table_no` is the first column of the index:
 
-```text title="Kết quả"
+```text title="Output"
 Bitmap Heap Scan on receipt
   Recheck Cond: (table_no = 7)
   ->  Bitmap Index Scan on ix_receipt_table_id
 ```
 
-Đây là một kiểu dùng index khác: khi khớp nhiều dòng (ở đây 1.000), PostgreSQL gom vị trí của chúng từ index trước, rồi đọc bảng một lượt.
+This is another way of using an index: when many rows match (1,000 here), PostgreSQL first collects their positions from the index, then reads the table in one pass.
 </Solution>
 </Exercise>
 
-<Exercise title="Lịch sử bán hàng cuộn mãi">
-Viết `SaleHistory.read(size, after)` trả các lần bán mới nhất trước, kèm mã để đọc trang tiếp theo, hoặc `null` khi hết.
+<Exercise title="A sales history that scrolls forever">
+Write `SaleHistory.read(size, after)`, which returns the newest sales first, together with an id for reading the next page, or `null` when there is nothing left.
 
-- Dùng keyset, không dùng `OFFSET`.
-- Nhiều lần bán có thể trùng giờ. Không dòng nào bị lặp hay bị sót.
-- Có lần bán mới trong lúc đang xem thì trang sau không bị lặp dòng.
+- Use keyset pagination, not `OFFSET`.
+- Several sales can have the same time. No row may be repeated or missed.
+- When a new sale arrives while the user is reading, the next page does not repeat a row.
 
-Bộ bài tập đã có lời giải. Mở `src/sale/sale-history.ts`, thay toàn bộ thân hàm `read` bằng `throw new Error('TODO');` rồi tự viết. Gửi SQL bằng `this.dataSource.query(sql, params)`: `$1`, `$2` trong `sql` lấy giá trị theo thứ tự từ mảng `params`. Kiểm tra bằng:
+The exercise project already has a solution. Open `src/sale/sale-history.ts`, replace the whole body of `read` with `throw new Error('TODO');`, then write it yourself. Send SQL with `this.dataSource.query(sql, params)`: `$1` and `$2` in `sql` take their values in order from the array `params`. Check your work with:
 
 ```bash
 npm ci
 npx vitest run --project integration test/integration/sale.test.ts
 ```
 
-<Hint title="Gợi ý 1: còn trang sau không?">Lấy dư một dòng. Có dòng dư nghĩa là còn.</Hint>
-<Hint title="Gợi ý 2: đừng gửi giờ cho client">PostgreSQL lưu tới micro giây, `Date` của JavaScript chỉ tới mili giây. Đọc `sold_at` ra rồi gửi lại thì nó đã bị cắt bớt, và so sánh sẽ sót dòng.</Hint>
+<Hint title="Hint 1: is there a next page?">Take one extra row. If you get the extra row, there is a next page.</Hint>
+<Hint title="Hint 2: do not send the time to the client">PostgreSQL stores times to the microsecond, while a JavaScript `Date` only keeps milliseconds. If you read `sold_at` and send it back, part of it has been cut off, and the comparison misses rows.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/sale/sale-history.ts</include>
 
-- `AS "soldAt"` đặt tên cột kết quả trùng tên thuộc tính. Trang đầu không có `after`, nên không có `WHERE`.
-- Client chỉ giữ `id`. `sold_at` được đọc lại trong database, nên còn nguyên micro giây.
-- Cách này cần dòng mốc còn tồn tại. Bảng này không xóa dòng nên ổn. Bảng có xóa thì gửi cho client cả `sold_at` dưới dạng chuỗi do PostgreSQL trả về.
+- `AS "soldAt"` gives the result column the same name as the property. The first page has no `after`, so it has no `WHERE`.
+- The client only keeps the `id`. `sold_at` is read again inside the database, so the microseconds are still there.
+- This way needs the marker row to still exist. No row is deleted from this table, so that is fine. For a table with deletes, also send the client `sold_at` as the string that PostgreSQL returns.
 
-Test chèn hai lần bán trùng giờ, và một lần bán mới giữa hai lần đọc:
+The test inserts two sales with the same time, and one new sale between two reads:
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/sale.test.ts#history</include>
 </Solution>
 </Exercise>
 
-## Tài liệu
+## References
 
 - [PostgreSQL 17: Using EXPLAIN](https://www.postgresql.org/docs/17/using-explain.html)
 - [MDN: Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal)

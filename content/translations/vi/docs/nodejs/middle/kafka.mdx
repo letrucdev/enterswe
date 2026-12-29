@@ -1,0 +1,207 @@
+---
+title: "Bài 10: Kafka"
+seoTitle: "Kafka với NestJS: topic, partition, consumer group"
+description: "Dùng Kafka trong NestJS với kafkajs: topic, partition, key để giữ thứ tự, consumer group, message hỏng và message tới hai lần."
+icon: MessagesSquare
+---
+
+Quán pha xong một ly thì màn hình gọi khách, bộ phận thống kê và ứng dụng tích điểm đều muốn biết. Học xong bài này, bạn gửi một message cho nhiều bên bằng Kafka, giữ đúng thứ tự, và xử lý được message hỏng hoặc tới hai lần.
+
+Các ví dụ nằm trong `src/examples/kafka` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, bật Docker, chạy `npm ci`, rồi `npx vitest run test/integration/kafka-examples.test.ts`.
+
+## Lý thuyết
+
+### Kafka là cuốn sổ, không phải danh sách việc
+
+BullMQ ở [bài 9](/docs/nodejs/middle/bullmq) là danh sách **việc phải làm**: làm xong là hết việc. **Kafka** là cuốn sổ ghi **điều đã xảy ra**: đọc xong vẫn còn đó, nhiều bên cùng đọc, và đọc lại được. Mỗi cuốn sổ là một **topic**, mỗi dòng là một **message**. Kafka chỉ xóa message khi hết **retention**, thời gian giữ mà bạn đặt cho topic.
+
+Quầy pha ghi vào topic `drinks`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/kafka/bar.ts#bar</include>
+
+- `ClientKafka` là bên gửi (producer). `'KAFKA'` là tên bạn đặt cho nó, xem ở dưới.
+- `emit(topic, { key, value })` gửi message. `value` là nội dung, `key` giải thích ở phần sau.
+- `emit` trả về `Observable` của RxJS. `lastValueFrom` đổi nó thành `Promise`, để `await` đợi Kafka ghi xong.
+
+Màn hình là bên nhận, gọi là **consumer**:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/kafka/screen.ts#screen</include>
+
+- `@EventPattern('drinks')`: gọi hàm này cho mỗi message của topic. `<string>` chỉ giúp TypeScript chấp nhận tham số thứ hai.
+- `@Payload()` là `value`. `@Ctx()` là thông tin kèm theo, như vị trí của message.
+
+Cả hai bên dùng chung một hàm cấu hình. `broker` là địa chỉ của Kafka:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/kafka/options.ts#options</include>
+
+`groupId` là tên nhóm bên nhận, giải thích ở phần sau. `fromBeginning` bảo nhóm mới đọc từ đầu topic. Dòng đầu dưới đây nằm trong `imports` của module, dòng sau trong `main.ts`:
+
+```ts
+ClientsModule.register([{ name: 'KAFKA', ...kafkaOptions(broker, 'screen-sender') }]) // bên gửi
+app.connectMicroservice(kafkaOptions(broker, 'screen')); // bên nhận
+```
+
+Sau đó, `await app.startAllMicroservices()` bật bên nhận.
+
+Gửi `Iced black coffee` và `Peach tea` cho bàn 5, rồi `White coffee` cho bàn 2:
+
+```text title="Kết quả"
+partition 0, offset 0: table 5, Iced black coffee
+partition 0, offset 1: table 5, Peach tea
+partition 3, offset 0: table 2, White coffee
+```
+
+Trên máy bạn, `White coffee` có thể hiện sớm hơn, dù được gửi sau cùng. Phần sau giải thích.
+
+Dùng Kafka khi nhiều bên cần biết cùng một sự việc, hoặc khi cần giữ thứ tự ở lượng lớn. Chỉ có background job thì BullMQ gọn hơn nhiều.
+
+Đọc kỹ hơn: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) và [NestJS: Kafka, Outgoing](https://docs.nestjs.com/microservices/kafka#outgoing)
+
+<Callout title="Về thư viện kafkajs">
+NestJS dùng `kafkajs` cho Kafka. Thư viện này không có bản mới từ năm 2023. Nó vẫn chạy tốt với Kafka 4.4 trong mọi test của dự án, nhưng bạn nên biết trước khi chọn. Dự án gom code Kafka vào thư mục `messaging`, để đổi thư viện thì chỉ sửa một nơi.
+</Callout>
+
+### Partition và key
+
+Một topic được chia thành nhiều phần, gọi là **partition**, để nhiều server cùng đọc. **Offset** là số thứ tự trong một partition. **Thứ tự chỉ đúng trong một partition.** `Iced black coffee` và `Peach tea` nằm cùng partition 0, nên luôn hiện theo thứ tự đã gửi. `White coffee` ở partition 3 thì tới lúc nào cũng được.
+
+Message cùng `key` luôn vào cùng partition. `kafkajs` tính partition từ key và số partition, và ta gọi thẳng phép tính đó được:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/kafka/partitions.ts#partition</include>
+
+`allReady(n)` tạo danh sách `n` partition. Kết quả cho bàn 1, bàn 2 và bàn 5:
+
+```text title="Kết quả"
+6 partitions: [ 5, 3, 0 ]
+8 partitions: [ 7, 3, 4 ]
+```
+
+Bàn 5 vào partition 0, khớp với màn hình trên. Nhưng **tăng số partition thì key đổi chỗ**: message mới của bàn 5 vào partition 4, message cũ vẫn ở partition 0, và thứ tự giữa chúng không còn được giữ. Vì vậy hãy chọn dư số partition ngay từ đầu.
+
+Đọc kỹ hơn: [KafkaJS: Message key](https://kafka.js.org/docs/producing#message-key) về cách chọn partition, và [Apache Kafka: Modifying topics](https://kafka.apache.org/44/operations/basic-kafka-operations/#modifying-topics) về việc tăng partition
+
+### Consumer group
+
+Hai server cùng chạy màn hình, nhưng mỗi message chỉ nên được một server xử lý. Các server có cùng `groupId` tạo thành một **consumer group** và chia nhau các partition. Mỗi partition chỉ thuộc về một server trong group.
+
+Bộ phận thống kê dùng `groupId` khác, nên nhận đủ mọi message. Test chạy group `screen` trước, rồi bật group `statistics`: nó in lại đủ ba dòng ở trên.
+
+Số partition là số server tối đa cùng chia việc trong một group. Có 6 partition thì server thứ 7 ngồi không.
+
+Đọc kỹ hơn: [Apache Kafka: Consumer Position](https://kafka.apache.org/44/design/design/#consumer-position)
+
+### Lỗi thì message tới lại
+
+Kafka nhớ mỗi group đã đọc tới offset nào. Consumer ném lỗi thì offset chưa được ghi, và message tới lại. Consumer này lỗi hai lần đầu, như khi database ngừng một lúc:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/kafka/broken-screen.ts#broken</include>
+
+```text title="Kết quả"
+Iced black coffee: error
+Iced black coffee: error
+Iced black coffee: shown
+Peach tea: shown
+```
+
+Kết quả này cho thấy:
+
+- Không mất message nào. Kafka giao **ít nhất một lần** (at-least-once). Nếu consumer làm xong việc rồi tắt trước khi ghi offset, message đó cũng tới lần nữa. Vì vậy consumer phải **chịu được message lặp**.
+- `Peach tea` phải **đợi** `Iced black coffee`. Message không bao giờ xử lý được sẽ chặn mọi message sau nó trong partition, và gọi là **poison message**.
+
+Đọc kỹ hơn: [NestJS: Retriable exceptions](https://docs.nestjs.com/microservices/kafka#retriable-exceptions) và [Apache Kafka: Message Delivery Semantics](https://kafka.apache.org/44/design/design/#message-delivery-semantics)
+
+## Cơ chế hoạt động
+
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), hai server cùng một group chia nhau hai topic, mỗi topic 6 partition:
+
+<Uml kind="component" title="Hai topic, một key" caption="Key là mã phiên, nên mọi message của phiên 12 trong một topic nằm ở một partition và giữ đúng thứ tự." code={`
+dir LR
+component out "Outbox"
+| key = mã phiên
+artifact st "auction-state"
+| 6 partition
+artifact ev "auction-events"
+| 6 partition
+component s1 "Server 1"
+| partition 0, 2, 4
+component s2 "Server 2"
+| partition 1, 3, 5
+out -> st
+out -> ev
+st -> s1
+st -> s2
+ev -> s1
+ev -> s2
+`} />
+
+Outbox là phần gửi message của dự án, xem [bài 11](/docs/nodejs/middle/outbox).
+
+## Giải thích code
+
+### Cấu hình
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/kafka.ts#options</include>
+
+- `producerOnlyMode`: client này chỉ gửi, không nhận.
+- `idempotent` để Kafka bỏ bản trùng khi một lần gửi phải thử lại. Cùng với `maxInFlightRequests: 1`, tức mỗi lúc một lần gửi, thứ tự được giữ đúng.
+- `fromBeginning` chỉ có tác dụng khi group chưa ghi offset nào, tức lần chạy đầu. Những lần sau nó đọc tiếp từ offset đã ghi.
+- Dự án tạo topic trước bằng admin client của `kafkajs`, với số partition đã chọn. Để Kafka tự tạo thì bạn nhận số mặc định của nó.
+
+Đọc kỹ hơn: [KafkaJS: Producer options](https://kafka.js.org/docs/producing#options), [fromBeginning](https://kafka.js.org/docs/consuming#from-beginning) và [Create topics](https://kafka.js.org/docs/admin#create-topics)
+
+### Nhận
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/state.consumer.ts</include>
+
+`@Public()` cần có, vì guard toàn cục chạy cho cả message, mà Kafka thì không có người dùng nào. Consumer này nhận lặp cũng không sao: client bỏ qua `version` đã thấy.
+
+### Hai loại lỗi, hai cách xử lý
+
+Message sai định dạng thì đọc lại một nghìn lần vẫn sai. Ném lỗi sẽ biến nó thành poison message, nên dự án ghi log rồi bỏ qua. `safeParse` của Zod trả về lỗi thay vì ném:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/envelope.ts#parse</include>
+
+Lỗi tạm thời thì ngược lại: database ngừng 10 giây thì phải thử lại. Exception filter của dự án bắt mọi lỗi để viết câu trả lời HTTP. Message thì không cần câu trả lời, nên filter đẩy lỗi ra ngoài để Kafka giao lại:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/error/problem.filter.ts#not-http</include>
+
+<Advanced title="Kafka ngừng thì API vẫn chạy">
+`startAllMicroservices` bật các consumer. Cách viết thường gặp là `await` nó trước `listen`. Khi đó Kafka ngừng là API không khởi động được, dù trả giá không cần tới Kafka. Dự án gọi `listen` trước, rồi thử lại mỗi 5 giây:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/start-app.ts#consumers</include>
+</Advanced>
+
+<Advanced title="Log bạn sẽ thấy, không cần lo">
+- `TimeoutNegativeWarning` một lần, trên Node.js 26. Nó đến từ `kafkajs`, và chúng tôi không thấy ảnh hưởng tới message.
+- Vài dòng `ERROR` về heartbeat hoặc coordinator mỗi khi thêm hay bớt server. Heartbeat là tin "tôi còn sống" mà consumer gửi đều đặn, coordinator là server Kafka quản lý group. Các server đang chia lại partition, việc này tự xong.
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Kho hạt cà phê">
+Kho tổng gửi message mỗi khi giao hạt tới quán, vào topic `bean-deliveries`: `{ messageId, bean, grams }`. Viết consumer cộng vào bảng `bean_stock`.
+
+- Một message tới ba lần, kể cả cùng lúc, chỉ được cộng một lần.
+- Message sai định dạng, hoặc loại hạt quán không dùng, thì chuyển sang topic `bean-deliveries.dead` để có người xem.
+- Database ngừng thì **không** được chuyển sang đó: message phải tới lại.
+
+Bảng `received_delivery` có một cột `message_id`, là primary key. Trong `src/beans/bean-stock.consumer.ts` của bộ bài tập, xóa phần thân của `receive` và xóa hàm `add`, rồi viết lại. Giữ `DeadLetters`: `keep(message, reason)` gửi sang topic `.dead`, với `reason` là `error.name`, tức `ZodError` hoặc `UnknownBeanError`. Kiểm tra bằng:
+
+```bash
+npx vitest run test/integration/bean-stock.test.ts
+```
+
+<Hint title="Gợi ý 1">Ghi `messageId` vào `received_delivery` trong cùng transaction với việc cộng kho. `INSERT ... ON CONFLICT DO NOTHING RETURNING message_id` trả về 0 dòng khi mã đã có.</Hint>
+<Hint title="Gợi ý 2">Chia lỗi thành hai loại: không bao giờ thành công, và lần sau có thể được. Mặc định nên là loại thứ hai. Loại thứ nhất là `ZodError` và `UnknownBeanError`.</Hint>
+<Hint title="Gợi ý 3">Với câu `UPDATE`, `manager.query` trả về `[các dòng, số dòng đã đổi]`. Số thứ hai bằng 0 nghĩa là không có loại hạt đó.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/beans/bean-stock.consumer.ts</include>
+
+- Loại hạt lạ làm cả transaction bị hủy, gồm cả dòng `messageId`. Sau khi thêm loại hạt đó, gửi lại message từ topic `.dead` là được cộng.
+- Gửi sang topic `.dead` mà lỗi thì lỗi đó đi ra ngoài, và message tới lại. Không có đường nào làm mất message.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/bean-stock.test.ts</include>
+
+Test gọi thẳng consumer, không qua Kafka. Test với Kafka thật nằm trong dự án, ở `outages.test.ts`.
+</Solution>
+</Exercise>

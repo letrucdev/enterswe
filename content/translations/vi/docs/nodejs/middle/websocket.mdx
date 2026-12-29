@@ -1,0 +1,182 @@
+---
+title: "Bài 4: WebSocket với Socket.IO"
+seoTitle: "WebSocket trong NestJS với Socket.IO: gateway, room"
+description: "Đẩy dữ liệu tới trình duyệt bằng WebSocket trong NestJS: gateway, room, đăng nhập lúc kết nối và ngắt khi token hết hạn."
+icon: Radio
+---
+
+Học xong bài này, bạn làm được một màn hình tự đổi khi dữ liệu đổi, và trả lời được: vì sao guard không chặn được người chỉ ngồi nghe.
+
+## Lý thuyết
+
+### Khi server cần nói trước
+
+Khách đợi cà phê, nhìn điện thoại để biết ly của mình xong chưa. HTTP chỉ trả lời khi được hỏi, nên server không tự báo được. Có ba cách:
+
+| Cách | Hoạt động | Hợp khi |
+|---|---|---|
+| Polling | Client hỏi lại mỗi vài giây | Chậm vài giây không sao, ít người xem |
+| Server-Sent Events | Một response HTTP không kết thúc, chỉ đi một chiều từ server | Chỉ cần nhận |
+| WebSocket | Một kết nối giữ mở, hai chiều | Cần cả gửi và nhận liên tục |
+
+**WebSocket** chỉ là đường ống: nó không tự kết nối lại, và không biết ai cần nhận tin gì. **Socket.IO** là thư viện nằm trên, thêm những thứ đó. Vì nó gắn thêm thông tin vào mỗi message, client cũng phải dùng thư viện của Socket.IO.
+
+Đọc kỹ hơn: [MDN: The WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API), [MDN: Using server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) và [Socket.IO: What Socket.IO is not](https://socket.io/docs/v4/#what-socketio-is-not)
+
+### Event và câu trả lời
+
+Với Socket.IO, hai bên gửi cho nhau các **event**: một cái tên, kèm dữ liệu. Server này nhận event `follow`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/bell.ts#open</include>
+
+- `connection` xảy ra mỗi khi có client kết nối. `socket` là kết nối của riêng client đó.
+- `socket.on('follow', ...)`: chạy hàm này khi client gửi event `follow`.
+- `answer` là hàm để trả lời. Câu trả lời này gọi là **acknowledgement**. Dòng `join` sẽ được giải thích ở mục sau.
+
+Phía client, `emitWithAck` gửi event rồi đợi câu trả lời:
+
+```ts
+console.log(await lan.emitWithAck('follow', 12)); // Following order 12
+```
+
+Đọc kỹ hơn: [Socket.IO: Basic emit](https://socket.io/docs/v4/emitting-events/#basic-emit) và [Acknowledgements](https://socket.io/docs/v4/emitting-events/#acknowledgements)
+
+### Room
+
+Đơn 12 xong thì chỉ người đợi đơn 12 cần biết. **Room** là một nhóm kết nối có tên. Với đơn 12, `roomOf` cho ra tên `order:12`. `socket.join` đưa kết nối vào room đó, còn đoạn sau gửi tin cho cả room:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/bell.ts#ring</include>
+
+Lan theo dõi đơn 12, Minh theo dõi đơn 13:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/demo.ts#clients</include>
+
+```text title="Kết quả"
+Following order 12
+Following order 13
+Lan received: Order 12 is ready
+```
+
+`Following order 12` là đang theo dõi đơn 12. Dòng cuối: Lan nhận tin đơn 12 đã xong.
+
+`io(...)` mở kết nối từ phía client. Minh không nhận gì, vì kết nối của Minh ở room khác.
+
+Room gắn với **kết nối**, không gắn với người. Mất mạng rồi kết nối lại là một kết nối mới, nên client phải gửi `follow` lần nữa.
+
+Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): `npm ci`, rồi `node src/examples/websocket/demo.ts`.
+
+Đọc kỹ hơn: [Socket.IO: Joining and leaving](https://socket.io/docs/v4/rooms/#joining-and-leaving) và [Disconnection](https://socket.io/docs/v4/rooms/#disconnection)
+
+### Gateway
+
+Trong NestJS, class nhận event gọi là **gateway**. Nó giống controller, nhưng cho WebSocket:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/bell.gateway.ts#gateway</include>
+
+- `@WebSocketGateway`: mở Socket.IO trên cùng cổng với HTTP. `transports` chỉ cho dùng WebSocket, [bài 5](/docs/nodejs/middle/realtime-scaling) nói lý do.
+- `@SubscribeMessage('follow')` thay cho `socket.on`. Method trả về gì thì client nhận đúng thứ đó làm câu trả lời. Ngoại lệ: object có trường `event` thì NestJS gửi nó đi như một event mới, và client đợi câu trả lời mãi.
+- `@ConnectedSocket()` đưa vào kết nối, `@MessageBody()` đưa vào dữ liệu. `@WebSocketServer()` đưa vào object `Server`.
+- `server.emit` không có `to(...)` thì gửi cho **mọi** kết nối.
+
+Gateway là một provider, nên phải khai báo trong `providers` của module.
+
+Đọc kỹ hơn: [NestJS: Gateways](https://docs.nestjs.com/websockets/gateways)
+
+### Người chỉ ngồi nghe
+
+Đây là cái bẫy lớn nhất của bài. Ứng dụng đã có guard toàn cục từ [bài 1](/docs/nodejs/middle/oidc). Một client **không có token** kết nối vào `BellGateway`:
+
+| Client làm gì | Kết quả |
+|---|---|
+| Gửi `follow` | Bị từ chối: nhận event `exception`, với `message` là `Unauthorized` |
+| Không gửi gì, server gọi `announce` | Vẫn nhận được tin |
+
+Guard chỉ chạy khi client **gửi một message**. Người chỉ kết nối rồi ngồi nghe không gửi gì, nên không bị kiểm tra.
+
+Cách sửa: kiểm tra token ngay lúc kết nối, trong method `handleConnection`. NestJS gọi method này mỗi khi có client mới, nhưng không chạy guard cho nó. Bạn phải tự gọi `WsAuthenticator` của `@nestjs/authentication`. Nhận nó qua constructor như mọi provider, `private readonly authenticator: WsAuthenticator`, rồi:
+
+```ts
+async handleConnection(client: Socket) { await this.authenticator.authenticateConnection(client); }
+```
+
+Nó tìm token ở hai chỗ client gửi được lúc kết nối: header `Authorization: Bearer ...`, và `auth: { token }` trong tùy chọn của Socket.IO. Token thiếu hoặc sai thì nó ngắt kết nối và trả về `null`.
+
+Đọc kỹ hơn: [NestJS: GraphQL and WebSockets](https://docs.nestjs.com/security/authentication#graphql-and-websockets) về `WsAuthenticator`, và [NestJS: Lifecycle hooks](https://docs.nestjs.com/websockets/gateways#lifecycle-hooks) về `handleConnection`
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Lan theo dõi đơn 12" caption="Câu trả lời đi về đúng người hỏi. Tin của room đi tới mọi kết nối trong room." code={`
+boundary lan "Lan"
+boundary minh "Minh"
+control s "Server"
+lan -> s : follow 12
+s ->> s : join order:12
+s --> lan : Following order 12
+minh -> s : follow 13
+s ->> s : join order:13
+s --> minh : Following order 13
+note s : ring(12)
+s ->> lan : order, Order 12 is ready
+`} />
+
+## Giải thích code
+
+[Dự án Đấu giá](/docs/nodejs/middle/project) dùng kênh này **chỉ để theo dõi** giá. Trả giá vẫn là `POST`, vì REST có sẵn status code, rate limit (giới hạn số lần gọi, [bài 12](/docs/nodejs/middle/resilience)) và idempotency. Đừng viết lại những thứ đó trên WebSocket.
+
+### Đăng nhập lúc kết nối
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/live.gateway.ts#connection</include>
+
+Token chỉ sống vài phút, còn kết nối mở được nhiều giờ. `setTimeout` ngắt đúng lúc token hết hạn: `exp` tính bằng giây nên phải nhân 1.000. Client lấy token mới rồi kết nối lại. `clearTimeout` hủy hẹn giờ khi client tự rời đi, nếu không server giữ lại object của những kết nối đã đóng.
+
+### Vào room trước, đọc giá sau
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/live.gateway.ts#watch</include>
+
+- Đọc giá trước rồi mới vào room thì lượt trả giá nằm giữa hai bước bị mất.
+- Dữ liệu từ client là `unknown`, phải kiểm tra như body của HTTP.
+- Có giới hạn số room. Thiếu nó, một client vào được một triệu room.
+- Giá đọc từ database, không từ cache. Người vừa vào không nên bắt đầu bằng giá cũ.
+
+### Phía client
+
+<include cwd lang="js">projects/node-middle-auction-api/public/app.js#live</include>
+
+- `auth` là một hàm, nên mỗi lần kết nối đều xin token mới. Đặt một chuỗi cố định thì lần kết nối lại sẽ mang token đã hết hạn.
+- Mất mạng thì Socket.IO tự kết nối lại. Còn khi **server chủ động ngắt**, client đứng yên cho tới khi bạn gọi `connect()`.
+- `version` giúp bỏ qua tin tới trễ, bài 5 giải thích.
+
+Đọc kỹ hơn: [Socket.IO: auth](https://socket.io/docs/v4/client-options/#auth) và [các lý do bị ngắt kết nối](https://socket.io/docs/v4/client-socket-instance/#disconnect)
+
+<Advanced title="Message gửi ngay sau khi kết nối">
+NestJS không đợi `handleConnection` chạy xong rồi mới nhận message. Một message tới sớm vẫn được xử lý trước khi kết nối bị ngắt. Vì vậy cần cả hai lớp: `handleConnection` chặn người ngồi nghe, guard toàn cục kiểm tra từng message.
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Đồ uống của tôi xong chưa?">
+Khách nhìn điện thoại để biết ly của mình đã xong chưa. Viết gateway:
+
+- Kết nối không có token thì bị ngắt.
+- Token hết hạn thì kết nối cũng bị ngắt. Test có sẵn không thử điều này.
+- Client gửi event `follow` với `{ orderId }`, và nhận về trạng thái hiện tại. Sau đó, mỗi khi trạng thái đổi, client nhận event `order` mang `{ orderId, status }`.
+- Hỏi đơn của người khác, hay đơn không có, thì nhận `ORDER_NOT_FOUND`, và không nhận được tin nào của đơn đó.
+
+Mở `src/pickup/pickup.gateway.ts` trong bộ bài tập. Thay phần thân của `handleConnection`, `follow` và `sendStatus` bằng `throw new Error('TODO');`, rồi tự viết lại. Kiểu `Answer` ở đầu file cho biết `follow` phải trả về gì: dữ liệu sai dạng thì mã là `VALIDATION_FAILED`. Kiểm tra, nhớ bật Docker trước:
+
+```bash
+npx vitest run test/integration/pickup.test.ts
+```
+
+<Hint title="Gợi ý 1">Ở dự án đấu giá, ai cũng xem được giá. Ở đây thì không, nên thứ tự các bước khác đi một chút.</Hint>
+<Hint title="Gợi ý 2">Test "không nhận được gì" rất dễ xanh giả: tin chưa kịp tới. Xem test có sẵn: nó hỏi thêm một câu trên cùng kết nối. Khi câu trả lời về thì tin kia, nếu có, đã phải tới trước.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/pickup/pickup.gateway.ts</include>
+
+Kiểm tra chủ đơn rồi mới vào room, và đọc trạng thái **sau** khi vào. Cần cả hai câu query: câu đầu giữ người lạ ở ngoài, câu sau không bỏ sót lần đổi nằm giữa.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/pickup.test.ts</include>
+
+Test mở cổng thật và dùng `socket.io-client` thật. Gọi thẳng method của gateway thì nhanh hơn, nhưng không thấy được việc kết nối có bị ngắt hay không.
+</Solution>
+</Exercise>

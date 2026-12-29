@@ -1,0 +1,233 @@
+---
+title: "Bài 3: Spring Boot hoạt động thế nào"
+seoTitle: Spring Boot là gì và hoạt động thế nào?
+description: "Spring Boot hoạt động thế nào: starter, auto-configuration và cấu hình bên ngoài, để biết những gì diễn ra sau một dòng main."
+icon: Power
+---
+
+Học xong bài này, bạn trả lời được: vì sao thêm một dependency là đã có server, và một giá trị cấu hình đến từ đâu. Ở [bài 2](/docs/spring-boot/fresher/dependency-injection), Spring tạo và nối các object. **Spring Boot** là lớp nằm trên Spring Framework, giúp bạn khỏi phải tự lắp ráp ứng dụng.
+
+## Lý thuyết
+
+### @Bean và @Configuration
+
+Bạn không đặt được `@Component` lên class của thư viện, ví dụ `Clock` của Java (đồng hồ cho biết thời điểm hiện tại). Khi đó bạn viết một method tạo ra object:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ClockConfiguration.java#config</include>
+
+- `@Configuration`: class này chứa cách tạo bean.
+- `@Bean`: object mà method trả về trở thành bean.
+- `Clock.systemUTC()`: đồng hồ thật, theo giờ UTC.
+
+Chạy ứng dụng nhỏ chỉ có class này:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ClockDemo.java#main</include>
+
+```text title="Kết quả"
+Z
+```
+
+`Z` là ký hiệu của UTC. `SpringApplication.run` tạo `ApplicationContext`, giống `new AnnotationConfigApplicationContext` ở bài 2 nhưng có thêm những thứ của Boot. `app.run(args)` cũng là việc đó, nhưng cho bạn đặt thêm tùy chọn trước khi chạy: `WebApplicationType.NONE` bảo đừng mở web server. `try (...)` đóng context khi xong. Trước dòng `Z` còn có banner và log.
+
+Lợi ích: class cần giờ thì nhận `Clock` qua constructor, và test đưa vào một đồng hồ đứng yên. `Clock.fixed` luôn trả về cùng một thời điểm (`Instant`):
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/boot/BootExamplesTest.java#fixed-clock</include>
+
+Đọc kỹ hơn: [Spring Framework: @Bean and @Configuration](https://docs.spring.io/spring-framework/reference/core/beans/java/basic-concepts.html)
+
+### Starter
+
+Một web server cần nhiều thư viện, và phiên bản của chúng phải hợp nhau. **Starter** là một dependency kéo theo cả nhóm đã chọn sẵn phiên bản. Trong `pom.xml` của bộ bài tập:
+
+```xml
+<artifactId>spring-boot-starter-webmvc</artifactId>
+```
+
+Một dòng này mang về Spring MVC (phần xử lý request web), Tomcat (web server) và Jackson (đổi object Java sang JSON). Lệnh `mvn dependency:tree` cho bạn thấy cả cây thư viện.
+
+Đọc kỹ hơn: [Spring Boot: Starters](https://docs.spring.io/spring-boot/reference/using/build-systems.html#using.build-systems.starters)
+
+### Cấu hình bên ngoài
+
+Máy của bạn và máy chủ thật dùng địa chỉ database khác nhau. Vì vậy giá trị cấu hình nằm ngoài code, và cùng một file jar (file đóng gói code đã biên dịch) chạy được ở mọi nơi. Mỗi giá trị có một **khóa**, ví dụ `shop.greeting`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/GreetingDemo.java#main</include>
+
+`getProperty` đọc khóa, parameter thứ hai dùng khi không nơi nào đặt nó.
+
+File cấu hình chính là `src/main/resources/application.yml`, viết theo định dạng **YAML**: khóa con thụt vào bằng dấu cách dưới khóa cha, nên `greeting` nằm dưới `shop` là khóa `shop.greeting`. File `application-weekend.yml` chỉ được đọc khi bật **profile** (bộ cấu hình có tên) `weekend`:
+
+<include cwd lang="yaml">projects/fresher-exercises/src/main/resources/application-weekend.yml</include>
+
+Mỗi dòng trong bảng cộng thêm vào những gì dòng trên đã đặt:
+
+| Chạy với | In ra |
+|---|---|
+| Không thêm gì | `Hello` |
+| `--spring.profiles.active=weekend` | `Happy weekend` (chúc cuối tuần vui) |
+| Thêm biến môi trường `SHOP_GREETING=Hi` | `Hi` |
+| Thêm tiếp `--shop.greeting=Welcome` | `Welcome` |
+
+Cùng một khóa ở nhiều nơi thì nơi đứng trên thắng:
+
+1. Command-line argument: `--server.port=8081`
+2. Biến môi trường: `SERVER_PORT=8081`
+3. `application-{profile}.yml`
+4. `application.yml`
+5. Giá trị mặc định trong code
+
+Nhờ vậy mật khẩu database thật nằm trong biến môi trường, không nằm trong Git. Trong IDE, command-line argument và biến môi trường đặt ở cấu hình Run ("Program arguments", "Environment variables").
+
+Đọc kỹ hơn: [Spring Boot: Externalized Configuration](https://docs.spring.io/spring-boot/reference/features/external-config.html) và [Profile Specific Files](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.files.profile-specific)
+
+### @ConfigurationProperties
+
+Đọc từng khóa lẻ thì dễ gõ sai và không có kiểu. Hãy gom các khóa cùng tiền tố vào một record:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ShopProperties.java#properties</include>
+
+- `@ConfigurationProperties("shop")`: khóa `shop.name` vào `name`, `shop.seats` vào `seats` và được đổi sang `int`.
+- `@DefaultValue`: giá trị khi không ai đặt.
+- `@Validated`: kiểm tra các **constraint** (quy tắc mà dữ liệu phải thỏa). `@NotBlank` cấm chuỗi trống, `@Positive` đòi số lớn hơn 0.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ShopDemo.java#main</include>
+
+`@EnableConfigurationProperties` đăng ký record này thành bean. Ứng dụng thật thường đặt `@ConfigurationPropertiesScan` ở class chính, như `CafeApplication`, để Spring tự tìm mọi record như vậy.
+
+```text title="Kết quả với --shop.seats=8"
+ShopProperties[name=Corner Cafe, seats=8]
+```
+
+Chạy với `--shop.seats=0` thì ứng dụng không khởi động, tốt hơn là chạy với dữ liệu sai:
+
+```text title="Kết quả với --shop.seats=0 (rút gọn)"
+APPLICATION FAILED TO START
+    Property: shop.seats
+    Value: "0"
+    Reason: must be greater than 0
+```
+
+Cách đọc lẻ là `@Value("${shop.seats}")`, annotation đưa giá trị của một khóa vào một chỗ. So với cách đó, `@ConfigurationProperties` gom các khóa liên quan vào một chỗ, có kiểu và có validation.
+
+Đọc kỹ hơn: [Spring Boot: Enabling @ConfigurationProperties-annotated Types](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.enabling-annotated-types) và [Validation](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.validation)
+
+### Auto-configuration và điều kiện
+
+Có Tomcat trong project là Boot tự tạo các bean để chạy web. Đó là **auto-configuration**: Boot nhìn thư viện trên classpath (các jar ứng dụng dùng), bean bạn đã khai báo và cấu hình, rồi tạo nốt những bean còn thiếu. Mỗi bean kiểu này kèm một **điều kiện**. Ví dụ tự viết:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/MusicDemo.java#main</include>
+
+```text title="Kết quả"
+false
+```
+
+Chạy lại với `--shop.music=true` thì in `true`. `@ConditionalOnProperty` chỉ cho tạo bean khi khóa có đúng giá trị đó. `MusicDemo` không có `@Configuration` nhưng `@Bean` vẫn chạy, vì class này được đưa thẳng vào `SpringApplication`. `containsBean("music")` hỏi có bean tên `music` không, tên lấy theo tên method.
+
+| Điều kiện | Hỏi |
+|---|---|
+| `@ConditionalOnClass` | Có thư viện này không? |
+| `@ConditionalOnMissingBean` | Bạn đã tự khai báo bean này chưa? Chưa thì mới tạo |
+| `@ConditionalOnProperty` | Cấu hình có bật không? |
+
+`@SpringBootApplication` gộp ba annotation: `@SpringBootConfiguration` (như `@Configuration`), `@ComponentScan` (component scan ở bài 2) và `@EnableAutoConfiguration` (bật auto-configuration).
+
+Đọc kỹ hơn: [Spring Boot: Condition Annotations](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.condition-annotations) và [Using the @SpringBootApplication Annotation](https://docs.spring.io/spring-boot/reference/using/using-the-springbootapplication-annotation.html)
+
+## Cơ chế hoạt động
+
+Đây là những gì `SpringApplication.run` làm. Với `MusicDemo`, điều kiện là khóa `shop.music`:
+
+<Uml kind="activity" title="SpringApplication.run()" caption="Bean của bạn được đăng ký trước. Auto-configuration chạy sau và nhường cho chúng." code={`
+dir TB
+start s
+action env "Đọc cấu hình: file, biến môi trường, dòng lệnh"
+action scan "Đăng ký bean của bạn"
+action auto "Đọc danh sách auto-configuration (nếu bật)"
+decision cond "Điều kiện đạt?"
+action add "Đăng ký bean"
+action skip "Bỏ qua"
+action create "Tạo bean"
+action server "Ứng dụng web: mở cổng HTTP"
+end e
+s -> env
+env -> scan
+scan -> auto
+auto -> cond
+cond -> add : có
+cond -> skip : không
+add -> create
+skip -> create
+create -> server
+server -> e
+`} />
+
+Ứng dụng có database còn chạy Flyway, công cụ tạo và cập nhật bảng, trước khi mở cổng. Bạn học nó ở [bài 7](/docs/spring-boot/fresher/jpa).
+
+<Advanced title="Xem Boot đã quyết định gì">
+Chạy ứng dụng với `--debug` để in báo cáo từng điều kiện đạt hay không và vì sao. Trích từ bộ bài tập:
+
+```text title="Kết quả"
+DispatcherServletAutoConfiguration matched:
+   - @ConditionalOnClass found required class 'org.springframework.web.servlet.DispatcherServlet'
+```
+</Advanced>
+
+## Giải thích code
+
+Máy in hóa đơn dưới đây dùng đúng cơ chế của auto-configuration. Cấu hình có kiểu giống `ShopProperties`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/receipt/ReceiptProperties.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/receipt/ReceiptConfiguration.java</include>
+
+`ReceiptPrinter` là class thường: method `print` trả về dòng bạn đưa vào, một đường kẻ dài `width` ký tự, rồi `footer`.
+
+Mới so với ví dụ nhỏ:
+
+- `matchIfMissing = true`: không đặt `receipt.enabled` thì coi như bật.
+- `@ConditionalOnMissingBean`: bạn đã tự tạo `ReceiptPrinter` khác thì Spring không tạo cái này. Điều kiện này chỉ đáng tin trong auto-configuration thật, vì chúng chạy sau bean của bạn.
+- Method `receiptPrinter` có parameter, Spring đưa bean `ReceiptProperties` vào.
+- `proxyBeanMethods = false`: tùy chọn tắt một xử lý chỉ cần khi các method `@Bean` gọi nhau.
+
+Test tạo một container nhỏ cho từng bộ cấu hình. `runner` là `ApplicationContextRunner`, `withPropertyValues` đặt khóa cho lần chạy đó:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/receipt/ReceiptConfigurationTest.java#conditions</include>
+
+## Thực hành
+
+<Exercise title="Khởi động: thêm số bàn">
+Trong [bộ bài tập](/downloads/fresher-exercises.zip), thêm vào `ShopProperties` field `tables` kiểu `int`, mặc định 5, phải lớn hơn 0. Chạy `ShopDemo` ba lần: không thêm gì, với `--shop.tables=12`, và với biến môi trường `SHOP_TABLES=0`. Đoán kết quả trước. Test của ví dụ này sẽ đỏ sau khi bạn sửa, nên làm xong thì hoàn tác.
+
+<Solution>
+```java
+@Positive @DefaultValue("5") int tables
+```
+
+Lần 1: `ShopProperties[name=Corner Cafe, seats=20, tables=5]`. Lần 2: `tables=12`. Lần 3 ứng dụng không khởi động. Biến `SHOP_TABLES` ứng với khóa `shop.tables`.
+</Solution>
+</Exercise>
+
+<Exercise title="Giờ mở cửa của quán">
+Đưa tên quán, giờ mở cửa (07:00) và giờ đóng cửa (22:00) vào `application.yml` dưới khóa `cafe`.
+
+- Đọc vào record `CafeProperties(String name, LocalTime opensAt, LocalTime closesAt)` trong package `com.example.cafe.config`.
+- Thiếu tên hoặc giờ thì ứng dụng không khởi động.
+- `boolean isOpenAt(LocalTime time)` trả `true` đúng lúc mở cửa và `false` đúng lúc đóng cửa.
+- Đổi giờ đóng cửa bằng biến môi trường, không sửa file.
+
+Bộ bài tập đã có lời giải: xóa `config/CafeProperties.java` và khối `cafe:` trong `src/main/resources/application.yml`. Kiểm tra bằng `mvn test -Dtest=CafePropertiesTest`, rồi chạy `CafeHoursDemo` trong `examples.boot` để xem giá trị đọc được. Chạy nó thêm với `--cafe.name=` (tên rỗng): ứng dụng phải không khởi động. Trong lúc thiếu class, project chưa compile được.
+
+<Hint title="Gợi ý 1: tên khóa">`opens-at` trong YAML khớp với `opensAt` trong Java. Tên biến môi trường viết hoa, bỏ dấu gạch nối, thay dấu chấm bằng gạch dưới.</Hint>
+<Hint title="Gợi ý 2: giờ">Thêm `@DateTimeFormat(pattern = "HH:mm")` lên field giờ để nói rõ định dạng. `@NotBlank` chỉ dùng cho chuỗi, còn field giờ dùng `@NotNull` (cấm `null`). Đặt giờ trong YAML trong dấu nháy, vì `22:00` không nháy có thể bị hiểu thành một con số.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/config/CafeProperties.java</include>
+
+<include cwd lang="yaml">projects/fresher-exercises/src/main/resources/application.yml</include>
+
+- Phần `spring:` là địa chỉ database. `${DB_URL:...}` nghĩa là lấy biến môi trường `DB_URL`, không có thì dùng phần sau dấu hai chấm.
+- `@ConfigurationPropertiesScan` ở class chính giúp Spring tìm thấy record này.
+- Đặt biến môi trường `CAFE_CLOSESAT=23:00` rồi chạy `CafeHoursDemo` thì in `closesAt=23:00`.
+- `@NotNull` cấm thiếu giờ. `!time.isBefore(opensAt)` tính cả đúng giờ mở cửa.
+- Bản này giả định quán không mở qua nửa đêm. Nếu có, phải thêm quy tắc vào đặc tả trước khi sửa code.
+</Solution>
+</Exercise>

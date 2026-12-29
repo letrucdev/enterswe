@@ -1,167 +1,165 @@
 ---
-title: "Bài 4: Authorization"
-seoTitle: "Authorization trong NestJS theo role và chủ sở hữu"
-description: "Authorization trong NestJS: guard kiểm tra role, điều kiện chủ sở hữu nằm trong query, và vì sao trả 404 thay cho 403."
+title: "Lesson 4: Authorization"
+seoTitle: "Authorization in NestJS by role and ownership"
+description: "Authorization in NestJS: a guard that checks the role, an ownership condition inside the query, and why to return 404 instead of 403."
 icon: UserCheck
 ---
 
-**Authorization** là việc quyết định người đã đăng nhập được làm gì. Học xong bài này, bạn chặn được cả hai loại truy cập sai: gọi route không dành cho mình, và đọc dữ liệu của người khác.
+**Authorization** is deciding what a logged-in user may do. After this lesson, you can block both kinds of wrong access: calling a route that is not meant for you, and reading the data of another person.
 
-## Lý thuyết
+## Theory
 
-### Hai câu hỏi
+### Two questions
 
-| Kiểu | Câu hỏi | Ví dụ |
+| Kind | Question | Example |
 |---|---|---|
-| Theo role | Người này là ai trong tổ chức? | Chỉ quản lý xem doanh thu |
-| Theo chủ sở hữu | Dữ liệu này có phải của họ không? | Barista chỉ xem phiếu mình ghi |
+| By role | Who is this person in the organization? | Only a manager sees the revenue |
+| By owner | Does this data belong to them? | A barista sees only the slips that they wrote |
 
-Ứng dụng thật cần cả hai. **401** nghĩa là chưa biết bạn là ai. **403** nghĩa là biết rồi nhưng không được phép.
+A real application needs both. **401** means that the server does not know who you are yet. **403** means that it knows who you are, but you are not allowed.
 
-Đọc kỹ hơn: [RFC 9110: 401 Unauthorized](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.2) và [403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4)
+Read more: [RFC 9110: 401 Unauthorized](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.2) and [403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4)
 
-### Vai trò: một guard
+### Roles: one guard
 
-Ví dụ dùng đăng nhập của [bài 3](/docs/nodejs/junior/jwt): `an` là `BARISTA`, `binh` là `MANAGER`. Route khai báo role bằng một decorator:
+The example uses the login from [lesson 3](/docs/nodejs/junior/jwt): `an` is a `BARISTA`, and `binh` is a `MANAGER`. A route declares its roles with a decorator:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/access/report.controller.ts#report</include>
 
-`@Roles(['MANAGER'])` là decorator do bạn tạo. `@UseGuards(RolesGuard)` bật guard cho controller:
+`@Roles(['MANAGER'])` is a decorator that you create yourself. `@UseGuards(RolesGuard)` turns the guard on for the controller:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/access/roles.guard.ts#guard</include>
 
-- `Reflector.createDecorator<Role[]>()` tạo decorator có kiểu. Gõ sai tên role thì không biên dịch được.
-- `reflector.get` đọc danh sách gắn trên method đang gọi (`getHandler`).
-- `user` là người gọi, do guard authentication gắn vào request. `ForbiddenException` thành 403.
+- `Reflector.createDecorator<Role[]>()` creates a typed decorator. If you misspell the name of a role, the code does not compile.
+- `reflector.get` reads the list that is attached to the method being called (`getHandler`).
+- `user` is the caller, which the authentication guard attached to the request. `ForbiddenException` becomes 403.
 
-Gọi `GET /reports/sales`: không token nhận 401, `an` nhận 403, `binh` nhận `{"total":1250000}`.
+Call `GET /reports/sales`: without a token you get 401, `an` gets 403, and `binh` gets `{"total":1250000}`.
 
-Guard toàn cục của `LoginModule` chạy trước guard của controller, nên `RolesGuard` luôn có `user`.
+The global guard of `LoginModule` runs before the guard of the controller, so `RolesGuard` always has a `user`.
 
-Route không ghi `@Roles` thì ai đăng nhập cũng gọi được. Quên `@Roles` là để hở, khác với quên `@Public()` ở bài 3, nên mỗi route cần giới hạn phải có một test nhận 403.
+Any logged-in user can call a route that has no `@Roles`. Forgetting `@Roles` leaves the route open, unlike forgetting `@Public()` in lesson 3. So every restricted route needs a test that gets 403.
 
-<Callout type="warn" title="Thứ tự của các guard toàn cục">
-Guard đăng ký bằng `APP_GUARD` chạy theo thứ tự Nest đọc các module, tức theo thứ tự `imports`. `RolesGuard` mà được đọc trước guard authentication thì chưa có `user`, và mọi route có `@Roles` trả 500, kể cả với quản lý. Hãy đăng ký hai guard cạnh nhau trong một module, authentication trước, như dự án. Hoặc dùng `@UseGuards` như ví dụ này.
+<Callout type="warn" title="The order of global guards">
+Guards that are registered with `APP_GUARD` run in the order in which Nest reads the modules, which is the order of `imports`. If `RolesGuard` is read before the authentication guard, there is no `user` yet, and every route with `@Roles` returns 500, even for a manager. Register the two guards next to each other in one module, authentication first, as the project does. Or use `@UseGuards` as this example does.
 </Callout>
 
-Đọc kỹ hơn, NestJS: [Setting roles per handler](https://docs.nestjs.com/guards#setting-roles-per-handler), [Putting it all together](https://docs.nestjs.com/guards#putting-it-all-together) và [Binding guards](https://docs.nestjs.com/guards#binding-guards) về thứ tự. [OWASP: Validate the Permissions on Every Request](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request)
+Read more, NestJS: [Setting roles per handler](https://docs.nestjs.com/guards#setting-roles-per-handler), [Putting it all together](https://docs.nestjs.com/guards#putting-it-all-together) and [Binding guards](https://docs.nestjs.com/guards#binding-guards) about the order. [OWASP: Validate the Permissions on Every Request](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request)
 
-### Chủ sở hữu: điều kiện trong query
+### Ownership: a condition in the query
 
-Lỗi phổ biến nhất là chỉ kiểm tra role: `an` đăng nhập đúng, đổi `/slips/7` thành `/slips/8` và đọc được phiếu của người khác. OWASP gọi là **IDOR** (đổi mã trong URL để lấy dữ liệu của người khác), thuộc nhóm broken access control đứng đầu Top 10:2025, danh sách rủi ro bảo mật web phổ biến nhất của OWASP.
+The most common mistake is to check only the role: `an` logs in correctly, changes `/slips/7` to `/slips/8` and reads the slip of another person. OWASP calls this **IDOR** (changing an id in the URL to get the data of someone else). It belongs to broken access control, which is first in the Top 10:2025, the OWASP list of the most common security risks on the web.
 
-Cách chặn là đưa chủ sở hữu vào chính query:
+To block it, put the owner into the query itself:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/access/order-slip.controller.ts#own</include>
 
-- `findOneBy({ id, takenBy })` tìm dòng khớp **cả hai**. Phiếu của người khác thì không khớp, trả `null`.
-- `staff.name` lấy từ token, không lấy từ client. `@Param('id')` lấy phần `:id` của đường dẫn, `ParseIntPipe` đổi nó từ chuỗi sang số.
+- `findOneBy({ id, takenBy })` looks for a row that matches **both**. The slip of another person does not match, so the result is `null`.
+- `staff.name` comes from the token, not from the client. `@Param('id')` takes the `:id` part of the path, and `ParseIntPipe` turns it from a string into a number.
 
-Phiếu 7 của `an`, phiếu 8 của `chi`. `an` xin phiếu 7 được `{ id: 7, takenBy: 'an', drink: 'White coffee' }`, xin phiếu 8 nhận:
+Slip 7 belongs to `an`, and slip 8 belongs to `chi`. When `an` asks for slip 7, the answer is `{ id: 7, takenBy: 'an', drink: 'White coffee' }`. When `an` asks for slip 8, the answer is:
 
-```text title="Kết quả"
+```text title="Output"
 404 { message: 'Slip not found', error: 'Not Found', statusCode: 404 }
 ```
 
-`Slip not found` nghĩa là không tìm thấy phiếu.
+Read more: [OWASP: IDOR Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html) and [OWASP Top 10:2025, A01](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/)
 
-Đọc kỹ hơn: [OWASP: IDOR Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html) và [OWASP Top 10:2025, A01](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/)
+### 404 instead of 403
 
-### 404 thay cho 403
+If you return 403 for slip 8, you have said that slip 8 exists. The ids are numbers that go up, so people can count how many slips the cafe has. That is why the slip of another person gets **exactly the same** answer as a slip that does not exist.
 
-Trả 403 cho phiếu 8 là đã nói rằng phiếu 8 có thật. Mã là số tăng dần, nên người ta đếm được quán có bao nhiêu phiếu. Vì vậy phiếu của người khác trả lời **giống hệt** phiếu không tồn tại.
+Read more: [RFC 9110: 403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4)
 
-Đọc kỹ hơn: [RFC 9110: 403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4)
-
-<Callout title="Không nhận mã người dùng từ client">
-Đừng thiết kế `GET /slips?takenBy=an`. Client gửi được thì cũng sửa được. Lấy người gọi từ token bằng `@CurrentUser()`.
+<Callout title="Do not accept a user id from the client">
+Do not design `GET /slips?takenBy=an`. What the client can send, the client can also change. Take the caller from the token with `@CurrentUser()`.
 </Callout>
 
-## Cơ chế hoạt động
+## How it works
 
-Khi `RolesGuard` chạy, role đã nằm trong `user`, nên guard xét được ngay. Chủ sở hữu thì phải hỏi database.
+When `RolesGuard` runs, the role is already in `user`, so the guard can decide at once. For ownership, you have to ask the database.
 
-<Uml kind="activity" title="an mở phiếu số 8" caption="Hai lần kiểm tra ở hai chỗ khác nhau, vì cần hai loại thông tin khác nhau." code={`
+<Uml kind="activity" title="an opens slip 8" caption="The two checks are in two different places, because they need two different kinds of information." code={`
 dir TB
 start s
-decision token "Token hợp lệ?"
+decision token "Is the token valid?"
 action a401 "401"
-decision role "Route đòi role mà bạn không có?"
+decision role "Route needs a role you lack?"
 action a403 "403"
-action q "findOneBy id = 8 và takenBy = an"
-decision row "Có dòng nào?"
+action q "findOneBy id = 8 and takenBy = an"
+decision row "Is there a row?"
 action a404 "404"
 action a200 "200"
 s -> token
-token -> a401 : không
-token -> role : có
-role -> a403 : đúng
-role -> q : không
+token -> a401 : no
+token -> role : yes
+role -> a403 : yes
+role -> q : no
 q -> row
-row -> a404 : không
-row -> a200 : có
+row -> a404 : no
+row -> a200 : yes
 `} />
 
-## Giải thích code
+## Code explained
 
-Dự án phòng khám có ba role. Guard giống ví dụ, chỉ khác `getAllAndOverride` xem method trước rồi mới tới class:
+The clinic project has three roles. Its guard is like the one in the example, except that `getAllAndOverride` looks at the method first and then at the class:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/auth/roles.guard.ts</include>
 
-Điều kiện chủ sở hữu nằm ở **một chỗ duy nhất**, dùng [query builder](/docs/nodejs/fresher/typeorm):
+The ownership condition is in **one single place**, and uses the [query builder](/docs/nodejs/fresher/typeorm):
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/visible-appointments.ts</include>
 
-Bệnh nhân thấy lịch của mình, bác sĩ thấy lịch với mình, lễ tân thấy hết. `satisfies never` ở `default` là lời nhắc: thêm role thứ tư mà quên xử lý thì TypeScript báo lỗi tại đây, không âm thầm cho xem tất cả.
+A patient sees their own appointments, a doctor sees the appointments with them, and a receptionist sees all of them. `satisfies never` in `default` is a reminder: if you add a fourth role and forget to handle it, TypeScript reports an error here, instead of silently showing everything.
 
-Mọi thao tác đọc và sửa lịch đều đi qua nó:
+Every operation that reads or changes an appointment goes through it:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#visible</include>
 
-Viết `if (appointment.patientId !== user.id)` trong từng method đúng cho tới method đầu tiên bị quên. Đặt điều kiện trong query thì dữ liệu của người khác không bao giờ được đọc ra, nên không còn bước kiểm tra nào để quên.
+Writing `if (appointment.patientId !== user.id)` in each method is correct until the first method where it is forgotten. When the condition is in the query, the data of another person is never read, so there is no check left to forget.
 
-<Advanced title="Test nói rõ điều bị cấm">
+<Advanced title="Tests that state what is forbidden">
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#ownership</include>
 
-`seen.body` được so với `missing.body`: lịch của người khác phải giống hệt lịch không tồn tại.
+`seen.body` is compared with `missing.body`: the appointment of another person must look exactly like an appointment that does not exist.
 </Advanced>
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: nới một role">
-Trong [bộ bài tập](/downloads/node-junior-exercises.zip) (chạy `npm ci`, cần Docker), mở `src/access/report.controller.ts` và đổi thành `@Roles(['MANAGER', 'BARISTA'])`. Đoán xem test nào đỏ, rồi chạy:
+<Exercise title="Warm-up: open a route to one more role">
+In the [exercise project](/downloads/node-junior-exercises.zip) (run `npm ci`, you need Docker), open `src/access/report.controller.ts` and change the line to `@Roles(['MANAGER', 'BARISTA'])`. Predict which test fails, then run:
 
 ```bash
 npx vitest run test/integration/access.test.ts
 ```
 
-Sau đó sửa lại như cũ.
+Then change it back.
 
 <Solution>
-Test `only a manager reads the report` đỏ với `expected 200 to be 403`: barista giờ đọc được doanh thu. Test về phiếu vẫn xanh, vì chủ sở hữu không phụ thuộc vào `@Roles`.
+The test `only a manager reads the report` fails with `expected 200 to be 403`: a barista can now read the revenue. The tests about slips still pass, because ownership does not depend on `@Roles`.
 </Solution>
 </Exercise>
 
-<Exercise title="Thẻ quà tặng">
-Viết `GiftCardService` trên bảng `gift_card`, với `list(visitor)` và `get(visitor, code)`. `visitor` là `{ name, role }`, `role` là `CUSTOMER` hoặc `CASHIER`.
+<Exercise title="Gift cards">
+Write `GiftCardService` on the table `gift_card`, with `list(visitor)` and `get(visitor, code)`. `visitor` is `{ name, role }`, and `role` is `CUSTOMER` or `CASHIER`.
 
-- Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ. `list` sắp theo `code`.
-- Thu ngân thấy mọi thẻ.
-- Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**: `NotFoundException`.
+- A customer sees only their own cards, both in the list and when they view one card. `list` sorts by `code`.
+- A cashier sees every card.
+- The card of another person and a card that does not exist must give **the same result**: `NotFoundException`.
 
-Trong [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá `src/gift-card/gift-card.service.ts`** (giữ entity) và viết lại file đó, xuất `GiftCardService` và kiểu `Visitor`.
+In the [exercise project](/downloads/node-junior-exercises.zip), **delete `src/gift-card/gift-card.service.ts`** (keep the entity) and write that file again, so that it exports `GiftCardService` and the type `Visitor`.
 
 ```bash
 npm run test:integration -- gift-card
 ```
 
-<Hint title="Gợi ý 1">Viết một hàm đổi `visitor` thành điều kiện `where`, rồi dùng ở cả hai method.</Hint>
-<Hint title="Gợi ý 2: kiểu của TypeORM">Điều kiện của `find` và `findOneBy` có kiểu `FindOptionsWhere<GiftCard>`. Object rỗng nghĩa là không lọc.</Hint>
+<Hint title="Hint 1">Write a function that turns a `visitor` into a `where` condition, then use it in both methods.</Hint>
+<Hint title="Hint 2: a TypeORM type">The condition of `find` and `findOneBy` has the type `FindOptionsWhere<GiftCard>`. An empty object means no filter.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/gift-card/gift-card.service.ts</include>
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/gift-card.test.ts</include>
 
-Trong `get`, `...visibleTo(visitor)` đứng sau `code`. Nếu sau này điều kiện phạm vi cũng nói về `code`, nó sẽ thắng mã do client gửi.
+In `get`, `...visibleTo(visitor)` comes after `code`. If the scope condition also says something about `code` one day, it overrides the code that the client sent.
 </Solution>
 </Exercise>

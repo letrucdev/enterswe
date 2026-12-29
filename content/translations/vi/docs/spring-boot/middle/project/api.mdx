@@ -1,0 +1,94 @@
+---
+title: API contract
+description: "API contract của dự án bán vé sự kiện: đường dẫn, message giữa các module, dữ liệu vào ra và mã lỗi."
+icon: Plug
+---
+
+Mọi đường dẫn bắt đầu bằng `/api/v1`.
+
+## Các đường dẫn
+
+| Method | Đường dẫn | Ai gọi được | Use case | Thành công |
+|---|---|---|---|---|
+| `GET` | `/events?keyword=&after=&size=` | Mọi người | UC-02 | 200 |
+| `GET` | `/events/{id}` | Mọi người | UC-02 | 200 |
+| `GET` | `/events/{id}/availability` | Mọi người | UC-02 | 200 |
+| `POST` | `/my-events` | Ban tổ chức | UC-01 | 201 |
+| `GET` | `/my-events/{id}` | Ban tổ chức, sự kiện của mình | UC-01 | 200 |
+| `PUT` | `/my-events/{id}` | Ban tổ chức, sự kiện của mình | UC-01 | 200 |
+| `POST` | `/my-events/{id}/publish` | Ban tổ chức, sự kiện của mình | UC-01 | 200 |
+| `POST` | `/orders` | Đã đăng nhập | UC-03 | 201 |
+| `GET` | `/orders?before=&size=` | Đã đăng nhập, đơn của mình | UC-08 | 200 |
+| `GET` | `/orders/{id}` | Đã đăng nhập, đơn của mình | UC-08 | 200 |
+| `POST` | `/orders/{id}/cancel` | Đã đăng nhập, đơn của mình | UC-05 | 200 |
+| `POST` | `/orders/{id}/payment` | Đã đăng nhập, đơn của mình | UC-04 | 200 |
+| `GET` | `/orders/{id}/tickets` | Đã đăng nhập, vé của mình | UC-08 | 200 |
+| `POST` | `/payment-notifications` | Cổng thanh toán, kiểm tra bằng chữ ký | UC-04 | 204 |
+
+Chi tiết sự kiện và số vé còn lại là hai đường dẫn. Một bên gần như không đổi nên cache được 10 phút. Bên kia đổi liên tục nên chỉ cache 2 giây.
+
+## Ví dụ
+
+```http title="Đặt vé"
+POST /api/v1/orders
+Authorization: Bearer eyJraWQiOiJ...
+Idempotency-Key: 0b6f9a4e-5f0e-4f55-9f4e-0a4c1f6a8d21
+Content-Type: application/json
+
+{ "ticketTypeId": 1, "quantity": 2 }
+```
+
+```json title="201 Created"
+{
+  "id": 1,
+  "status": "PENDING",
+  "eventId": 1,
+  "ticketTypeId": 1,
+  "quantity": 2,
+  "total": 400000,
+  "expiresAt": "2027-01-03T02:10:00.123456Z"
+}
+```
+
+Gửi lại cùng key và cùng nội dung thì nhận lại đơn này, cũng với mã 201. Cùng key mà đổi số lượng:
+
+```json title="422 Unprocessable Content"
+{
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "The Idempotency-Key was already used for another request",
+  "code": "IDEMPOTENCY_KEY_REUSED"
+}
+```
+
+Trang danh sách không có số trang. Trang sau được lấy bằng giá trị `next` của trang trước:
+
+```json title="GET /api/v1/events?size=1"
+{
+  "items": [
+    { "id": 1, "name": "Music night", "venue": "Hanoi", "startsAt": "2027-01-10T13:00:00Z" }
+  ],
+  "next": "2027-01-10T13:00:00Z_1"
+}
+```
+
+## Message
+
+| Topic | Loại | Nội dung | Ai gửi | Ai nhận |
+|---|---|---|---|---|
+| `ticket-payments` | `PaymentSucceeded` | `orderId` | `payment` | `ordering` |
+| `ticket-payments` | `PaymentRefunded` | `orderId` | `payment` | `ordering` |
+| `ticket-orders` | `OrderPaid` | `orderId`, `customerId`, `quantity` | `ordering` | `ticketing` |
+| `ticket-orders` | `OrderRefundDue` | `orderId` | `ordering` | `payment` |
+
+Mỗi message có header `message-id` để nhận ra message lặp, `message-type` để biết phải làm gì, và `traceparent` để nối trace. Message cũng là contract như API: thêm trường thì được, đổi tên hoặc bỏ trường thì phải báo trước cho bên nhận.
+
+## Mã lỗi
+
+<include cwd lang="java">projects/middle-ticket-api/src/main/java/com/example/tickets/shared/ErrorCode.java</include>
+
+Hai mã 401 và 403 do Spring Security trả không có thân. `DATA_CONFLICT` là lưới an toàn khi hai request sửa cùng một dòng. Client nhận nó thì đọc lại rồi thử lại.
+
+## OpenAPI
+
+<include cwd lang="yaml">projects/middle-ticket-api/specs/001-ticket-sales/openapi.yaml</include>

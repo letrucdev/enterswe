@@ -1,0 +1,199 @@
+---
+title: "Bài 6: Exception"
+seoTitle: "Exception trong Java: try/catch, checked, stack trace"
+description: "Đọc stack trace, try/catch/finally, throw, checked và unchecked exception, tự viết exception và try-with-resources trong Java."
+icon: TriangleExclamationPoint
+---
+
+Học xong bài này, bạn đọc được stack trace, và trả lời được exception đi đâu khi không có `catch`.
+
+## Lý thuyết
+
+### Exception và stack trace
+
+Khách gõ số ly là `two` (chữ "hai" trong tiếng Anh). Method không thể trả về con số nào đúng. Nó **throw** một **exception** (object mô tả lỗi) và dừng ngay.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/BadQuantity.java#main</include>
+
+```text title="Kết quả (lược bớt ba dòng của thư viện Java)"
+Cups: 2
+Exception in thread "main" java.lang.NumberFormatException: For input string: "two"
+	at com.example.cafe.examples.exceptions.BadQuantity.parseQuantity(BadQuantity.java:7)
+	at com.example.cafe.examples.exceptions.BadQuantity.takeOrder(BadQuantity.java:11)
+	at com.example.cafe.examples.exceptions.BadQuantity.main(BadQuantity.java:16)
+```
+
+`Integer.parseInt` đổi chuỗi thành số. Danh sách các dòng `at` là **stack trace**. Cách đọc:
+
+1. Dòng đầu: loại lỗi và thông báo.
+2. Dòng `at` trên cùng là nơi lỗi xảy ra. Mỗi dòng dưới là method đã gọi nó.
+3. Tìm dòng đầu tiên thuộc code của bạn: `BadQuantity.java:7` là file và số dòng.
+
+Kết quả thật còn ba dòng `at java.base/...` nằm trên cùng. Đó là code của Java, bạn bỏ qua.
+
+Không ai `catch`, nên exception đi ngược lên: `parseQuantity`, rồi `takeOrder`, rồi `main`. Ra khỏi `main` thì chương trình dừng, Java in stack trace, và `Done` (xong) không bao giờ được in.
+
+Đọc kỹ hơn: [dev.java: What is an Exception?](https://dev.java/learn/language/annotations-exceptions/exceptions/what-is-an-exception/#intro) và [Java 21 API: printStackTrace](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Throwable.html#printStackTrace%28%29)
+
+### try, catch và finally
+
+Bạn muốn báo cho khách nhập lại chứ không tắt chương trình. Đặt code có thể lỗi trong `try`, cách xử lý trong `catch`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/TryCatch.java#main</include>
+
+```text title="Kết quả"
+Cups: 2
+Order closed
+Not a number: two
+Order closed
+```
+
+`Order closed` nghĩa là đóng đơn, `Not a number` nghĩa là không phải số.
+
+`catch (NumberFormatException exception)` chỉ bắt đúng loại đó và class con của nó. Khi lỗi, các dòng còn lại trong `try` bị bỏ qua. `finally` chạy trong cả hai trường hợp. Chỉ bắt lỗi mà bạn xử lý được, và đừng để `catch` trống: lỗi sẽ biến mất không dấu vết.
+
+Đọc kỹ hơn: [dev.java: The Catch Blocks](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#catch-block) và [The Finally Block](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#finally)
+
+### Tự throw
+
+Số ly bằng 0 không làm Java lỗi, nhưng sai nghiệp vụ. Bạn tự ném exception bằng `throw`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/ThrowDemo.java#main</include>
+
+```text title="Kết quả"
+Cups must be at least 1: 0
+```
+
+Thông báo nghĩa là số ly phải từ 1, còn giá trị nhận được là 0.
+
+`new IllegalArgumentException(...)` tạo lỗi "parameter không hợp lệ", `throw` ném nó đi. `getMessage` lấy thông báo. Thông báo nên chứa giá trị sai để người đọc log hiểu ngay.
+
+Đọc kỹ hơn: [dev.java: The Throw Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#throw-statement)
+
+### Checked và unchecked
+
+Java chia exception làm hai nhóm:
+
+- **Unchecked**: `RuntimeException` và class con của nó, thường do lỗi lập trình hay dữ liệu sai. Compiler không bắt bạn làm gì.
+- **Checked**: các exception còn lại, trừ `Error`: lỗi nặng của JVM (chương trình chạy code Java của bạn), ví dụ hết bộ nhớ. Ví dụ `IOException` khi đọc file. Compiler bắt bạn `catch` nó, hoặc khai báo `throws` để đẩy cho nơi gọi.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/CheckedDemo.java#main</include>
+
+```text title="Kết quả khi không có file menu.txt"
+Could not read menu.txt
+```
+
+`Path.of` chỉ tới một file, `Files.readString` đọc cả file. `throws IOException` trên `readMenu` nghĩa là "lỗi này tôi không xử lý". Bỏ cả `throws` lẫn `catch` thì compiler báo `unreported exception java.io.IOException; must be caught or declared to be thrown`.
+
+Đọc kỹ hơn: [dev.java: The Three Kinds of Exceptions](https://dev.java/learn/language/annotations-exceptions/exceptions/what-is-an-exception/#checked-error-runtime) và [khai báo throws](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#intro)
+
+### Custom exception
+
+`IllegalArgumentException` không nói được "hết món". Bạn viết class riêng để nơi gọi bắt đúng lỗi đó.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/OutOfStockException.java#exception</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/OutOfStockDemo.java#main</include>
+
+```text title="Kết quả"
+Sold out: latte
+```
+
+`Sold out` nghĩa là hết món.
+
+`extends RuntimeException` làm nó thành unchecked. `super(...)` đưa thông báo cho class cha giữ. Tên class nên kết thúc bằng `Exception`.
+
+Đọc kỹ hơn: [dev.java: Creating Exception Classes](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#creating-exceptions)
+
+### try-with-resources
+
+File hay kết nối database phải được đóng, kể cả khi có lỗi. Khai báo nó trong ngoặc sau `try`, Java tự gọi `close`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/ResourceDemo.java#main</include>
+
+```text title="Kết quả"
+Machine on
+Making coffee
+Machine off
+Out of water
+```
+
+Bốn dòng nghĩa là: bật máy, pha cà phê, tắt máy, hết nước.
+
+`Machine` `implements AutoCloseable`, interface có method `close`. Máy được tắt **trước** khi `catch` chạy. Không cần viết `finally`. `IllegalStateException` nghĩa là "sai trạng thái".
+
+Đọc kỹ hơn: [dev.java: The Try-with-resources Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#try-with-resources)
+
+## Cơ chế hoạt động
+
+Đây là `BadQuantity` với chuỗi `two`:
+
+<Uml kind="sequence" title="Exception đi ngược call stack" caption="Method không catch thì dừng, exception chuyển cho method đã gọi nó." code={`
+actor jvm "Java"
+control main "main"
+control take "takeOrder"
+control parse "parseQuantity"
+jvm -> main : chạy
+main -> take : "two"
+take -> parse : "two"
+parse --> take : throw NumberFormatException
+take --> main : không catch, chuyển tiếp
+main --> jvm : không catch, chuyển tiếp
+jvm ->> jvm : in stack trace, dừng
+`} />
+
+## Giải thích code
+
+Đếm số món trong file menu, bỏ dòng trống:
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/SafeMenuLoader.java#loader</include>
+
+- `BufferedReader` đọc từng dòng bằng `readLine`, hết file thì trả `null`. `isBlank` trả `true` khi chuỗi rỗng hoặc chỉ toàn khoảng trắng.
+- `try (...)` tự đóng file.
+- `IOException` là checked. Method bọc nó trong `UncheckedIOException`, bản unchecked có sẵn, để nơi gọi không buộc phải `throws`.
+- Parameter thứ hai, `exception`, là **cause**: stack trace sẽ có thêm phần `Caused by` chỉ lỗi gốc. Đừng bỏ nó.
+
+Với file có ba dòng `latte`, dòng trống, `tea`, method trả 2. Không có file thì ném `UncheckedIOException`.
+
+Đọc kỹ hơn: [dev.java: Chained Exceptions](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#chained-exceptions)
+
+## Thực hành
+
+<Exercise title="Khởi động: đọc và chặn lỗi">
+[Tải bộ bài tập](/downloads/java-exercises.zip) nếu chưa có, chạy `examples/exceptions/BadQuantity.java`.
+
+1. Trong stack trace, tìm dòng `at` đầu tiên thuộc code của quán. Lỗi ở dòng số mấy?
+2. Sửa `takeOrder` để với `two` nó in `Enter the number of cups again` (nhập lại số ly) và chương trình chạy tới `Done`.
+
+Test của ví dụ này so đúng kết quả in ra, nên nó sẽ fail sau khi bạn sửa. Làm xong thì hoàn tác.
+
+<Solution>
+Dòng 7, trong `parseQuantity`. Trong `takeOrder`, đặt dòng `println` vào `try { ... }` và thêm `catch (NumberFormatException exception) { System.out.println("Enter the number of cups again"); }`. Chương trình in `Cups: 2`, `Enter the number of cups again`, `Done`.
+</Solution>
+</Exercise>
+
+<Exercise title="Đọc đơn từ file">
+Mỗi dòng của đơn có dạng `latte;2`. Viết `OrderParser.parse(Reader source)` trả `List<OrderItem>`, với `OrderItem` là `record(String drink, int quantity)`. `Reader` là class chung để đọc chữ, file hay chuỗi đều được.
+
+- Bỏ qua dòng trống và khoảng trắng quanh tên, số.
+- Dòng không đúng hai phần: ném `InvalidOrderException` với thông báo `Line 2 must have the form drink;quantity` (dòng 2 phải có dạng món;số lượng).
+- Số lượng không phải số: thông báo `Line 2 has an invalid quantity` (dòng 2 có số lượng sai), giữ `NumberFormatException` làm cause.
+- `IOException` thì bọc trong `UncheckedIOException`.
+- Luôn đóng `source`, kể cả khi lỗi.
+
+Thư mục `src/main/java/com/example/cafe/exceptions` đang chứa lời giải. Trước khi đọc, thay thân `parse` trong `OrderParser.java` bằng `return null;`, xóa cả method `parseLine`, và xóa mọi thứ bên trong class `InvalidOrderException`. Lúc này project vẫn biên dịch được và cả bốn test fail. `InvalidOrderException` cần constructor `(String message, Throwable cause)` để giữ lỗi gốc.
+
+```bash
+mvn test -Dtest=OrderParserTest
+```
+
+<Hint title="Gợi ý 1">`new BufferedReader(source)` cho bạn `readLine`, đặt trong `try (...)`.</Hint>
+<Hint title="Gợi ý 2">`line.split(";")` cắt chuỗi thành array: `"latte;2"` thành `{"latte", "2"}`. `InvalidOrderException` gọi `super(message, cause)`, trong đó `Throwable` là class cha của mọi exception. Khi không có lỗi gốc, truyền cause là `null`.</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/exceptions/OrderParser.java#parser</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/exceptions/InvalidOrderException.java</include>
+
+`parseLine` là `private` vì chỉ class này dùng.
+</Solution>
+</Exercise>

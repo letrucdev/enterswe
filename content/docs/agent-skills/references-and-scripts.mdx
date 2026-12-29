@@ -1,11 +1,11 @@
 ---
-title: "Bài 4: References và scripts"
-seoTitle: Dùng references và scripts trong Agent Skills
-description: "Tách skill dài thành references, giao phần máy móc cho script, và viết script để agent chạy được: không hỏi lại, lỗi rõ ràng."
+title: "Lesson 4: References and scripts"
+seoTitle: References and scripts in Agent Skills
+description: "Split a long skill into references, give mechanical work to scripts, and write scripts that an agent can run: no questions and clear errors."
 icon: FolderTree
 ---
 
-Skill lớn dần thì tách theo hai hướng: chữ ít dùng vào `references/`, việc máy móc vào `scripts/`.
+As a skill grows, split it in two directions: text that is rarely used goes into `references/`, and mechanical work goes into `scripts/`.
 
 <Files>
   <Folder name="add-migration" defaultOpen>
@@ -25,20 +25,20 @@ Skill lớn dần thì tách theo hai hướng: chữ ít dùng vào `references
 
 ## References
 
-Tách ra khi nội dung chỉ cần cho một số trường hợp. Trong ví dụ, cách đổi bảng lớn chỉ cần khi thêm index, ràng buộc hoặc `NOT NULL`:
+Split content out when only some cases need it. In the example, the way to change a large table is only needed when you add an index, a constraint or `NOT NULL`:
 
 <include cwd lang="md">projects/agent-skills-migration/add-migration/references/large-tables.md</include>
 
-Hai điều hay bị quên:
+Two things are often forgotten:
 
-- **Nói rõ khi nào đọc.** "Xem thêm references" thì agent hoặc đọc hết, hoặc không đọc gì.
-- **Chỉ một tầng.** `SKILL.md` trỏ tới file phụ, file phụ không trỏ tiếp. Bẫy nguy hiểm thì để ở `SKILL.md`.
+- **Say clearly when to read the file.** With "see also references", the agent reads either everything or nothing.
+- **Only one level.** `SKILL.md` points to an extra file, and the extra file does not point further. Keep dangerous traps in `SKILL.md`.
 
 ## Scripts
 
-Dùng script khi câu trả lời là đúng hoặc sai, và lần nào cũng phải tính như nhau. "Số phiên bản kế tiếp là mấy", "có ai sửa file cũ không" thì code trả lời chắc hơn model.
+Use a script when an answer is either right or wrong, and must be worked out the same way every time. For questions such as "what is the next version number" or "did someone change an old file", code gives a more reliable answer than a model.
 
-`CheckMigrations.java` kiểm bốn thứ: tên file, phiên bản trùng, migration cũ bị sửa, và `CONCURRENTLY` lẫn với câu lệnh cần transaction. JDK chạy thẳng được một file `.java`, nên người dùng dự án này không phải cài thêm gì.
+`CheckMigrations.java` checks four things: file names, duplicate versions, changed old migrations, and `CONCURRENTLY` mixed with statements that need a transaction. A JDK can run a single `.java` file directly, so users of this project do not have to install anything else.
 
 ```text
 $ java scripts/CheckMigrations.java --base main
@@ -47,44 +47,44 @@ PROBLEM V2__b.sql: same version as V2__a.sql
 Next free version: V3
 ```
 
-Agent chạy script, đọc kết quả, sửa, rồi chạy lại cho tới khi đạt. Nội dung script không chiếm context, chỉ kết quả mới chiếm.
+The agent runs the script, reads the result, fixes the problems, then runs it again until it passes. The content of the script does not take up context, only its output does.
 
-## Script cho agent dùng
+## Scripts for an agent
 
-| Nên | Vì sao |
+| Do this | Why |
 |---|---|
-| Nhận mọi thứ qua tham số | Agent không trả lời được câu hỏi tương tác |
-| Có `--help` ngắn | Đó là cách agent học dùng script |
-| Lỗi nói phải làm gì tiếp | "Pass the right branch with --base" giúp được hơn "error 128" |
-| Mã thoát khác nhau | Phân biệt có vấn đề với chưa chạy được |
-| In ít | Nghìn dòng log sẽ lấp đầy context |
-| Lệnh phá hủy phải có cờ xác nhận | Chạy nhầm thì chưa mất gì |
+| Take everything as arguments | An agent cannot answer an interactive question |
+| Have a short `--help` | That is how the agent learns to use the script |
+| Errors say what to do next | "Pass the right branch with --base" helps more than "error 128" |
+| Different exit codes | To tell "there is a problem" from "the check could not run" |
+| Print little | A thousand lines of logs fill the context |
+| Destructive commands need a confirmation flag | Nothing is lost when one is run by mistake |
 
-Script cũng là code: thử với đầu vào đúng, đầu vào sai và thiếu file trước khi đưa cho đội.
+A script is also code: test it with correct input, wrong input and missing files before you give it to the team.
 
-<Solution title="Xem CheckMigrations.java">
+<Solution title="View CheckMigrations.java">
 
 <include cwd lang="java">projects/agent-skills-migration/add-migration/scripts/CheckMigrations.java</include>
 </Solution>
 
-<Exercise title="Chữ, file phụ hay script?">
-Skill review pull request cần bốn phần dưới đây. Đặt mỗi phần ở đâu?
+<Exercise title="Text, extra file or script?">
+A skill that reviews pull requests needs the four parts below. Where do you put each one?
 
-1. Kiểm tra pull request có quá 400 dòng thay đổi không.
-2. Thứ tự đọc: test, migration, rồi logic.
-3. Danh sách 40 lỗi bảo mật cần xem khi có thay đổi ở phần đăng nhập.
-4. Đánh giá tên hàm có dễ hiểu không.
+1. Check whether the pull request has more than 400 changed lines.
+2. The reading order: tests, migrations, then logic.
+3. A list of 40 security mistakes to look at when the login part changes.
+4. Judge whether function names are easy to understand.
 
 <Solution>
 
-1. Script: đếm là việc của code.
-2. `SKILL.md`: ngắn và lần nào cũng dùng.
-3. `references/`: dài, và chỉ cần khi đụng tới đăng nhập. `SKILL.md` nêu điều kiện đó.
-4. Để model tự làm. Đây là phán đoán, và có thể không cần viết gì.
+1. Script: counting is work for code.
+2. `SKILL.md`: short and used every time.
+3. `references/`: long, and only needed when login is touched. `SKILL.md` states that condition.
+4. Let the model do it. This is judgment, and you may not need to write anything.
 </Solution>
 </Exercise>
 
-## Tài liệu
+## References
 
 - [Agent Skills: using scripts](https://agentskills.io/skill-creation/using-scripts)
 - [PostgreSQL 17: ALTER TABLE](https://www.postgresql.org/docs/17/sql-altertable.html), [CREATE INDEX](https://www.postgresql.org/docs/17/sql-createindex.html)

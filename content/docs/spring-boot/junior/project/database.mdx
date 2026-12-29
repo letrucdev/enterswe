@@ -1,10 +1,10 @@
 ---
 title: Database
-description: "Thiết kế database cho hệ thống đặt lịch khám: ERD, và exclusion constraint để PostgreSQL tự chặn hai lịch chồng nhau."
+description: "Database design of the clinic appointment system: the ERD, and an exclusion constraint so that PostgreSQL itself stops overlapping slots."
 icon: Database
 ---
 
-<Uml kind="erd" title="Clinic" caption="Account xuất hiện ở hai vai: bác sĩ mở khung giờ, bệnh nhân đặt lịch." code={`
+<Uml kind="erd" title="Clinic" caption="Account appears in two roles: doctors open time slots, patients book appointments." code={`
 dir TB
 entity session "login_session"
 | PK id : uuid
@@ -31,42 +31,42 @@ entity appointment "appointment"
 | -- result_note : varchar(2000)
 | -- reminded_at : timestamptz
 | -- version : integer
-session }o--|| account : của
-account ||--o{ slot : mở
-slot ||--o{ appointment : được đặt
-account ||--o{ appointment : đặt
+session }o--|| account : of
+account ||--o{ slot : opens
+slot ||--o{ appointment : booked in
+account ||--o{ appointment : books
 `} />
 
-## Quyết định
+## Decisions
 
-**Một bảng `account` cho cả ba role.** Chúng đăng nhập giống nhau và có cùng cột. Khi bác sĩ cần thêm chuyên khoa, số phòng thì tách ra bảng `doctor` có foreign key về `account`.
+**One `account` table for all three roles.** They log in the same way and have the same columns. When a doctor also needs a specialty and a room number, move those into a `doctor` table with a foreign key to `account`.
 
-**`time_slot` tách khỏi `appointment`.** Khung giờ tồn tại trước khi có người đặt, và một khung có thể có nhiều lịch theo thời gian: hai lịch đã hủy và một lịch còn hiệu lực.
+**`time_slot` is separate from `appointment`.** A time slot exists before anyone books it, and one slot can have several appointments over time: two cancelled ones and one active one.
 
-**Chỉ lưu bản băm của refresh token.** Cột `token_hash` dùng để so khớp. Ai đọc được database cũng không đăng nhập được bằng nó.
+**Only the hash of the refresh token is stored.** The `token_hash` column is used for comparison. Someone who can read the database still cannot log in with that hash.
 
-**`reminded_at` là thời điểm, không phải cờ đúng sai.** Cùng một cột, nhưng khi có người hỏi "có nhắc tôi chưa, lúc nào" thì trả lời được.
+**`reminded_at` is a time, not a true or false flag.** It still takes only one column, but it can also answer a patient who asks "Was I reminded, and when?"
 
-## Quy tắc nào được database bảo vệ
+## Which rules the database protects
 
-| Quy tắc | Constraint | Service có kiểm tra không |
+| Rule | Constraint | Does the service check it too? |
 |---|---|---|
-| BR-01 Email không trùng | `uq_account_email`, `ck_account_email_lower` | Đổi sang chữ thường |
-| BR-05 Khung giờ không chồng nhau | `ex_time_slot_overlap` | Không, để constraint trả lời |
-| BR-06 Một lịch còn hiệu lực mỗi khung | `uq_appointment_active_slot` | Có, để trả lời sớm |
-| BR-14 Không xóa khung từng có lịch | `fk_appointment_slot` với `RESTRICT` | Có |
-| Đã khám thì phải có kết quả, và ngược lại | `ck_appointment_result` | Có, trong `Appointment` |
-| BR-04, BR-08, BR-10 | Không, vì phụ thuộc giờ hiện tại hoặc cấu hình | Có |
+| BR-01 Unique email | `uq_account_email`, `ck_account_email_lower` | It converts the email to lower case |
+| BR-05 Time slots do not overlap | `ex_time_slot_overlap` | No, the constraint gives the answer |
+| BR-06 One active appointment per slot | `uq_appointment_active_slot` | Yes, to answer early |
+| BR-14 A slot that has had an appointment cannot be deleted | `fk_appointment_slot` with `RESTRICT` | Yes |
+| A completed appointment has a result, and only a completed one has a result | `ck_appointment_result` | Yes, in `Appointment` |
+| BR-04, BR-08, BR-10 | None, because they depend on the current time or the configuration | Yes |
 
 ## Exclusion constraint
 
-`UNIQUE` chỉ chặn được giá trị **bằng nhau**. Khung 09:00 đến 09:30 và khung 09:15 đến 09:45 không có cột nào bằng nhau, nhưng vẫn chồng lên nhau. Exclusion constraint cho phép chọn phép so sánh:
+`UNIQUE` can only stop values that are **equal**. The slot from 09:00 to 09:30 and the slot from 09:15 to 09:45 have no equal column, but they still overlap. An exclusion constraint lets you choose the comparison:
 
 ```sql
 EXCLUDE USING gist (doctor_id WITH =, tstzrange(starts_at, ends_at) WITH &&)
 ```
 
-Đọc là: không được có hai dòng mà bác sĩ **bằng nhau** và khoảng thời gian **giao nhau**. Khoảng mặc định không tính điểm cuối, nên 09:00 đến 09:30 và 09:30 đến 10:00 được phép đứng cạnh nhau. Extension `btree_gist` cần có để index GiST hiểu được phép `=` trên `bigint`.
+Read it as: there must not be two rows whose doctors are **equal** and whose time ranges **overlap**. By default, a range does not include its end point, so 09:00 to 09:30 and 09:30 to 10:00 are allowed next to each other. The `btree_gist` extension is needed so that a GiST index understands `=` on `bigint`.
 
 ## Migration
 

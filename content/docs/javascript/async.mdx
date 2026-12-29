@@ -1,91 +1,89 @@
 ---
-title: "Bài 5: Promise và async"
-seoTitle: "Promise và async/await trong JavaScript"
-description: "Ôn bất đồng bộ trong JavaScript: vì sao phải chờ kiểu này, Promise, async/await, bắt lỗi với try/catch, Promise.all và quên await."
+title: "Lesson 5: Promises and async"
+seoTitle: "Promise and async/await in JavaScript"
+description: "Review asynchronous JavaScript: why waiting works this way, Promise, async/await, catching errors with try/catch, Promise.all and a forgotten await."
 icon: Timer
 ---
 
-Học xong bài này, bạn trả lời được: `await` chờ cái gì, và lỗi của nó bắt ở đâu.
+After this lesson, you can explain what `await` waits for, and where you catch its errors.
 
-## Lý thuyết
+## Theory
 
-### Vì sao chờ kiểu bất đồng bộ
+### Why waiting is asynchronous
 
-Đọc file hay gọi database mất nhiều thời gian, mà JavaScript chạy code của bạn trên một **thread** (một dòng thực thi). Đứng chờ thì mọi việc khác dừng lại. Vì vậy Node.js nhận việc chờ, cho code chạy tiếp, và gọi callback khi xong. Cách này gọi là **bất đồng bộ** (asynchronous).
+Reading a file or calling a database takes a long time, and JavaScript runs your code on one **thread** (one line of execution). If that thread waited, all other work would stop. So Node.js takes over the waiting, lets your code continue, and calls a callback when the work is done. This is called **asynchronous** execution.
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/order-of-run.js</include>
 
-```text title="Kết quả"
+```text title="Output"
 1. Take the order
 2. Greet the next customer
 3. The drink is ready
 ```
 
-Ba dòng lần lượt là: nhận order, đón khách tiếp theo, pha xong.
+`setTimeout(callback, 100)` schedules the callback to be called after at least 100 ms, and returns at once. [Event loop](/docs/nodejs/fresher/event-loop) explains who calls the callback.
 
-`setTimeout(callback, 100)` hẹn gọi callback sau ít nhất 100 ms, và trả về ngay. [Event loop](/docs/nodejs/fresher/event-loop) giải thích ai gọi callback.
+Read more: [Node.js: Blocking vs non-blocking](https://nodejs.org/en/learn/asynchronous-work/overview-of-blocking-vs-non-blocking#comparing-code)
 
-Đọc kỹ hơn: [Node.js: Blocking vs non-blocking](https://nodejs.org/en/learn/asynchronous-work/overview-of-blocking-vs-non-blocking#comparing-code)
+### Promises
 
-### Promise
-
-Callback lồng callback rất khó đọc. **Promise** là object đại diện cho một kết quả sẽ có sau. Nó đang chờ (`pending`), thành công (`fulfilled`, có giá trị) hoặc thất bại (`rejected`, có lỗi). Đây là `brew`, function giả lập một việc chậm, dùng cho các ví dụ sau:
+Callbacks inside callbacks are very hard to read. A **Promise** is an object that stands for a result that will arrive later. It is waiting (`pending`), successful (`fulfilled`, with a value) or failed (`rejected`, with an error). Here is `brew`, a function that imitates a slow job, used by the next examples:
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/brew.js</include>
 
-`new Promise` nhận một function chạy ngay. Gọi `resolve(giá trị)` là thành công, `reject(lỗi)` là thất bại.
+`new Promise` takes a function that runs at once. Calling `resolve(value)` means success, and `reject(error)` means failure.
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/promise.js</include>
 
-```text title="Kết quả"
+```text title="Output"
 Promise { <pending> }
 Iced black coffee is ready
 Out of lychee
 ```
 
-`Out of lychee` nghĩa là hết vải. `brew` trả về ngay một Promise còn đang chờ. `then` đăng ký callback cho giá trị, `catch` cho lỗi.
+`brew` returns at once a Promise that is still waiting. `then` registers a callback for the value, and `catch` one for the error.
 
-Đọc kỹ hơn: [MDN: Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description), và về `new Promise`: [Promise() constructor](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise#parameters)
+Read more: [MDN: Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description), and about `new Promise`: [Promise() constructor](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise#parameters)
 
-### async và await
+### async and await
 
-`await` giúp viết việc chờ giống như code chạy tuần tự: nó tạm dừng tới khi Promise xong, rồi trả về giá trị. Function có `await` phải khai báo `async`, và luôn trả về một Promise. Trong ES module, `await` còn dùng được ở ngoài mọi function.
+`await` lets you write waiting like code that runs line by line: it pauses until the Promise is done, then returns the value. A function that contains `await` must be declared `async`, and it always returns a Promise. In an ES module, you can also use `await` outside all functions.
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/await.js</include>
 
-```text title="Kết quả"
+```text title="Output"
 Start brewing
 The counter still takes customers
 White coffee is ready
 Finished serving
 ```
 
-`await` chỉ tạm dừng `serve`. Bên gọi nhận Promise và chạy tiếp, nên dòng "The counter still takes customers" (quầy vẫn nhận khách) in ra trước khi pha xong.
+`await` only pauses `serve`. The caller receives a Promise and keeps running, so the line "The counter still takes customers" is printed before the brewing is done.
 
-Đọc kỹ hơn: [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await), và về Promise mà `async` trả về: [async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#description)
+Read more: [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await), and about the Promise that `async` returns: [async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#description)
 
-### try và catch
+### try and catch
 
-Promise thất bại thì `await` **ném** lỗi ra, và bạn bắt bằng `try/catch`.
+When a Promise fails, `await` **throws** the error, and you catch it with `try/catch`.
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/try-catch.js</include>
 
-```text title="Kết quả"
+```text title="Output"
 Sorry: Out of lychee
 Clean the counter
 ```
 
-Code trong `try` lỗi ở đâu thì nhảy sang `catch` từ đó, `error` là thứ đã ném. `finally` chạy dù có lỗi hay không. Không xử lý được lỗi thì viết `throw error;` để báo tiếp cho bên gọi.
+Wherever the code in `try` fails, it jumps from there to `catch`, and `error` is what was thrown. `finally` runs whether there was an error or not. If you cannot handle the error, write `throw error;` to pass it on to the caller.
 
-Đọc kỹ hơn: [MDN: Handling rejected promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#handling_rejected_promises) và [finally](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch#the_finally_block)
+Read more: [MDN: Handling rejected promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#handling_rejected_promises) and [finally](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch#the_finally_block)
 
 ### Promise.all
 
-Hai món không phụ thuộc nhau thì pha cùng lúc. `Promise.all` nhận một array Promise và chờ tất cả.
+Two drinks that do not depend on each other can be made at the same time. `Promise.all` takes an array of Promises and waits for all of them.
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/promise-all.js</include>
 
-```text title="Kết quả"
+```text title="Output"
 start Peach tea
 start Iced black coffee
 done Iced black coffee
@@ -93,92 +91,92 @@ done Peach tea
 [ 'Peach tea', 'Iced black coffee' ]
 ```
 
-`sleep(ms)` trả về một Promise xong sau `ms` mili giây. Nó là `setTimeout` bản Promise có sẵn của Node.js, được `as sleep` đổi tên lúc import. Cả hai việc bắt đầu ngay, nên tổng thời gian gần bằng việc lâu nhất. Kết quả giữ đúng thứ tự của array đầu vào, dù việc nào xong trước. Một Promise thất bại thì `Promise.all` thất bại ngay, nhưng các việc kia vẫn chạy tiếp.
+`sleep(ms)` returns a Promise that is done after `ms` milliseconds. It is the built-in Promise version of `setTimeout` in Node.js, renamed with `as sleep` in the import. Both jobs start at once, so the total time is close to the time of the longest job. The results keep the order of the input array, whichever job finishes first. If one Promise fails, `Promise.all` fails at once, but the other jobs keep running.
 
-Đọc kỹ hơn: [MDN: Promise.all](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#description) và [fail-fast](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#promise.all_fail-fast_behavior)
+Read more: [MDN: Promise.all](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#description) and [fail-fast](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#promise.all_fail-fast_behavior)
 
-### Quên await
+### Forgetting await
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/forgot-await.js</include>
 
-```text title="Kết quả"
+```text title="Output"
 Yours: [object Promise]
 Yours: Iced black coffee is ready
 ```
 
-Thiếu `await`, bạn cầm Promise chứ không cầm kết quả, và thường không có lỗi nào báo.
+Without `await`, you have the Promise, not the result, and usually no error tells you about it.
 
-<Callout type="warn" title="Lỗi lọt qua try/catch">
-Gọi `brew('Lychee tea')` trong `try` mà không `await`: code đi tiếp, `catch` không chạy. Lát sau Promise thất bại, không ai xử lý, và mặc định Node.js dừng cả chương trình.
+<Callout type="warn" title="Errors that try/catch does not catch">
+Call `brew('Lychee tea')` inside `try` without `await`: the code continues, and `catch` does not run. A moment later the Promise fails, nothing handles it, and by default Node.js stops the whole program.
 </Callout>
 
-Đọc kỹ hơn: [MDN: await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#awaiting_a_promise_to_be_fulfilled) và [Node.js: unhandled rejections](https://nodejs.org/api/cli.html#--unhandled-rejectionsmode)
+Read more: [MDN: await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#awaiting_a_promise_to_be_fulfilled) and [Node.js: unhandled rejections](https://nodejs.org/api/cli.html#--unhandled-rejectionsmode)
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="await.js chạy thế nào" caption="Tại await, serve dừng và trả quyền chạy cho bên gọi." code={`
+<Uml kind="sequence" title="How await.js runs" caption="At await, serve pauses and hands control back to its caller." code={`
 control main "await.js"
 control serve "serve"
 control brew "brew"
 main -> serve : serve()
 serve -> brew : brew('White coffee')
-brew --> serve : Promise đang chờ
-serve --> main : Promise đang chờ
-note main : in "The counter still takes customers"
-brew ->> serve : xong sau 50 ms
-note serve : in "White coffee is ready"
+brew --> serve : pending Promise
+serve --> main : pending Promise
+note main : prints "The counter still takes customers"
+brew ->> serve : done after 50 ms
+note serve : prints "White coffee is ready"
 serve --> main : "Finished serving"
 `} />
 
-## Giải thích code
+## Code explained
 
-Đọc thực đơn từ file là việc chờ thật:
+Reading the menu from a file is real waiting:
 
 <include cwd lang="js">projects/javascript-exercises/src/cafe/load-menu.js</include>
 
-- `readFile` từ `node:fs/promises`, thư viện đọc ghi file có sẵn, trả về Promise. `'utf8'` để nhận chuỗi.
-- `JSON.parse` đổi chuỗi thành array.
-- `ENOENT` là mã lỗi "không có file". Trường hợp này coi là thực đơn rỗng.
-- Lỗi khác, như file viết sai JSON, được `throw` tiếp. Nuốt nó đi thì bạn không biết dữ liệu đã hỏng.
+- `readFile` from `node:fs/promises`, the built-in library for reading and writing files, returns a Promise. `'utf8'` makes it return a string.
+- `JSON.parse` turns the string into an array.
+- `ENOENT` is the error code for "no such file". In this case the menu counts as empty.
+- Other errors, such as a file with invalid JSON, are thrown again with `throw`. If you hide them, you do not know that the data is broken.
 
-Chạy `node src/cafe/print-menu.js`, file này gọi `loadMenu` rồi in tên các món:
+Run `node src/cafe/print-menu.js`. This file calls `loadMenu` and then prints the names of the drinks:
 
-```text title="Kết quả"
+```text title="Output"
 [ 'Iced black coffee', 'Peach tea' ]
 ```
 
-Nó đưa cho `loadMenu` địa chỉ `new URL('menu.json', import.meta.url)`. `import.meta.url` là địa chỉ của chính file đang chạy, nên `menu.json` được tìm cạnh file đó, dù bạn mở terminal ở đâu.
+`print-menu.js` gives `loadMenu` the address `new URL('menu.json', import.meta.url)`. `import.meta.url` is the address of the file that is running, so `menu.json` is looked for next to that file, wherever you open the terminal.
 
-Đọc kỹ hơn: [Node.js: import.meta.url](https://nodejs.org/api/esm.html#importmetaurl)
+Read more: [Node.js: import.meta.url](https://nodejs.org/api/esm.html#importmetaurl)
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đổi một await">
-Trong `src/examples/05-async/await.js`, đổi `const result = serve();` thành `const result = await serve();`. Đoán thứ tự bốn dòng rồi chạy `node src/examples/05-async/await.js`.
+<Exercise title="Warm-up: change one await">
+In `src/examples/05-async/await.js`, change `const result = serve();` to `const result = await serve();`. Guess the order of the four lines, then run `node src/examples/05-async/await.js`.
 
 <Solution>
-`Start brewing`, `White coffee is ready`, `The counter still takes customers`, `Finished serving`. Giờ file chờ `serve` xong hẳn mới đi tiếp. Xong thì đổi file về như cũ, nếu không `npm test` sẽ báo lỗi ở ví dụ này.
+`Start brewing`, `White coffee is ready`, `The counter still takes customers`, `Finished serving`. Now the file waits until `serve` is completely done before it continues. When you are done, change the file back, otherwise `npm test` reports an error for this example.
 </Solution>
 </Exercise>
 
-<Exercise title="Đặt món">
-Trong [bộ bài tập](/downloads/javascript-exercises.zip) (chạy `npm ci` một lần), file `src/solutions/05-async/place-order.js` đang chứa lời giải: trước khi đọc nó, xóa phần thân `placeOrder`, rồi tự viết.
+<Exercise title="Place an order">
+In the [exercise project](/downloads/javascript-exercises.zip) (run `npm ci` once), the file `src/solutions/05-async/place-order.js` contains the solution: before you read it, delete the body of `placeOrder`, then write it yourself.
 
-`placeOrder(names, findDrink, saveOrder)` nhận tên các món và hai function `async`: `findDrink(name)` trả về `{ name, price }` hoặc ném lỗi, `saveOrder({ items, total })` trả về mã đơn.
+`placeOrder(names, findDrink, saveOrder)` receives the names of the drinks and two `async` functions: `findDrink(name)` returns `{ name, price }` or throws an error, and `saveOrder({ items, total })` returns the order code.
 
-- Tìm mọi món **cùng lúc**, `items` giữ thứ tự của `names`.
-- `total` là tổng `price` các món. Thành công thì trả về `{ ok: true, orderId, total }`, với `orderId` là mã `saveOrder` trả về.
-- Tìm hoặc lưu bị lỗi thì trả về `{ ok: false, message }`, với `message` là `error.message` của lỗi bắt được. Thiếu món thì không lưu.
+- Find all drinks **at the same time**, and `items` keeps the order of `names`.
+- `total` is the sum of the `price` of the drinks. On success, return `{ ok: true, orderId, total }`, where `orderId` is the code that `saveOrder` returns.
+- If finding or saving fails, return `{ ok: false, message }`, where `message` is the `error.message` of the caught error. If a drink is missing, do not save.
 
 ```bash
 npx vitest run test/solutions/05-async.test.js
 ```
 
-<Hint title="Gợi ý 1">`names.map(...)` cho một array Promise.</Hint>
-<Hint title="Gợi ý 2">Có hai chỗ phải `await`. Thiếu `await` trước `saveOrder` thì lỗi của nó lọt qua `catch`.</Hint>
+<Hint title="Hint 1">`names.map(...)` gives an array of Promises.</Hint>
+<Hint title="Hint 2">There are two places where you must `await`. Without `await` before `saveOrder`, `catch` does not catch its error.</Hint>
 <Solution>
 <include cwd lang="js">projects/javascript-exercises/src/solutions/05-async/place-order.js</include>
 
-Một `try` bao cả hai bước. `Promise.all` lỗi thì dòng `saveOrder` không bao giờ chạy.
+One `try` covers both steps. If `Promise.all` fails, the `saveOrder` line never runs.
 </Solution>
 </Exercise>

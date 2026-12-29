@@ -1,243 +1,243 @@
 ---
-title: "Bài 1: OAuth 2.0 và OIDC"
-seoTitle: OAuth 2.0 và OIDC là gì? Dùng với Spring Boot
-description: "OAuth 2.0 và OpenID Connect là gì: để một nơi chuyên lo đăng nhập, còn API Spring Boot chỉ kiểm tra token do nơi đó phát hành."
+title: "Lesson 1: OAuth 2.0 and OIDC"
+seoTitle: What are OAuth 2.0 and OIDC? Using them with Spring Boot
+description: "What OAuth 2.0 and OpenID Connect are: one place takes care of logging in, and your Spring Boot API only checks the tokens that this place issues."
 icon: LogIn
 ---
 
-Học xong bài này, bạn giải thích được vì sao ứng dụng không cần giữ mật khẩu, và API phải kiểm tra gì ở một token.
+After this lesson, you can explain why an application does not need to keep passwords, and what an API must check in a token.
 
-## Lý thuyết
+## Theory
 
-### Đăng nhập ở một nơi duy nhất
+### Signing in at one single place
 
-Ở level Junior, API tự giữ mật khẩu và tự phát token. Quán có thêm ứng dụng thì bạn phải bảo vệ nhiều kho mật khẩu.
+At Junior level, the API keeps the passwords and issues the tokens itself. When the cafe gets more applications, you have to protect many password stores.
 
-Cách giải quyết: một server riêng lo việc đăng nhập cho mọi ứng dụng, theo hai chuẩn:
+The solution is a separate server that takes care of logging in for all applications, following two standards:
 
-- **OAuth 2.0** trả lời câu hỏi "ứng dụng này được làm gì thay người dùng".
-- **OpenID Connect (OIDC)** là lớp thêm vào trên OAuth 2.0, trả lời "người dùng này là ai".
+- **OAuth 2.0** answers the question "what may this application do on behalf of the user".
+- **OpenID Connect (OIDC)** is a layer on top of OAuth 2.0 that answers "who is this user".
 
-OAuth 2.0 gọi tên bốn role (vai trò):
+OAuth 2.0 names four roles:
 
-| Role | Nghĩa | Trong khóa học |
+| Role | Meaning | In this course |
 |---|---|---|
-| Resource owner | Người sở hữu dữ liệu | Người dùng, ví dụ `an` |
-| Client | Ứng dụng xin quyền thay người dùng | Trang web hoặc app di động |
-| Authorization server | Nơi đăng nhập và phát token, còn gọi là **identity provider** | Dự án `middle-idp` |
-| Resource server | Nơi giữ dữ liệu | API của bạn |
+| Resource owner | The person who owns the data | A user, for example `an` |
+| Client | The application that asks for permission to act for the user | A website or a mobile app |
+| Authorization server | The place where you log in and that issues tokens, also called the **identity provider** | The `middle-idp` project |
+| Resource server | The place that keeps the data | Your API |
 
-Đọc kỹ hơn: [RFC 6749: Roles](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.1) và [OpenID Connect Core: Introduction](https://openid.net/specs/openid-connect-core-1_0.html#Introduction)
+Read more: [RFC 6749: Roles](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.1) and [OpenID Connect Core: Introduction](https://openid.net/specs/openid-connect-core-1_0.html#Introduction)
 
-### Ba loại token
+### Three kinds of tokens
 
-| Token | Ai đọc | Dùng để |
+| Token | Who reads it | What it is for |
 |---|---|---|
-| Access token | API | Gọi API, gửi trong header `Authorization` |
-| ID token | Client | Biết ai vừa đăng nhập. **Không** gửi tới API |
-| Refresh token | Identity provider | Lấy access token mới khi token cũ hết hạn |
+| Access token | The API | Calling the API, sent in the `Authorization` header |
+| ID token | The client | Knowing who has just logged in. It is **not** sent to the API |
+| Refresh token | The identity provider | Getting a new access token when the old one expires |
 
-Hai token `an` nhận khi đăng nhập ở client `web`:
+The two tokens that `an` receives when logging in to the client `web`:
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 access token: {"sub":"an","aud":["ticket-api","cafe-api","delivery"],"roles":[], ...}
 ID token:     {"sub":"an","aud":"web", ...}
 ```
 
-Như ở [bài JWT](/docs/spring-boot/junior/jwt), `sub` là token nói về ai, `aud` là dành cho ai: access token cho các API, ID token cho `web`. `roles` rỗng vì `an` không có role nào.
+As in the [JWT lesson](/docs/spring-boot/junior/jwt), `sub` says who the token is about, and `aud` says who it is for: the access token is for the APIs, and the ID token is for `web`. `roles` is empty because `an` has no role.
 
-Đọc kỹ hơn: RFC 6749 về [Access Token](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.4) và [Refresh Token](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.5), OpenID Connect Core về [ID Token](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)
+Read more: RFC 6749 on [Access Token](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.4) and [Refresh Token](https://www.rfc-editor.org/rfc/rfc6749.html#section-1.5), OpenID Connect Core on [ID Token](https://openid.net/specs/openid-connect-core-1_0.html#IDToken)
 
-### Authorization Code và PKCE
+### Authorization Code and PKCE
 
-Client không được thấy mật khẩu. Nó chuyển trình duyệt sang trang của identity provider, và người dùng nhập mật khẩu ở đó. Trình duyệt quay về kèm một mã dùng một lần, gọi là **authorization code**. Client đổi mã này lấy token.
+The client must not see the password. It sends the browser to a page of the identity provider, and the user types the password there. The browser comes back with a code that can be used only once, called the **authorization code**. The client exchanges this code for tokens.
 
-Mã đi qua trình duyệt nên có thể bị trộm. **PKCE** làm cho mã bị trộm thành vô dụng:
+The code travels through the browser, so it can be stolen. **PKCE** makes a stolen code useless:
 
-1. Trước khi đăng nhập, client tạo một chuỗi ngẫu nhiên, gọi là **verifier**, và giữ kín nó.
-2. Client chỉ gửi đi bản băm của nó, gọi là **challenge**.
-3. Khi đổi mã, client mới gửi verifier. Identity provider băm lại rồi so với challenge.
+1. Before logging in, the client creates a random string, called the **verifier**, and keeps it secret.
+2. The client sends only a hash of it, called the **challenge**.
+3. Only when it exchanges the code does the client send the verifier. The identity provider hashes it again and compares the result with the challenge.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/pkce/PkceDemo.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
 true
 false
 ```
 
-- `MessageDigest.getInstance("SHA-256")` băm chuỗi, và không tính ngược lại được.
-- `Base64.getUrlEncoder()` đổi byte thành chữ đặt được trong URL.
+- `MessageDigest.getInstance("SHA-256")` hashes the string, and you cannot compute the string back from the hash.
+- `Base64.getUrlEncoder()` turns bytes into characters that can be put in a URL.
 
-Dòng `true` là client thật. Dòng `false` là kẻ trộm đoán sai verifier, `middle-idp` trả lời bằng lỗi `400`, `invalid_grant`.
+The line `true` is the real client. The line `false` is a thief who guesses the wrong verifier, and in that case `middle-idp` answers with the error `400`, `invalid_grant`.
 
-Ứng dụng không giữ được bí mật, như trang web chạy trong trình duyệt hay app di động, bắt buộc dùng PKCE. Ứng dụng có server riêng cũng nên dùng.
+An application that cannot keep a secret, such as a website that runs in the browser or a mobile app, must use PKCE. An application with its own server should use it too.
 
-Đọc kỹ hơn: RFC 7636 về [verifier](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.1) và [challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2), [RFC 9700: Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1) về việc ứng dụng nào phải dùng PKCE
+Read more: RFC 7636 on the [verifier](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.1) and the [challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2), [RFC 9700: Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1) on which applications must use PKCE
 
 ### Public key
 
-Ở Junior, một khóa bí mật vừa ký vừa kiểm tra token. Nếu đưa khóa đó cho mọi API thì API nào cũng tự ký được token.
+At Junior level, one secret key both signs and checks a token. If you gave that key to every API, every API could sign tokens itself.
 
-Vì vậy identity provider dùng một cặp khóa. **Private key** để ký, chỉ mình nó giữ. **Public key** chỉ để kiểm tra, nên đưa cho ai cũng được.
+So the identity provider uses a pair of keys. The **private key** signs, and only the identity provider holds it. The **public key** can only check, so anyone may have it.
 
-Ví dụ này có thêm một người lạ với khóa riêng. `token` ký một token cho `an`:
+This example also has a stranger with a key of their own. `token` signs a token for `an`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/pkce/TokenDemo.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Hello an
 An error occurred while attempting to decode the Jwt: The aud claim is not valid
 An error occurred while attempting to decode the Jwt: Signed JWT rejected: Invalid signature
 ```
 
-- `NimbusJwtDecoder` là loại `JwtDecoder` bạn đã dùng ở Junior. `withPublicKey` cho nó public key.
-- `JwtAudienceValidator("cafe-api")` chỉ nhận token có `cafe-api` trong `aud`.
-- `setJwtValidator` thay cả bộ kiểm tra mặc định, nên ví dụ này **không xem hạn dùng**. API thật phải giữ chúng như ở bài JWT, bằng `createDefaultWithValidators`.
-- `check` gọi `api.decode(token)`, rồi trả về lời chào hoặc nội dung lỗi.
+- `NimbusJwtDecoder` is the kind of `JwtDecoder` that you used at Junior level. `withPublicKey` gives it the public key.
+- `JwtAudienceValidator("cafe-api")` only accepts a token that has `cafe-api` in `aud`.
+- `setJwtValidator` replaces all the default checks, so this example **does not look at the expiry time**. A real API must keep them, as in the JWT lesson, with `createDefaultWithValidators`.
+- `check` calls `api.decode(token)`, then returns a greeting or the error message.
 
-Token thứ hai dành cho API khác. Token thứ ba do người lạ ký.
+The second token is for another API. The third token is signed by the stranger.
 
-<Advanced title="Hai method check và token">
+<Advanced title="The two methods check and token">
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/pkce/TokenDemo.java#check</include>
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/pkce/TokenDemo.java#token</include>
 </Advanced>
 
-Đọc kỹ hơn: [Spring Security: Trusting a Single Asymmetric Key](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-public-key)
+Read more: [Spring Security: Trusting a Single Asymmetric Key](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-public-key)
 
-### Bốn điều API phải kiểm tra
+### Four things that the API must check
 
-| Kiểm tra | Bỏ qua thì sao |
+| Check | What happens if you skip it |
 |---|---|
-| Chữ ký | Ai cũng tự viết được token |
-| Hạn dùng, `exp` | Token bị lộ dùng được mãi |
-| Nơi phát hành, `iss` | Nhận token của một identity provider khác |
-| Dành cho ai, `aud` | Token của ứng dụng khác trong công ty cũng gọi được API của bạn |
+| Signature | Anyone can write their own token |
+| Expiry time, `exp` | A leaked token works forever |
+| Issuer, `iss` | You accept tokens of another identity provider |
+| Audience, `aud` | A token of another application in the company can call your API too |
 
-Mỗi identity provider công bố một tài liệu cấu hình. Trong đó có `jwks_uri`, nơi API tải public key:
+Every identity provider publishes a configuration document. It contains `jwks_uri`, the address where the API downloads the public keys:
 
-```text title="http://localhost:9000/.well-known/openid-configuration, rút gọn"
+```text title="http://localhost:9000/.well-known/openid-configuration, shortened"
 {"issuer":"http://localhost:9000", "jwks_uri":"http://localhost:9000/oauth2/jwks", ...}
 ```
 
-Đọc kỹ hơn: Spring Security về [chữ ký, hạn dùng và iss](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_runtime_expectations), về [aud](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_supplying_audiences), và [OpenID Connect Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) về tài liệu cấu hình
+Read more: Spring Security on [the signature, the expiry time and iss](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_runtime_expectations) and on [aud](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_supplying_audiences), and [OpenID Connect Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) on the configuration document
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là **Authorization Code với PKCE**, flow nên dùng cho mọi ứng dụng có người dùng:
+This is **Authorization Code with PKCE**, the flow to use for every application that has users:
 
-<Uml kind="sequence" title="Đăng nhập với PKCE" caption="Ứng dụng không bao giờ thấy mật khẩu. Kẻ lấy trộm code cũng không đổi được token vì không có verifier." code={`
+<Uml kind="sequence" title="Login with PKCE" caption="The application never sees the password. A thief who steals the code cannot exchange it for tokens either, because the thief does not have the verifier." code={`
 actor u "an"
-boundary c "Ứng dụng web"
+boundary c "Web application"
 control i "Identity provider"
 control a "API"
-c -> c : tạo verifier và challenge
-c -> i : /authorize kèm challenge
-u -> i : nhập mật khẩu
-i --> c : chuyển hướng về kèm code
-c -> i : /token với code và verifier
+c -> c : create verifier and challenge
+c -> i : /authorize with the challenge
+u -> i : type the password
+i --> c : redirect back with a code
+c -> i : /token with code and verifier
 i --> c : access token, ID token
-c -> a : gọi API với access token
-a -> i : tải public key, giữ 5 phút
+c -> a : call the API with the access token
+a -> i : download the public key, keep it 5 minutes
 i --> a : public key
-a --> c : dữ liệu
+a --> c : data
 `} />
 
-API không hỏi identity provider ở mỗi request. Nó giữ public key trong bộ nhớ 5 phút, hết 5 phút hoặc gặp khóa lạ thì tải lại. Identity provider ngừng lâu hơn 5 phút thì API cũng không kiểm tra được token.
+The API does not ask the identity provider on every request. It keeps the public keys in memory for 5 minutes, and downloads them again after those 5 minutes or when it sees an unknown key. If the identity provider is down for more than 5 minutes, the API cannot check tokens either.
 
-Đọc kỹ hơn: [Spring Security: Configuring Timeouts](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-timeouts)
+Read more: [Spring Security: Configuring Timeouts](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-timeouts)
 
-## Giải thích code
+## Code explained
 
-API này xem và xếp ca làm. Điểm mới: Spring Boot tạo `JwtDecoder` từ cấu hình.
+This API shows and schedules work shifts. One thing is new: Spring Boot creates the `JwtDecoder` from the configuration.
 
-### Cấu hình resource server
+### Configuring the resource server
 
 <include cwd lang="yaml">projects/middle-exercises/src/main/resources/application.yml#login</include>
 
-- `issuer-uri`: từ địa chỉ này, Spring Security tìm ra public key, rồi kiểm tra chữ ký, `exp` và `iss`.
-- `audiences`: bật thêm việc kiểm tra `aud`.
+- `issuer-uri`: from this address, Spring Security finds the public keys, then checks the signature, `exp` and `iss`.
+- `audiences`: also turns on the check of `aud`.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/login/LoginSecurity.java#chain</include>
 
-`oauth2ResourceServer` bảo filter chain này nhận token.
+`oauth2ResourceServer` tells this filter chain to accept tokens.
 
-Phần sau đọc role. Claim chứa role **không có chuẩn chung**: Keycloak, Auth0 và các dịch vụ khác đặt ở những chỗ khác nhau. Hãy gom việc đọc nó vào một chỗ. Chỉ cần đổi tên claim và tiền tố thì dùng `authorities-claim-name` và `authority-prefix`, như dự án bán vé.
+The next part reads the roles. There is **no common standard** for the claim that holds the roles: Keycloak, Auth0 and other services put them in different places. Keep the code that reads it in one place. If you only need to change the claim name and the prefix, use `authorities-claim-name` and `authority-prefix`, as the Event tickets project does.
 
-Đọc kỹ hơn: [Spring Security: Extracting Authorities Manually](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-authorization-extraction)
+Read more: [Spring Security: Extracting Authorities Manually](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-authorization-extraction)
 
-### Dùng người dùng hiện tại
+### Using the current user
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/login/ShiftController.java#endpoints</include>
 
-`@AuthenticationPrincipal` đưa token đã kiểm tra vào tham số. `getSubject()` trả về `sub`, mã người dùng ở identity provider.
+`@AuthenticationPrincipal` passes the checked token into the parameter. `getSubject()` returns `sub`, the id of the user at the identity provider.
 
-Hãy lưu `sub` để nhận ra người dùng. Đừng dùng email, vì nó có thể đổi và được cấp lại cho người khác. Nếu nhận token từ nhiều identity provider thì lưu cả `iss`, vì hai nơi có thể trùng `sub`.
+Save `sub` to recognize a user. Do not use the email address, because it can change and can be given to another person later. If you accept tokens from several identity providers, save `iss` too, because two providers can have the same `sub`.
 
-Đọc kỹ hơn: [OpenID Connect Core: Claim Stability and Uniqueness](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)
+Read more: [OpenID Connect Core: Claim Stability and Uniqueness](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability)
 
-<Advanced title="Test với một identity provider nhỏ">
+<Advanced title="Tests with a small identity provider">
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/login/LoginIT.java#checks</include>
 
-`issuer` là một identity provider vài chục dòng chạy trong test (`TestIssuer`). Nhờ vậy, test đi qua đúng những phép kiểm tra của môi trường thật, gồm cả token hết hạn và token dành cho ứng dụng khác.
+`issuer` is an identity provider of a few dozen lines that runs inside the test (`TestIssuer`). So the test goes through exactly the same checks as a real environment, including an expired token and a token for another application.
 </Advanced>
 
-<Advanced title="Thử bằng tay với middle-idp">
-Tải [middle-idp](/downloads/middle-idp.zip) và [bộ bài tập](/downloads/middle-exercises.zip). Trong thư mục `middle-idp`, chạy `mvn spring-boot:run`. Trong `middle-exercises`, chạy ở một cửa sổ khác:
+<Advanced title="Try it by hand with middle-idp">
+Download [middle-idp](/downloads/middle-idp.zip) and the [exercise project](/downloads/middle-exercises.zip). In the folder `middle-idp`, run `mvn spring-boot:run`. In `middle-exercises`, run this in another window:
 
 ```bash
 docker compose up -d --wait
 mvn spring-boot:run
 ```
 
-Mở http://localhost:9000, đăng nhập `an` với mật khẩu `an`, bấm "Get token" rồi chép token. Thay vào chỗ `TOKEN` (PowerShell thì gõ `curl.exe`):
+Open http://localhost:9000, log in as `an` with the password `an`, click "Get token" and copy the token. Put it in place of `TOKEN` (in PowerShell, type `curl.exe`):
 
 ```bash
 curl -i http://localhost:8080/shifts/mine
 curl -i -H "Authorization: Bearer TOKEN" http://localhost:8080/shifts/mine
 ```
 
-Lệnh đầu nhận `401`. Lệnh sau nhận `200` và `[]`, vì `an` chưa có ca.
+The first command gets `401`. The second one gets `200` and `[]`, because `an` has no shift yet.
 </Advanced>
 
-<Advanced title="Trang web đổi code lấy token thế nào">
+<Advanced title="How the web page exchanges the code for tokens">
 <include cwd lang="js">projects/middle-idp/src/main/resources/static/app.js#finish</include>
 
-`code_verifier` là verifier đã tạo trước khi đăng nhập. `state` là một chuỗi ngẫu nhiên khác: trang gửi nó đi rồi so lại lúc quay về, để chắc rằng câu trả lời thuộc về lần đăng nhập này.
+`code_verifier` is the verifier that was created before logging in. `state` is another random string: the page sends it out and compares it on the way back, to make sure that the answer belongs to this login.
 
-Đọc kỹ hơn: [RFC 6749: Cross-Site Request Forgery](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.12)
+Read more: [RFC 6749: Cross-Site Request Forgery](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.12)
 </Advanced>
 
-<Callout title="Khi nào dùng cách nào">
-Chỉ có một ứng dụng: cách của level Junior vẫn ổn. Nhiều ứng dụng, cần đăng nhập một lần cho tất cả, hoặc đăng nhập bằng Google: dùng OIDC với sản phẩm có sẵn như Keycloak, Auth0. Đừng tự viết identity provider để chạy thật.
+<Callout title="Which solution to choose">
+If you have only one application, the solution from Junior level is still fine. If you have many applications, need one login for all of them, or need login with Google, use OIDC with an existing product such as Keycloak or Auth0. Do not write your own identity provider for real use.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Hồ sơ của người dùng">
-Quán muốn mỗi người có một biệt danh in trên ly. Tài khoản nằm ở identity provider, còn biệt danh nằm ở database của quán. Bảng `profile` đã có sẵn, gồm `user_id` (primary key) và `nickname`.
+<Exercise title="User profile">
+The cafe wants each person to have a nickname that is printed on the cup. The account is at the identity provider, and the nickname is in the database of the cafe. The table `profile` already exists, with `user_id` (primary key) and `nickname`.
 
-- `GET /profile` trả về hồ sơ của người đang đăng nhập, gồm `userId` và `nickname`. Lần đầu vào thì hồ sơ được tạo.
-- `PUT /profile` với `{"nickname": "An Black Coffee"}` đổi biệt danh của chính mình, rồi trả về `200` và hồ sơ mới. Nó phải chạy được cả khi người đó chưa từng gọi `GET`.
-- Ba request đầu tiên tới cùng lúc vẫn chỉ tạo một hồ sơ.
+- `GET /profile` returns the profile of the signed-in user, with `userId` and `nickname`. The profile is created on the first visit.
+- `PUT /profile` with `{"nickname": "An Black Coffee"}` changes the nickname of the signed-in user, then returns `200` and the new profile. It must work even when that person has never called `GET`.
+- Three first requests that arrive at the same time still create only one profile.
 
-Trong bộ bài tập, xóa `src/main/java/com/example/cafe/profile/ProfileController.java` rồi viết controller của bạn trong package đó. `LoginSecurity` đã bắt mọi đường dẫn `/profile` phải có token. Mở Docker rồi kiểm tra:
+In the exercise project, delete `src/main/java/com/example/cafe/profile/ProfileController.java`, then write your controller in that package. `LoginSecurity` already requires a token for every `/profile` path. Start Docker, then check your work:
 
 ```bash
 mvn test "-Dtest=ProfileIT"
 ```
 
-<Hint title="Gợi ý 1">Identity provider không báo cho bạn khi có người mới. Lần đầu bạn biết tới họ là khi token của họ tới.</Hint>
-<Hint title="Gợi ý 2">`INSERT ... ON CONFLICT DO NOTHING` chạy bao nhiêu lần cũng được: dòng đã có thì bỏ qua.</Hint>
+<Hint title="Hint 1">The identity provider does not tell you when there is a new person. You first learn about them when their token arrives.</Hint>
+<Hint title="Hint 2">You can run `INSERT ... ON CONFLICT DO NOTHING` any number of times: if the row already exists, it is skipped.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/profile/ProfileController.java#profile</include>
 
-- Không có `userId` trên đường dẫn, nên không có cách nào sửa hồ sơ của người khác.
-- `ON CONFLICT (user_id) DO UPDATE`: dòng đã có thì sửa thay vì báo lỗi. `excluded` là dòng bạn định thêm.
-- `RETURNING` trả về luôn dòng vừa ghi, không cần thêm một câu `SELECT`.
+- There is no `userId` in the path, so there is no way to change the profile of another person.
+- `ON CONFLICT (user_id) DO UPDATE`: if the row already exists, update it instead of reporting an error. `excluded` is the row that you tried to insert.
+- `RETURNING` returns the row that was just written, so you do not need another `SELECT`.
 
-Test cho ba request chạy cùng lúc bằng `together`, một method dùng chung của bộ test:
+The test runs three requests at the same time with `together`, a method that the tests share:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/profile/ProfileIT.java#first</include>
 </Solution>

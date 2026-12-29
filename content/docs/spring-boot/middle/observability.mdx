@@ -1,184 +1,182 @@
 ---
-title: "Bài 10: Observability"
-seoTitle: "Observability trong Spring Boot: metric, trace, log"
-description: "Observability trong Spring Boot: nối metric, trace và log, để từ một biểu đồ xấu tìm ra đúng request và đúng dòng log."
+title: "Lesson 10: Observability"
+seoTitle: "Observability in Spring Boot: metrics, traces, logs"
+description: "Observability in Spring Boot: link metrics, traces and logs, so that you can go from a bad chart to the right request and the right log line."
 icon: Activity
 ---
 
-Học xong bài này, bạn đi được từ một biểu đồ xấu tới đúng request bị hỏng, rồi tới đúng dòng log của nó.
+After this lesson, you can go from a bad chart to the exact request that failed, and then to its exact log line.
 
-## Lý thuyết
+## Theory
 
-### Ba loại dữ liệu
+### Three kinds of data
 
-Ở [level Junior](/docs/spring-boot/junior/observability), request id nối các dòng log của **một** ứng dụng. Giờ một lần mua hàng đi qua API, database, Kafka và một ứng dụng khác xử lý message. **Observability** là khả năng biết chuyện gì xảy ra bên trong hệ thống, chỉ nhờ những gì nó gửi ra ngoài:
+At [Junior level](/docs/spring-boot/junior/observability), a request id links the log lines of **one** application. Now one purchase goes through the API, the database, Kafka and another application that processes the message. **Observability** is the ability to know what happens inside a system only from what it sends out:
 
-| Loại dữ liệu | Trả lời | Chi phí |
+| Kind of data | It answers | Cost |
 |---|---|---|
-| Metric | Có chuyện gì không? Từ khi nào? | Rẻ, vì chỉ là con số theo thời gian |
-| Trace | Chậm hoặc hỏng ở bước nào? | Vừa, thường chỉ giữ một phần |
-| Log | Chính xác chuyện gì đã xảy ra? | Đắt nhất khi lưu nhiều |
+| Metrics | Is something wrong? Since when? | Cheap, because they are only numbers over time |
+| Traces | At which step is it slow or broken? | Medium, usually only a part is kept |
+| Logs | What exactly happened? | The most expensive when you keep many of them |
 
-Đọc kỹ hơn: [Spring Boot: Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
+Read more: [Spring Boot: Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
 
-### Metric, tag và gauge
+### Metrics, tags and gauges
 
-**Metric** là một con số được đo lặp lại theo thời gian. Spring Boot đo bằng thư viện **Micrometer**. Ví dụ này đếm số ly đã bán và số món đang đợi:
+A **metric** is a number that is measured again and again over time. Spring Boot measures with the library **Micrometer**. This example counts the cups that were sold and the drinks that are waiting:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/meters/CupMeters.java#meters</include>
 
-```text title="Kết quả"
+```text title="Output"
 cafe.cups(COUNTER)[size='large']; count=1.0
 cafe.cups(COUNTER)[size='small']; count=2.0
 cafe.waiting(GAUGE)[]; value=1.0
 ```
 
-- **Registry** là nơi giữ mọi metric. Trong ứng dụng Spring Boot, bạn nhận bean `MeterRegistry` qua constructor.
-- **Counter** chỉ tăng, `increment()` cộng thêm 1.
-- **Tag** là nhãn chia nhỏ một metric, gồm tên và giá trị: `size` là `small` hoặc `large`.
-- **Gauge** là con số lên xuống được. Bạn không tự cập nhật nó, mà đưa vào một hàm. Micrometer gọi hàm mỗi lần cần số liệu, nên `waiting::size` cho ra 1 dù món được thêm sau.
+- The **registry** is the place that keeps all metrics. In a Spring Boot application, you receive the bean `MeterRegistry` through the constructor.
+- A **counter** only goes up, and `increment()` adds 1.
+- A **tag** is a label that divides a metric, with a name and a value: `size` is `small` or `large`.
+- A **gauge** is a number that can go up and down. You do not update it yourself. Instead, you give it a function. Micrometer calls the function each time it needs the value, so `waiting::size` gives 1 although the drink was added later.
 
-Hãy nhìn hai dòng `cafe.cups`: mỗi giá trị của tag là **một chuỗi số liệu riêng**. Hai cỡ ly thì có hai chuỗi. Đặt mã đơn hàng làm tag thì mỗi đơn tạo thêm một chuỗi, và hệ thống metric sẽ hết bộ nhớ. Số giá trị khác nhau của một tag gọi là **cardinality**. Tag của metric phải có cardinality thấp.
+Look at the two `cafe.cups` lines: each value of a tag is **a separate series of numbers**. Two cup sizes make two series. If you use the order id as a tag, each order adds one more series, and the metric system runs out of memory. The number of different values of a tag is called its **cardinality**. The tags of a metric must have a low cardinality.
 
-Đọc kỹ hơn: Micrometer về [Counters](https://docs.micrometer.io/micrometer/reference/concepts/counters.html), [Gauges](https://docs.micrometer.io/micrometer/reference/concepts/gauges.html) và [Tag Values](https://docs.micrometer.io/micrometer/reference/concepts/naming.html#_tag_values)
+Read more: Micrometer on [Counters](https://docs.micrometer.io/micrometer/reference/concepts/counters.html), [Gauges](https://docs.micrometer.io/micrometer/reference/concepts/gauges.html) and [Tag Values](https://docs.micrometer.io/micrometer/reference/concepts/naming.html#_tag_values)
 
-### Trace và span
+### Traces and spans
 
-Metric cho biết trang đặt món chậm, nhưng không cho biết chậm ở đâu. **Trace** là toàn bộ đường đi của một request. Nó gồm nhiều **span**, mỗi span là một bước có giờ bắt đầu và kết thúc.
+A metric says that the order page is slow, but not where it is slow. A **trace** is the whole path of one request. It consists of several **spans**, and each span is a step with a start time and an end time.
 
-Bạn đánh dấu một bước bằng `Observation`. Ở đây việc nhận đơn chứa việc pha chế:
+You mark a step with an `Observation`. Here, taking an order contains the brewing:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/meters/CounterOrder.java#spans</include>
 
-`createNotStarted` nhận tên của bước và một `ObservationRegistry`, bean có sẵn của Spring Boot. `observe` chạy đoạn code và đo từ lúc bắt đầu tới lúc xong.
+`createNotStarted` takes the name of the step and an `ObservationRegistry`, a ready-made bean of Spring Boot. `observe` runs the code and measures from its start to its end.
 
-Spring Boot tự thêm hai mã vào mỗi dòng log, theo dạng `[trace id-span id]`. Đã lược giờ, tên thread và tên package:
+Spring Boot adds two ids to every log line by itself, in the form `[trace id-span id]`. The time, the thread name and the package name are left out here:
 
-```text title="Kết quả"
+```text title="Output"
 [c4e199682bf6d0bfe62b95f679d229ac-ab65cb5bcd2e82ab] CounterOrder : Order taken
 [c4e199682bf6d0bfe62b95f679d229ac-6688119a81662c03] CounterOrder : Brewing done
 ```
 
-`Order taken` là đã nhận đơn, `Brewing done` là pha xong.
+Run it yourself with `mvn test "-Dtest=CounterOrderIT"`, while Docker is running. The first half is the same: one **trace id**, which means the same request. The second half is different: two spans, which means two steps. When you search the logs by the trace id, you find every line of that request.
 
-Tự chạy bằng `mvn test "-Dtest=CounterOrderIT"`, khi Docker đang bật. Nửa đầu giống nhau: cùng một **trace id**, tức cùng một request. Nửa sau khác nhau: hai span, tức hai bước. Tìm log theo trace id là thấy mọi dòng của request đó.
+Read more: [OpenTelemetry: Spans](https://opentelemetry.io/docs/concepts/signals/traces/#spans), [Spring Boot: Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html) on `Observation`, [Logging Correlation IDs](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.logging) on the ids in the log
 
-Đọc kỹ hơn: [OpenTelemetry: Spans](https://opentelemetry.io/docs/concepts/signals/traces/#spans), [Spring Boot: Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html) về `Observation`, [Logging Correlation IDs](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.logging) về mã trong log
+### A trace that goes through several applications
 
-### Trace đi qua nhiều ứng dụng
-
-Hai ứng dụng khác nhau muốn dùng chung trace id thì phải gửi nó cho nhau. Nó nằm trong một header chuẩn tên `traceparent`:
+For two applications to share a trace id, they have to send it to each other. It travels in a standard header called `traceparent`:
 
 ```text title="traceparent"
 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
 ```
 
-Bốn phần là: phiên bản, trace id, span của bên gửi, và cờ cho biết trace này có được lưu không. Việc gửi kèm mã như vậy gọi là **context propagation**. Spring Boot tự làm khi bạn gọi HTTP bằng `RestClient.Builder` nhận từ Spring. Kafka cũng có header, nhưng bạn phải bật, xem phần Giải thích code.
+The four parts are: the version, the trace id, the span of the sender, and a flag that says whether this trace is stored. Sending these ids along like this is called **context propagation**. Spring Boot does it by itself when you make HTTP calls with the `RestClient.Builder` that you receive from Spring. Kafka has headers too, but you have to turn it on, see the section Code explained.
 
-Đọc kỹ hơn: [OpenTelemetry: Propagation](https://opentelemetry.io/docs/concepts/context-propagation/#propagation) về header, [Spring Boot: Propagating Traces](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.propagating-traces) về `RestClient`
+Read more: [OpenTelemetry: Propagation](https://opentelemetry.io/docs/concepts/context-propagation/#propagation) on the header, [Spring Boot: Propagating Traces](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.propagating-traces) on `RestClient`
 
-## Cơ chế hoạt động
+## How it works
 
-Trace id đi theo request qua cả HTTP lẫn Kafka. Worker là ứng dụng đọc message từ Kafka:
+The trace id follows the request through both HTTP and Kafka. The worker is the application that reads messages from Kafka:
 
-<Uml kind="sequence" title="Một trace qua ba nơi" caption="Mỗi nơi tạo span riêng nhưng giữ nguyên trace id, nên log của cả ba tìm được bằng một mã." code={`
+<Uml kind="sequence" title="One trace through three places" caption="Each place creates its own span but keeps the same trace id, so you can find the logs of all three with one id." code={`
 boundary c "Client"
 control a "API"
 participant k "Kafka"
 control w "Worker"
 c -> a : POST, traceparent 4bf9...-span1
-note a : log có trace id 4bf9
+note a : log has trace id 4bf9
 a ->> k : message, header traceparent 4bf9...-span2
-k ->> w : message, cùng header
-note w : log có trace id 4bf9
+k ->> w : message, same header
+note w : log has trace id 4bf9
 `} />
 
-Cách dùng khi có sự cố: metric báo tỉ lệ lỗi tăng, mở một trace bị lỗi, thấy bước nào hỏng, rồi tìm log theo trace id đó.
+How to use this when something goes wrong: a metric shows that the error rate has gone up, you open a trace that failed, you see which step is broken, then you search the logs by that trace id.
 
-## Giải thích code
+## Code explained
 
-### Tự đo một việc
+### Measuring a piece of work yourself
 
-Spring Boot đã đo sẵn request HTTP, lời gọi ra ngoài, kết nối database và Kafka. Bạn chỉ thêm phần nghiệp vụ, ở đây là một mẻ rang cà phê:
+Spring Boot already measures HTTP requests, outgoing calls, database connections and Kafka. You only add the business part, here a batch of roasted coffee:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/roast/Roaster.java#observe</include>
 
-Một lần đo cho ra **cả** metric lẫn span. Metric ở đây là một **timer**: nó đếm số lần chạy và cộng thời gian của chúng. Điểm mới là hai loại nhãn:
+One measurement gives **both** a metric and a span. The metric here is a **timer**: it counts how many times the work runs and adds up the time. The new part is the two kinds of labels:
 
-- `lowCardinalityKeyValue`: ít giá trị, như mức rang. Có mặt ở cả metric và span.
-- `highCardinalityKeyValue`: nhiều giá trị, như số mẻ. Chỉ có ở span.
+- `lowCardinalityKeyValue`: few values, such as the roast level. It appears on both the metric and the span.
+- `highCardinalityKeyValue`: many values, such as the batch number. It appears only on the span.
 
-Test chứng minh hai mẻ khác số vẫn chỉ là một chuỗi số liệu, đếm được 2 lần. Ba dòng đầu tự nối các phần mà Spring Boot nối sẵn trong ứng dụng:
+The test proves that two batches with different numbers are still one series, counted 2 times. The first three lines connect by hand the parts that Spring Boot connects for you in an application:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/RoasterTest.java#tags</include>
 
-Đọc kỹ hơn: [Micrometer: DefaultMeterObservationHandler](https://docs.micrometer.io/micrometer/reference/observation/components.html#micrometer-observation-default-meter-handler)
+Read more: [Micrometer: DefaultMeterObservationHandler](https://docs.micrometer.io/micrometer/reference/observation/components.html#micrometer-observation-default-meter-handler)
 
-### Qua Kafka
+### Through Kafka
 
-`application.yml` bật `observation-enabled: true` ở cả `spring.kafka.template` (bên gửi) và `spring.kafka.listener` (bên nhận). Test này lấy trace id lúc gửi, rồi so với trace id mà bên nhận thấy:
+`application.yml` turns on `observation-enabled: true` for both `spring.kafka.template` (the sending side) and `spring.kafka.listener` (the receiving side). This test takes the trace id at the time of sending, then compares it with the trace id that the receiver sees:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/TraceIT.java#kafka</include>
 
-Đọc kỹ hơn: [Spring Kafka: Micrometer Observation](https://docs.spring.io/spring-kafka/reference/kafka/micrometer.html#observation)
+Read more: [Spring Kafka: Micrometer Observation](https://docs.spring.io/spring-kafka/reference/kafka/micrometer.html#observation)
 
-<Advanced title="Giữ trace khi đi qua outbox">
-Với outbox ở [bài 8](/docs/spring-boot/middle/outbox), message được gửi bởi một thread khác, vào lúc khác. Trace sẽ đứt nếu bạn không cất `traceparent` vào bảng. Dự án bán vé làm việc đó, và có test cho cả chuỗi:
+<Advanced title="Keeping the trace through the outbox">
+With the outbox of [lesson 8](/docs/spring-boot/middle/outbox), a message is sent by another thread, at another time. The trace breaks if you do not store `traceparent` in the table. The Event tickets project does this, and has a test for the whole chain:
 
 <include cwd lang="java">projects/middle-ticket-api/src/test/java/com/example/tickets/payment/PaymentFlowIT.java#trace</include>
 </Advanced>
 
-### Xem trên màn hình
+### Seeing it on a screen
 
-`spring-boot-starter-opentelemetry` gửi dữ liệu theo giao thức OTLP, công cụ nào hiểu OTLP cũng nhận được. Dự án bán vé có sẵn Grafana, tức trang vẽ biểu đồ và xem trace. Trong [middle-ticket-api](/downloads/middle-ticket-api.zip), bật nó rồi chạy ứng dụng, có gửi dữ liệu. Ứng dụng cần một khóa cho webhook thanh toán, ở đây đặt tạm:
+`spring-boot-starter-opentelemetry` sends the data with the OTLP protocol, so any tool that understands OTLP can receive it. The Event tickets project comes with Grafana, a web page that draws charts and shows traces. In [middle-ticket-api](/downloads/middle-ticket-api.zip), start it, then run the application with sending turned on. The application needs a key for the payment webhook, set here to a temporary value:
 
 ```bash
 docker compose --profile observability up -d --wait
 mvn spring-boot:run "-Dspring-boot.run.arguments=--OTLP_ENABLED=true --TRACE_SAMPLING=1 --PAYMENT_WEBHOOK_SECRET=for-learning-only"
 ```
 
-Mở `http://localhost:8080/api/v1/events` vài lần, rồi mở `http://localhost:3000`.
+Open `http://localhost:8080/api/v1/events` a few times, then open `http://localhost:3000`.
 
-Trên môi trường thật, giữ mọi trace là quá nhiều. Việc chỉ giữ một phần gọi là **sampling**: `management.tracing.sampling.probability` mặc định là 0,1, tức 10%. Bộ bài tập đặt là 1 để bạn thấy đủ.
+In a real environment, keeping every trace is too much. Keeping only a part is called **sampling**: `management.tracing.sampling.probability` is 0.1 by default, which means 10%. The exercise project sets it to 1 so that you see everything.
 
-Đọc kỹ hơn: [Spring Boot: Sampling](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.sampling)
+Read more: [Spring Boot: Sampling](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.sampling)
 
-<Advanced title="Tắt việc gửi trace mà không làm đứt trace">
-Trên máy của bạn không có nơi nhận OTLP, nên bộ bài tập tắt việc gửi bằng `management.tracing.export.otlp.enabled=false`. Đừng dùng `management.tracing.export.enabled=false`: khi chúng tôi thử, dòng đó tắt luôn việc truyền trace id sang ứng dụng khác.
+<Advanced title="Turning off the sending of traces without breaking the trace">
+Your machine has nothing that receives OTLP, so the exercise project turns sending off with `management.tracing.export.otlp.enabled=false`. Do not use `management.tracing.export.enabled=false`: when we tried it, that line also turned off passing the trace id on to other applications.
 </Advanced>
 
-<Callout title="Cảnh báo về cái gì">
-Cảnh báo về điều người dùng cảm nhận được: tỉ lệ lỗi, thời gian trả lời, đơn hàng bị kẹt. CPU cao mà người dùng vẫn ổn thì không cần gọi ai dậy lúc 3 giờ sáng.
+<Callout title="What to set alerts on">
+Set alerts on things that users feel: the error rate, the response time, orders that are stuck. If the CPU is high but users are still fine, there is no need to wake anyone at 3 in the morning.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Outbox có bị kẹt không">
-Nếu `OutboxRelay` ngừng gửi, khách vẫn đặt được món nên không ai phát hiện. Hãy thêm một metric tên `cafe.outbox.lag` để đặt cảnh báo.
+<Exercise title="Is the outbox stuck?">
+If `OutboxRelay` stops sending, customers can still order, so nobody notices. Add a metric called `cafe.outbox.lag` that you can set an alert on.
 
-- Metric tăng dần khi có message bị kẹt.
-- Lúc đông khách, nhiều message nhưng vẫn gửi đều, thì metric không tăng.
+- The metric keeps going up while a message is stuck.
+- At a busy time, when there are many messages but they are still sent steadily, the metric does not go up.
 
-Giá trị tính bằng **giây**, và là 0 khi không có message nào đợi. Vậy nên đo thời gian của cái gì?
+The value is in **seconds**, and it is 0 when no message is waiting. So which time should you measure?
 
-Mở [bộ bài tập](/downloads/middle-exercises.zip), file `OutboxLag.java` trong package `outboxlag`. Xóa phần thân của constructor rồi viết lại, giữ hằng số `NAME`. Bật Docker và kiểm tra:
+Open the [exercise project](/downloads/middle-exercises.zip), file `OutboxLag.java` in the package `outboxlag`. Delete the body of the constructor and write it again, keeping the constant `NAME`. Start Docker and check your work:
 
 ```bash
 mvn test "-Dtest=OutboxLagIT"
 ```
 
-Khi ứng dụng chạy, bạn đọc được metric này ở `/actuator/metrics/cafe.outbox.lag`.
+While the application is running, you can read this metric at `/actuator/metrics/cafe.outbox.lag`.
 
-<Hint title="Gợi ý 1">Số message đợi tăng cả khi đông khách. Tuổi của message cũ nhất thì không.</Hint>
-<Hint title="Gợi ý 2">Dùng `Gauge` như `cafe.waiting`, với một hàm hỏi database.</Hint>
-<Hint title="Gợi ý 3">Trong PostgreSQL, `extract(epoch FROM now() - min(created_at))` là số giây từ lúc tạo message cũ nhất. Không có message nào thì nó là `NULL`, và `coalesce(..., 0)` đổi `NULL` thành 0.</Hint>
+<Hint title="Hint 1">The number of waiting messages also goes up at a busy time. The age of the oldest message does not.</Hint>
+<Hint title="Hint 2">Use a `Gauge` like `cafe.waiting`, with a function that asks the database.</Hint>
+<Hint title="Hint 3">In PostgreSQL, `extract(epoch FROM now() - min(created_at))` is the number of seconds since the oldest message was created. When there is no message, it is `NULL`, and `coalesce(..., 0)` turns `NULL` into 0.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/outboxlag/OutboxLag.java#gauge</include>
 
-`baseUnit("seconds")` ghi đơn vị của con số. Test thêm ba message: một đã gửi, một đợi 90 giây, một vừa tạo. Chỉ message đợi lâu nhất quyết định kết quả:
+`baseUnit("seconds")` records the unit of the number. The test adds three messages: one already sent, one that has waited 90 seconds, and one just created. Only the message that has waited longest decides the result:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/outboxlag/OutboxLagIT.java#lag</include>
 
-Cảnh báo hợp lý là "lớn hơn 60 giây, kéo dài 2 phút". Câu query chạy nhanh nhờ index chỉ chứa những message chưa gửi.
+A reasonable alert is "more than 60 seconds, for 2 minutes". The query is fast thanks to the index that only contains unsent messages.
 </Solution>
 </Exercise>

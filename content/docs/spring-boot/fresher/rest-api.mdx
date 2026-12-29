@@ -1,66 +1,66 @@
 ---
-title: "Bài 4: REST API"
-seoTitle: Viết REST API với Spring Boot
-description: "Viết REST API với Spring Boot: đường đi của một request trong Spring MVC, và cách chọn đường dẫn, method, status code."
+title: "Lesson 4: REST API"
+seoTitle: Build a REST API with Spring Boot
+description: "Build a REST API with Spring Boot: how a request travels through Spring MVC, and how to choose paths, HTTP methods and status codes."
 icon: Globe
 ---
 
-Học xong bài này, bạn viết được API để chương trình khác đọc và ghi dữ liệu, và biết một request đi qua những đâu.
+After this lesson, you can write an API that other programs use to read and write data, and you know which parts a request passes through.
 
-## Lý thuyết
+## Theory
 
 ### Controller
 
-Ứng dụng khác, gọi là **client**, nói chuyện với ứng dụng của bạn bằng **HTTP**: client gửi **request** (method, đường dẫn, header, body), server trả **response** (status code, header, body). **Status code** là con số cho biết kết quả. Method `GET` nghĩa là "cho tôi đọc". **Controller** là class nhận request:
+Another application, called the **client**, talks to your application over **HTTP**: the client sends a **request** (method, path, headers, body) and the server returns a **response** (status code, headers, body). The **status code** is a number that shows the result of the request. The `GET` method means "let me read". A **controller** is a class that receives requests:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/HelloController.java#controller</include>
 
-- `@RestController`: Spring tạo bean này, và giá trị method trả về chính là body của response.
-- `@GetMapping("/api/hello")`: method này xử lý `GET /api/hello`.
+- `@RestController`: Spring creates this bean, and the value that a method returns becomes the body of the response.
+- `@GetMapping("/api/hello")`: this method handles `GET /api/hello`.
 
-Mở terminal trong bộ bài tập, chạy `docker compose up -d --wait` (bật database ứng dụng cần) rồi `mvn spring-boot:run`. Ở terminal khác:
+Open a terminal in the exercise project, run `docker compose up -d --wait` (it starts the database that the application needs), then `mvn spring-boot:run`. In another terminal:
 
 ```bash
 curl -i http://localhost:8080/api/hello
 ```
 
-```text title="Kết quả (bỏ bớt header)"
+```text title="Output (some headers left out)"
 HTTP/1.1 200
 Content-Type: text/plain;charset=UTF-8
 
 Hello
 ```
 
-`curl` là client dòng lệnh, `-i` in cả status code và header. `200` nghĩa là thành công. Trên Windows, hãy chạy các lệnh `curl` của bài trong Git Bash (cài cùng Git) hoặc dùng HTTP client trong editor. Trong Windows PowerShell, `curl` là tên khác của `Invoke-WebRequest`, không phải chương trình `curl`.
+`curl` is a command line client, and `-i` also prints the status code and the headers. `200` means success. On Windows, run the `curl` commands of this lesson in Git Bash (it is installed with Git), or use the HTTP client of your editor. In Windows PowerShell, `curl` is another name for `Invoke-WebRequest`, not the `curl` program.
 
-Đọc kỹ hơn: [Spring Framework: Annotated Controllers](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller.html) và [@ResponseBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responsebody.html)
+Read more: [Spring Framework: Annotated Controllers](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller.html) and [@ResponseBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responsebody.html)
 
-### Lấy giá trị từ URL
+### Values from the URL
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/CupController.java#controller</include>
 
-- `{size}` là một chỗ trống trong đường dẫn, `@PathVariable` lấy giá trị ở đó. Dùng để chỉ đúng một thứ.
-- `@RequestParam` lấy từ **query string**, phần sau dấu `?`. Dùng để lọc hay tùy chọn. `defaultValue` dùng khi client không gửi.
+- `{size}` is a placeholder in the path, and `@PathVariable` takes the value at that place. Use it to identify one specific thing.
+- `@RequestParam` takes a value from the **query string**, the part after the `?`. Use it for filters or options. `defaultValue` is used when the client does not send the value.
 
 | Request | Response |
 |---|---|
 | `GET /api/cups/M?sugar=2` | `Cup M, 2 sugar cubes` |
 | `GET /api/cups/M` | `Cup M, 0 sugar cubes` |
-| `GET /api/cups/M?sugar=abc` | Status code `400`: `abc` không đổi được sang `int` |
+| `GET /api/cups/M?sugar=abc` | Status code `400`: `abc` cannot be converted to `int` |
 
-Đọc kỹ hơn: [Spring Framework: URI patterns](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-uri-templates) và [@RequestParam](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestparam.html)
+Read more: [Spring Framework: URI patterns](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-uri-templates) and [@RequestParam](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestparam.html)
 
-### JSON và tạo mới
+### JSON and creating data
 
-Dữ liệu có cấu trúc được gửi bằng **JSON**, như `{"text": "Buy milk"}` (mua sữa). Thư viện Jackson tự đổi JSON thành record Java và ngược lại. Ở đây có hai record: `NoteRequest(String text)` cho dữ liệu gửi lên, `Note(long id, String text)` cho dữ liệu trả về. Method `POST` nghĩa là "tạo mới":
+Structured data is sent as **JSON**, such as `{"text": "Buy milk"}`. The Jackson library converts JSON to Java records and back for you. There are two records here: `NoteRequest(String text)` for the data that comes in, and `Note(long id, String text)` for the data that goes back. The `POST` method means "create something new":
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#create</include>
 
-- Class này có thêm `@RequestMapping("/api/notes")`: đường dẫn chung cho mọi method bên trong.
-- `@RequestBody`: đọc body JSON thành `NoteRequest`.
-- `ResponseEntity` cho bạn chọn status code và header. `created` trả `201` kèm header `Location` chứa địa chỉ của thứ vừa tạo.
-- `URI.create` đổi chuỗi thành địa chỉ.
-- `notes` và `nextId` là hai field của class. `notes` giữ ghi chú trong bộ nhớ, còn `nextId` đếm `id` từ 1: `getAndIncrement()` trả số hiện tại rồi tăng lên 1.
+- This class also has `@RequestMapping("/api/notes")`: the common path of all methods inside it.
+- `@RequestBody`: reads the JSON body into a `NoteRequest`.
+- `ResponseEntity` lets you choose the status code and the headers. `created` returns `201` with a `Location` header that holds the address of the new thing.
+- `URI.create` turns a string into an address.
+- `notes` and `nextId` are two fields of the class. `notes` keeps the notes in memory, and `nextId` provides the next `id`, starting from 1: `getAndIncrement()` returns the current number, then adds 1 to it.
 
 ```java
 private final Map<Long, Note> notes = new ConcurrentHashMap<>();
@@ -71,7 +71,7 @@ private final AtomicLong nextId = new AtomicLong(1);
 curl -i -X POST http://localhost:8080/api/notes -H "Content-Type: application/json" -d '{"text":"Buy milk"}'
 ```
 
-```text title="Kết quả (bỏ bớt header)"
+```text title="Output (some headers left out)"
 HTTP/1.1 201
 Location: /api/notes/1
 Content-Type: application/json
@@ -79,80 +79,80 @@ Content-Type: application/json
 {"id":1,"text":"Buy milk"}
 ```
 
-`-X` chọn method, `-H` thêm header, `-d` là body.
+`-X` chooses the method, `-H` adds a header, and `-d` is the body.
 
-Đọc kỹ hơn: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) và [ResponseEntity](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html)
+Read more: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) and [ResponseEntity](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html)
 
-### Đọc, xóa và status code
+### Reading, deleting and status codes
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#read</include>
 
-- `@DeleteMapping` xử lý method `DELETE`.
-- `ResponseEntity.of(optional)` trả `200` khi có giá trị, `404` khi rỗng. `Optional.ofNullable` biến `null` thành `Optional` rỗng.
-- `noContent` là `204`: xong, không có body. `notFound` là `404`. `ResponseEntity<Void>` là response không có body.
+- `@DeleteMapping` handles the `DELETE` method.
+- `ResponseEntity.of(optional)` returns `200` when there is a value and `404` when it is empty. `Optional.ofNullable` turns `null` into an empty `Optional`.
+- `noContent` is `204`: done, with no body. `notFound` is `404`. `ResponseEntity<Void>` is a response without a body.
 
-Sau khi tạo ghi chú 1: `GET /api/notes/1` trả `200`, `DELETE` trả `204`, `GET` lần nữa trả `404`.
+After you create note 1: `GET /api/notes/1` returns `200`, `DELETE` returns `204`, and another `GET` returns `404`.
 
-| Status code | Khi nào |
+| Status code | When |
 |---|---|
-| 200 | Thành công, có nội dung |
-| 201 | Đã tạo, kèm header `Location` |
-| 204 | Thành công, không có nội dung |
-| 400 | Client gửi dữ liệu sai |
-| 404 | Không có thứ này |
-| 409 | Dữ liệu đúng nhưng xung đột với trạng thái hiện tại |
-| 500 | Lỗi của server |
+| 200 | Success, with content |
+| 201 | Created, with a `Location` header |
+| 204 | Success, without content |
+| 400 | The client sent invalid data |
+| 404 | The requested thing does not exist |
+| 409 | The data is valid but conflicts with the current state |
+| 500 | An error in the server |
 
-Đọc kỹ hơn: [RFC 9110: Status Codes](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
+Read more: [RFC 9110: Status Codes](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
 
-### Thiết kế REST API
+### REST API design
 
-**REST API** xoay quanh **resource** (tài nguyên, thứ mà API quản lý). URL gọi tên nó bằng danh từ, HTTP method nói việc cần làm: `/api/notes`, không phải `/api/createNote`.
+A **REST API** is built around **resources**, the things that the API manages. The URL names a resource with a noun, and the HTTP method says what to do with it: `/api/notes`, not `/api/createNote`.
 
-| Method | Dùng để | Gọi lại nhiều lần có đổi thêm gì không |
+| Method | Used to | Does calling it again change anything more? |
 |---|---|---|
-| `GET` | Đọc | Không, và không được sửa dữ liệu |
-| `POST` | Tạo mới, hoặc một hành động | Có, mỗi lần có thể tạo thêm |
-| `PUT` | Thay toàn bộ | Không |
-| `DELETE` | Xóa | Không |
+| `GET` | Read | No, and it must not change data |
+| `POST` | Create, or perform an action | Yes, each call can create one more |
+| `PUT` | Replace the whole thing | No |
+| `DELETE` | Delete | No |
 
-Tính chất "gọi lại không đổi thêm" gọi là **idempotent**. Nó quan trọng khi mạng chập chờn: client gửi lại `PUT` thì an toàn, gửi lại `POST` thì có thể tạo trùng.
+A method is **idempotent** when calling it again changes nothing more. This matters when the network is unreliable: it is safe for the client to send a `PUT` again, but sending a `POST` again can create a duplicate.
 
-Đọc kỹ hơn: [RFC 9110: Safe Methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-safe-methods) và [Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-idempotent-methods)
+Read more: [RFC 9110: Safe Methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-safe-methods) and [Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-idempotent-methods)
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="POST /api/notes" caption="DispatcherServlet nhận mọi request, tìm method phù hợp, rồi nhờ converter đổi JSON sang Java và ngược lại." code={`
+<Uml kind="sequence" title="POST /api/notes" caption="DispatcherServlet receives every request, finds the matching method, then uses a converter to turn JSON into Java objects and back." code={`
 actor client "Client"
 boundary ds "DispatcherServlet"
 control map "HandlerMapping"
 control conv "Jackson converter"
 control ctl "NoteController"
-client -> ds : POST kèm JSON
-ds -> map : ai xử lý đường dẫn này?
+client -> ds : POST with JSON
+ds -> map : who handles this path?
 map --> ds : add
-ds -> conv : đọc body
+ds -> conv : read the body
 conv --> ds : NoteRequest
 ds -> ctl : add(request)
 ctl --> ds : ResponseEntity
-ds -> conv : ghi Note
+ds -> conv : write the Note
 conv --> ds : JSON
 ds --> client : 201 Created
 `} />
 
-Đọc kỹ hơn: [Spring Framework: DispatcherServlet](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html)
+Read more: [Spring Framework: DispatcherServlet](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html)
 
-Tomcat giao mỗi request cho một thread. Controller là singleton (một object duy nhất, xem [bài 2](/docs/spring-boot/fresher/dependency-injection)), nên nhiều thread cùng chạy trong nó. Vì vậy dữ liệu dùng chung phải an toàn với nhiều thread: `ConcurrentHashMap` là map như thế, `AtomicLong` là bộ đếm không cấp trùng số.
+Tomcat gives each request to a thread. A controller is a singleton (one single object, see [lesson 2](/docs/spring-boot/fresher/dependency-injection)), so many threads run in it at the same time. That is why shared data must be thread-safe: `ConcurrentHashMap` is a map of this kind, and `AtomicLong` is a counter that never gives out the same number twice.
 
-Đọc kỹ hơn: [Apache Tomcat: The HTTP Connector](https://tomcat.apache.org/tomcat-11.0-doc/config/http.html)
+Read more: [Apache Tomcat: The HTTP Connector](https://tomcat.apache.org/tomcat-11.0-doc/config/http.html)
 
-## Giải thích code
+## Code explained
 
-API xem và đánh dấu bàn của quán. `FloorPlan` là bean giữ ba bàn trong bộ nhớ, `CafeTable` là record `(id, seats, occupied)`:
+This API shows the tables of a cafe and marks them as occupied or free. `FloorPlan` is a bean that keeps three tables in memory, and `CafeTable` is the record `(id, seats, occupied)`:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/table/TableController.java#controller</include>
 
-Mới so với ví dụ nhỏ: `@PutMapping` xử lý `PUT`, và controller nhận `FloorPlan` qua constructor. Controller không chứa quy tắc nghiệp vụ: nó dịch HTTP sang lời gọi method, và dịch kết quả sang HTTP.
+Two things are new compared with the small examples: `@PutMapping` handles `PUT`, and the controller receives `FloorPlan` through its constructor. The controller holds no business rules: it translates HTTP into method calls, and results back into HTTP.
 
 ```bash
 curl "http://localhost:8080/api/tables?guests=4"
@@ -160,12 +160,12 @@ curl -i -X PUT http://localhost:8080/api/tables/2/occupancy -H "Content-Type: ap
 curl -i http://localhost:8080/api/tables/9
 ```
 
-Lệnh đầu trả về bàn số 2, lệnh giữa trả về bàn đó với `"occupied":true`, lệnh cuối trả `404`.
+The first command returns table 2, the second one returns that table with `"occupied":true`, and the last one returns `404`.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: chào theo tên">
-Trong `HelloController` của [bộ bài tập](/downloads/fresher-exercises.zip), thêm method để `GET /api/hello/Lan` trả về `Hello Lan`. Tắt ứng dụng đang chạy bằng `Ctrl+C`, chạy lại (`docker compose up -d --wait`, `mvn spring-boot:run`) rồi mở địa chỉ đó trong trình duyệt. IDE sẽ gợi ý dòng `import` cho annotation mới.
+<Exercise title="Warm-up: greet by name">
+In the `HelloController` of the [exercise project](/downloads/fresher-exercises.zip), add a method so that `GET /api/hello/Lan` returns `Hello Lan`. Stop the running application with `Ctrl+C`, start it again (`docker compose up -d --wait`, `mvn spring-boot:run`), then open that address in a browser. Your IDE will suggest the `import` line for the new annotation.
 
 <Solution>
 ```java
@@ -175,34 +175,34 @@ String helloTo(@PathVariable String name) { return "Hello " + name; }
 </Solution>
 </Exercise>
 
-<Exercise title="API thực đơn">
-Viết API cho đồ uống, giữ dữ liệu trong bộ nhớ.
+<Exercise title="Menu API">
+Write an API for drinks that keeps the data in memory.
 
-| Yêu cầu | Kết quả |
+| Request | Result |
 |---|---|
-| `POST /api/drinks` với `name`, `price` | 201, header `Location`, trả về món có `id` |
-| `GET /api/drinks?maxPrice=50000` | 200, các món có giá không quá mức này, theo thứ tự `id`. Không gửi `maxPrice` thì mức là 1.000.000 |
-| `GET /api/drinks/{id}` | 200 hoặc 404 |
-| `DELETE /api/drinks/{id}` | 204, hoặc 404 khi không có |
+| `POST /api/drinks` with `name`, `price` | 201, a `Location` header, and the drink with its `id` |
+| `GET /api/drinks?maxPrice=50000` | 200, the drinks that cost this much or less, ordered by `id`. Without `maxPrice`, the limit is 1,000,000 |
+| `GET /api/drinks/{id}` | 200 or 404 |
+| `DELETE /api/drinks/{id}` | 204, or 404 when the drink does not exist |
 
-Client không được tự chọn `id`.
+The client must not be able to choose the `id`.
 
-Package `com.example.cafe.menu` là lời giải: xóa bốn file trong đó rồi tự viết `Drink`, `DrinkRequest`, `DrinkCatalog` (bean giữ dữ liệu, có `@Component`) và `DrinkController`. Test dùng `DrinkCatalog` và `DrinkController`, nên hãy giữ đúng hai tên này. Kiểm tra bằng `mvn test -Dtest=DrinkControllerTest`. Test không thử `maxPrice`, hãy tự thử bằng `curl`.
+The package `com.example.cafe.menu` is the solution: delete the four files in it, then write `Drink`, `DrinkRequest`, `DrinkCatalog` (the bean that keeps the data, with `@Component`) and `DrinkController` yourself. The test uses `DrinkCatalog` and `DrinkController`, so use exactly these two names. Check your work with `mvn test -Dtest=DrinkControllerTest`. The test does not cover `maxPrice`, so try that yourself with `curl`.
 
-<Hint title="Gợi ý 1: id">Dùng hai record: một cho dữ liệu gửi lên không có `id`, một cho dữ liệu trả về.</Hint>
-<Hint title="Gợi ý 2: nhiều request cùng lúc">`HashMap` và `long id++` không an toàn khi nhiều thread cùng ghi.</Hint>
-<Hint title="Gợi ý 3: thứ tự">Trên stream, `.sorted(Comparator.comparingLong(Drink::id))` xếp các phần tử theo `id`.</Hint>
+<Hint title="Hint 1: the id">Use two records: one for the data that comes in, without an `id`, and one for the data that goes back.</Hint>
+<Hint title="Hint 2: many requests at once">`HashMap` and `long id++` are not safe when many threads write at the same time.</Hint>
+<Hint title="Hint 3: the order">On a stream, `.sorted(Comparator.comparingLong(Drink::id))` sorts the elements by `id`.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/menu/DrinkController.java</include>
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/menu/DrinkCatalog.java</include>
 
-- `DrinkRequest` không có `id`, nên client có gửi cũng không có tác dụng.
-- `AtomicLong` bảo đảm hai request song song không nhận cùng một `id`.
-- `Map.remove` trả về giá trị cũ, đủ để biết món có tồn tại không mà không phải tra trước rồi mới xóa.
-- `điều_kiện ? a : b` trả `a` khi đúng, `b` khi sai.
+- `DrinkRequest` has no `id`, so an `id` that the client sends has no effect.
+- `AtomicLong` guarantees that two requests running in parallel never get the same `id`.
+- `Map.remove` returns the old value. That is enough to know whether the drink existed, without looking it up first and then removing it.
+- `condition ? a : b` gives `a` when the condition is true, and `b` when it is false.
 
-Test đi hết vòng đời của một món. Nó gọi controller mà không mở cổng mạng, [bài 9](/docs/spring-boot/fresher/testing) giải thích cách viết:
+The test goes through the whole life of one drink. It calls the controller without opening a network port, and [lesson 9](/docs/spring-boot/fresher/testing) explains how to write such a test:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/menu/DrinkControllerTest.java</include>
 </Solution>

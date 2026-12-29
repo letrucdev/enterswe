@@ -42,7 +42,7 @@ const isPagePath = (path: string) => [docsRoute, blogRoute, newsRoute].some((rou
 
 /**
  * A link that a page writes without a language, such as `/docs/java`. It stays in the language of the page, or opens the
- * Vietnamese page while there is no translation.
+ * source while there is no translation.
  */
 export function resolveContentLink(site: Site, href: string) {
   const path = getPath(href);

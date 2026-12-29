@@ -1,12 +1,13 @@
 ---
 name: write-lesson
-description: Write or revise a lesson of this site so that a beginner can follow it - each concept gets a short explanation, a small example with its result and a link to the official docs, before any code of a sample project. Use for every new or changed page in content/docs that teaches something, in every track and at every level, and for the beginner reading that follows.
+description: Write or revise a lesson of this site so that a beginner can follow it - each concept gets a short explanation, a small example with its result and a link to the official docs, before any code of a sample project. Lessons are written in English, then translated to Vietnamese. Use for every new or changed page in content/docs that teaches something, in every track and at every level, and for the beginner reading that follows.
 ---
 
 # Write a lesson
 
 Read `HANDOFF.md` sections 2, 7 and 8 first. Two lessons show the result: `content/docs/spring-boot/fresher/dependency-injection.mdx`
-and `content/docs/nodejs/fresher/typeorm.mdx`.
+and `content/docs/nodejs/fresher/typeorm.mdx`. English is the source of every page. When it passes the check below,
+including the reading as a beginner, translate it with the `translate-content` skill.
 
 ## The reader
 
@@ -19,16 +20,16 @@ and `content/docs/nodejs/fresher/typeorm.mdx`.
 
 One opening sentence says what the reader can do or answer afterwards. Then, in this order:
 
-1. `## Lý thuyết`: one `### ` heading for each concept, from the simplest to the hardest. Each concept has:
+1. `## Theory`: one `### ` heading for each concept, from the simplest to the hardest. Each concept has:
    - the problem it solves, in everyday words, then the term;
-   - the smallest example that shows it, and what it prints or returns in a ```` ```text title="Kết quả" ```` block or
+   - the smallest example that shows it, and what it prints or returns in a ```` ```text title="Output" ```` block or
      a sentence;
    - an explanation of every new symbol, annotation, method and option in that example;
-   - a last line `Đọc kỹ hơn: [Product: Section title](url)`, to the exact section of the official docs.
-2. `## Cơ chế hoạt động`: a `<Uml>` diagram of what happens when the small example runs, with the same names.
-3. `## Giải thích code`: code of the level's exercises or project. Say first what it is for and what is new compared to
+   - a last line `Read more: [Product: Section title](url)`, to the exact section of the official docs.
+2. `## How it works`: a `<Uml>` diagram of what happens when the small example runs, with the same names.
+3. `## Code explained`: code of the level's exercises or project. Say first what it is for and what is new compared to
    the small example. Explain long code in reading order.
-4. `## Thực hành`: Fresher, Junior and language tracks start with `<Exercise title="Khởi động: ...">`, 5 to 10 minutes
+4. `## Practice`: Fresher, Junior and language tracks start with `<Exercise title="Warm-up: ...">`, 5 to 10 minutes
    on the small example. The main exercise follows, with its requirements unchanged.
 
 Beginners stopped at these gaps in the first drafts of the two model lessons, so look for them:
@@ -43,18 +44,18 @@ Beginners stopped at these gaps in the first drafts of the two model lessons, so
 - A warm-up that edits an example whose test then fails, without a word about it.
 - A new file whose name, folder, `package` line or import the reader has to guess, because the included region hides them.
 
-Keep the page within 1,200 visible words. Depth that a first reading can skip goes into `<Advanced title="...">`. Never
+Keep the page within 1,440 visible words, about 1,200 in Vietnamese. Depth that a first reading can skip goes into `<Advanced title="...">`. Never
 drop a correct fact or warning of the old lesson without a reason: shorten it, or move it into `<Advanced>`.
 
 ## Language
 
-- Vietnamese, short sentences, one idea in each. Speak to the reader as "bạn".
-- Technical terms stay in English everywhere, titles and headings too: authorization, background job, compensation,
-  eventual consistency. The first use gets one Vietnamese sentence that says what it means, not a translated name.
-  URLs and file names do not change.
+- Simple English for people who often learn it as a second language: short sentences, one idea in each, common words, no
+  idioms, no informal phrasal verbs. Speak to the reader as "you". Check what every "it", "this" and "which" points to.
+- Use the words of `i18n/glossary/en.md`, and its fixed titles and headings.
+- The first use of a technical term gets one sentence that says what it means. URLs and file names do not change.
 - No riddles: never leave a question, a surprising result or a "why" without its answer next to it. Questions belong in
   exercises, where a solution answers them.
-- No unexplained jump ("đương nhiên", "dễ thấy"), no emoji, no em dash as punctuation.
+- No unexplained jump ("obviously", "of course"), no emoji, no em dash as punctuation.
 
 ## Code
 
@@ -63,7 +64,7 @@ drop a correct fact or warning of the old lesson without a reason: shorten it, o
 - Small examples go to the exercise project of the level, in the café setting, next to the code of that lesson. They
   compile, have a test and pass the project's linter. Do not change the behaviour of existing sample code.
 - Strings, comments and test names in `projects/` are English, with the words of `i18n/glossary/en.md`. The lesson quotes them as
-  they are, and gives the meaning in Vietnamese once when a beginner may not understand it.
+  they are.
 - Run every example and copy its real output. Vitest hides console output from an agent: add
   `--reporter=default --silent=false`. Do the exercises as written, step by step, in a scratch copy: a step must
   not leave the reader with a project that does not compile unless the text says so.

@@ -1,0 +1,197 @@
+---
+title: "Bài 10: Testing ứng dụng NestJS"
+seoTitle: "Testing NestJS với Vitest và Testcontainers"
+description: "Integration test cho NestJS: thay provider bằng đồ giả, tự tạo PostgreSQL bằng Testcontainers, và dựng lại race condition cho chắc."
+icon: FlaskConical
+---
+
+Học xong bài này, bạn viết được integration test tự tạo database, biết thay gì bằng đồ giả, và dựng lại được hai request giành nhau một dòng.
+
+## Lý thuyết
+
+### Testcontainers
+
+Integration test ở [Fresher](/docs/nodejs/fresher/testing) cần bạn chạy `docker compose up -d --wait` trước. Quên thì test đỏ, và dữ liệu cũ còn sót có thể làm test lúc đạt lúc không. **Testcontainers** khởi động container ngay trong lúc chạy test và xóa nó khi xong.
+
+`Client` của gói `pg` là một kết nối tới PostgreSQL, thứ TypeORM dùng bên dưới: `connect` mở, `query` chạy SQL, `end` đóng.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/examples/first-container.test.ts#container</include>
+
+Test đạt, và không còn container nào sau đó.
+
+- `new PostgreSqlContainer(image).start()` chạy PostgreSQL trong Docker ở một cổng ngẫu nhiên còn trống. `getConnectionUri()` là địa chỉ để kết nối.
+- `await using`: ra khỏi khối code thì container tự được dừng.
+- `{ timeout: 60_000 }`: cho test 60 giây, vì lần đầu phải tải image.
+
+| Cách có database cho test | Ưu điểm | Nhược điểm |
+|---|---|---|
+| Database giả trong bộ nhớ | Nhanh | Thiếu exclusion constraint (constraint cấm hai khoảng giờ chồng nhau), lock chạy khác: test đạt mà chạy thật lỗi |
+| `docker compose` chạy sẵn | Database thật | Phải nhớ chạy, dữ liệu dùng chung |
+| Testcontainers | Database thật, sạch, tự động | Cần Docker |
+
+Đọc kỹ hơn: [Testcontainers for Node.js: PostgreSQL](https://node.testcontainers.org/modules/postgresql/#execute-a-query)
+
+### Thay provider
+
+Lời chào của quán phụ thuộc giờ hiện tại, nên test không biết trước kết quả:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/testing/greeter.ts#greeter</include>
+
+`getUTCHours()` là giờ UTC, cộng 7 là giờ Việt Nam. `% 24` đưa kết quả về từ 0 tới 23. `Greeter` nhận `Clock` qua constructor, nên test đưa vào một đồng hồ đứng yên:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/unit/examples/greeter.test.ts#override</include>
+
+- `Test.createTestingModule` tạo một module chỉ dùng trong test. `compile()` dựng nó.
+- `overrideProvider(Clock).useValue(...)`: ai cần `Clock` thì nhận object này.
+- `testingModule.get(Greeter)` lấy object Nest đã tạo.
+
+1 giờ UTC là 8 giờ ở Việt Nam, nên test đạt dù chạy lúc nào.
+
+Thay càng nhiều thì test càng xa thực tế. Chỉ thay thứ bạn không điều khiển được (giờ hiện tại, service của người khác) hoặc cố ý chậm (băm mật khẩu).
+
+Đọc kỹ hơn: [NestJS: Testing, End-to-end testing](https://docs.nestjs.com/fundamentals/testing)
+
+### Gửi request HTTP vào ứng dụng test
+
+`testingModule.get` gọi thẳng vào class, nên không chạy qua route. Muốn test cả route thì tạo ứng dụng từ module đó rồi gửi request bằng supertest, như ở [Fresher](/docs/nodejs/fresher/testing). `GreetingController` trả `{ text }` cho `GET /greeting`, với `text` lấy từ `Greeter`:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/unit/examples/greeting.test.ts#http</include>
+
+Test đạt: response là `{ "text": "Good morning" }` (chào buổi sáng). `createNestApplication()` tạo ứng dụng, `init()` khởi động nó mà không mở cổng, `getHttpServer()` là server để supertest gọi vào, `close()` dọn dẹp.
+
+Đọc kỹ hơn: [NestJS: Testing, End-to-end testing](https://docs.nestjs.com/fundamentals/testing)
+
+### Một container cho cả lượt chạy
+
+Mỗi file test tự mở container thì chậm. Vitest có **globalSetup**: một file chạy một lần trước mọi file test, ở tiến trình khác. Vì khác tiến trình, địa chỉ database được chuyển bằng hai hàm:
+
+```ts
+provide('serverUrl', container.getConnectionUri()); // trong globalSetup
+const url = inject('serverUrl'); // trong file test
+```
+
+Hàm mà globalSetup trả về chạy sau khi mọi test xong, là chỗ dừng container. File cấu hình khai nó bằng `globalSetup: 'đường/dẫn.ts'`.
+
+Đọc kỹ hơn: [Vitest: globalSetup](https://vitest.dev/config/globalsetup)
+
+### Sao chép database
+
+Nhiều file test chạy song song mà chung bảng thì xóa dữ liệu của nhau. PostgreSQL tạo được một database mới bằng cách sao chép một database có sẵn, gọi là **template**:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/template.sql#template</include>
+
+Câu `SELECT` cuối trả về `Iced black coffee` (đen đá): bản sao có cả bảng lẫn dữ liệu. `\c` là lệnh của `psql` để chuyển database. Lúc sao chép, không ai được đang kết nối tới database mẫu.
+
+Đọc kỹ hơn: [PostgreSQL 17: Template Databases](https://www.postgresql.org/docs/17/manage-ag-templatedbs.html)
+
+### Đợi đúng lúc request bị lock
+
+[Fresher](/docs/nodejs/fresher/testing) đã cho thấy `Promise.all` có thể đạt dù code thiếu lock. Muốn chắc chắn hai bên chồng lên nhau, hãy giữ lock, gửi bên thứ hai, đợi tới khi PostgreSQL cho biết nó **đang chờ**, rồi mới commit. Ở đây `first` và `second` là hai kết nối:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/examples/waiting.test.ts#waiting</include>
+
+- `pg_stat_activity` là view liệt kê mọi kết nối. `wait_event_type = 'Lock'` là đang chờ lock.
+- `late` chưa có `await`, nên câu lệnh đã gửi mà code chạy tiếp.
+- `expect.poll` gọi lại hàm cho tới khi giá trị đúng, thay vì `sleep` rồi hy vọng.
+- `rowCount` 0: sau khi chờ, người đến sau thấy ghế đã có chủ.
+
+Đọc kỹ hơn: [PostgreSQL 17: pg_stat_activity](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW) và [Vitest: expect.poll](https://vitest.dev/api/expect#poll)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Một lượt chạy test của dự án phòng khám" caption="Container chỉ khởi động một lần. Mỗi file test tạo ứng dụng riêng." code={`
+actor v "Vitest"
+participant tc "Testcontainers"
+db pg "PostgreSQL"
+control app "Ứng dụng Nest"
+v -> tc : globalSetup
+tc -> pg : chạy container ở cổng ngẫu nhiên
+pg --> tc : sẵn sàng
+tc --> v : địa chỉ database
+v -> app : tạo từ AppModule, thay 3 provider
+app -> pg : chạy migration
+pg --> app : xong
+v -> app : gửi request HTTP thật
+app --> v : response
+v -> tc : dừng container
+`} />
+
+## Giải thích code
+
+### Tạo database
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/support/start-postgres.ts</include>
+
+- `declare module` chỉ để TypeScript biết kiểu của `databaseUrl`.
+- Ghi rõ phiên bản image, cùng phiên bản với môi trường thật. Ghi `latest` thì hôm nay đạt, mai có thể đỏ dù code không đổi.
+- `TEST_DATABASE_URL` là lối đi cho máy không có Docker.
+
+### Thay provider
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/support/clinic.ts#replace</include>
+
+Test nhập đúng `AppModule` của ứng dụng thật. Guard, pipe, filter, migration đều là thật. `clock` và `gateway` là đồ giả để chỉnh giờ và ghi lại tin đã gửi. `PasswordHasher` chỉ bị giảm độ tốn kém, vì băm ở mức thật thì mỗi lần đăng nhập trong test đều chậm.
+
+### Dựng lại race condition
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/support/clinic.ts#request-during</include>
+
+Giống ví dụ ghế ngồi, nhưng bên thứ hai là một request HTTP. `write` chạy trong transaction chưa commit, `countWaiting` đếm kết nối đang chờ lock. Dùng nó cho mọi luật do database giữ:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#stale</include>
+
+Người khác vừa hủy lịch, nên yêu cầu chuyển lịch dựa trên bản cũ phải nhận `DATA_CONFLICT`.
+
+<Callout title="Phá code để thử test">
+Chúng tôi bỏ lần lượt 16 quy tắc của dự án mẫu, mỗi lần một dòng: index, `SKIP LOCKED`, điều kiện phiên bản, thứ tự guard... Lần nào cũng có test đỏ. Với code của bạn, hãy làm vậy trước khi tin bộ test.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Khởi động: đổi giờ của đồng hồ giả">
+Tải [bộ bài tập](/downloads/node-junior-exercises.zip), chạy `npm ci`. Trong `test/unit/examples/greeter.test.ts`, đổi giờ thành `2027-03-02T07:00:00Z` và đoán lời chào. Sửa test cho đúng rồi chạy:
+
+```bash
+npx vitest run test/unit/examples/greeter.test.ts
+```
+
+<Solution>
+7 giờ UTC là 14 giờ ở Việt Nam. 14 không nhỏ hơn 12, nên lời chào là `Good afternoon` (chào buổi chiều).
+</Solution>
+</Exercise>
+
+<Exercise title="Mỗi file test một database">
+Dự án mẫu chạy từng file một (`fileParallelism: false`), vì mọi file xóa chung các bảng. Hãy cho các file chạy song song mà không đụng nhau.
+
+- Chỉ dùng một container.
+- Mỗi file có một database riêng, đã có sẵn bảng.
+- Không chạy lại file SQL cho từng database.
+
+Bộ bài tập đã có lời giải và chạy song song sẵn. Để tự làm, đưa nó về trạng thái dùng chung một database:
+
+1. Trong `test/support/start-postgres.ts`, thay hai dòng `await execute(...)` bằng `await execute(serverUrl, await readFile('sql/schema.sql', 'utf8'));`.
+2. Trong `test/support/cafe.ts`, thay thân hàm `createDatabase` bằng `return inject('serverUrl');`.
+
+Giờ chạy `npm run test:integration`: `own-database.test.ts` đỏ, vì dòng ghi ở "database" thứ nhất xuất hiện cả ở thứ hai. Vài file khác cũng có thể đỏ, mỗi lượt một khác, vì chúng xóa và ghi chung bảng. Sửa hai file đó cho tới khi mọi test xanh.
+
+<Hint title="Gợi ý 1">PostgreSQL sao chép được cả một database: `CREATE DATABASE moi TEMPLATE mau`.</Hint>
+<Hint title="Gợi ý 2">Không ai được kết nối tới database mẫu trong lúc sao chép. `execute` đóng kết nối ngay sau khi chạy xong.</Hint>
+<Solution>
+Chuẩn bị database mẫu, một lần cho cả lượt chạy:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/support/start-postgres.ts</include>
+
+`databaseUrl` đổi tên database trong địa chỉ. Mỗi ứng dụng test sao chép một bản:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/support/cafe.ts#own-database</include>
+
+- `randomUUID` cho mỗi bản một tên không trùng.
+- Không cần xóa các database này. Container biến mất thì chúng mất theo.
+- Bên trong một file, các test vẫn chạy lần lượt và vẫn phải tự dọn bảng.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [NestJS: Testing](https://docs.nestjs.com/fundamentals/testing)
+- [Vitest: fileParallelism](https://vitest.dev/config/fileparallelism)

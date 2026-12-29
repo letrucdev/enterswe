@@ -1,25 +1,25 @@
 ---
-title: Module và class
-description: "Cấu trúc module của dự án bán vé sự kiện: năm module nghiệp vụ phụ thuộc một chiều, và message cho chiều ngược lại."
+title: Modules and classes
+description: "Module structure of the event ticket sales project: five business modules that depend in one direction, and messages for the other direction."
 icon: Boxes
 ---
 
-## Module
+## Modules
 
-<Uml kind="package" title="com.example.tickets" caption="Mũi tên là lời gọi trực tiếp. Module shared được mọi module dùng nên không vẽ mũi tên tới nó. Module config chỉ dùng shared." code={`
+<Uml kind="package" title="com.example.tickets" caption="An arrow is a direct call. Every module uses the shared module, so no arrows to it are drawn. The config module uses only shared." code={`
 dir TB
 package payment "payment"
-| cổng thanh toán, hoàn tiền
+| payment gateway, refunds
 package ticketing "ticketing"
-| phát vé
+| ticket issuing
 package ordering "ordering"
-| giữ chỗ, vòng đời đơn
+| holds, order life cycle
 package catalog "catalog"
-| sự kiện, loại vé, cache
+| events, ticket types, cache
 package messaging "messaging"
 | outbox, inbox, Kafka
 package inventory "inventory"
-| tồn vé
+| ticket inventory
 payment ..> ordering
 payment ..> messaging
 ticketing ..> messaging
@@ -29,9 +29,9 @@ ordering ..> inventory
 catalog ..> inventory
 `} />
 
-`payment` hỏi `ordering` xem đơn có trả được không. Còn `ordering` không biết `payment` tồn tại: kết quả thanh toán tới bằng message. `ticketing` không gọi ai cả, nó chỉ nghe.
+`payment` asks `ordering` whether an order can be paid. `ordering`, on the other hand, does not know that `payment` exists: payment results arrive as messages. `ticketing` calls nobody, it only listens.
 
-<Uml kind="component" title="Message giữa các module" caption="Key của mọi message là mã đơn, nên các message của một đơn luôn theo thứ tự." code={`
+<Uml kind="component" title="Messages between the modules" caption="The key of every message is the order id, so the messages of one order always stay in order." code={`
 dir TB
 component pay "payment"
 artifact tp "Topic payments"
@@ -49,22 +49,22 @@ to -> tick : OrderPaid
 to -> pay : OrderRefundDue
 `} />
 
-| Module | Cửa vào cho module khác | Không làm |
+| Module | Entry point for other modules | Does not |
 |---|---|---|
-| `inventory` | `Inventory` | Biết ai mua |
-| `catalog` | `Catalog.requireOffer` | Trừ tồn khi bán |
-| `ordering` | `PayableOrders.require` | Gọi cổng thanh toán |
-| `payment` | Không có | Đổi trạng thái đơn |
-| `ticketing` | Không có | Kiểm tra tiền |
-| `messaging` | `Outbox`, `Inbox`, `Topics` | Biết nội dung message |
+| `inventory` | `Inventory` | Know who buys |
+| `catalog` | `Catalog.requireOffer` | Take from the inventory on a sale |
+| `ordering` | `PayableOrders.require` | Call the payment gateway |
+| `payment` | None | Change the order status |
+| `ticketing` | None | Check the money |
+| `messaging` | `Outbox`, `Inbox`, `Topics` | Know the content of a message |
 
-Boundary này được kiểm tra ở mỗi lần build:
+These boundaries are checked on every build:
 
 <include cwd lang="java">projects/middle-ticket-api/src/test/java/com/example/tickets/ModuleStructureTest.java#verify</include>
 
-## Class của phần đặt vé
+## Classes for ordering tickets
 
-<Uml kind="class" title="Đặt vé" caption="TicketOrder trỏ tới sự kiện và loại vé bằng id, vì chúng thuộc module khác." code={`
+<Uml kind="class" title="Ordering tickets" caption="TicketOrder points to the event and the ticket type by id, because they belong to other modules." code={`
 dir TB
 class ctl "OrderController" <<boundary>>
 | + place(user, key, request)
@@ -100,4 +100,4 @@ job ..> inv
 res -> order
 `} />
 
-`Inventory` không phải entity. Tồn vé chỉ là một con số được cộng trừ, và một câu `UPDATE` diễn tả điều đó tốt hơn việc tải lên, sửa rồi lưu.
+`Inventory` is not an entity. The ticket inventory is only a number that goes up and down, and one `UPDATE` statement expresses that better than loading, changing and saving an object.

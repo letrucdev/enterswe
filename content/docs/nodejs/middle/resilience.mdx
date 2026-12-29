@@ -1,44 +1,44 @@
 ---
-title: "Bài 12: Resilience và rate limit"
-seoTitle: "Circuit breaker, timeout và rate limit trong NestJS"
-description: "Sống chung với service ngoài hay hỏng: timeout, circuit breaker, fallback, thử lại không trừ tiền hai lần, và rate limit bằng Redis."
+title: "Lesson 12: Resilience and rate limits"
+seoTitle: "Circuit breaker, timeout and rate limit in NestJS"
+description: "Live with an unreliable external service: timeouts, circuit breaker, fallback, retries that never charge twice, and rate limits with Redis."
 icon: ShieldCheck
 ---
 
-Service của nhà cung cấp treo, và cả API của bạn chậm theo. Học xong bài này, bạn biết khi nào nên thôi gọi một nơi đang hỏng, trả lời gì thay thế, và chặn người gọi bạn quá nhiều.
+The service of a supplier hangs, and your whole API becomes slow with it. After this lesson, you know when to stop calling a system that is failing, what to reply instead, and how to block people who call you too often.
 
-Các ví dụ nằm trong `src/examples/resilience` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, chạy `npm ci`, rồi `npx vitest run test/unit/resilience-examples.test.ts`. Bài này không cần Docker.
+The examples are in `src/examples/resilience` of the [exercise project](/downloads/node-middle-exercises.zip). In its root folder, run `npm ci`, then `npx vitest run test/unit/resilience-examples.test.ts`. This lesson does not need Docker.
 
-## Lý thuyết
+## Theory
 
-### Timeout và retry là chưa đủ
+### Timeouts and retries are not enough
 
-[Bài 8 Junior](/docs/nodejs/junior/external-services) có timeout và retry. Khi service ngoài hỏng **lâu**, mỗi request của bạn vẫn đợi hết timeout, và retry gửi gấp ba lần tải vào một nơi đang gục.
+[Junior lesson 8](/docs/nodejs/junior/external-services) has timeouts and retries. When an external service is down for **a long time**, each of your requests still waits for the whole timeout, and retries send three times the load to a system that is already failing.
 
-| Công cụ | Trả lời câu hỏi |
+| Tool | Question that it answers |
 |---|---|
-| Timeout | Đợi tối đa bao lâu? |
-| Retry | Lỗi này lần sau có hết không? |
-| Circuit breaker | Có nên gọi nữa không? |
-| Fallback | Không có câu trả lời thì làm gì? |
-| Rate limit | Một người được gọi bao nhiêu lần? |
+| Timeout | What is the longest you wait? |
+| Retry | Will this error be gone next time? |
+| Circuit breaker | Should you call at all? |
+| Fallback | What do you do when there is no answer? |
+| Rate limit | How many times may one person call? |
 
-Bốn cái đầu bảo vệ bạn khỏi **nơi bạn gọi**, cái cuối khỏi **người gọi bạn**.
+The first four protect you from **the systems that you call**, the last one from **the people who call you**.
 
 ### Circuit breaker
 
-**Circuit breaker** hoạt động như cầu dao điện: lỗi quá nhiều thì ngắt, không gọi nữa mà báo lỗi ngay. Quán hỏi nhà cung cấp xem còn hàng không, bằng `@nestjs/resilience`:
+A **circuit breaker** works like the one in an electrical panel: when there are too many errors, it opens: it stops the calls and reports an error at once. The cafe asks the supplier whether goods are in stock, with `@nestjs/resilience`:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/resilience/supplier.ts#supplier</include>
 
-- `create(tùy chọn, tên)` tạo một **policy**: bộ quy tắc bọc quanh lời gọi. `execute` chạy lời gọi trong bộ quy tắc đó. `ResilienceService` có sẵn khi module gốc import `ResilienceModule.forRoot({})`.
-- `minimumCalls: 3` và `failureRateThreshold: 50`: ngắt khi đã có ít nhất 3 lần gọi, và từ 50% số đó bị lỗi. Breaker chỉ nhìn 20 lần gọi gần nhất, đổi bằng `slidingWindow`.
-- `openDuration: '1s'`: ngắt trong một giây, rồi cho gọi thử.
-- `signal` là một `AbortSignal`. Hết 300 ms, policy báo hủy qua nó. Hãy truyền nó cho HTTP client: thiếu nó, request vẫn chạy và vẫn giữ kết nối.
+- `create(options, name)` creates a **policy**: a set of rules that wraps a call. `execute` runs the call inside those rules. `ResilienceService` is available when the root module imports `ResilienceModule.forRoot({})`.
+- `minimumCalls: 3` and `failureRateThreshold: 50`: open when there have been at least 3 calls and 50% or more of them failed. The breaker only looks at the last 20 calls, which you can change with `slidingWindow`.
+- `openDuration: '1s'`: stay open for one second, then allow a trial call.
+- `signal` is an `AbortSignal`. After 300 ms, the policy signals the cancellation through it. Pass it to the HTTP client: without it, the request keeps running and keeps holding its connection.
 
-Test gọi năm lần tới một nơi im lặng, nghỉ một giây, rồi gọi lần nữa khi nơi đó đã khỏe:
+The test calls a silent system five times, waits one second, then calls once more when that system is healthy again:
 
-```text title="Kết quả"
+```text title="Output"
 call 1: TIMEOUT, waited 300 ms
 call 2: TIMEOUT, waited 300 ms
 call 3: TIMEOUT, waited 300 ms
@@ -48,140 +48,140 @@ real calls: 3
 in stock
 ```
 
-Từ lần thứ tư, người dùng không phải đợi, và nơi đang gục không nhận thêm request nào. `TIMEOUT` và `CIRCUIT_OPEN` là `code` của lỗi.
+From the fourth call, the user does not have to wait, and the failing system receives no more requests. `TIMEOUT` and `CIRCUIT_OPEN` are the `code` of the error.
 
-Breaker chỉ đếm lời gọi đã kết thúc. Thiếu timeout thì lời gọi bị treo không bao giờ được đếm, nên hai thứ này luôn đi cùng nhau.
+The breaker only counts calls that have ended. Without a timeout, a call that hangs is never counted, so these two always go together.
 
-Đọc kỹ hơn: [NestJS Resilience: Use the same policies inside services](https://docs.nestjs.com/reliability/resilience#use-the-same-policies-inside-services) về `create` và `execute`, và [Fail fast with a circuit breaker](https://docs.nestjs.com/reliability/resilience#fail-fast-with-a-circuit-breaker)
+Read more: [NestJS Resilience: Use the same policies inside services](https://docs.nestjs.com/reliability/resilience#use-the-same-policies-inside-services) about `create` and `execute`, and [Fail fast with a circuit breaker](https://docs.nestjs.com/reliability/resilience#fail-fast-with-a-circuit-breaker)
 
 ### Fallback
 
-Có khi bạn trả lời được mà không cần service kia: khuyến mãi của hôm qua, hoặc danh sách rỗng. Câu trả lời thay thế đó gọi là **fallback**. Trang nhập hàng luôn hiện một chữ:
+Sometimes you can answer without the other service: yesterday's promotions, or an empty list. That replacement answer is called a **fallback**. The purchasing page always shows a text:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/resilience/stock-label.ts#label</include>
 
-Test gọi hai lần: nhà cung cấp trả lời, rồi mất mạng (`unknown`: chưa rõ).
+The test calls twice: first the supplier answers, then the network is down.
 
-```text title="Kết quả"
+```text title="Output"
 [ 'in stock', 'unknown' ]
 ```
 
-- `handler` trả về câu trả lời thay thế. Có circuit breaker thì nó chạy cho cả lỗi `CIRCUIT_OPEN`.
-- `handleIf` chọn lỗi nào thì dùng fallback. Mặc định là mọi lỗi **trừ** 4xx.
+- `handler` returns the replacement answer. With a circuit breaker, it also runs for a `CIRCUIT_OPEN` error.
+- `handleIf` chooses which errors use the fallback. The default is every error **except** 4xx.
 
-Chỉ dùng fallback khi câu trả lời cũ không gây hại. Đừng làm vậy với giá tiền: hiện giá cũ rồi thu giá mới là một lỗi thật.
+Use a fallback only when an old answer does no harm. Do not do this with prices: showing the old price and then charging the new one is a real error.
 
-Đọc kỹ hơn: [NestJS Resilience: Fail fast with a circuit breaker](https://docs.nestjs.com/reliability/resilience#fail-fast-with-a-circuit-breaker), đoạn về `@Fallback()`
+Read more: [NestJS Resilience: Fail fast with a circuit breaker](https://docs.nestjs.com/reliability/resilience#fail-fast-with-a-circuit-breaker), the part about `@Fallback()`
 
-### Rate limit và sliding window
+### Rate limits and the sliding window
 
-Mỗi người được gửi tối đa 10 lượt trong 10 giây. Cách dễ nhất là chia thời gian thành từng khung 10 giây và đếm trong mỗi khung, gọi là **fixed window**. **Sliding window** thì luôn nhìn lại 10 giây vừa qua:
+Each person may send at most 10 bids in 10 seconds. The easiest way is to divide time into blocks of 10 seconds and count in each block, which is called a **fixed window**. A **sliding window** always looks back at the last 10 seconds:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/resilience/windows.ts#sliding</include>
 
-`times` là lúc gửi của từng lượt, tính bằng mili giây. Hàm trả về số lượt được nhận. Hãy thử một người gửi 10 lượt ở giây 9,9 và 10 lượt ở giây 10,1:
+`times` holds the time at which each request was sent, in milliseconds. The function returns the number of requests that are accepted. Try a person who sends 10 requests at second 9.9 and 10 requests at second 10.1:
 
-```text title="Kết quả"
+```text title="Output"
 fixed window: 20, sliding window: 10
 ```
 
-Hai đợt cách nhau 0,2 giây nhưng rơi vào hai khung, nên fixed window cho qua cả 20. Hàm `fixedWindow` nằm trong cùng file.
+The two bursts are 0.2 seconds apart but fall into two different blocks, so the fixed window lets all 20 through. The `fixedWindow` function is in the same file.
 
-Đọc kỹ hơn: [Redis: Sliding window log](https://redis.io/tutorials/howtos/ratelimiting/#2-sliding-window-log), và [NestJS: Rate limiting](https://docs.nestjs.com/security/rate-limiting) về guard có sẵn
+Read more: [Redis: Sliding window log](https://redis.io/tutorials/howtos/ratelimiting/#2-sliding-window-log), and [NestJS: Rate limiting](https://docs.nestjs.com/security/rate-limiting) about the built-in guard
 
-## Cơ chế hoạt động
+## How it works
 
-Breaker có ba trạng thái. Diagram dùng các con số của cổng thanh toán trong [dự án Đấu giá](/docs/nodejs/middle/project):
+A breaker has three states. The diagram uses the numbers of the payment gateway in the [Auction project](/docs/nodejs/middle/project):
 
-<Uml kind="state" title="Circuit breaker của cổng thanh toán" caption="Khi mở, request của người dùng nhận 503 ngay, không đợi 3 giây." code={`
+<Uml kind="state" title="Circuit breaker of the payment gateway" caption="When it is open, the user's request gets a 503 at once, without waiting 3 seconds." code={`
 dir LR
 start s
 state closed "CLOSED"
-| gọi bình thường
+| calls normally
 state open "OPEN"
-| từ chối ngay
+| rejects at once
 state half "HALF_OPEN"
-| cho một lần gọi thử
+| allows one trial call
 s -> closed
-closed -> open : lỗi từ 50%, đủ 5 lần gọi
-open -> half : sau 10 giây
-half -> closed : thử được
-half -> open : thử lỗi
+closed -> open : 50% errors, at least 5 calls
+open -> half : after 10 seconds
+half -> closed : trial succeeds
+half -> open : trial fails
 `} />
 
-Trong ví dụ nhà cung cấp, lần gọi cuối chính là lần thử ở `HALF_OPEN`. Nó thành công, nên breaker về lại `CLOSED`.
+In the supplier example, the last call is the trial call in `HALF_OPEN`. It succeeds, so the breaker goes back to `CLOSED`.
 
-## Giải thích code
+## Code explained
 
-### Gọi cổng thanh toán
+### Calling the payment gateway
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-gateway.ts#policy</include>
 
-Tạo policy **một lần** trong constructor. Breaker đếm lỗi trong chính object này, nên tạo mới ở mỗi request thì nó không bao giờ mở. Mỗi server có breaker riêng: mười server thì mỗi nơi tự nhận ra, không cần Redis.
+Create the policy **once**, in the constructor. The breaker counts errors inside this object, so if you create a new one for each request, it never opens. Each server has its own breaker: with ten servers, each one finds out by itself, and Redis is not needed.
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-gateway.ts#call</include>
 
-- `answer.parse` kiểm tra câu trả lời bằng Zod, **bên trong** `execute`. Một cổng thanh toán trả 200 kèm trang bảo trì cũng là đang hỏng, nên breaker phải đếm nó.
-- Không có retry ở đây. Người dùng đang đợi, và họ có thể tự bấm lại.
-- `Idempotency-Key` làm cho việc bấm lại an toàn. Hết timeout không có nghĩa là bên kia chưa làm, và key này giúp họ nhận ra bản trùng.
+- `answer.parse` checks the reply with Zod, **inside** `execute`. A payment gateway that returns 200 with a maintenance page is also failing, so the breaker must count it.
+- There is no retry here. The user is waiting, and they can press the button again themselves.
+- `Idempotency-Key` makes pressing again safe. A timeout does not mean that the other side has not done the work, and this key lets it recognize the duplicate.
 
-### Thử lại việc hoàn tiền
+### Retrying a refund
 
-Hoàn tiền thì không có ai ngồi đợi, và nhất định phải xong. Nên nó được thử lại nhiều lần, cách nhau từ 1 phút tới 2 giờ, bằng job của [bài 9](/docs/nodejs/middle/bullmq):
+Nobody sits and waits for a refund, and it must be completed. So it is retried many times, with 1 minute to 2 hours between attempts, with a job from [lesson 9](/docs/nodejs/middle/bullmq):
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/refunds.ts#wake</include>
 
-1. Ba câu `if` đầu: việc đã xong thì dừng, chưa tới giờ thì trả về giờ quay lại, hết lượt thử thì đánh dấu `FAILED`.
-2. Câu `UPDATE` nhận việc chạy **trước** khi gọi. Điều kiện có số lần thử đã đọc, nên hai server cùng tới thì một bên có `affected` bằng 0 và dừng lại.
-3. `send` gọi cổng thanh toán. Server tắt sau khi gọi thì lần sau gọi lại với cùng key `refund-...`, và cổng thanh toán không hoàn hai lần.
+1. The first three `if` statements: stop if the work is already done, return the time to come back if it is too early, and mark it `FAILED` if there are no attempts left.
+2. The `UPDATE` statement that claims the work runs **before** the call. Its condition includes the number of attempts that was read, so when two servers arrive together, one of them gets an `affected` of 0 and stops.
+3. `send` calls the payment gateway. If the server stops after the call, the next run calls again with the same key `refund-...`, and the payment gateway does not refund twice.
 
-### Rate limit chung cho mọi server
+### One rate limit for all servers
 
-Mỗi người gửi tối đa 10 lượt trả giá trong 10 giây, tính chung mọi server, nên phải đếm trong Redis. Đếm rồi mới ghi là hai bước, và hai server có thể chen nhau. Redis chạy một script viết bằng Lua như **một bước**:
+Each person sends at most 10 bids in 10 seconds, counted over all servers, so the count has to be in Redis. Counting and then writing are two steps, and two servers can do them at the same time. Redis runs a script written in Lua as **one step**:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/bidding/bid-throttler.ts#script</include>
 
-Đây là `slidingWindow` ở trên, lưu trong một **sorted set**: tập hợp mà mỗi phần tử có một điểm số, ở đây là giờ gửi.
+This is the `slidingWindow` above, stored in a **sorted set**: a set in which each element has a score, here the time of sending.
 
-| Lệnh | Tương ứng trong ví dụ |
+| Command | Counterpart in the example |
 |---|---|
-| `ZREMRANGEBYSCORE` | Bỏ các lượt đã quá 10 giây |
+| `ZREMRANGEBYSCORE` | Drops the requests that are older than 10 seconds |
 | `ZCARD` | `recent.length` |
 | `ZADD` | `taken.push(time)` |
-| `PEXPIRE` | Tự xóa khi người đó không gửi nữa |
+| `PEXPIRE` | Deletes itself when that person stops sending |
 
-- Đếm theo mã người dùng, không theo địa chỉ IP. Cả một văn phòng có thể chung một IP.
-- Redis ngừng thì mỗi server tự đếm trong bộ nhớ. Giới hạn lỏng hơn, nhưng vẫn hơn là từ chối mọi lượt.
+- The count is by user id, not by IP address. A whole office can share one IP address.
+- When Redis is down, each server counts in its own memory. The limit is looser, but that is still better than rejecting every bid.
 
-Đọc kỹ hơn: [Redis: Scripting with Lua](https://redis.io/docs/latest/develop/programmability/eval-intro/)
+Read more: [Redis: Scripting with Lua](https://redis.io/docs/latest/develop/programmability/eval-intro/)
 
-## Thực hành
+## Practice
 
-<Exercise title="Khuyến mãi hôm nay">
-Trang menu gọi service khuyến mãi của công ty: `GET /promos/today`. Service đó hay treo. Viết `PromoClient.today()`:
+<Exercise title="Today's promotions">
+The menu page calls the company's promotion service: `GET /promos/today`. That service often hangs. Write `PromoClient.today()`:
 
-- Không bao giờ ném lỗi, và không làm trang menu chậm thêm quá 300 ms.
-- Khi service hỏng, trả về danh sách lấy được gần nhất. Chưa từng có thì trả về danh sách rỗng.
-- Sau 5 lần hỏng liên tiếp thì thôi gọi trong 5 giây.
-- Câu trả lời sai định dạng, hay lỗi 404, cũng là hỏng.
+- It never throws an error, and does not make the menu page more than 300 ms slower.
+- When the service fails, it returns the list that was fetched most recently. If there has never been one, it returns an empty list.
+- After 5 failures in a row, it stops calling for 5 seconds.
+- A reply in the wrong format, or a 404 error, also counts as a failure.
 
-Trong `src/promo/promo.client.ts` của bộ bài tập, giữ schema `Promos` và các tham số của constructor, xóa phần thân của constructor và của `today`, rồi viết lại. Kiểm tra bằng:
+In `src/promo/promo.client.ts` of the exercise project, keep the `Promos` schema and the constructor parameters, delete the bodies of the constructor and of `today`, then write them again. Check your work with:
 
 ```bash
 npx vitest run test/unit/promo.client.test.ts
 ```
 
-<Hint title="Gợi ý 1">Bắt đầu từ `Supplier`: tạo policy trong constructor, gọi `http.get` trong `execute`, và thêm `fallback`. Danh sách gần nhất nằm trong một field.</Hint>
-<Hint title="Gợi ý 2">Mặc định, fallback không áp dụng cho lỗi 4xx. Ở đây thì 404 cũng không được làm hỏng trang menu, nên cần `handleIf`. Breaker cũng bỏ qua lỗi 4xx khi đếm, và `recordIf: () => true` làm nó đếm mọi lỗi.</Hint>
-<Hint title="Gợi ý 3">"5 lần liên tiếp" nghĩa là cả 5 lần gần nhất đều hỏng. Đặt số lần breaker nhìn lại bằng `slidingWindow: { type: 'count', size: ... }` trong `circuitBreaker`, cùng với `minimumCalls` và `failureRateThreshold`.</Hint>
+<Hint title="Hint 1">Start from `Supplier`: create the policy in the constructor, call `http.get` inside `execute`, and add `fallback`. The most recent list is kept in a field.</Hint>
+<Hint title="Hint 2">By default, the fallback does not apply to 4xx errors. Here a 404 must not break the menu page either, so you need `handleIf`. The breaker also ignores 4xx errors when it counts, and `recordIf: () => true` makes it count every error.</Hint>
+<Hint title="Hint 3">"5 times in a row" means that all of the last 5 calls failed. Set the number of calls that the breaker looks back at with `slidingWindow: { type: 'count', size: ... }` inside `circuitBreaker`, together with `minimumCalls` and `failureRateThreshold`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/promo/promo.client.ts</include>
 
 <include cwd lang="ts">projects/node-middle-exercises/test/unit/promo.client.test.ts</include>
 
-- Test chạy một server HTTP thật và cho nó im lặng. Giả lập `HttpClient` thì không thử được timeout.
-- Fallback này hợp lệ vì khuyến mãi là phần thêm. Không có nó, menu vẫn dùng được.
-- `slidingWindow` có `size: 5` và ngưỡng 100% nghĩa là: cả 5 lần gần nhất đều hỏng. Nếu để mặc định 20 lần và ngưỡng 50%, chúng tôi đã thử: sau 20 lần tốt thì phải hỏng 10 lần mới ngắt.
-- `recordIf: () => true` đếm cả lỗi 4xx. Mặc định breaker bỏ qua chúng, vì 4xx thường là lỗi của người gọi. Ở đây địa chỉ luôn cố định, nên 404 nghĩa là service kia có vấn đề.
+- The test runs a real HTTP server and makes it stay silent. If you mock `HttpClient`, you cannot test the timeout.
+- This fallback is acceptable because promotions are an extra. Without them, the menu is still usable.
+- `slidingWindow` with `size: 5` and a threshold of 100% means that all of the last 5 calls failed. We tried the default of 20 calls with a threshold of 50%: after 20 good calls, it took 10 failures before the breaker opened.
+- `recordIf: () => true` counts 4xx errors too. By default, the breaker ignores them, because a 4xx is usually the fault of the caller. Here the address is always fixed, so a 404 means that the other service has a problem.
 </Solution>
 </Exercise>

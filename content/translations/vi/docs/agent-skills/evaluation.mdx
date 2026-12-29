@@ -1,0 +1,94 @@
+---
+title: "Bài 5: Đo skill"
+seoTitle: "Đánh giá Agent Skills: đo có và không có skill"
+description: "Cách đánh giá Agent Skills: viết việc thử, chạy có và không có skill, chấm bằng khẳng định kiểm được, và sửa theo kết quả."
+icon: Gauge
+---
+
+Skill đọc thấy hay không có nghĩa là nó giúp ích. Agent có thể đã làm đúng từ trước, và skill chỉ tốn thêm context. Cách biết duy nhất là chạy cùng một việc **có và không có** skill.
+
+## Viết việc thử
+
+Bắt đầu với hai hoặc ba việc thật, trong đó có một việc mà skill **không nên** can thiệp nhiều. Mỗi việc có vài khẳng định kiểm được bằng mắt hoặc bằng code:
+
+<include cwd lang="json">projects/agent-skills-migration/add-migration/evals/evals.json</include>
+
+Ba việc trong file là: thêm index cho phiếu quá hạn, thêm ràng buộc cho tên tác giả và thêm cột `note`. Mỗi việc có `prompt` (câu yêu cầu), `expected_output` (kết quả mong đợi) và `assertions` (các khẳng định để chấm).
+
+"SQL viết tốt" không phải khẳng định, vì hai người chấm sẽ khác nhau. "VALIDATE CONSTRAINT is in another file" (nằm ở một file khác) thì ai chấm cũng ra một kết quả.
+
+## Chạy
+
+<Uml kind="activity" title="Một vòng đo" caption="Mỗi lượt chạy ở một bản sao sạch và một phiên mới. Lượt không có skill là mốc so sánh." code={`
+dir TB
+start s
+action copy "Tạo hai bản sao sạch"
+action with "Chạy có skill"
+action without "Chạy không có skill"
+action grade "Chấm từng khẳng định"
+decision diff "Có khác biệt?"
+action keep "Giữ phần tạo ra khác biệt"
+action cut "Cắt hoặc đổi nội dung"
+end e
+s -> copy
+copy -> with
+copy -> without
+with -> grade
+without -> grade
+grade -> diff
+diff -> keep : có
+diff -> cut : không
+keep -> e
+cut -> copy
+`} />
+
+Giữ mọi thứ khác giống nhau: cùng model, cùng quyền, cùng câu yêu cầu. Skill cá nhân của bạn cũng ảnh hưởng tới kết quả. Khi đo, chúng tôi chạy Claude Code với `--setting-sources project`, và danh sách skill của phiên không còn skill cá nhân nào.
+
+## Chuyện xảy ra với add-migration
+
+**Bản đầu** dạy cách tạo index với `CONCURRENTLY` và cách thêm ràng buộc hai bước. Câu yêu cầu có ghi "bảng có 30 triệu dòng".
+
+Agent không có skill cũng làm đúng 11 trên 12 khẳng định, kể cả cái bẫy cấu hình Flyway. Xem lại khẳng định bị trượt thì lỗi là của chúng tôi: nó đòi một câu lệnh mỗi file, trong khi cách agent viết cũng hợp lệ. Skill dài, đúng, và gần như vô ích với model này.
+
+**Bản hai** đổi trọng tâm. Điều agent không thể biết là **bảng nào lớn**. Bảng số dòng chuyển lên đầu `SKILL.md`, phần model đã biết được rút ngắn, và câu yêu cầu không còn nhắc tới kích thước, giống lời người dùng thật hơn.
+
+Kết quả của bản hai, hai lượt trên Sonnet, mỗi ô là số khẳng định đạt. Lúc đo, câu yêu cầu và khẳng định còn viết bằng tiếng Việt, bản tiếng Anh có cùng nghĩa nhưng chưa được đo lại:
+
+| Việc | Có skill | Không có skill |
+|---|---|---|
+| Index cho `loan` | 8/8 | 8/8 |
+| Ràng buộc cho `book` | 8/8 | 4/8 |
+| Thêm cột `note` | 8/8 | 8/8 |
+
+Khác biệt nằm trọn ở một việc. Không có skill, agent thêm ràng buộc vào `book` bằng một câu lệnh thường, tức là khóa bảng 5 triệu dòng trong lúc quét. Cả hai lượt đều vậy, vì không có gì trong code cho nó biết bảng đó lớn.
+
+## Đọc con số cho đúng
+
+- **Hai lượt là ít.** Đủ để thấy khác biệt lớn và lặp lại, không đủ để nói "tốt hơn 17%".
+- **Khẳng định đạt ở cả hai bên** không nói gì về skill. Giữ một ít để phát hiện skill làm hỏng thứ đang tốt, như việc thêm cột ở trên.
+- **Model đổi thì đo lại.** Model mới có thể đã biết phần bạn đang dạy, và lúc đó nên cắt bớt.
+- **Tính cả cái giá.** So thời gian và số token giữa hai bên.
+
+## Đọc cả quá trình
+
+Điểm số nói có hỏng không, còn nhật ký phiên nói vì sao. Tìm ba thứ:
+
+- Bước nào trong skill bị bỏ qua?
+- File phụ nào được đọc mà không cần? Bản đầu làm agent đọc `large-tables.md` cả khi chỉ thêm một cột. Sau khi viết rõ điều kiện, nó không đọc nữa.
+- Agent có tự viết lại cùng một đoạn script ở mỗi lượt không? Nếu có thì đưa script đó vào skill.
+
+<Exercise title="Kết luận gì từ bảng này?">
+Một skill viết test được đo trên ba việc, mỗi bên một lượt. Có skill: 9/9. Không có skill: 8/9. Tác giả viết "skill giúp tăng chất lượng 12%". Bạn góp ý thế nào?
+
+<Solution>
+
+- Một lượt mỗi bên thì khác một khẳng định có thể là ngẫu nhiên. Chạy lại vài lượt, xem có lặp lại ở đúng khẳng định đó không.
+- Xem khẳng định bị trượt là gì. Có thể nó đòi một quy ước chứ không phải một lỗi.
+- 8/9 khi không có skill nghĩa là việc thử quá dễ. Tìm việc mà agent đang làm sai thật.
+- Không quy ra phần trăm với chín khẳng định.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Agent Skills: evaluating skills](https://agentskills.io/skill-creation/evaluating-skills)

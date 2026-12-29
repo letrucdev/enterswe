@@ -1,70 +1,70 @@
 ---
 title: Contract
-description: "Contract của nền tảng giao hàng: REST cho bên ngoài, gRPC và message cho bên trong, và mã lỗi."
+description: "Contract of the delivery platform: REST for the outside, gRPC and messages for the inside, and the error codes."
 icon: Plug
 ---
 
-## REST, qua gateway
+## REST, through the gateway
 
-Đường dẫn bắt đầu bằng `/api/v1`. Client không biết service nào trả lời.
+Paths start with `/api/v1`. The client does not know which service answers.
 
-| Method | Đường dẫn | Ai | Service |
+| Method | Path | Who can call it | Service |
 |---|---|---|---|
-| POST | `/deliveries` | Khách, có `Idempotency-Key` | order |
-| GET | `/deliveries`, `/deliveries/{id}` | Chủ đơn | order |
-| POST | `/deliveries/{id}/cancel` | Chủ đơn | order |
-| GET | `/wallet` | Khách | order |
-| GET | `/tracking/{code}` | Ai có mã | tracking |
-| PUT, DELETE | `/couriers/me/shift` | Tài xế | dispatch |
-| PUT | `/couriers/me/location` | Tài xế | dispatch |
-| GET | `/couriers/me/job` | Tài xế | dispatch |
-| POST | `/couriers/me/jobs/{id}/pick-up`, `.../deliver` | Tài xế | dispatch |
+| POST | `/deliveries` | Customer, with `Idempotency-Key` | order |
+| GET | `/deliveries`, `/deliveries/{id}` | Owner of the delivery | order |
+| POST | `/deliveries/{id}/cancel` | Owner of the delivery | order |
+| GET | `/wallet` | Customer | order |
+| GET | `/tracking/{code}` | Anyone with the code | tracking |
+| PUT, DELETE | `/couriers/me/shift` | Courier | dispatch |
+| PUT | `/couriers/me/location` | Courier | dispatch |
+| GET | `/couriers/me/job` | Courier | dispatch |
+| POST | `/couriers/me/jobs/{id}/pick-up`, `.../deliver` | Courier | dispatch |
 
-Đường dẫn này giống hệt ứng dụng cũ. Đó là điều kiện để đổi service phía sau mà không phải sửa client.
+These paths are exactly the same as in the old application. That is the condition for changing the services behind them without changing the client.
 
-## Chỉ trong mạng nội bộ
+## Only inside the internal network
 
-Gateway không có đường tới các API này. Chúng cần role `OPERATOR`.
+The gateway has no route to these APIs. They require the role `OPERATOR`.
 
-| Method | Đường dẫn | Việc |
+| Method | Path | What it does |
 |---|---|---|
-| POST | `/wallets/{customerId}/top-ups` | Nạp ví. Cần `Idempotency-Key`, key tính riêng cho từng khách |
-| POST | `/operations/deliveries/replay?after=0` | Gửi lại trạng thái đơn, từng lô |
-| POST | `/operations/dispatch-handover` | Bàn giao, chỉ có trong lúc chuyển đổi |
+| POST | `/wallets/{customerId}/top-ups` | Top up a wallet. Requires `Idempotency-Key`, and a key counts only for that customer |
+| POST | `/operations/deliveries/replay?after=0` | Send delivery states again, batch by batch |
+| POST | `/operations/dispatch-handover` | Hand over dispatching, exists only during the migration |
 
 ## gRPC
 
 <include cwd lang="proto">projects/senior-delivery-platform/dispatch-api/src/main/proto/courier_locations.proto</include>
 
-Cần token của service với scope `couriers.read`. Token của người dùng nhận `PERMISSION_DENIED`.
+It requires a service token with the scope `couriers.read`. A user's token gets `PERMISSION_DENIED`.
 
-## Message
+## Messages
 
-Mỗi message có header chứa loại, mã message và trace. Key là mã đơn, nên message của một đơn giữ đúng thứ tự.
+Each message has headers with the type, the message id and the trace. The key is the delivery id, so the messages of one delivery stay in the right order.
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/message/DeliveryChanged.java</include>
 
-Bên nhận dựa vào `version`: nhỏ hơn hoặc bằng cái đang có thì bỏ qua. Vì message mang **toàn bộ** trạng thái, bỏ lỡ một message cũng không sao nếu message sau tới.
+The consumer relies on `version`: if it is smaller than or equal to the one the consumer already has, the message is ignored. Because a message carries the **whole** state, missing one message does not matter if a later message arrives.
 
-Điều mỗi bên nhận cần nằm trong thư mục `pacts`. Đổi message mà thiếu thứ họ cần thì build của bên gửi thất bại.
+What each consumer needs is in the `pacts` folder. If a message is changed and no longer has what they need, the build of the provider fails.
 
-## Mã lỗi
+## Error codes
 
-| Mã | HTTP | Khi nào |
+| Code | HTTP | When |
 |---|---|---|
-| `VALIDATION_FAILED` | 400 | Thiếu trường, sai kiểu |
-| `INSUFFICIENT_BALANCE` | 409 | Ví không đủ |
-| `KEY_REUSED` | 409 | Nạp ví với key đã dùng cho một số tiền khác |
-| `ZONE_NOT_SERVED` | 409 | Khu vực không có trong bảng phí |
-| `DELIVERY_CLOSED` | 409 | Đã lấy hàng, đã giao, hoặc hết hạn |
-| `NO_SUCH_JOB` | 409 | Tài xế không còn giữ đơn này |
-| `JOB_IN_PROGRESS` | 409 | Nghỉ khi đang giữ đơn |
-| `DELIVERY_NOT_FOUND`, `TRACKING_NOT_FOUND` | 404 | Không có, hoặc là đơn của người khác |
+| `VALIDATION_FAILED` | 400 | A field is missing or has the wrong type |
+| `INSUFFICIENT_BALANCE` | 409 | Not enough money in the wallet |
+| `KEY_REUSED` | 409 | A top-up with a key that was already used for a different amount |
+| `ZONE_NOT_SERVED` | 409 | The zone is not in the fee table |
+| `DELIVERY_CLOSED` | 409 | Already picked up, delivered, or expired |
+| `NO_SUCH_JOB` | 409 | The courier no longer holds this delivery |
+| `JOB_IN_PROGRESS` | 409 | Ending the shift while holding a delivery |
+| `DELIVERY_NOT_FOUND`, `TRACKING_NOT_FOUND` | 404 | It does not exist, or it is the delivery of another person |
 
-Gateway trả 502 khi không kết nối được, 504 khi service trả lời quá lâu, cùng một mẫu lỗi.
+The gateway returns 502 when it cannot connect and 504 when a service takes too long to answer, in the same error format.
 
 ## OpenAPI
 
-File này mô tả các API REST đi qua gateway bằng tiếng Anh, cùng nội dung với bảng ở đầu trang.
+This file describes in English the REST APIs that go through the gateway, with the same content as the table at the top of the page.
 
 <include cwd lang="yaml">projects/senior-delivery-platform/specs/001-split-monolith/openapi.yaml</include>

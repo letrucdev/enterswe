@@ -1,0 +1,198 @@
+---
+title: "Bài 9: Resilience"
+seoTitle: Circuit breaker, retry và fallback trong Spring Boot
+description: "Circuit breaker, retry và fallback: khi một service bên ngoài chậm hoặc hỏng, hệ thống Spring Boot của bạn vẫn đứng."
+icon: ShieldCheck
+---
+
+Học xong bài này, bạn giữ được ứng dụng của mình đứng vững khi một service bên ngoài chậm hoặc hỏng, và khi có người gọi quá nhiều.
+
+## Lý thuyết
+
+**Resilience** là khả năng tiếp tục phục vụ khi một phần của hệ thống hỏng. Bài này có bốn công cụ, mỗi công cụ chặn một chuyện:
+
+| Công cụ | Chặn được gì |
+|---|---|
+| Timeout | Đợi mãi một service bị treo |
+| Retry có backoff | Lỗi thoáng qua |
+| Circuit breaker | Tiếp tục gọi một service đang hỏng |
+| Rate limit | Một người gọi quá nhiều làm người khác bị ảnh hưởng |
+
+### Timeout
+
+**Timeout** là thời gian tối đa bạn chịu đợi. Bạn đã đặt nó ở [level Junior](/docs/spring-boot/junior/external-services). Bộ bài tập này đợi tối đa 1 giây để kết nối và 2 giây để nhận dữ liệu:
+
+```yaml title="application.yml, bên dưới spring.http.clients"
+connect-timeout: 1s
+read-timeout: 2s
+```
+
+Retry và circuit breaker đều cần timeout: không có nó, một lời gọi bị treo không bao giờ thành lỗi để thử lại hay để đếm.
+
+Đọc kỹ hơn: [Spring Boot: Applying Global Configuration to All HTTP Clients](https://docs.spring.io/spring-boot/reference/io/rest-client.html#io.rest-client.global-configuration)
+
+### Retry có backoff và jitter
+
+Mạng chập chờn một giây rồi hết, nên gọi lại là được, gọi là **retry**. Nhưng gọi lại ngay thì dễ gặp đúng lỗi cũ, và làm service đang mệt càng thêm mệt. Vì vậy cần:
+
+- **Backoff**: nghỉ giữa các lần thử, lần sau lâu hơn lần trước.
+- **Jitter**: thêm một phần ngẫu nhiên vào khoảng nghỉ. Không có nó thì nghìn client cùng lỗi một lúc sẽ cùng thử lại vào đúng một lúc.
+
+Ví dụ này luôn lỗi ở ba lần đầu:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/steady/MilkOrder.java#retry</include>
+
+```text title="Kết quả"
+Attempt 1 after 21 ms
+Attempt 2 after 246 ms
+Attempt 3 after 565 ms
+Attempt 4 after 1310 ms
+Milk ordered
+```
+
+- `includes`: chỉ thử lại với lỗi này, tức là không kết nối được, hoặc đợi câu trả lời quá lâu.
+- `maxRetries = 3`: tối đa ba lần **thêm**, tổng cộng bốn lần gọi.
+- `delay = 200`, `multiplier = 2`: nghỉ khoảng 200, 400, rồi 800 ms.
+- `jitter = 50`: phần ngẫu nhiên, cũng nhân đôi mỗi lần. Vì vậy con số của bạn sẽ khác.
+- Class có `@EnableResilientMethods`, đã gặp ở level Junior. Thiếu nó thì `@Retryable` bị bỏ qua.
+
+Hai điều phải nhớ:
+
+- Chỉ thử lại việc **idempotent**, tức làm hai lần cũng như một lần. Service có thể đã làm xong, chỉ câu trả lời bị mất.
+- Chỉ thử lại ở **một** tầng. Ba tầng, mỗi tầng gọi ba lần thì service cuối nhận 3 x 3 x 3 = 27 request.
+
+Đọc kỹ hơn: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable) về cách viết, [Google SRE: Retries](https://sre.google/sre-book/addressing-cascading-failures/#retires) về việc thử lại ở nhiều tầng
+
+### Circuit breaker
+
+Vì sao cần thêm công cụ khi đã có timeout? Với timeout 2 giây và 100 request mỗi giây, lúc nào cũng có 200 request đang đợi một service đã chết. Chúng giữ bộ nhớ, kết nối và cả người dùng.
+
+**Circuit breaker** giống cầu dao điện: đếm lỗi, và khi lỗi quá nhiều thì ngắt. Đang ngắt thì lời gọi bị từ chối ngay, không đợi gì cả. Khóa học dùng thư viện Resilience4j:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/steady/BreakerBySteps.java#steps</include>
+
+```text title="Kết quả"
+1: supplier error, CLOSED
+2: supplier error, CLOSED
+3: supplier error, CLOSED
+4: supplier error, OPEN
+5: blocked, OPEN
+6: blocked, OPEN
+```
+
+- `executeSupplier` chạy lời gọi của bạn và đếm kết quả. Mặc định, exception nào cũng tính là lỗi.
+- `slidingWindowSize(4)`: chỉ xét 4 lời gọi gần nhất.
+- `failureRateThreshold(50)`: từ 50% lỗi trở lên thì ngắt.
+- `minimumNumberOfCalls(4)`: chưa đủ 4 lời gọi thì chưa ngắt. Nhờ vậy một lỗi duy nhất lúc vắng khách không làm cầu dao mở.
+- `CallNotPermittedException`: lời gọi bị từ chối (`blocked`). Ở lần 5 và 6, `askSupplier` không hề chạy.
+
+Tên trạng thái lấy từ mạch điện: `CLOSED` (đóng) là mạch kín, lời gọi đi qua bình thường. `OPEN` (mở) là mạch bị ngắt.
+
+Đọc kỹ hơn: [Resilience4j: Failure rate and slow call rate thresholds](https://resilience4j.readme.io/docs/circuitbreaker#failure-rate-and-slow-call-rate-thresholds)
+
+### Rate limit
+
+Ba công cụ trên bảo vệ bạn khi gọi ra ngoài. **Rate limit** bảo vệ chiều ngược lại: giới hạn số request mỗi người được gửi tới bạn trong một khoảng thời gian.
+
+Muốn giới hạn thì phải đếm. Đếm trong bộ nhớ thì mỗi server có một con số riêng, nên hãy đếm trong Redis. Ví dụ đếm số lần một thành viên uống thử miễn phí:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/steady/TastingCounter.java#count</include>
+
+- `StringRedisTemplate` gửi lệnh tới Redis, `opsForValue()` là nhóm lệnh cho giá trị đơn.
+- `setIfAbsent`: key chưa có thì tạo với giá trị 0 và hạn dùng 10 phút, có rồi thì không làm gì.
+- `increment`: cộng 1 rồi trả về số mới, bằng lệnh `INCR`. Redis làm trọn việc này trong một bước, nên hai server cùng gọi không bị đếm sót.
+
+Hai object dưới đây đóng vai hai server:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/steady/TastingCounterIT.java#servers</include>
+
+Hạn dùng được đặt ngay trong lệnh tạo key. Nếu tạo trước rồi đặt hạn bằng lệnh thứ hai, ứng dụng tắt ở giữa sẽ để lại một bộ đếm sống mãi.
+
+Đọc kỹ hơn: [Redis: Pattern: rate limiter](https://redis.io/docs/latest/commands/incr/#pattern-rate-limiter)
+
+<Advanced title="Kẽ hở còn lại của TastingCounter">
+Key hết hạn đúng giữa hai lệnh thì `increment` tạo lại nó mà không có hạn dùng. Bài thực hành tránh được: key chứa số thứ tự của phút và sống hai phút, nên không hết hạn khi còn đang được đếm.
+</Advanced>
+
+## Cơ chế hoạt động
+
+Mở mãi thì không bao giờ gọi lại được, nên circuit breaker có trạng thái thứ ba. Sau một thời gian, nó chuyển sang **nửa mở** (`HALF_OPEN`) và cho vài lời gọi đi thử. Các con số trong hình là của `BeanPrices` ở phần sau:
+
+<Uml kind="state" title="Circuit breaker" caption="Khi mở, lời gọi bị từ chối ngay, không đợi timeout. Service kia có thời gian hồi phục." code={`
+dir LR
+start s
+state c "Đóng"
+| gọi bình thường
+state o "Mở"
+| từ chối ngay
+state h "Nửa mở"
+| cho qua 2 lời gọi
+s -> c
+c -> o : 50% lỗi
+o -> h : sau 5 giây
+h -> c : gọi được
+h -> o : vẫn lỗi
+`} />
+
+Đọc kỹ hơn: [Resilience4j: CircuitBreaker](https://resilience4j.readme.io/docs/circuitbreaker#introduction)
+
+## Giải thích code
+
+### Hỏi giá hạt, có giá cũ để thay
+
+`BeanPrices` hỏi giá một loại hạt từ nhà cung cấp. Điểm mới so với ví dụ nhỏ là thời gian mở, số lời gọi thử, và **fallback**, tức câu trả lời thay thế:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/supplier/BeanPrices.java#breaker</include>
+
+- `waitDurationInOpenState` và `permittedNumberOfCallsInHalfOpenState`: mở 5 giây, rồi cho 2 lời gọi đi thử.
+- Gọi được thì cất giá vào `lastKnown`. Phần `catch` trả về giá đã cất, cho cả hai trường hợp: gọi lỗi, hoặc bị cầu dao chặn.
+- Giá cũ vẫn có ích để hiển thị. Nơi không có gì để thay, như thu tiền, thì hãy báo lỗi rõ ràng, đừng bịa ra câu trả lời.
+
+Test gọi 20 lần, nhưng nhà cung cấp giả chỉ chấp nhận 5 request: một thành công và bốn lỗi. Lời gọi thứ sáu mà lọt ra ngoài thì test đỏ.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/supplier/BeanPricesTest.java#open</include>
+
+Resilience4j có thêm bản dùng annotation. Gọi thẳng như trên thì test không cần Spring.
+
+### Dùng chung với retry
+
+Khi dùng cả hai, đặt circuit breaker **bên trong** retry: mỗi lần thử đều được đếm. Đừng ghi `CallNotPermittedException` vào `includes` của retry: cầu dao đã mở thì phải dừng thử.
+
+<Advanced title="Circuit breaker của cổng thanh toán">
+Cổng thanh toán của dự án bán vé còn tính cả lời gọi **chậm** là hỏng (`slowCallDurationThreshold`), và bỏ qua lỗi 4xx vì đó là lỗi của chính mình:
+
+<include cwd lang="java">projects/middle-ticket-api/src/main/java/com/example/tickets/payment/PaymentConfig.java#breaker</include>
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Chặn dò mã khuyến mãi">
+Ai đó thử hàng nghìn mã khuyến mãi mỗi phút. Hãy giới hạn mỗi thành viên 5 lần mỗi phút cho `POST /promos/{code}`. Header `Member-Id` cho biết ai đang gọi.
+
+- Đếm theo phút trên đồng hồ: sang phút mới thì đếm lại từ đầu.
+- Khi được phép, trả 200 với nội dung `true` nếu mã là `COFFEE2027`, ngược lại là `false`.
+- Lần thứ 6 nhận 429 và header `Retry-After` cho biết phải đợi bao nhiêu giây. Làm tròn lên: còn 44,2 giây hay đúng 45 giây thì đều trả `45`.
+- Hai server dùng chung một bộ đếm.
+- Bộ đếm cũ tự biến mất. Key trong Redis bắt đầu bằng `limit:promo:`, vì test tìm theo tên đó.
+
+Mở [bộ bài tập](/downloads/middle-exercises.zip), package `promo`. Xóa phần thân của `RequestLimit.check` và `PromoController.redeem` rồi viết lại. `check` trả về thời gian phải đợi, hoặc `Optional.empty()` khi được phép. Lấy giờ từ `clock.millis()`, vì test tự chỉnh giờ. Project biên dịch được khi cả hai method đã trả về một giá trị. Bật Docker và kiểm tra:
+
+```bash
+mvn test "-Dtest=PromoIT"
+```
+
+<Hint title="Gợi ý 1">Bộ đếm giống `TastingCounter`, chỉ khác key và hạn dùng.</Hint>
+<Hint title="Gợi ý 2">Số thứ tự của phút là `clock.millis() / 60000`. Đưa nó vào key thì mỗi phút là một bộ đếm mới.</Hint>
+<Hint title="Gợi ý 3">Thời gian phải đợi là lúc phút sau bắt đầu trừ đi lúc này. `Math.ceilDiv(a, b)` chia rồi làm tròn lên.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/promo/RequestLimit.java#limit</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/promo/PromoController.java#endpoint</include>
+
+Phải làm tròn lên: còn 44,2 giây mà bảo khách đợi 44 giây thì khách quay lại quá sớm. `WINDOW.multipliedBy(2)` là hạn dùng hai phút, để key không hết hạn trong lúc còn được đếm.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/promo/PromoIT.java#limit</include>
+
+Cách đếm theo từng phút cho phép 10 lần trong vài giây ở chỗ giao hai phút: 5 lần cuối phút trước, 5 lần đầu phút sau. Với việc chặn dò mã thì chấp nhận được. Cần đều hơn thì dùng thuật toán token bucket, có sẵn trong thư viện Bucket4j hoặc trong API gateway.
+</Solution>
+</Exercise>

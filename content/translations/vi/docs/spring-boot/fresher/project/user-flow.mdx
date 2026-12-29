@@ -1,0 +1,80 @@
+---
+title: User flow
+description: "User flow của hệ thống mượn trả sách: những gì thủ thư làm tại quầy, và vòng đời của một phiếu mượn."
+icon: Workflow
+---
+
+## Cho mượn
+
+<Uml kind="activity" title="Cho mượn sách tại quầy" caption="Thủ thư tìm sách trước, vì hết sách thì không cần hỏi thông tin bạn đọc. Liên quan UC-02, UC-03, UC-04." code={`
+dir TB
+start s
+action find "Tìm sách theo tên hoặc tác giả"
+decision left "Còn bản nào?"
+action sorry "Báo bạn đọc là đã hết"
+decision known "Bạn đọc đã có mã?"
+action reg "Tạo bạn đọc"
+action borrow "Gửi mã bạn đọc và mã sách"
+decision ok "Hệ thống chấp nhận?"
+action explain "Đọc lý do từ mã lỗi"
+action give "Giao sách, báo hạn trả"
+end e
+s -> find
+find -> left
+left -> sorry : không
+left -> known : còn
+known -> reg : chưa
+known -> borrow : rồi
+reg -> borrow
+borrow -> ok
+ok -> give : 201
+ok -> explain : 409
+give -> e
+explain -> e
+sorry -> e
+`} />
+
+Bước tìm đã báo còn sách không có nghĩa là lệnh mượn chắc chắn thành công. Giữa hai bước, một quầy khác có thể đã cho mượn cuốn cuối. Vì vậy hệ thống kiểm tra lại lúc mượn, không tin vào con số đã hiện trước đó.
+
+## Nhận trả
+
+<Uml kind="activity" title="Nhận trả sách" caption="Mã phiếu tìm được từ danh sách phiếu của bạn đọc. Liên quan UC-05, UC-06." code={`
+dir TB
+start s
+action list "Mở danh sách phiếu của bạn đọc"
+action pick "Chọn phiếu ứng với cuốn sách"
+action ret "Gửi lệnh trả"
+decision ok "Kết quả?"
+action shelf "Cất sách lên kệ"
+action check "Phiếu đã trả từ trước, kiểm tra lại mã"
+end e
+s -> list
+list -> pick
+pick -> ret
+ret -> ok
+ok -> shelf : 200
+ok -> check : 409
+check -> list
+shelf -> e
+`} />
+
+## Vòng đời của phiếu mượn
+
+<Uml kind="state" title="Loan" caption="Quá hạn không được lưu trong database. Nó được tính từ dueAt và thời điểm hiện tại." code={`
+dir TB
+start s
+state open "Đang mở"
+| returnedAt rỗng, chưa tới hạn
+state over "Quá hạn"
+| returnedAt rỗng, đã qua hạn
+state done "Đã trả"
+| returnedAt có giá trị
+end e
+s -> open : mượn
+open -> over : qua dueAt
+open -> done : trả
+over -> done : trả
+done -> e
+`} />
+
+Nếu lưu trạng thái quá hạn vào một cột thì phải có việc chạy định kỳ để cập nhật, và giữa hai lần chạy cột đó sai. Tính khi đọc thì luôn đúng.

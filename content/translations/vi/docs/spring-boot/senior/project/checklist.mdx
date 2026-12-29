@@ -1,0 +1,74 @@
+---
+title: Nghiệm thu
+seoTitle: Nghiệm thu dự án microservice giao hàng
+description: "Nghiệm thu nền tảng giao hàng: bảng bằng chứng cho từng tiêu chí và danh sách kiểm tra trước khi coi là xong."
+icon: BadgeCheck
+---
+
+## Tiêu chí và bằng chứng
+
+Cột bằng chứng là test trong source mẫu. Thay bằng test của bạn khi tự nghiệm thu.
+
+| Tiêu chí | Kiểm tra | Bằng chứng |
+|---|---|---|
+| AC-01 | 10 đơn song song, ví đủ 5: đúng 5 đơn | `SagaIT.aWalletNeverGoesBelowZero` |
+| AC-02 | Không có tài xế: hoàn đúng một lần | `SagaIT.withoutACourierTheMoneyComesBackExactlyOnce`, `FaultsIT.withoutACourierTheMoneyComesBack` |
+| AC-03 | Hai bản điều phối: mỗi tài xế một đơn | `JobsIT.twoInstancesNeverGiveACourierTwoJobs` |
+| AC-04 | Hủy cùng lúc lấy hàng: một kết quả | `JobsIT.aCancellationAndAPickUpCannotBothWin`, `SagaIT.aCourierWhoWasFasterKeepsTheDeliveryAndTheMoney` |
+| AC-05 | Message lặp hoặc muộn: vẫn đúng | `TrackingIT.repeatedAndLateMessagesChangeNothing`, `JobsIT.aRequestThatArrivesAfterItsCancellationIsNotDispatched` |
+| AC-06 | Điều phối ngừng: vẫn đặt và theo dõi | `FaultsIT.orderingAndTrackingWorkWithoutDispatch` |
+| AC-07 | Điều phối chậm: trang dưới 500 ms | `FaultsIT.aSlowDispatchServiceOnlyCostsTheLocation`, `TrackingIT.aSlowIdentityProviderDoesNotSlowDownThePage` |
+| AC-08 | Chuyển đổi khi có tải: không lỗi, không mất đơn | `MigrationUnderTrafficIT.customersNoticeNothing` |
+| AC-09 | Tổng tiền không đổi sau khi chuyển | `MigrationUnderTrafficIT.customersNoticeNothing` |
+| AC-10 | Đổi message làm hỏng bên nhận: build đỏ | `DispatchEventsProviderTest.verify`, `OrderMessagesProviderTest.verify` |
+| AC-11 | Token người dùng gọi API nội bộ: từ chối | `CourierLocationsIT.aPersonCannotCallTheInternalApi` |
+| AC-12 | Dừng một bản đang có tải: không mất request | `FaultsIT.aLeavingInstanceFinishesItsWork` |
+
+## Quy tắc chưa nằm trong tiêu chí
+
+| Quy tắc | Bằng chứng |
+|---|---|
+| BR-02 Cùng key, trừ tiền một lần | `SagaIT.theSameKeyIsChargedOnce` |
+| Key nạp ví thuộc về một khách và một số tiền | `SagaIT.aTopUpKeyBelongsToOneCustomerAndOneAmount` |
+| Database tạm mất: message đợi, không bị bỏ | `KafkaErrorsTest.aMessageWaitsUntilTheDatabaseIsBack` |
+| Message của một đơn không vượt nhau | `OutboxOrderIT.aMessageNeverOvertakesAnEarlierOneOfTheSameDelivery` |
+| BR-04 Đơn chờ lâu nhất đi trước | `JobsIT.theOldestJobGoesFirst` |
+| BR-11 Đơn của người khác: 404 | `SagaIT.customersSeeOnlyTheirOwnDeliveries` |
+| BR-12 Trang theo dõi không lộ dữ liệu riêng | `TrackingIT.aVisitorSeesTheStateWithoutPrivateData` |
+| BR-13 Vị trí chỉ có khi đang giao | `CourierLocationsIT.theLocationIsKnownOnlyWhileTheParcelIsOnItsWay` |
+| Bàn giao: mỗi đơn đúng một người điều phối | `MigrationIT.everyDeliveryHasExactlyOneDispatcher` |
+| Migration thu gọn không tự chạy | `SagaIT.theContractMigrationsDoNotRunByThemselves` |
+| Bản cũ chạy được trên schema mới | `MigrationIT.theDatabaseFillsWhatTheOldApplicationDoesNotKnow` |
+| Gateway không gửi lại khi đã có câu trả lời | `GatewayIT.anAnswerIsNeverRepeated` |
+| Trace đi từ gateway tới message | `FaultsIT.aRequestKeepsItsTraceOnTheWayToKafka` |
+| Cảnh báo trỏ tới metric có thật | `FaultsIT.everyAlertAsksForASeriesThatExists` |
+| Manifest không sai tên trường, đủ quyền tối thiểu, đủ kết nối database | `ManifestTest` |
+| SLO dưới tải | `SloSimulation` |
+
+## Kiểm tra bằng tay
+
+Chạy hệ thống theo `README.md`. Lấy token của `an`, `courier1`, `operator` tại http://localhost:9000.
+
+- [ ] `operator` nạp ví cho `an` 100.000: 200. `an` tự nạp: 403
+- [ ] `an` đặt đơn ở `HOAN_KIEM`: 201, ví còn 80.000. Gửi lại cùng key: cùng mã đơn, ví không đổi
+- [ ] Mở `/tracking/{code}` không cần token: thấy `PLACED`, không có địa chỉ
+- [ ] `courier1` bật trực ở `HOAN_KIEM`, gửi vị trí: vài giây sau có việc, trang theo dõi hiện vị trí
+- [ ] Tắt `dispatch-service`: trang vẫn mở, `locationStatus` là `UNAVAILABLE`, vẫn đặt được đơn mới
+- [ ] `an` hủy đơn mới khi `dispatch-service` đang tắt: `CANCELLING`. Bật lại: `CANCELLED`, tiền về
+- [ ] Đặt đơn ở `LONG_BIEN`, đợi 5 phút: đơn bị hủy, tiền về
+- [ ] Gọi `http://localhost:8080/api/v1/operations/deliveries/replay`: 404
+
+## Chất lượng
+
+- [ ] `mvn verify` đạt trên một bản clone mới
+- [ ] Load test đạt mọi mục tiêu SLO, và bạn ghi lại được con số
+- [ ] Phá thử từng lock và constraint: có ít nhất một test đỏ
+- [ ] Đổi tên một trường trong message: build của bên gửi đỏ
+- [ ] `kubectl apply --dry-run=server -k k8s` không có cảnh báo trên một cluster thật
+- [ ] Đặt `docs/adr` trước mặt một người ngoài dự án, họ hiểu vì sao hệ thống như vậy
+- [ ] Mỗi cảnh báo có runbook, và một người khác làm theo được
+- [ ] Log không có token, địa chỉ hay mã theo dõi
+- [ ] Mỗi quyết định khác với `plan.md` đã được ghi lại
+- [ ] Giải thích được từng dòng, kể cả dòng do AI viết
+
+Đạt hết thì bạn đã đi hết khóa học. Việc tiếp theo không còn là bài tập: hãy viết ADR đầu tiên cho hệ thống bạn đang làm.

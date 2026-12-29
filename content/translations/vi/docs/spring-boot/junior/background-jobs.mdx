@@ -1,0 +1,215 @@
+---
+title: "Bài 8: Background job"
+seoTitle: Chạy job theo lịch và ở thread khác trong Spring Boot
+description: "Background job trong Spring Boot: chạy theo lịch, chạy ở thread khác, và giữ cho việc không bị làm hai lần khi có hai server."
+icon: CalendarClock
+---
+
+Học xong bài này, bạn cho được một method chạy theo giờ hoặc chạy ở thread khác, và giữ cho việc đó không bị làm hai lần.
+
+## Lý thuyết
+
+**Background job** là việc ứng dụng làm mà không ai đang chờ kết quả: hủy đơn quá hạn, gửi biên nhận. Các ví dụ nằm trong package `examples.schedule` của [bộ bài tập](/downloads/junior-exercises.zip). Bấm nút Run cạnh `main` để chạy, và bỏ qua các dòng log của Spring.
+
+### @Scheduled: chạy theo lịch
+
+Có việc phải tự chạy, không ai bấm nút. `@Scheduled` bảo Spring gọi method theo lịch:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/TickDemo.java#bean</include>
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/TickDemo.java#main</include>
+
+```text title="Kết quả"
+Time to brew tea
+Time to brew tea
+Time to brew tea
+```
+
+`Time to brew tea` nghĩa là "đến giờ ủ trà".
+
+- `fixedRate = 200`: cứ 200 ms gọi một lần.
+- `@EnableScheduling` bật tính năng. Thiếu nó thì `@Scheduled` không chạy.
+- `CountDownLatch(3)` là bộ đếm lùi: `await()` chờ tới khi `countDown()` được gọi đủ 3 lần. Ở đây nó chỉ để chương trình không thoát ngay.
+
+Đọc kỹ hơn: [Spring Framework: The @Scheduled annotation](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-annotation-support-scheduled)
+
+### Cron: hẹn giờ cụ thể
+
+"Mỗi ngày lúc 8 giờ" không viết được bằng `fixedRate`. **Cron expression** mô tả giờ chạy. Của Spring có **sáu** phần: giây, phút, giờ, ngày trong tháng, tháng, thứ. `*` là mọi giá trị, `*/30` là mỗi 30.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/CronDemo.java#cron</include>
+
+```text title="Kết quả"
+2027-03-02T08:00
+2027-03-01T09:30
+2027-03-08T08:00
+```
+
+`next(now)` trả lần chạy kế tiếp sau 09:15 thứ Hai 01/03: 8 giờ hôm sau, 9 giờ rưỡi, và 8 giờ thứ Hai tuần sau.
+
+Viết `@Scheduled(cron = "0 0 8 * * *", zone = "Asia/Ho_Chi_Minh")` và luôn ghi `zone`. Server trong container (bài 9 và 11) thường chạy theo UTC, và 8 giờ UTC là 15 giờ ở Việt Nam. Đặt cron là `-` để tắt, tiện cho test.
+
+Đọc kỹ hơn: [Spring Framework: Cron Expressions](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-cron-expression)
+
+### @Async: chạy ở thread khác
+
+Khách đặt món xong, gửi tin nhắn mất vài giây. Khách không cần chờ. `@Async` chuyển method sang thread khác, người gọi đi tiếp ngay:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/AsyncDemo.java#bean</include>
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/AsyncDemo.java#main</include>
+
+```text title="Kết quả"
+Replying to the customer on thread main
+Message sent on thread SimpleAsyncTaskExecutor-1
+```
+
+Dòng đầu là trả lời khách, dòng sau báo tin đã gửi.
+
+- `CompletableFuture<String>` là "kết quả sẽ có sau". `completedFuture` gói sẵn một kết quả vào đó, còn `result.join()` đứng chờ kết quả.
+- `@EnableAsync` bật tính năng.
+- Giống `@Transactional`, `@Async` chạy qua proxy: gọi từ trong cùng class thì chạy ngay trên thread hiện tại.
+- Method `@Async` trả `void` mà ném exception thì người gọi không nhận được. Nó chỉ xuất hiện trong log.
+
+Đọc kỹ hơn: [Spring Framework: The @Async annotation](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-annotation-support-async) và [Exception Management with @Async](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-annotation-support-exception)
+
+### Event: báo mà không cần biết ai nghe
+
+Code thanh toán không nên biết ai gửi biên nhận. Nó **phát event** (một object mô tả chuyện đã xảy ra), còn ai quan tâm thì đăng ký nghe:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/EventDemo.java#event</include>
+
+```text title="Kết quả"
+Cleaning table 3
+Reported
+```
+
+`Cleaning table 3` là đang dọn bàn 3, `Reported` là đã báo xong.
+
+`publishEvent` gọi mọi method `@EventListener` nhận đúng kiểu đó. Kết quả cho thấy mặc định nó chạy **ngay**, trên cùng thread, rồi người phát mới đi tiếp.
+
+Đọc kỹ hơn: [Spring Framework: Annotation-based Event Listeners](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation)
+
+### Chạy trùng
+
+Hai server cùng có `@Scheduled` thì cùng chạy lúc 8 giờ. Ai đó khởi động lại giữa chừng thì việc chạy lại từ đầu. Vì vậy hãy viết background job sao cho **chạy hai lần cũng không sao**. Database là nơi duy nhất mọi server cùng nhìn thấy, nên để nó quyết định.
+
+Hai ví dụ SQL nằm trong `sql/jobs/once.sql`, chỉ dùng bảng tạm. Chạy `docker compose up -d --wait`, rồi:
+
+```bash
+docker compose exec -T postgres psql -U cafe -d cafe < sql/jobs/once.sql
+```
+
+Trên PowerShell:
+
+```powershell
+docker compose cp sql/jobs/once.sql postgres:/tmp/once.sql
+docker compose exec postgres psql -U cafe -d cafe -f /tmp/once.sql
+```
+
+Cách một là `UPDATE` có điều kiện trạng thái. Trong bảng ví dụ có một hóa đơn `UNPAID` (chưa trả):
+
+<include cwd lang="sql">projects/junior-exercises/sql/jobs/once.sql#guarded-update</include>
+
+```text title="Kết quả"
+UPDATE 1
+UPDATE 0
+```
+
+Lần thứ hai không còn dòng nào `UNPAID` nên không đổi gì.
+
+Cách hai dùng primary key (cột định danh, không cho trùng) hoặc `UNIQUE`. Bảng `gift` có primary key `(member_id, year)`, và một người sinh ngày 01/03:
+
+<include cwd lang="sql">projects/junior-exercises/sql/jobs/once.sql#on-conflict</include>
+
+```text title="Kết quả"
+INSERT 0 1
+INSERT 0 0
+```
+
+- `INSERT ... SELECT` thêm mỗi dòng mà `SELECT` tìm được, không cần vòng lặp.
+- `extract(MONTH FROM birthday)` lấy tháng của một ngày.
+- `ON CONFLICT DO NOTHING`: trùng primary key thì bỏ qua thay vì báo lỗi.
+- Số cuối trong `INSERT 0 1` là số dòng được thêm.
+
+Đọc kỹ hơn: [PostgreSQL: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+
+<Callout title="Việc không được phép mất">
+`@Scheduled` và `@Async` chạy trong bộ nhớ. Ứng dụng tắt thì việc đang chờ cũng mất. Việc **không được phép mất** cần được ghi vào database hoặc queue (hàng chờ xử lý) trước, sẽ học ở level Middle. Cách ba để chống chạy trùng, mỗi server nhận một phần việc bằng `FOR UPDATE SKIP LOCKED`, có trong [dự án cuối level](/docs/spring-boot/junior/project).
+</Callout>
+
+## Cơ chế hoạt động
+
+Hai server cùng chạy câu `INSERT` ở trên:
+
+<Uml kind="sequence" title="Hai server cùng tặng quà" caption="Cả hai đều cố thêm. Primary key chỉ cho một bên thêm được." code={`
+control a "Server A"
+control b "Server B"
+db pg "bảng gift"
+a -> pg : INSERT (1, 2027) ON CONFLICT DO NOTHING
+b -> pg : INSERT (1, 2027) ON CONFLICT DO NOTHING
+note b,pg : B chờ A
+a -> pg : COMMIT
+pg --> a : thêm 1 dòng
+pg --> b : thêm 0 dòng
+`} />
+
+## Giải thích code
+
+### Hủy đơn chưa trả
+
+Đơn `UNPAID` quá 30 phút chuyển thành `EXPIRED`:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/UnpaidSales.java#expire</include>
+
+`cron` lấy từ cấu hình bằng `${...}`. Lịch này chạy mỗi phút (`0 * * * * *`) nên không cần `zone`. Dấu `?` là tham số theo thứ tự: `param` đầu tiên điền vào dấu `?` đầu tiên. Giá trị trả về dùng cho test, lịch bỏ qua nó. Test gọi method hai lần cùng lúc bằng `twice` (hàm có sẵn trong class cha `IntegrationTest`):
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/expiry/UnpaidSalesIT.java#expire</include>
+
+Trong test, đồng hồ đứng ở 08:00 ngày 01/03/2027, nên hạn 30 phút là 07:30. Chỉ đơn lúc 07:29 bị hủy, bởi đúng một trong hai lần gọi.
+
+### Gửi biên nhận sau khi thanh toán
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/UnpaidSales.java#pay</include>
+
+`SalePaid` là event, chỉ chứa mã đơn. `events` là `ApplicationEventPublisher` mà Spring đưa vào qua constructor, có method `publishEvent`. `pay` chỉ phát nó khi chính lần gọi này đổi được trạng thái.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/ReceiptSender.java#async</include>
+
+`@TransactionalEventListener` khác `@EventListener` ở chỗ chờ transaction **commit** xong mới chạy. Dùng `@EventListener` thì có thể gửi biên nhận cho một khoản tiền sau đó bị rollback. `@Async` thêm việc chạy ở thread khác.
+
+Đọc kỹ hơn: [Spring Framework: Transaction-bound Events](https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html)
+
+## Thực hành
+
+<Exercise title="Khởi động: viết cron">
+Trong `CronDemo`, thêm hai dòng in lần chạy kế tiếp của: "22 giờ mỗi ngày" và "7 giờ 30 ngày mùng 1 hàng tháng". Chạy để so.
+
+<Solution>
+`"0 0 22 * * *"` in `2027-03-01T22:00`. `"0 30 7 1 * *"` in `2027-04-01T07:30`, vì 07:30 ngày 01/03 đã qua.
+</Solution>
+</Exercise>
+
+<Exercise title="Phiếu sinh nhật">
+Mỗi ngày lúc 8 giờ sáng theo giờ của quán, tặng một phiếu cho khách có sinh nhật hôm đó. Bảng `customer (id, name, birthday)` và `birthday_coupon (customer_id, year, created_at)` đã có sẵn.
+
+- Chạy hai lần trong ngày, hoặc hai server cùng chạy, thì mỗi khách vẫn chỉ có một phiếu.
+- Năm sau khách được phiếu mới.
+- Method trả về số phiếu vừa tặng.
+- Sau mỗi lần chạy, `lastRun()` trả về giờ của lần đó (theo `clock`). Bài 10 cần nó.
+
+Lời giải có sẵn trong `src/main/java/com/example/cafe/birthday/BirthdayCoupons.java`. Trước khi làm, thay toàn bộ phần thân `giveToday` bằng `return 0;`, giữ field `lastRun` và method `lastRun()`, rồi tự viết lại. Kiểm tra bằng `mvn test -Dtest=BirthdayCouponsIT` (cần Docker đang chạy).
+
+<Hint title="Gợi ý 1">Primary key của `birthday_coupon` gồm khách và năm.</Hint>
+<Hint title="Gợi ý 2">Một câu `INSERT ... SELECT` là đủ. Lấy "hôm nay" bằng `LocalDate.now(clock)`, và chạy SQL bằng `JdbcClient` như bài 6. `update()` trả số dòng.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/birthday/BirthdayCoupons.java#give</include>
+
+- Không có bước "kiểm tra khách đã có phiếu chưa". Bước đó đúng khi chạy một mình và sai khi chạy song song.
+- Khách sinh ngày 29/02 chỉ được tặng bốn năm một lần. Đây là câu hỏi nghiệp vụ: hãy hỏi người ra yêu cầu, đừng tự quyết.
+- `lastRun = clock.instant();` ghi thời điểm chạy cuối, dùng cho [bài 10](/docs/spring-boot/junior/observability). Nó là `volatile` để thread khác đọc thấy giá trị mới nhất.
+- Test cuối, `theHealthCheckNoticesAJobThatStopped`, thuộc về [bài 10](/docs/spring-boot/junior/observability). Class cho phần đó đã có sẵn nên test chạy được, bạn chưa cần hiểu nó.
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/birthday/BirthdayCouponsIT.java</include>
+</Solution>
+</Exercise>

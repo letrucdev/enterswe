@@ -1,74 +1,74 @@
 ---
-title: Nghiệm thu
-seoTitle: Nghiệm thu dự án đấu giá trực tuyến
-description: "Bảng nghiệm thu dự án đấu giá: bằng chứng cho 31 tiêu chí, kiểm tra bằng tay, tắt thử từng dịch vụ và đo tải."
+title: Acceptance check
+seoTitle: Acceptance check of the online auction project
+description: "The acceptance table of the auction project: evidence for 31 criteria, checks by hand, stopping each service on purpose and load testing."
 icon: BadgeCheck
 ---
 
-Dự án xong khi mỗi dòng dưới đây có bằng chứng, không phải khi code đã viết hết.
+The project is done when every row below has evidence, not when all the code is written.
 
-## Tiêu chí nghiệm thu
+## Acceptance criteria
 
-Test của source mẫu nằm trong `test/integration`, trừ khi ghi khác.
+The tests of the sample source are in `test/integration`, unless stated otherwise.
 
-| Mã | Phải chứng minh | Test trong source mẫu |
+| Code | What to prove | Test in the sample source |
 |---|---|---|
-| AC-01 | 50 người cùng trả một giá: một người được | `bidding` |
-| AC-02 | 200 lượt qua hai server: giá luôn tăng đủ bước | `bidding` |
-| AC-03, AC-05 | Chưa cọc, hoặc là người bán: 409 | `bidding` |
-| AC-04 | Gửi lại cùng key: một lượt | `bidding` |
-| AC-06 | Lượt thứ 11 trong 10 giây: 429 | `bidding` |
-| AC-07 | Lịch sử không lộ ai là ai | `bidding` |
-| AC-08, AC-09 | Gia hạn 2 phút, tổng không quá 30 phút | `bidding`, unit `auction` |
-| AC-10 | Trả giá và đóng phiên cùng lúc | `closing-time` |
-| AC-11 | Hai server cùng đóng một phiên | `settlement` |
-| AC-12 | Redis mất dữ liệu, phiên vẫn đóng | `closing-time` |
-| AC-13 đến AC-16 | Người thắng, người kế tiếp, tiền cọc | `settlement` |
-| AC-17, AC-18 | Thông báo lặp, tiền về muộn | `settlement` |
-| AC-19 | Hủy phiên có 20 khoản cọc | `settlement` |
-| AC-20 | Hoàn lỗi 5 lần rồi chạy lại | `settlement` |
-| AC-21 | Chữ ký sai: 401 | `settlement` |
-| AC-22 đến AC-25 | Hai server, token sai, token hết hạn, kết nối lại | `live` |
-| AC-26 | Redis ngừng | `outages` |
-| AC-27 | Kafka ngừng rồi chạy lại | `outages` |
-| AC-28 | Cổng thanh toán lỗi liên tục | unit `payment-gateway` |
-| AC-29 | Quyền mua của người khác: 404 | `settlement` |
-| AC-30, AC-31 | API quản trị, tìm không dấu | `selling` |
+| AC-01 | 50 people bid the same amount at once: one succeeds | `bidding` |
+| AC-02 | 200 bids through two servers: the price always rises by at least one step | `bidding` |
+| AC-03, AC-05 | No deposit yet, or the seller: 409 | `bidding` |
+| AC-04 | Sending the same key again: one bid | `bidding` |
+| AC-06 | The 11th bid in 10 seconds: 429 | `bidding` |
+| AC-07 | The history does not reveal who is who | `bidding` |
+| AC-08, AC-09 | Extension by 2 minutes, at most 30 minutes in total | `bidding`, unit `auction` |
+| AC-10 | A bid and the closing at the same time | `closing-time` |
+| AC-11 | Two servers close the same auction | `settlement` |
+| AC-12 | Redis loses its data, the auction still closes | `closing-time` |
+| AC-13 to AC-16 | The winner, the runner-up, the deposits | `settlement` |
+| AC-17, AC-18 | A repeated notification, money that arrives late | `settlement` |
+| AC-19 | Cancelling an auction with 20 deposits | `settlement` |
+| AC-20 | A refund fails 5 times and is then run again | `settlement` |
+| AC-21 | Wrong signature: 401 | `settlement` |
+| AC-22 to AC-25 | Two servers, wrong token, expired token, reconnecting | `live` |
+| AC-26 | Redis is down | `outages` |
+| AC-27 | Kafka stops and runs again | `outages` |
+| AC-28 | The payment gateway keeps failing | unit `payment-gateway` |
+| AC-29 | The right to buy of somebody else: 404 | `settlement` |
+| AC-30, AC-31 | Admin API, search without accents | `selling` |
 
-Nhiều quy tắc BR cũng có tên trong test. Chạy một nhóm bằng:
+Many BR rules are also named in the tests. Run one group with:
 
 ```bash
 npx vitest run -t "BR-15"
 ```
 
-## Kiểm tra bằng tay
+## Check by hand
 
-Chạy ứng dụng theo `README.md`, mở hai trình duyệt với hai người mua khác nhau.
+Run the application as `README.md` describes, and open two browsers with two different buyers.
 
-- [ ] Trả giá ở trình duyệt này: giá đổi ở trình duyệt kia mà không tải lại trang
-- [ ] Người vừa bị vượt giá nhận tin `OUTBID`
-- [ ] Trả giá trong 2 phút cuối: giờ kết thúc dời ở cả hai nơi
-- [ ] Hết giờ: phiên tự đóng, người thắng nhận tin `AUCTION_WON`
-- [ ] Tắt mạng một trình duyệt, trả giá ở bên kia, bật mạng lại: giá đúng hiện ra
-- [ ] Bỏ `AUCTION_WEBHOOK_SECRET` rồi khởi động: ứng dụng dừng và nêu tên biến
+- [ ] Bid in one browser: the price changes in the other one without reloading the page
+- [ ] The person who was just outbid gets an `OUTBID` notice
+- [ ] Bid in the last 2 minutes: the end time moves in both places
+- [ ] Time is up: the auction closes by itself, and the winner gets an `AUCTION_WON` notice
+- [ ] Turn off the network of one browser, bid in the other, turn the network on again: the correct price appears
+- [ ] Remove `AUCTION_WEBHOOK_SECRET` and start: the application stops and names the variable
 
-## Tắt thử từng thứ
+## Stop each service on purpose
 
-Làm khi có người đang theo dõi và trả giá:
+Do this while somebody is watching and bidding:
 
-- [ ] `docker compose stop redis`: vẫn xem và trả giá được, tiến trình không dừng
-- [ ] `docker compose stop kafka`: vẫn trả giá được, bật lại thì tin báo tới đủ
-- [ ] `docker compose stop keycloak`: người đã đăng nhập vẫn dùng được
-- [ ] Tắt ứng dụng ngay trước giờ kết thúc, đợi qua giờ rồi bật lại: phiên được đóng
+- [ ] `docker compose stop redis`: you can still view and bid, and the process does not stop
+- [ ] `docker compose stop kafka`: you can still bid, and after Kafka starts again all notices arrive
+- [ ] `docker compose stop keycloak`: people who are already logged in can still use the system
+- [ ] Stop the application just before the end time, wait until that time has passed and start it again: the auction is closed
 
-## Chất lượng
+## Quality
 
-- [ ] `npm run verify` đạt trên một bản clone mới, không cần cài dịch vụ nào
-- [ ] Phá thử từng lock và constraint: có ít nhất một test đỏ
-- [ ] Đạt các ngưỡng của `load/bidding.js`, và ghi lại số đo cùng cấu hình máy
-- [ ] Một lượt trả giá là một trace, từ request tới lúc gửi ra Socket.IO
-- [ ] Tìm token, chữ ký, email, đường dẫn trả tiền trong log: không thấy
-- [ ] Mỗi quyết định khác với `plan.md` đã được ghi lại
-- [ ] Giải thích được từng dòng, kể cả dòng do AI viết
+- [ ] `npm run verify` passes on a fresh clone, without installing any service
+- [ ] Break each lock and constraint on purpose: at least one test fails
+- [ ] The thresholds of `load/bidding.js` are met, and you have written down the measurements and the machine configuration
+- [ ] One bid is one trace, from the request to the moment it is sent out through Socket.IO
+- [ ] Search the logs for tokens, signatures, emails and payment links: nothing is found
+- [ ] Every decision that differs from `plan.md` is written down
+- [ ] You can explain every line, including the lines that AI wrote
 
-Đạt hết thì bạn đã xong level Middle. Level Senior của mảng Node.js đang được soạn. Trong lúc đợi, phần kiến trúc và vận hành ở [Senior Spring Boot](/docs/spring-boot/senior) đọc được với mọi ngôn ngữ.
+When everything passes, you have finished the Middle level. The Senior level of the Node.js track is being written. While you wait, you can read the architecture and operations parts of [Senior Spring Boot](/docs/spring-boot/senior), which apply to every language.

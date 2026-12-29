@@ -1,186 +1,180 @@
 ---
-title: "Bài 4: Validation với Zod"
-seoTitle: Validation trong Express với Zod và TypeScript
-description: "Kiểm tra dữ liệu gửi lên API Express bằng Zod: một khai báo cho cả kiểu và quy tắc, thông báo lỗi theo trường, quy tắc nhiều trường."
+title: "Lesson 4: Validation with Zod"
+seoTitle: Validation in Express with Zod and TypeScript
+description: "Validate the data sent to an Express API with Zod: one declaration for both the type and the rules, errors per field, and cross-field rules."
 icon: ShieldCheck
 ---
 
-Học xong bài này, bạn trả lời được: chặn dữ liệu sai ở đâu, và viết quy tắc đó thế nào để TypeScript cũng biết kiểu.
+After this lesson, you can say where to stop invalid data, and how to write that rule so that TypeScript knows the type too.
 
-Mọi thứ từ client đều có thể sai: thiếu trường, sai kiểu, quá dài, hoặc cố ý phá. [Bài 1](/docs/nodejs/fresher/typescript) cho thấy `as` không kiểm tra gì lúc chạy. **Validation** (kiểm tra dữ liệu) làm việc đó, **một lần ở cửa vào**. Ví dụ chạy bằng `node`, như `node src/validation/basics/first-schema.ts` trong [bộ bài tập](/downloads/node-fresher-exercises.zip).
+Everything that comes from a client can be wrong: a missing field, a wrong type, a value that is too long, or a deliberate attack. [Lesson 1](/docs/nodejs/fresher/typescript) showed that `as` checks nothing at run time. **Validation** (checking the data) does that job, **once, where the data enters**. The examples in the [exercise project](/downloads/node-fresher-exercises.zip) run with `node`, for example `node src/validation/basics/first-schema.ts`.
 
-## Lý thuyết
+## Theory
 
-### Schema và parse
+### Schema and parse
 
-**Zod** là thư viện validation. Bạn mô tả dữ liệu đúng bằng một **schema**, rồi đưa dữ liệu lạ qua nó.
+**Zod** is a validation library. You describe valid data with a **schema**, then you pass unknown data through it.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/first-schema.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 { drink: 'Iced black coffee', cups: 2 }
 ```
 
-`Iced black coffee` là cà phê đen đá.
+- `z.object` is an object, `z.string()` is a string and `z.int()` is a whole number. All fields are required.
+- `parse` returns the data when it is valid, and throws a `ZodError` when it is not.
+- A field that is not declared (`isVip`) is removed. An extra `id` or `isAdmin` sent by a client does not get in either.
 
-- `z.object` là object, `z.string()` là chuỗi, `z.int()` là số nguyên. Các trường đều bắt buộc.
-- `parse` trả về dữ liệu nếu đúng, sai thì ném `ZodError`.
-- Trường không khai báo (`isVip`) bị bỏ đi. Client gửi thêm `id` hay `isAdmin` cũng không lọt vào trong.
+Read more: [Zod: Parsing data](https://zod.dev/basics#parsing-data), [Objects](https://zod.dev/api#objects) and [Integers](https://zod.dev/api#integers)
 
-Đọc kỹ hơn: [Zod: Parsing data](https://zod.dev/basics#parsing-data), [Objects](https://zod.dev/api#objects) và [Integers](https://zod.dev/api#integers)
+### Rules, error messages and safeParse
 
-### Quy tắc, thông báo lỗi và safeParse
-
-Bạn cần thêm giới hạn, và báo cho client biết sai ở trường nào.
+You need more limits, and you need to tell the client which field is wrong.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/safe-parse.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 [ [ 'drink', 'Drink name is required' ], [ 'cups', 'At least 1 cup' ] ]
 ```
 
-Hai thông báo nghĩa là: thiếu tên món, và tối thiểu 1 ly.
+- The string inside `z.string(...)` or `min(1, ...)` is the message for invalid data.
+- `min` and `max` limit a number or a length. `trim()` removes the spaces at both ends. `optional()` allows the field to be missing.
+- `safeParse` does not throw: it returns `{ success: true, data }` or `{ success: false, error }`.
+- `error.issues` is the list of errors, and `path` says which field each one belongs to.
 
-- Chuỗi trong `z.string(...)` hay `min(1, ...)` là thông báo khi sai.
-- `min`, `max` giới hạn số hoặc độ dài. `trim()` cắt khoảng trắng hai đầu. `optional()` cho phép thiếu.
-- `safeParse` không ném lỗi: nó trả `{ success: true, data }` hoặc `{ success: false, error }`.
-- `error.issues` là danh sách lỗi, `path` cho biết trường nào.
+`z.infer<typeof Order>` takes the TypeScript type from the schema, so you do not write a second `interface` (a type and a schema may have the same name), and the type always matches the rules.
 
-`z.infer<typeof Order>` lấy kiểu TypeScript từ schema, nên bạn không viết `interface` thứ hai (kiểu và schema được trùng tên), và kiểu không lệch với quy tắc.
+Read more: [Zod: Strings](https://zod.dev/api#strings) and [Optionals](https://zod.dev/api#optionals) for the rules, [Handling errors](https://zod.dev/basics#handling-errors), [Inferring types](https://zod.dev/basics#inferring-types) and [The error param](https://zod.dev/error-customization#the-error-param)
 
-Đọc kỹ hơn: [Zod: Strings](https://zod.dev/api#strings) và [Optionals](https://zod.dev/api#optionals) cho các quy tắc, [Handling errors](https://zod.dev/basics#handling-errors), [Inferring types](https://zod.dev/basics#inferring-types) và [The error param](https://zod.dev/error-customization#the-error-param)
+### Turning strings into numbers and dates
 
-### Đổi chuỗi thành số, thành ngày
-
-Trên URL mọi thứ đều là chuỗi, và JSON không có kiểu ngày. Schema có thể vừa kiểm tra vừa đổi.
+In a URL everything is a string, and JSON has no date type. A schema can check a value and convert it at the same time.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/convert.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 13
 2026-03-01T11:00:00.000Z
 false
 ```
 
-- `regex` yêu cầu chuỗi khớp một **regular expression** (mẫu mô tả chuỗi). `^` là đầu chuỗi, `$` là cuối chuỗi, `\d` là một chữ số, `+` là một hoặc nhiều lần. Vậy `^\d+$` là chuỗi chỉ gồm chữ số.
-- `{n}` là đúng `n` lần, và một ký tự viết thẳng phải xuất hiện y như vậy: `^A\d{3}$` là chữ `A` rồi đúng 3 chữ số.
-- `transform(Number)` đổi chuỗi thành số, nên `+ 1` là phép cộng.
-- `z.iso.datetime` nhận chuỗi ngày giờ theo chuẩn ISO 8601. `offset: true` cho phép ghi múi giờ như `+07:00`, nếu không chỉ nhận giờ UTC (giờ chuẩn quốc tế, chậm hơn giờ Việt Nam 7 giờ) kết thúc bằng `Z`. Chuỗi thiếu ngày hoặc múi giờ như `18:00` bị từ chối.
-- `pipe` đưa kết quả sang schema tiếp theo. `z.coerce.date()` đổi nó thành `Date`, in ra theo giờ UTC, nên 18:00 ở `+07:00` thành 11:00.
+- `regex` requires the string to match a **regular expression** (a pattern that describes strings). `^` is the start of the string, `$` is the end, `\d` is one digit, and `+` means one or more times. So `^\d+$` matches a string that has only digits.
+- `{n}` means exactly `n` times, and a character written as it is must appear exactly like that: `^A\d{3}$` matches the letter `A` followed by exactly 3 digits.
+- `transform(Number)` turns the string into a number, so `+ 1` is an addition.
+- `z.iso.datetime` accepts a date and time string in the ISO 8601 standard. `offset: true` allows a time zone offset such as `+07:00`. Without it, only UTC times (the international standard time, 7 hours behind Vietnam time) that end with `Z` are accepted. A string without a date or a time zone, such as `18:00`, is rejected.
+- `pipe` passes the result to the next schema. `z.coerce.date()` turns it into a `Date`, which is printed in UTC, so 18:00 at `+07:00` becomes 11:00.
 
-Đọc kỹ hơn: [Zod: Strings](https://zod.dev/api#strings), [Transforms](https://zod.dev/api#transforms), [Pipes](https://zod.dev/api#pipes), [ISO datetimes](https://zod.dev/api#iso-datetimes) và [Coercion](https://zod.dev/api#coercion)
+Read more: [Zod: Strings](https://zod.dev/api#strings), [Transforms](https://zod.dev/api#transforms), [Pipes](https://zod.dev/api#pipes), [ISO datetimes](https://zod.dev/api#iso-datetimes) and [Coercion](https://zod.dev/api#coercion)
 
-### Quy tắc trên nhiều trường
+### Rules across several fields
 
-"Giờ đóng phải sau giờ mở" cần nhìn cả hai trường. Dùng `refine` trên cả object.
+"The closing time must be after the opening time" needs to look at both fields. Use `refine` on the whole object.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/refine.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 true
 Closing time must be after opening time
 ```
 
-Dòng cuối nghĩa là giờ đóng cửa phải sau giờ mở cửa.
+When the function in `refine` returns `false`, there is an error. `path: ['close']` attaches the error to the `close` field. `?.` reads further only if the part before it is not `undefined`.
 
-Hàm trong `refine` trả `false` thì có lỗi. `path: ['close']` gắn lỗi vào trường `close`. `?.` đọc tiếp chỉ khi phía trước không phải `undefined`.
+Read more: [Zod: refine](https://zod.dev/api#refine)
 
-Đọc kỹ hơn: [Zod: refine](https://zod.dev/api#refine)
+### Two kinds of rules
 
-### Hai loại quy tắc
-
-| Loại | Ví dụ | Nơi kiểm tra |
+| Kind | Example | Where it is checked |
 |---|---|---|
-| Hình dạng dữ liệu | ISBN (mã số sách) gồm 13 chữ số | Route, trả 400 |
-| Cần biết trạng thái hệ thống | ISBN chưa có ai dùng | Service, trả 409 |
+| The shape of the data | An ISBN (a book number) has 13 digits | Route, returns 400 |
+| Needs to know the state of the system | This ISBN is not used yet | Service, returns 409 |
 
-## Cơ chế hoạt động
+## How it works
 
-Đặt schema ở cửa vào của route:
+Put the schema at the start of the route, where the data enters:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/order-app.ts</include>
 
-File này không mở port. Test `test/unit/validation-basics.test.ts` gọi nó, chạy bằng `npx vitest run test/unit/validation-basics.test.ts`. Gửi `{"drink":"Iced black coffee","cups":0}` thì nhận 400 kèm `{"errors":["At least 1 cup"]}`. Gửi `"cups":2` thì nhận 201.
+This file does not open a port. The test `test/unit/validation-basics.test.ts` calls it. Run the test with `npx vitest run test/unit/validation-basics.test.ts`. When you send `{"drink":"Iced black coffee","cups":0}`, you get 400 with `{"errors":["At least 1 cup"]}`. When you send `"cups":2`, you get 201.
 
-<Uml kind="sequence" title="POST /api/orders với dữ liệu sai" caption="Code tạo đơn không được chạy khi dữ liệu sai, nên bên trong không phải kiểm tra lại." code={`
+<Uml kind="sequence" title="POST /api/orders with invalid data" caption="The code that creates an order never runs with invalid data, so it does not have to check the data again." code={`
 actor client "Client"
 boundary route "Route"
 control schema "Order"
-client -> route : POST kèm JSON
+client -> route : POST with JSON
 route -> schema : safeParse(req.body)
 schema --> route : success = false, issues
-route --> client : 400 kèm thông báo
+route --> client : 400 with the messages
 `} />
 
-Dự án mẫu dùng `parse` thay cho `safeParse`: Express 5 chuyển `ZodError` tới error handler, và [bài 5](/docs/nodejs/fresher/errors) đổi nó thành 400 ở một chỗ cho mọi route.
+The sample project uses `parse` instead of `safeParse`: Express 5 passes the `ZodError` to the error handler, and [lesson 5](/docs/nodejs/fresher/errors) turns it into a 400 in one place for all routes.
 
-## Giải thích code
+## Code explained
 
-Schema cho một cuốn sách trong [dự án mẫu](/docs/nodejs/fresher/project):
+This is the schema for a book in the [sample project](/docs/nodejs/fresher/project):
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/dto/book-dto.ts</include>
 
-- `dto` là viết tắt của **Data Transfer Object**: object dùng để nhận và trả dữ liệu qua API. `z.number().int()` cũng là số nguyên như `z.int()`.
-- `PageQuery.extend({...})` thêm trường vào một schema có sẵn. `default('')` điền giá trị khi client không gửi.
-- `BookResponse` viết riêng, không trả thẳng object lấy từ database. Thêm cột vào bảng không làm lộ cột đó ra API.
+- `dto` is short for **Data Transfer Object**: an object used to receive and return data through the API. `z.number().int()` is a whole number too, like `z.int()`.
+- `PageQuery.extend({...})` adds fields to an existing schema. `default('')` fills in a value when the client does not send one.
+- `BookResponse` is written separately, instead of returning the object from the database directly. Adding a column to the table does not expose that column in the API.
 
-`requiredText` và `numberParam` dùng lại ở nhiều schema:
+`requiredText` and `numberParam` are reused in several schemas:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/dto/fields.ts</include>
 
-`requiredText` là hàm trả về một schema, từ chối cả chuỗi toàn dấu cách. `numberParam` kiểm tra bằng regular expression trước khi đổi, vì `Number('')` là `0` và `Number('1e3')` là `1000`.
+`requiredText` is a function that returns a schema, and that schema also rejects a string made only of spaces. `numberParam` checks with a regular expression before it converts, because `Number('')` is `0` and `Number('1e3')` is `1000`.
 
-<Callout title="Kích thước cũng là đầu vào">
-`express.json()` từ chối body lớn hơn 100 kB. Danh sách có `size` tối đa 50. Không có hai giới hạn này, một request có thể chiếm hết bộ nhớ.
+<Callout title="Size is input too">
+`express.json()` rejects a body larger than 100 kB. A list has a `size` of at most 50. Without these two limits, one request could use up all the memory.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: thêm số điện thoại">
-Trong `src/validation/basics/safe-parse.ts`:
+<Exercise title="Warm-up: add a phone number">
+In `src/validation/basics/safe-parse.ts`:
 
-1. Thêm trường `phone`: chuỗi gồm 10 chữ số, bắt đầu bằng 0, thông báo `Phone number is not valid` (số điện thoại chưa đúng). Chạy lại.
-2. Sửa object đưa vào `safeParse` để chương trình in ra dữ liệu thay vì lỗi.
+1. Add a field `phone`: a string of 10 digits that starts with 0, with the message `Phone number is not valid`. Run the file again.
+2. Change the object passed to `safeParse` so that the program prints the data instead of the errors.
 
-Xong thì trả file về như cũ, vì test của bộ bài tập kiểm tra kết quả ban đầu.
+Put the file back when you are done, because a test of the exercise project checks the original output.
 
 <Solution>
 ```ts
 phone: z.string().regex(/^0\d{9}$/, 'Phone number is not valid'),
 ```
 
-Lần đầu có 3 lỗi. Với `phone`, thông báo là câu mặc định của Zod về kiểu, vì bạn không gửi trường đó, còn câu của bạn chỉ dành cho chuỗi không khớp `regex`. Object đúng, ví dụ `{ drink: 'Iced black coffee', cups: 2, phone: '0912345678' }`, in ra chính nó. `note` được phép thiếu.
+The first run has 3 errors. For `phone`, the message is Zod's default message about the type, because you did not send that field. Your own message is only for a string that does not match the `regex`. A valid object, for example `{ drink: 'Iced black coffee', cups: 2, phone: '0912345678' }`, is printed as it is. `note` may be missing.
 </Solution>
 </Exercise>
 
-<Exercise title="Đặt bàn">
-Viết schema `ReservationRequest`:
+<Exercise title="Table reservation">
+Write the schema `ReservationRequest`:
 
-- `phone`: 10 chữ số, bắt đầu bằng 0.
-- `guests`: số nguyên từ 1 tới 20 (chuỗi `"4"` là sai).
-- `startsAt`, `endsAt`: chuỗi ISO 8601 có múi giờ, sau khi kiểm tra thì thành `Date`.
-- `note`: không bắt buộc, cắt khoảng trắng hai đầu, tối đa 200 ký tự.
-- Giờ kết thúc phải sau giờ bắt đầu (bằng nhau là sai), và mỗi lần đặt tối đa 3 giờ. Lỗi gắn vào `endsAt`.
-- Trường lạ bị bỏ đi. Một trường sai thì chỉ báo lỗi cho trường đó.
+- `phone`: 10 digits that start with 0.
+- `guests`: a whole number from 1 to 20 (the string `"4"` is invalid).
+- `startsAt`, `endsAt`: ISO 8601 strings with a time zone, which become `Date`s after the check.
+- `note`: optional, with the spaces at both ends removed, at most 200 characters.
+- The end time must be after the start time (equal times are invalid), and one reservation lasts at most 3 hours. The error is attached to `endsAt`.
+- Unknown fields are removed. When one field is wrong, only that field gets an error.
 
-File `src/validation/reservation.ts` đang chứa lời giải. Mở file, bấm `Ctrl+A` rồi `Delete` trước khi đọc, sau đó viết và export cả schema lẫn kiểu cùng tên. Kiểm tra:
+The file `src/validation/reservation.ts` contains the solution. Open the file, press `Ctrl+A` then `Delete` before you read it, then write and export both the schema and the type with the same name. Check your work:
 
 ```bash
 npx vitest run test/unit/reservation.test.ts
 ```
 
-<Hint title="Gợi ý 1: quy tắc nhiều trường">Dùng `.refine()` trên cả object, với `path: ['endsAt']`. `date.getTime()` trả số mili giây để trừ hai giờ.</Hint>
-<Hint title="Gợi ý 2: getTime is not a function">Zod có thể chạy `.refine()` của object dù một trường đã sai định dạng. Thêm tùy chọn [`abort: true`](https://zod.dev/api#abort) vào `z.iso.datetime({ ... })` của từng trường giờ, không phải vào `.refine()`.</Hint>
+<Hint title="Hint 1: rules across several fields">Use `.refine()` on the whole object, with `path: ['endsAt']`. `date.getTime()` returns a number of milliseconds, so you can subtract one time from the other.</Hint>
+<Hint title="Hint 2: getTime is not a function">Zod may run the `.refine()` of the object even though one field already has the wrong format. Add the option [`abort: true`](https://zod.dev/api#abort) to the `z.iso.datetime({ ... })` of each time field, not to `.refine()`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/reservation.ts</include>
 
-- `error` là thông báo, `offset: true` cho phép múi giờ. "18:00" không cho biết ngày nào, múi giờ nào.
-- `abort: true` dừng ngay khi giờ sai định dạng. Thiếu nó, `refine` nhận chuỗi thay vì `Date` và ném lỗi, client nhận 500 thay vì 400. Chúng tôi đã mắc đúng lỗi này khi viết lời giải, và test tìm ra.
+- `error` is the message, and `offset: true` allows time zones. "18:00" does not say which day or which time zone.
+- `abort: true` stops at once when a time has the wrong format. Without it, `refine` receives a string instead of a `Date` and throws, and the client gets 500 instead of 400. We made exactly this mistake when we wrote the solution, and a test found it.
 
-Test dùng `test.each`: chạy cùng một test với nhiều bộ dữ liệu.
+The test uses `test.each`, which runs the same test with several sets of data.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/reservation.test.ts</include>
 
-Đọc kỹ hơn: [Zod: abort](https://zod.dev/api#abort)
+Read more: [Zod: abort](https://zod.dev/api#abort)
 </Solution>
 </Exercise>

@@ -1,47 +1,47 @@
 ---
 title: User flow
-description: "User flow của nền tảng giao hàng: khách và tài xế đi qua hệ thống ra sao, và một đơn giao đi qua những trạng thái nào."
+description: "User flow of the delivery platform: how customers and couriers go through the system, and which states a delivery goes through."
 icon: Workflow
 ---
 
-## Khách gửi hàng
+## A customer sends a parcel
 
-<Uml kind="activity" title="Khách" caption="Đặt đơn trả lời ngay. Khách không phải đợi tìm được tài xế. Liên quan UC-01, UC-02, UC-04, UC-05." code={`
+<Uml kind="activity" title="Customer" caption="Placing a delivery is answered at once. The customer does not wait for a courier to be found. Related to UC-01, UC-02, UC-04, UC-05." code={`
 dir TB
 start s
-action place "Đặt đơn, trừ ví"
-decision ok "Kết quả?"
-action top "Nạp thêm tiền"
-action track "Mở trang theo dõi"
-decision found "Có tài xế trong 5 phút?"
-action wait "Theo dõi tới khi giao"
-action back "Đơn hủy, tiền về ví"
+action place "Place a delivery, pay the fee"
+decision ok "Result?"
+action top "Top up the wallet"
+action track "Open the tracking page"
+decision found "Courier within 5 minutes?"
+action wait "Track until delivered"
+action back "Cancelled, money back in wallet"
 end e
 s -> place
 place -> ok
 ok -> top : 409 INSUFFICIENT_BALANCE
 top -> place
-ok -> track : 201, mã theo dõi
+ok -> track : 201, tracking code
 track -> found
-found -> wait : có
-found -> back : không
+found -> wait : yes
+found -> back : no
 wait -> e
 back -> e
 `} />
 
-Khách bấm hủy thì thấy "đang hủy" trong chốc lát. Hệ thống phải hỏi bên điều phối xem tài xế đã lấy hàng chưa. Đừng hiện "đã hủy" trước khi có câu trả lời: vài trường hợp đơn sẽ đi tiếp.
+A customer who presses cancel sees "cancelling" for a moment. The system has to ask the dispatching side whether the courier has picked up the parcel. Do not show "cancelled" before the answer arrives: in some cases the delivery goes on.
 
-## Tài xế
+## The courier
 
-<Uml kind="activity" title="Tài xế" caption="Ứng dụng của tài xế hỏi lại sau mỗi vài giây. Liên quan UC-03." code={`
+<Uml kind="activity" title="Courier" caption="The courier's app asks again every few seconds. Related to UC-03." code={`
 dir TB
 start s
-action on "Bật trực ở một khu vực"
-action loc "Gửi vị trí, hỏi việc"
-decision job "Có việc?"
-action pick "Lấy hàng"
-decision still "Đơn còn không?"
-action deliver "Giao hàng"
+action on "Start a shift in a zone"
+action loc "Send location, ask for a job"
+decision job "Got a job?"
+action pick "Pick up the parcel"
+decision still "Delivery still there?"
+action deliver "Deliver the parcel"
 end e
 s -> on
 on -> loc
@@ -54,32 +54,32 @@ still -> deliver : 204
 deliver -> e
 `} />
 
-`NO_SUCH_JOB` khi lấy hàng nghĩa là khách vừa hủy trước đó một chút. Ứng dụng nói "Đơn đã bị hủy", rồi quay về hỏi việc mới.
+`NO_SUCH_JOB` on pickup means that the customer cancelled a moment before. The app says "The delivery was cancelled", then goes back to asking for a new job.
 
-## Vòng đời của đơn giao
+## Life cycle of a delivery
 
-<Uml kind="state" title="Delivery" caption="CANCELLING có hai lối ra. Câu trả lời của bên điều phối quyết định lối nào." code={`
+<Uml kind="state" title="Delivery" caption="CANCELLING has two ways out. The answer of the dispatching side decides which one." code={`
 dir TB
 start s
 state placed "PLACED"
-| đã trừ tiền, đang tìm tài xế
+| money taken, searching for a courier
 state assigned "ASSIGNED"
-| tài xế đang tới
+| the courier is on the way
 state picked "PICKED_UP"
-| không hủy được nữa
+| cannot be cancelled any more
 state delivered "DELIVERED"
 state cancelling "CANCELLING"
-| đợi bên điều phối trả lời
+| waiting for the dispatching side
 state cancelled "CANCELLED"
-| đã hoàn tiền
-s -> placed : đặt
-placed -> assigned : có tài xế
-assigned -> picked : lấy hàng
-picked -> delivered : giao xong
-placed -> cancelling : hủy, quá 5 phút
-assigned -> cancelling : khách hủy
-cancelling -> cancelled : đã nhả
-cancelling -> picked : tài xế nhanh hơn
+| refunded
+s -> placed : place
+placed -> assigned : courier found
+assigned -> picked : pickup
+picked -> delivered : delivered
+placed -> cancelling : cancel, over 5 minutes
+assigned -> cancelling : customer cancels
+cancelling -> cancelled : released
+cancelling -> picked : courier was faster
 `} />
 
-Hai trạng thái cuối là `DELIVERED` và `CANCELLED`. Mỗi đơn đã trả tiền đều phải tới một trong hai.
+The two final states are `DELIVERED` and `CANCELLED`. Every paid delivery must reach one of the two.

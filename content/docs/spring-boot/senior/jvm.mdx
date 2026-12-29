@@ -1,110 +1,110 @@
 ---
-title: "Bài 10: JVM và performance"
-seoTitle: "Tối ưu JVM cho Spring Boot: bộ nhớ, GC, khởi động"
-description: "Tối ưu JVM: đo thời gian và bộ nhớ đi đâu bằng JFR, chọn garbage collector, và làm ứng dụng Spring Boot khởi động nhanh hơn."
+title: "Lesson 10: JVM and performance"
+seoTitle: "JVM tuning for Spring Boot: memory, GC, startup"
+description: "JVM tuning: measure where time and memory go with JFR, choose a garbage collector, and make a Spring Boot application start faster."
 icon: Cpu
 ---
 
-Học xong bài này, bạn đọc được log bộ nhớ của JVM, tìm ra đúng method đang tốn bộ nhớ, và làm ứng dụng khởi động nhanh hơn. Các ví dụ dùng JDK 25.
+After this lesson, you can read the memory log of the JVM, find exactly the method that uses a lot of memory, and make an application start faster. The examples use JDK 25.
 
-## Lý thuyết
+## Theory
 
-### Đo trước, sửa sau
+### Measure first, fix later
 
-Phần chậm hiếm khi là phần bạn nghĩ. Hãy luôn **đo trước, sửa sau**. Đặt mục tiêu bằng số, ví dụ 95% request dưới 200 ms. Rồi lặp lại: tạo tải giống thật, đo, sửa **một** chỗ tốn nhất, đo lại. Đạt mục tiêu thì dừng.
+The slow part is rarely the part that you think it is. Always **measure first, fix later**. Set a target with a number, for example 95% of requests under 200 ms. Then repeat: create realistic load, measure, fix the **one** most expensive place, and measure again. Stop when you reach the target.
 
-Phần lớn ứng dụng web chậm vì database chứ không vì JVM, nên hãy xem [trace](/docs/spring-boot/middle/observability) trước. Trace cho thấy thời gian nằm trong code Java thì mới dùng tới bài này.
+Most web applications are slow because of the database, not the JVM, so look at [traces](/docs/spring-boot/middle/observability) first. Use this lesson only when the trace shows that the time is spent in Java code.
 
-### Heap, rác và garbage collector
+### Heap, garbage and the garbage collector
 
-Mỗi lần bạn viết `new`, JVM lấy một chỗ trong **heap**, vùng nhớ chứa các object. Object không còn ai dùng thì thành rác. **Garbage collector** (GC) tự dọn rác để lấy lại chỗ.
+Every time you write `new`, the JVM takes a place in the **heap**, the memory area that holds objects. An object that nobody uses anymore becomes garbage. The **garbage collector** (GC) removes the garbage by itself to get the space back.
 
-Quán pha 10.000 ly, mỗi ly là một array 100 KB, và chỉ giữ lại 20 ly:
+A cafe makes 10,000 cups. Each cup is an array of 100 KB, and only 20 cups are kept:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/memory/PourCups.java#pour</include>
 
-Tổng cộng khoảng 1 GB, nhưng ta chỉ cho heap 64 MB. Trong [bộ bài tập](/downloads/senior-exercises.zip), sau khi `mvn compile`:
+That is about 1 GB in total, but we only give the heap 64 MB. In the [exercise project](/downloads/senior-exercises.zip), after `mvn compile`:
 
 ```bash
 java -Xmx64m "-Xlog:gc" -cp lessons/target/classes com.example.cafe.examples.memory.PourCups
 ```
 
-`-Xmx64m` là giới hạn heap. `-Xlog:gc` in một dòng cho mỗi lần dọn.
+`-Xmx64m` is the limit of the heap. `-Xlog:gc` prints one line for each collection.
 
-```text title="Kết quả, bỏ bớt các dòng giữa"
+```text title="Output, some lines in the middle left out"
 [0.009s][info][gc] Using G1
 [0.037s][info][gc] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 35M->1M(64M) 0.714ms
 [0.073s][info][gc] GC(26) Pause Young (Normal) (G1 Evacuation Pause) 39M->3M(64M) 0.426ms
 Kept 20 cups
 ```
 
-- `35M->1M(64M)`: heap đang dùng 35 MB, dọn xong còn 1 MB, trên tổng 64 MB.
-- `0.714ms`: mọi thread của ứng dụng **đứng lại** chừng đó để dọn.
-- `Pause Young`: chỉ dọn vùng trẻ, nơi chứa object mới. Phần lớn object chết ngay khi còn trẻ, nên cách này nhanh.
-- `GC(26)`: đây là lần thứ 27, vì đếm từ 0.
+- `35M->1M(64M)`: the heap was using 35 MB, and 1 MB is left after the collection, out of 64 MB in total.
+- `0.714ms`: all threads of the application **stop** for that long while the collection runs.
+- `Pause Young`: only the young area is collected, which holds new objects. Most objects die while they are still young, so this is fast.
+- `GC(26)`: this is collection number 27, because the count starts at 0.
 
-Chương trình chạy được, nhưng phải dừng 27 lần. Cấp phát ít hơn thì GC chạy ít hơn. Đó là mục tiêu khi tối ưu bộ nhớ.
+The program runs, but it has to stop 27 times. If you allocate less, the GC runs less often. That is the goal when you optimize memory.
 
-Đọc kỹ hơn: [HotSpot GC Tuning Guide: Generations](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-collector-implementation.html#JSGCT-GUID-16166ED9-32C6-402D-BB22-FD85BCB04E57)
+Read more: [HotSpot GC Tuning Guide: Generations](https://docs.oracle.com/en/java/javase/25/gctuning/garbage-collector-implementation.html#JSGCT-GUID-16166ED9-32C6-402D-BB22-FD85BCB04E57)
 
-### Chọn garbage collector
+### Choosing a garbage collector
 
-JVM có nhiều GC, mỗi loại đổi một thứ lấy thứ khác:
+The JVM has several GCs, and each one trades one thing for another:
 
-| GC | Bật bằng | Hợp khi |
+| GC | Turn it on with | Good for |
 |---|---|---|
-| G1 | Mặc định trên máy từ 2 CPU và khoảng 2 GB | Hầu hết ứng dụng web |
-| ZGC | `-XX:+UseZGC` | Heap lớn, cần dừng dưới một mili giây, chấp nhận tốn CPU hơn |
-| Parallel | `-XX:+UseParallelGC` | Việc chạy lô, chỉ cần tổng thời gian ngắn |
-| Serial | `-XX:+UseSerialGC` | Container rất nhỏ |
+| G1 | The default on machines with at least 2 CPUs and about 2 GB | Most web applications |
+| ZGC | `-XX:+UseZGC` | Large heaps that need pauses under one millisecond and can accept more CPU use |
+| Parallel | `-XX:+UseParallelGC` | Batch jobs, where only a short total time matters |
+| Serial | `-XX:+UseSerialGC` | Very small containers |
 
-Chạy lại ví dụ trên với `-XX:ActiveProcessorCount=1`, tức là giả vờ máy có một CPU, thì dòng đầu đổi thành:
+Run the example above again with `-XX:ActiveProcessorCount=1`, which pretends that the machine has one CPU, and the first line changes to:
 
-```text title="Kết quả"
+```text title="Output"
 Using Serial
 ```
 
-Bạn không chọn Serial, JVM tự chọn. Trong container, nó nhìn vào `limits`: `limits.cpu` từ 1 trở xuống, hoặc `limits.memory` dưới 1792 MB, là được Serial. Pod 512 MB ở [bài 7](/docs/spring-boot/senior/kubernetes) cũng vậy. Muốn G1 thì ghi rõ `-XX:+UseG1GC`. Từ JDK 27, G1 là mặc định ở mọi máy.
+You did not choose Serial. The JVM chose it by itself. In a container, it looks at the `limits`: with a `limits.cpu` of 1 or less, or a `limits.memory` under 1792 MB, you get Serial. The pod with 512 MB in [lesson 7](/docs/spring-boot/senior/kubernetes) does too. If you want G1, write `-XX:+UseG1GC`. From JDK 27, G1 is the default on every machine.
 
-Đọc kỹ hơn: [HotSpot GC Tuning Guide: Selecting a Collector](https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html#JSGCT-GUID-414C9D95-297E-4EE3-B0D9-36F158A83393), [Default Selections](https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html#JSGCT-GUID-DA88B6A6-AF89-4423-95A6-BBCBD9FAE781) về cách JVM tự chọn, và [JEP 523](https://openjdk.org/jeps/523) về JDK 27
+Read more: [HotSpot GC Tuning Guide: Selecting a Collector](https://docs.oracle.com/en/java/javase/25/gctuning/available-collectors.html#JSGCT-GUID-414C9D95-297E-4EE3-B0D9-36F158A83393), [Default Selections](https://docs.oracle.com/en/java/javase/25/gctuning/ergonomics.html#JSGCT-GUID-DA88B6A6-AF89-4423-95A6-BBCBD9FAE781) about how the JVM chooses, and [JEP 523](https://openjdk.org/jeps/523) about JDK 27
 
 ### JDK Flight Recorder
 
-Log cho biết có nhiều rác, không cho biết **ai** tạo ra. **JDK Flight Recorder** (JFR) là máy ghi có sẵn trong JVM: nó ghi lại method nào cấp phát, method nào tốn CPU.
+The log shows that there is a lot of garbage, but not **who** creates it. **JDK Flight Recorder** (JFR) is a recorder that is built into the JVM: it records which methods allocate and which methods use the CPU.
 
 ```bash
 java "-XX:StartFlightRecording=filename=cups.jfr" -cp lessons/target/classes com.example.cafe.examples.memory.PourCups
 jfr view allocation-by-site cups.jfr
 ```
 
-```text title="Kết quả, bỏ phần tiêu đề"
+```text title="Output, header left out"
 com.example.cafe.examples.memory.PourCups.pour(int)   100.00%
 ```
 
-Mọi bộ nhớ đều do `pour` cấp phát. Với ứng dụng đang chạy, bạn không cần khởi động lại. `<pid>` là số của tiến trình, lệnh `jcmd` không tham số sẽ liệt kê:
+All the memory is allocated by `pour`. For a running application, you do not need a restart. `<pid>` is the process id, and the `jcmd` command without arguments lists the ids:
 
 ```bash
 jcmd <pid> JFR.start duration=60s filename=app.jfr
 ```
 
-JFR đủ nhẹ để bật trên production: dưới 2% với hầu hết ứng dụng.
+JFR is light enough to turn on in production: its overhead is under 2% for most applications.
 
-Đọc kỹ hơn: [JDK Troubleshooting Guide: Flight Recorder Overhead](https://docs.oracle.com/en/java/javase/25/troubleshoot/troubleshoot-performance-issues-using-jfr.html#JSTGD-GUID-85F8E796-5FEC-451F-885D-2A4518A5FE68) và [lệnh jfr view](https://docs.oracle.com/en/java/javase/25/docs/specs/man/jfr.html#jfr-view-subcommand)
+Read more: [JDK Troubleshooting Guide: Flight Recorder Overhead](https://docs.oracle.com/en/java/javase/25/troubleshoot/troubleshoot-performance-issues-using-jfr.html#JSTGD-GUID-85F8E796-5FEC-451F-885D-2A4518A5FE68) and the [jfr view command](https://docs.oracle.com/en/java/javase/25/docs/specs/man/jfr.html#jfr-view-subcommand)
 
-### Chọn công cụ theo câu hỏi
+### Choosing a tool by the question
 
-| Câu hỏi | Dùng |
+| Question | Use |
 |---|---|
-| CPU và bộ nhớ đi đâu? | JFR, mở bằng lệnh `jfr` hoặc JDK Mission Control |
-| Object nào không được giải phóng? | Heap dump, bản chụp toàn bộ heap: `jcmd <pid> GC.heap_dump heap.hprof`, mở bằng Eclipse MAT |
-| Ứng dụng đứng yên vì sao? | `jcmd <pid> Thread.print`, in ra mỗi thread đang ở dòng nào |
-| Hai cách viết, cách nào nhanh hơn? | JMH, thư viện đo của OpenJDK. Tự đo bằng `System.nanoTime()` rất dễ sai |
+| Where do CPU and memory go? | JFR, opened with the `jfr` command or JDK Mission Control |
+| Which objects are not released? | A heap dump, which is a copy of the whole heap: `jcmd <pid> GC.heap_dump heap.hprof`, opened with Eclipse MAT |
+| Why is the application standing still? | `jcmd <pid> Thread.print`, which prints the line where each thread is |
+| Which of two ways of writing code is faster? | JMH, the measuring library of OpenJDK. Measuring by yourself with `System.nanoTime()` very easily goes wrong |
 
-Đọc kỹ hơn: [JDK Troubleshooting Guide: Useful Commands for the jcmd Utility](https://docs.oracle.com/en/java/javase/25/troubleshoot/diagnostic-tools.html#JSTGD-GUID-B7480F58-82B5-4F29-94E6-1DA669947265)
+Read more: [JDK Troubleshooting Guide: Useful Commands for the jcmd Utility](https://docs.oracle.com/en/java/javase/25/troubleshoot/diagnostic-tools.html#JSTGD-GUID-B7480F58-82B5-4F29-94E6-1DA669947265)
 
-### Khởi động nhanh hơn
+### Starting faster
 
-Mỗi lần khởi động, JVM nạp và phân tích lại hàng nghìn class y như lần trước. **AOT cache** (ahead-of-time, làm trước) lưu lại kết quả của một lần chạy thử:
+At every startup, the JVM loads and analyzes thousands of classes again, just like last time. The **AOT cache** (ahead-of-time, which means done in advance) saves the results of one trial run:
 
 ```bash
 java -Djarmode=tools -jar app.jar extract --destination app
@@ -113,107 +113,107 @@ java "-XX:AOTCacheOutput=app.aot" "-Dspring.context.exit=onRefresh" -jar app.jar
 java "-XX:AOTCache=app.aot" -jar app.jar
 ```
 
-Dòng 1 tách file jar thành các file riêng. Dòng 3 chạy thử, thoát ngay khi Spring dựng xong các bean, và ghi cache. Dòng 4 chạy thật với cache.
+Line 1 splits the jar file into separate files. Line 3 is the trial run: it exits as soon as Spring has built the beans, and writes the cache. Line 4 is the real run with the cache.
 
-Đo với ứng dụng bài tập của level này trên JDK 25, máy 16 nhân, lấy trung vị của năm lần:
+We measured the exercise application of this level on JDK 25, on a machine with 16 cores, and took the median of five runs:
 
-| Cách chạy | Từ lúc gõ lệnh tới khi sẵn sàng |
+| How it runs | Time from typing the command until the application is ready |
 |---|---|
-| Một file jar | 1,7 giây |
-| Jar đã tách | 1,6 giây |
-| Jar đã tách, có AOT cache | 0,9 giây |
+| One jar file | 1.7 seconds |
+| Extracted jar | 1.6 seconds |
+| Extracted jar with AOT cache | 0.9 seconds |
 
-Đây là số của một máy. Máy của bạn sẽ ra số khác, hãy so tỉ lệ giữa các dòng.
+These are the numbers of one machine. Your machine will give other numbers, so compare the ratios between the rows.
 
-- Cache chỉ dùng được với đúng JDK và đúng classpath đã tạo ra nó.
-- Lần chạy thử cũng mở kết nối database thật. Khi build image phải có một database, hoặc tắt phần đó.
+- The cache only works with exactly the JDK and the classpath that created it.
+- The trial run also opens a real database connection. When you build the image, you need a database, or you have to turn that part off.
 
-Đọc kỹ hơn: [Spring Boot: AOT Cache](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html#packaging.aot-cache.aot-cache) và [Preventing Remote Services Interaction During the Training Run](https://docs.spring.io/spring-boot/how-to/aot-cache.html#howto.aot-cache.training-run-configuration) về lần chạy thử
+Read more: [Spring Boot: AOT Cache](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html#packaging.aot-cache.aot-cache) and [Preventing Remote Services Interaction During the Training Run](https://docs.spring.io/spring-boot/how-to/aot-cache.html#howto.aot-cache.training-run-configuration) about the trial run
 
-<Advanced title="Native image và CDS">
-| Cách | Được | Mất |
+<Advanced title="Native images and CDS">
+| Way | You gain | You lose |
 |---|---|---|
-| Tách jar (`extract`) | Khởi động nhanh hơn một chút, build image nhanh | Không gì cả |
-| AOT cache (Java 25 trở lên) | Nhanh hơn rõ rệt, vẫn là JVM bình thường | Thêm một bước khi build image |
-| Native image (GraalVM) | Khởi động trong chưa tới một giây, ít bộ nhớ | Build nhiều phút, reflection phải khai báo, khó profile hơn |
+| Extracted jar (`extract`) | Slightly faster startup, fast image builds | Nothing |
+| AOT cache (Java 25 or later) | Clearly faster, still a normal JVM | One more step when you build the image |
+| Native image (GraalVM) | Starts in under one second, little memory | Builds take minutes, reflection has to be declared, harder to profile |
 
-**Native image** biên dịch ứng dụng thành một file chạy thẳng, không cần JVM. Chọn nó khi phải khởi động liên tục, ví dụ hàm serverless hoặc công cụ dòng lệnh. Service chạy nhiều ngày liền thì JVM thường nhanh hơn sau khi đã nóng máy.
+A **native image** compiles the application into a file that runs directly, without a JVM. Choose it when the application has to start again and again, for example for serverless functions or command line tools. For a service that runs for many days, the JVM is usually faster after it has warmed up.
 
-Java 21 tới 24 có tính năng tương tự AOT cache tên là CDS, với các tham số khác.
+Java 21 to 24 have a feature like the AOT cache called CDS, with different options.
 
-Đọc kỹ hơn: [Spring Boot: Key Differences with JVM Deployments](https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html#packaging.native-image.introducing-graalvm-native-images.key-differences-with-jvm-deployments) và [CDS](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html#packaging.aot-cache.cds)
+Read more: [Spring Boot: Key Differences with JVM Deployments](https://docs.spring.io/spring-boot/reference/packaging/native-image/introducing-graalvm-native-images.html#packaging.native-image.introducing-graalvm-native-images.key-differences-with-jvm-deployments) and [CDS](https://docs.spring.io/spring-boot/reference/packaging/aot-cache.html#packaging.aot-cache.cds)
 </Advanced>
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là chuyện xảy ra trong heap khi `PourCups` chạy:
+This is what happens in the heap while `PourCups` runs:
 
-<Uml kind="sequence" title="Pha ly và dọn rác" caption="Object còn được giữ thì sống. Phần còn lại biến mất cùng lúc." code={`
+<Uml kind="sequence" title="Pouring cups and collecting garbage" caption="Objects that are still held stay alive. The rest disappear all at once." code={`
 participant p "pour"
 db h "Heap, 64 MB"
 control g "G1"
-loop 10.000 ly
+loop 10,000 cups
 p -> h : new byte[100 KB]
 end
-h -> g : vùng trẻ đầy
-note p,g : pour đứng lại, dưới 1 mili giây
-g -> h : giữ các ly nằm trong kept
-g -> h : lấy lại phần còn lại
-g --> p : chạy tiếp
+h -> g : young area is full
+note p,g : pour stops, less than 1 millisecond
+g -> h : keep the cups in kept
+g -> h : take back the rest
+g --> p : continue
 `} />
 
-## Giải thích code
+## Code explained
 
-Báo cáo tồn kho của quán đúng nhưng chậm khi có nhiều dòng. Ta tìm chỗ tốn bộ nhớ, lần này bằng code thay vì bằng lệnh `jfr`:
+The stock report of the cafe is correct but slow when there are many rows. We look for the place that uses a lot of memory, this time with code instead of the `jfr` command:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/profiling/StockReport.java#slow</include>
 
-Test ghi JFR trong lúc báo cáo chạy 30 lần. JFR chỉ lấy mẫu, nên một lần chạy ngắn chưa nói lên gì:
+A test records with JFR while the report runs 30 times. JFR only takes samples, so one short run does not tell you anything yet:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/stocktake/StockReportTest.java#record</include>
 
-- `jdk.ObjectAllocationSample` là một loại **event**. JFR ghi một event mỗi khi lấy mẫu một lần cấp phát.
-- `withStackTrace()` ghi kèm danh sách method đang gọi nhau lúc đó.
+- `jdk.ObjectAllocationSample` is a type of **event**. JFR writes one event each time it takes a sample of an allocation.
+- `withStackTrace()` also records the list of methods that are calling each other at that moment.
 
-`HotSpots` đọc file và cộng số byte theo method:
+`HotSpots` reads the file and adds up the bytes by method:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/profiling/HotSpots.java#read</include>
 
-Nơi cấp phát thật thường là một class của JDK. Vì vậy code đi dọc danh sách method, lấy method **đầu tiên của mình**. Trường `weight` là số byte mà mẫu đó đại diện. Test cho thấy `StockReport.print` đứng đầu.
+The place that actually allocates is often a class of the JDK. So the code walks down the list of methods and takes the **first method of our own**. The `weight` field is the number of bytes that the sample stands for. The test shows that `StockReport.print` comes first.
 
-Thường bạn mở file bằng JDK Mission Control và xem **flame graph**, biểu đồ cho thấy method nào chiếm nhiều nhất. Đọc bằng code hữu ích khi muốn kiểm tra tự động.
+Usually, you open the file with JDK Mission Control and look at the **flame graph**, a chart that shows which methods take the most. Reading it with code is useful when you want an automatic check.
 
-## Thực hành
+## Practice
 
-<Exercise title="Báo cáo ít rác">
-Viết lại `StockReport` sao cho kết quả giống từng ký tự nhưng cấp phát ít hơn ít nhất 50 lần với 5.000 dòng. Chứng minh bằng test.
+<Exercise title="A report with little garbage">
+Rewrite `StockReport` so that the result is the same to the last character, but it allocates at least 50 times less with 5,000 rows. Prove it with a test.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở package `stocktake` của module `lessons`. Trước khi viết, hãy xóa lời giải:
+Download the [exercise project](/downloads/senior-exercises.zip) and open the package `stocktake` of the module `lessons`. Before you write, delete the solution:
 
-1. Trong `FastStockReport`: hai hằng số ở đầu class và thân của `print`. Tạm cho nó `return null`.
-2. Trong `StockReportTest`: phần giữa `#region compare` và `#endregion compare`. Viết lại test ở đó. Số byte mà thread hiện tại đã cấp phát lấy từ `getCurrentThreadAllocatedBytes()`. Object có method đó là `(ThreadMXBean) ManagementFactory.getThreadMXBean()`, với `ThreadMXBean` của package `com.sun.management`. Hai dòng `import` đã có sẵn.
+1. In `FastStockReport`: the two constants at the top of the class and the body of `print`. For now, make it `return null`.
+2. In `StockReportTest`: the part between `#region compare` and `#endregion compare`. Write the test again there. The number of bytes that the current thread has allocated comes from `getCurrentThreadAllocatedBytes()`. The object that has this method is `(ThreadMXBean) ManagementFactory.getThreadMXBean()`, with the `ThreadMXBean` of the package `com.sun.management`. The two `import` lines are already there.
 
-Kiểm tra từ thư mục `senior-exercises`:
+Check your work from the `senior-exercises` folder:
 
 ```bash
 mvn test -pl lessons -am "-Dtest=StockReportTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-<Hint title="Gợi ý 1">Cộng chuỗi trong vòng lặp chép lại toàn bộ chuỗi cũ mỗi lần. 5.000 dòng thì chép bao nhiêu ký tự?</Hint>
-<Hint title="Gợi ý 2">`String.replaceAll` biên dịch lại biểu thức mỗi lần gọi. `Pattern.compile` làm việc đó một lần.</Hint>
+<Hint title="Hint 1">Joining strings in a loop copies the whole old string every time. With 5,000 rows, how many characters are copied?</Hint>
+<Hint title="Hint 2">`String.replaceAll` compiles the expression again on every call. `Pattern.compile` does that work once.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/stocktake/FastStockReport.java#fast</include>
 
-`SPACES` là `Pattern.compile("\\s+")`, tạo một lần cho cả class. `StringBuilder` ghi tiếp vào cùng một vùng nhớ, thay vì chép lại từ đầu ở mỗi dòng.
+`SPACES` is `Pattern.compile("\\s+")`, created once for the whole class. `StringBuilder` keeps writing into the same memory area, instead of copying everything from the start for each row.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/stocktake/StockReportTest.java#compare</include>
 
-Trên JDK 25, test in ra:
+On JDK 25, the test prints:
 
-```text title="Kết quả"
+```text title="Output"
 Slow: 296,677 KB, fast: 1,515 KB
 ```
 
-Từ 297 MB xuống 1,5 MB, tức là ít hơn khoảng 200 lần. Test đo **lượng cấp phát** chứ không đo thời gian, nên nó cho gần như cùng kết quả trên máy nhanh lẫn máy chậm.
+From 297 MB down to 1.5 MB, which is about 200 times less. The test measures the **amount of allocation**, not time, so it gives almost the same result on a fast machine and on a slow one.
 </Solution>
 </Exercise>

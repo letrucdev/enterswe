@@ -1,0 +1,218 @@
+---
+title: "Bài 8: Zero-downtime deployment"
+seoTitle: Zero downtime deployment và đổi schema database
+description: "Triển khai không gián đoạn: thay phiên bản và đổi cấu trúc bảng theo cách expand/contract trong lúc khách vẫn đang dùng."
+icon: RefreshCw
+---
+
+**Zero-downtime deployment** là đưa bản mới lên mà không lúc nào khách thấy hệ thống ngừng. Học xong bài này, bạn đổi được cả cấu trúc bảng trong lúc khách vẫn đang dùng.
+
+## Lý thuyết
+
+### Rolling update
+
+Cách đơn giản nhất là tắt bản cũ rồi bật bản mới. Giữa hai việc đó, khách nhận lỗi. **Rolling update** thay từng pod một: pod mới sẵn sàng rồi thì một pod cũ mới rời đi. Deployment ở [bài 7](/docs/spring-boot/senior/kubernetes) làm sẵn việc này, bạn chỉ chọn nhịp:
+
+```yaml
+rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+```
+
+- `maxUnavailable: 0`: không lúc nào thiếu pod so với `replicas`.
+- `maxSurge: 1`: được chạy thừa một pod trong lúc thay.
+
+Với ba pod, quá trình đi qua các trạng thái: 3 cũ, 3 cũ 1 mới, 2 cũ 1 mới, 2 cũ 2 mới, và cứ thế tới 3 mới.
+
+Đọc kỹ hơn: [Kubernetes: Rolling Update Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-update-deployment)
+
+### Ba cách khác
+
+| Cách | Làm thế nào | Hợp khi |
+|---|---|---|
+| Blue/green | Dựng đủ bản mới bên cạnh, đổi hướng một lần | Cần quay lui tức thì, chịu được gấp đôi tài nguyên |
+| Canary | Cho 5% khách dùng bản mới, so lỗi và độ trễ, rồi tăng dần | Thay đổi rủi ro, có đủ lượng truy cập để so |
+| Feature flag | Code đã có, bật sau bằng cấu hình | Muốn deploy hôm nay, mở cho khách hôm khác |
+
+Mọi cách đều có chung một hệ quả: **có lúc hai phiên bản cùng chạy, hoặc phải quay về bản cũ, trên cùng một database**. Vì vậy mỗi thay đổi schema phải chạy được với cả bản cũ lẫn bản mới.
+
+Đọc kỹ hơn: Site Reliability Workbook, [What Is Canarying?](https://sre.google/workbook/canarying-releases/#what-is-canarying), [Blue/Green Deployment](https://sre.google/workbook/canarying-releases/#blue-green-deployment), và [Separating Components That Change at Different Rates](https://sre.google/workbook/canarying-releases/#separating-components-that-change-at-different-rates) về feature flag
+
+### Vì sao không đổi tên cột bằng một lệnh
+
+Quán muốn đổi cột `price` thành `price_vnd`. Flyway chạy migration khi bản mới khởi động, lúc đó bản cũ vẫn đang phục vụ:
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/1-rename.sql#rename</include>
+
+```text title="Kết quả"
+ERROR:  column "price" does not exist
+```
+
+Mọi request vào bản cũ đọc bảng này đều hỏng, cho tới khi pod cũ cuối cùng rời đi.
+
+Đọc kỹ hơn: [Flyway: Migrate](https://documentation.red-gate.com/flyway/flyway-concepts/migrations#Migrations-Migrate) về việc chạy migration lúc khởi động
+
+### Expand/contract
+
+Cách sửa là chia một thay đổi thành nhiều bước, để ở giữa có cả cái cũ lẫn cái mới:
+
+1. **Expand** (mở rộng): thêm cái mới, giữ nguyên cái cũ.
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/2-expand-contract.sql#expand</include>
+
+2. **Migrate** (chuyển): chép dữ liệu cũ sang cột mới.
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/2-expand-contract.sql#migrate</include>
+
+3. **Contract** (thu lại): xóa cái cũ, khi không còn ai dùng: `ALTER TABLE drink DROP COLUMN price`.
+
+Bước 1 và 2 đi cùng bản mới. Bước 3 đi cùng lần deploy **sau đó**. Quay lui được tới hết bước 2. Sau bước 3 thì không, vì bản cũ không còn cột của nó.
+
+Đọc kỹ hơn: [Parallel Change](https://martinfowler.com/bliki/ParallelChange.html), bài mô tả ba bước này
+
+### Trigger
+
+Còn một lỗ hổng: sau bước 1, bản cũ vẫn thêm món mới, và nó không biết `price_vnd`. **Trigger** là một hàm mà database tự chạy mỗi khi có dòng được ghi:
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/2-expand-contract.sql#trigger</include>
+
+```text title="Kết quả"
+       name        | price | price_vnd
+-------------------+-------+-----------
+ Iced black coffee | 25000 |
+ Latte             | 45000 |     45000
+```
+
+Latte được điền dù bản cũ không gửi `price_vnd`. `Iced black coffee` (cà phê đen đá) có từ trước nên còn trống, và bước migrate sẽ điền. Tới bước contract thì xóa cả trigger.
+
+- `BEFORE INSERT OR UPDATE ... FOR EACH ROW`: chạy trước khi ghi, một lần cho mỗi dòng.
+- `NEW` là dòng sắp được ghi. Sửa `NEW` rồi `RETURN NEW` là sửa dữ liệu sẽ lưu. `:=` là phép gán.
+- `LANGUAGE plpgsql` là ngôn ngữ viết hàm của PostgreSQL. Thân hàm nằm giữa hai dấu `$$`.
+
+Trigger này chỉ đi một chiều: bản mới mà ghi `price_vnd` thì bị ghi đè. Trong bài thực hành, cả hai bản cùng ghi, nên bạn cần biết bên nào vừa sửa. `TG_OP` là `'INSERT'` hoặc `'UPDATE'`. Khi `UPDATE` thì có thêm `OLD`, dòng trước khi sửa. `NEW.price IS DISTINCT FROM OLD.price` nghĩa là giá đã đổi, và so được cả `NULL`.
+
+Đọc kỹ hơn: [PostgreSQL: Triggers on Data Changes](https://www.postgresql.org/docs/17/plpgsql-trigger.html#PLPGSQL-DML-TRIGGER)
+
+### Lock bảng và lock_timeout
+
+`ALTER TABLE` thường xong trong vài mili giây, nhưng nó cần lock cả bảng. Nếu một báo cáo dài đang đọc bảng thì nó phải đợi, và **mọi request tới sau phải đợi nó**. Chúng tôi thử: báo cáo chạy 20 giây, `ALTER TABLE` đợi báo cáo, và một câu `SELECT` bình thường gửi ngay sau đó mất hơn 17 giây, tới khi báo cáo xong.
+
+Cách sửa là giới hạn thời gian đợi lock:
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/4-add-column.sql#timeout</include>
+
+```text title="Kết quả khi báo cáo đang chạy"
+ERROR:  canceling statement due to lock timeout
+```
+
+Migration bỏ cuộc sau 3 giây, và các request đang đợi được chạy tiếp. Câu `SELECT` đó giờ chỉ mất khoảng 2 giây. Pod mới không khởi động được nên Kubernetes khởi động lại nó, và migration chạy lại. Trong lúc đó pod cũ vẫn phục vụ.
+
+Đọc kỹ hơn: [PostgreSQL: lock_timeout](https://www.postgresql.org/docs/17/runtime-config-client.html#GUC-LOCK-TIMEOUT) và [Table-Level Locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-TABLES)
+
+## Cơ chế hoạt động
+
+Toàn bộ việc đổi `price` thành `price_vnd`, khi hai phiên bản cùng chạy:
+
+<Uml kind="sequence" title="Đổi cột price thành price_vnd" caption="Ở giữa, hai phiên bản cùng chạy. Database giữ cho hai cột khớp nhau." code={`
+control o "Bản cũ"
+control n "Bản mới"
+db d "PostgreSQL"
+note o,d : chỉ có price
+n -> d : expand: thêm price_vnd, trigger
+n -> d : migrate: chép giá cũ
+o -> d : ghi price
+d ->> d : trigger điền price_vnd
+n -> d : đọc price_vnd
+note o,d : bản cũ tắt hết
+n -> d : contract, ở lần deploy sau: xóa price
+`} />
+
+## Giải thích code
+
+Code của phần này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project), lúc tách tài xế ra khỏi ứng dụng cũ. Bước expand:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V3__expand_delivery.sql#expand</include>
+
+- `SET LOCAL` chỉ có hiệu lực trong transaction này. Flyway chạy mỗi file trong một transaction.
+- Thêm cột có `DEFAULT` cố định không phải ghi lại cả bảng, nên vẫn nhanh.
+- `NOT VALID` thêm quy tắc mà không quét các dòng cũ. File V4 quét sau, bằng `VALIDATE CONSTRAINT`, ở một transaction khác và không chặn ai ghi.
+
+Trigger điền tên tài xế thay bản cũ có cùng dạng với `copy_price`, và khác ở ba chỗ:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V5__fill_courier_name.sql#trigger</include>
+
+- Có điều kiện `IF`, để không ghi đè tên mà bản mới đã ghi.
+- Tên lấy bằng một câu `SELECT` từ bảng `courier`.
+- `UPDATE OF courier_id`: khi sửa, chỉ chạy nếu câu lệnh có gán cột đó.
+
+Cuối cùng là nhịp thay pod, như ví dụ đầu bài:
+
+<include cwd lang="yaml">projects/senior-delivery-platform/k8s/order-service.yaml#rolling</include>
+
+Test sau cho một instance rời đi giữa lúc có tải. `Traffic` là sáu khách đặt đơn liên tục, `customerProblems` ghi mọi lỗi họ thấy:
+
+<include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#leaving</include>
+
+`start(6, 0)` là sáu khách và không có tài xế, `topUp` nạp tiền cho từng khách, `SEARCH_LIMIT` là thời hạn tìm tài xế. `orders.to(...)` đổi nơi nhận request, rồi `leaving.stop()` mới tắt instance. Đó là thứ tự mà `preStop` tạo ra trong Kubernetes.
+
+Đọc kỹ hơn: [PostgreSQL: ALTER TABLE, Notes](https://www.postgresql.org/docs/17/sql-altertable.html#SQL-ALTERTABLE-NOTES) về `DEFAULT` và `NOT VALID`, và [Flyway: Migration transaction handling](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/migration-transaction-handling)
+
+<Advanced title="Khi buộc phải lock hai bảng">
+Bỏ foreign key cần lock cả hai bảng. Request đang giữ một bảng và cần bảng kia thì thành [deadlock](/docs/spring-boot/middle/locking), và PostgreSQL chọn một bên để hủy. Bên đó có thể là khách hàng. Migration nên là bên nhường:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V7__drop_courier_foreign_key.sql#retry</include>
+
+- `DO $$ ... $$` chạy một đoạn code mà không cần tạo hàm.
+- Mỗi vòng thử bỏ foreign key. Đợi quá 200 mili giây thì `lock_not_available` xảy ra, và `EXCEPTION` bắt lỗi đó. Migration nghỉ 0,1 giây rồi thử lại, tối đa 50 lần.
+
+Lỗi này có thật. Bản đầu của dự án gom mọi thay đổi vào một migration. Test chạy có tải và đúng một khách nhận lỗi 500. Không có tải thì mọi test đều xanh.
+
+Đọc kỹ hơn: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+</Advanced>
+
+<Advanced title="Bảng lớn">
+Chép dữ liệu cho 100 triệu dòng bằng một câu `UPDATE` thì giữ lock rất lâu. Chia lô vài nghìn dòng, chạy bằng một [background job](/docs/spring-boot/junior/background-jobs) thay vì trong migration.
+
+Index thì dùng `CREATE INDEX CONCURRENTLY`: tạo chậm hơn, nhưng không chặn ai ghi. Chạy nó bằng Flyway thì đặt `spring.flyway.postgresql.transactional-lock: false`, nếu không ứng dụng treo lúc khởi động.
+
+Đọc kỹ hơn: [PostgreSQL: Building Indexes Concurrently](https://www.postgresql.org/docs/17/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY), và [Flyway: PostgreSQL Transactional Lock](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-postgresql-namespace/flyway-postgresql-transactional-lock-setting) về cấu hình đó
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Giờ mở cửa">
+Bảng `branch` lưu giờ mở cửa thành chuỗi: `opening_hours = '07:00-22:00'`. Bản mới cần hai cột `opens_at` và `closes_at` kiểu `TIME`.
+
+- Viết các migration theo expand/contract.
+- Viết test cho đoạn giữa: bản cũ và bản mới cùng đọc, cùng ghi, và mỗi bên thấy đúng điều bên kia vừa ghi.
+
+Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở module `lessons`. Hai phiên bản của ứng dụng đã có sẵn: `OldBranches` và `NewBranches` trong package `hours`. `V1` tạo bảng: `name` là primary key, `opening_hours` là `NOT NULL`. Trước khi viết, hãy xóa lời giải:
+
+1. Ba file `V2`, `V3`, `V4` trong `src/main/resources/db/hours`. Viết lại với đúng ba số đó: expand, chép dữ liệu, contract.
+2. Các test nằm giữa `#region together` và `#endregion together` trong `HoursIT`. Giữ `migrateTo`: `migrateTo("3")` chạy các migration tới V3.
+
+Kiểm tra từ thư mục `senior-exercises`, khi Docker đang chạy:
+
+```bash
+mvn test -pl lessons -am "-Dtest=HoursIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+<Hint title="Gợi ý 1">Trigger phải chạy cả hai chiều. Làm sao biết bên nào vừa ghi?</Hint>
+<Hint title="Gợi ý 2">Khi `UPDATE`, so `OLD.opening_hours` với `NEW.opening_hours`. Nhớ cả dòng cũ chưa được chép: bản cũ lưu lại đúng giờ cũ thì chuỗi không đổi, mà `opens_at` còn trống.</Hint>
+<Hint title="Gợi ý 3">`split_part('07:00-22:00', '-', 1)::time` lấy phần trước dấu gạch và đổi thành giờ. `to_char(opens_at, 'HH24:MI')` đổi giờ thành chuỗi.</Hint>
+<Solution>
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V2__add_times.sql#expand</include>
+
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V3__copy_times.sql#copy</include>
+
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V4__drop_opening_hours.sql#contract</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/hours/HoursIT.java#together</include>
+
+`SET LOCAL lock_timeout` có ở V2 và V4, vì cả hai cần lock bảng. V3 chỉ lock từng dòng nên không cần.
+
+Các test này cũng kiểm tra được migration của bạn: chép chúng vào lại `HoursIT` rồi chạy.
+
+Trường hợp dễ quên: giữa V2 và V3, bản cũ lưu lại một dòng cũ mà không đổi giờ. Chuỗi không khác, nhưng `opens_at` vẫn trống, nên trigger phải hỏi điều đó trước.
+
+V2 và V3 đi cùng bản mới. V4 đi cùng lần deploy **sau đó**, khi không còn pod nào chạy bản cũ.
+</Solution>
+</Exercise>

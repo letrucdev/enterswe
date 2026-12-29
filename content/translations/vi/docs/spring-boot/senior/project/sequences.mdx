@@ -1,0 +1,109 @@
+---
+title: Sequence
+description: "Sequence diagram của nền tảng giao hàng: saga đặt đơn, khách hủy đúng lúc tài xế lấy hàng, và khoảnh khắc bàn giao."
+icon: ArrowRightLeft
+---
+
+## UC-01 Đặt đơn và tìm tài xế
+
+<Uml kind="sequence" title="UC-01 Đường thuận" caption="Khách nhận câu trả lời sau transaction đầu tiên. Hai message đi qua outbox và Kafka." code={`
+actor c "Khách"
+control o "order-service"
+control d "dispatch-service"
+c -> o : POST /deliveries
+o ->> o : đơn, trừ ví, outbox, COMMIT
+o --> c : 201, mã theo dõi
+o ->> d : DispatchRequested
+d ->> d : tạo việc
+d ->> d : chọn tài xế, outbox
+d ->> o : CourierAssigned
+o ->> o : đơn thành ASSIGNED
+`} />
+
+## AC-02 Không có tài xế
+
+<Uml kind="sequence" title="AC-02 Compensation" caption="Compensation là bước hoàn lại việc đã làm. order-service giữ đồng hồ và giữ tiền, nên nó quyết định. Tiền chỉ về sau khi tài xế chắc chắn đã được nhả." code={`
+control o "order-service"
+db w "Ví"
+participant k "Kafka"
+control d "dispatch-service"
+o ->> o : quá 5 phút, thành CANCELLING
+o ->> k : DispatchCancelled
+k ->> d : DispatchCancelled
+d ->> d : việc thành RELEASED
+d ->> k : DispatchReleased
+k ->> o : DispatchReleased
+critical một transaction
+o ->> o : đơn thành CANCELLED
+o -> w : cộng tiền, refund:42
+end
+`} />
+
+## AC-04 Khách hủy đúng lúc tài xế lấy hàng
+
+<Uml kind="sequence" title="AC-04 Ai nhanh hơn" caption="Dòng việc trong dispatch là trọng tài. Chỉ một trong hai câu UPDATE thành công." code={`
+actor c "Khách"
+control o "order-service"
+control d "dispatch-service"
+actor t "Tài xế"
+c -> o : hủy
+o --> c : CANCELLING
+t -> d : lấy hàng
+d ->> d : việc thành PICKED_UP
+d --> t : 204
+o ->> d : DispatchCancelled
+d ->> d : đã lấy hàng, bỏ qua lệnh
+d ->> o : ParcelPickedUp
+o ->> o : đơn thành PICKED_UP, không hoàn tiền
+`} />
+
+`dispatch-service` không cần trả lời "không hủy được". `ParcelPickedUp` đang trên đường và nó chính là câu trả lời.
+
+## AC-05 Lệnh hủy tới trước lệnh tìm
+
+<Uml kind="sequence" title="AC-05 Sai thứ tự" caption="Hiếm nhưng có thật: gửi lại message cũ, hoặc đọc lại topic. Dòng RELEASED là lời nhắc." code={`
+participant k "Kafka"
+control d "dispatch-service"
+db j "job"
+k ->> d : DispatchCancelled 42
+d -> j : INSERT 42, RELEASED
+k ->> d : DispatchRequested 42
+d -> j : INSERT 42 ON CONFLICT DO NOTHING
+j --> d : 0 dòng, không tìm tài xế
+`} />
+
+## AC-07 Lấy vị trí khi bên kia chậm
+
+<Uml kind="sequence" title="AC-07 Suy giảm có kiểm soát" caption="Người xem mất vị trí trên bản đồ, không mất cả trang." code={`
+actor v "Người xem"
+control t "tracking-service"
+control d "dispatch-service"
+v -> t : GET /tracking/abc
+t ->> t : đọc bản sao của mình
+t -> d : GetLocation, tối đa 200 ms
+note t,d : quá hạn
+t --> v : 200, locationStatus UNAVAILABLE
+note t,d : sau nhiều lần lỗi, circuit mở
+v -> t : GET /tracking/abc
+t --> v : 200 ngay, không gọi nữa
+`} />
+
+## UC-06 Bàn giao điều phối
+
+<Uml kind="sequence" title="UC-06 Bàn giao" caption="Shared lock và exclusive lock trên một dòng. Trước COMMIT là bên cũ, sau COMMIT là bên mới." code={`
+control a "Bộ tìm tài xế cũ"
+db o "dispatch_owner"
+control h "Handover"
+a -> o : FOR SHARE, thấy LOCAL
+h -> o : UPDATE thành REMOTE
+note o,h : đợi a xong
+a -> o : giao đơn 41, COMMIT
+h ->> h : ghi outbox
+h -> o : COMMIT
+a -> o : FOR SHARE, thấy REMOTE
+a ->> a : không làm gì
+`} />
+
+Handover ghi vào outbox mọi tài xế và mọi đơn đang chờ. Message chỉ đi sau COMMIT.
+
+Đơn 41 vừa được bên cũ giao thì đi cùng tài xế của nó trong `CourierHandedOver`. Đơn đang chờ đi bằng `DispatchRequested` như một đơn bình thường.

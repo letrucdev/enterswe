@@ -1,0 +1,195 @@
+---
+title: "Bài 6: Isolation level và locking"
+seoTitle: Isolation level, deadlock và lock trong database
+description: "Transaction nâng cao: các mức isolation, write skew, cách tránh deadlock, advisory lock, và dùng bảng làm queue."
+icon: Lock
+---
+
+Bạn đã dùng `UPDATE` có điều kiện và **lock** một dòng: giữ riêng dòng đó, ai muốn sửa phải đợi. Có những luật mà lock một dòng không đủ để bảo vệ. Học xong bài này, bạn nhận ra những luật đó và chọn đúng loại lock.
+
+## Lý thuyết
+
+Các ví dụ cần hai cửa sổ, vì lỗi chỉ xuất hiện khi hai transaction chạy cùng lúc. Trong [bộ bài tập](/downloads/middle-exercises.zip), chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run` một lần để tạo bảng. Sau đó mở `psql` ở hai cửa sổ:
+
+```bash
+docker compose exec postgres psql -U cafe -d cafe
+```
+
+Mọi đoạn SQL nằm trong `sql/two-windows.sql`. `Window A` và `Window B` cho biết gõ ở cửa sổ nào, theo thứ tự từ trên xuống. Trước mỗi ví dụ về ca trực, hãy đặt lại dữ liệu, để An và Binh cùng đang trực:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#data</include>
+
+### Isolation level
+
+Bạn đếm số người đang trực hai lần trong một transaction. Giữa hai lần đếm, Binh xin nghỉ ở cửa sổ khác:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#read-committed</include>
+
+Cửa sổ A đếm được `2`, rồi `1`. Cùng một câu hỏi, hai câu trả lời. Giờ đổi dòng đầu thành `BEGIN ISOLATION LEVEL REPEATABLE READ;` và làm lại: A đếm được `2`, rồi vẫn `2`.
+
+**Isolation level** quyết định transaction của bạn thấy gì từ những transaction chạy cùng lúc:
+
+| Mức trong PostgreSQL | Bạn thấy | Còn để lọt |
+|---|---|---|
+| `READ COMMITTED` (mặc định) | Mỗi câu lệnh thấy dữ liệu mới nhất đã commit | Hai lần đọc ra hai kết quả |
+| `REPEATABLE READ` | Cả transaction thấy một snapshot (bản chụp dữ liệu ở câu lệnh đầu tiên) | Write skew, xem phần sau |
+| `SERIALIZABLE` | Như thể các transaction chạy lần lượt | Không, nhưng có thể bị từ chối và phải chạy lại |
+
+Đọc kỹ hơn: PostgreSQL về [Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) và [Repeatable Read](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-REPEATABLE-READ)
+
+### Write skew
+
+Luật của quán: luôn có ít nhất một người trực. An và Binh cùng xin nghỉ. Mỗi người đếm trước, thấy `2` thì yên tâm nghỉ:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#skew</include>
+
+Cả hai đều commit được. Câu đếm cuối cùng trả về `0`: không còn ai trực.
+
+Đây là **write skew**: hai transaction đọc cùng dữ liệu, rồi mỗi bên sửa một dòng **khác nhau**. Không dòng nào bị sửa hai lần nên không lock nào phát hiện, nhưng luật chung đã vỡ.
+
+Đổi cả hai dòng `BEGIN` sang `SERIALIZABLE` rồi làm lại. Lần này câu `UPDATE` của A bị từ chối:
+
+```text title="Kết quả ở cửa sổ A"
+ERROR:  could not serialize access due to read/write dependencies among transactions
+HINT:  The transaction might succeed if retried.
+```
+
+PostgreSQL theo dõi ai đã đọc gì, và hủy một bên khi kết quả không giống với chạy lần lượt. Việc của bạn là chạy lại transaction bị hủy. Lần sau nó đếm được `1` và biết mình phải ở lại.
+
+Đọc kỹ hơn: PostgreSQL về [Serializable](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-SERIALIZABLE) và [việc chạy lại](https://www.postgresql.org/docs/17/mvcc-serialization-failure-handling.html)
+
+### Deadlock
+
+Hai ví điểm, mỗi ví 1.000 điểm. A chuyển từ ví 1 sang ví 2. Cùng lúc đó, B chuyển từ ví 2 sang ví 1:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#wallets</include>
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#deadlock</include>
+
+`UPDATE` lock dòng nó sửa cho tới hết transaction. A giữ ví 1 và đợi ví 2, B giữ ví 2 và đợi ví 1. Hai bên đợi nhau mãi, gọi là **deadlock**. Sau khoảng một giây, PostgreSQL phát hiện và hủy một bên:
+
+```text title="Kết quả ở cửa sổ bị hủy, rút gọn"
+ERROR:  deadlock detected
+```
+
+Bên còn lại chạy tiếp. Khi gõ tay, bên bị hủy thường là A: nó đợi sau cùng, nên lần kiểm tra của nó mới thấy đủ vòng. Đừng dựa vào điều đó, PostgreSQL không hứa sẽ hủy bên nào.
+
+Cách tránh: mọi nơi đều lock theo **cùng một thứ tự**, ví dụ id nhỏ trước. Khi đó B cũng phải lấy ví 1 trước, nên nó chỉ đợi A xong. Gõ `ROLLBACK;` ở cả hai cửa sổ trước khi đi tiếp.
+
+Đọc kỹ hơn: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+
+### SKIP LOCKED
+
+Hai người pha chế cùng lấy việc từ một danh sách. Nếu cả hai cùng nhắm dòng đầu, người sau phải đợi. `SKIP LOCKED` bảo database bỏ qua dòng đang bị lock:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#jobs</include>
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#skip</include>
+
+A nhận việc 1, `White coffee`. B nhận ngay việc 2, `Peach tea`, dù A chưa commit. `FOR UPDATE` là phần lock dòng vừa đọc.
+
+Đọc kỹ hơn: [PostgreSQL: The Locking Clause](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
+
+### Advisory lock
+
+Luật "mỗi người tối đa 4 vé" cần đếm nhiều dòng, và có khi chưa có dòng nào để lock. **Advisory lock** là lock trên một con số do bạn chọn, không gắn với dòng nào:
+
+```sql
+SELECT pg_advisory_xact_lock(7);
+```
+
+Transaction khác gọi cùng số 7 thì phải đợi tới khi transaction này kết thúc. Nó chỉ có tác dụng khi mọi nơi liên quan đều gọi nó. Dự án bán vé dùng cách này cho luật 4 vé.
+
+Đọc kỹ hơn: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS)
+
+## Cơ chế hoạt động
+
+Đây là ví dụ write skew ở trên, vẽ theo thời gian:
+
+<Uml kind="sequence" title="Write skew" caption="Luật là luôn có ít nhất một người trực. Mỗi bên đều kiểm tra đúng, kết quả chung vẫn sai." code={`
+control a "Window A: An"
+control b "Window B: Binh"
+db pg "barista"
+a -> pg : đếm người đang trực
+pg --> a : 2
+b -> pg : đếm người đang trực
+pg --> b : 2
+b -> pg : UPDATE Binh, COMMIT
+a -> pg : UPDATE An, COMMIT
+note a,pg : không còn ai trực
+`} />
+
+Chọn cách bảo vệ theo số dòng mà luật cần nhìn:
+
+| Luật liên quan tới | Dùng |
+|---|---|
+| Một dòng | `UPDATE` có điều kiện, hoặc `@Version` |
+| Vài dòng biết trước | `SELECT ... FOR UPDATE`, theo một thứ tự cố định |
+| Kết quả đếm hoặc tổng của nhiều dòng | `SERIALIZABLE` kèm chạy lại, hoặc advisory lock |
+
+## Giải thích code
+
+### Chuyển điểm không deadlock
+
+Đây là ví dụ hai ví viết bằng Java. Điểm mới là câu `SELECT` đứng đầu:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/wallet/Wallets.java#transfer</include>
+
+Câu đó lock cả hai ví theo thứ tự id, rồi mới sửa. Chuyển chiều nào thì ví có id nhỏ cũng bị lock trước.
+
+<Advanced title="Test với 200 lượt chuyển ngược chiều nhau">
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/wallet/WalletIT.java#opposite</include>
+</Advanced>
+
+### Bảng làm queue
+
+Queue là danh sách việc đang đợi, ai rảnh thì lấy việc tiếp theo.
+Danh sách việc pha chế là một bảng, và nhiều worker cùng lấy việc:
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#queue</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/queue/BrewJobs.java#claim</include>
+
+- Câu `SELECT` bên trong chính là ví dụ `SKIP LOCKED`. `UPDATE` bên ngoài đánh dấu việc đã có người nhận.
+- `leased_until` là hạn thuê, ở đây 5 phút. Worker chết giữa chừng thì hết hạn, việc trở lại queue.
+- Vì vậy một việc có thể chạy hai lần, và nó phải chịu được điều đó.
+
+Queue trong database hợp với vài trăm việc mỗi giây và có lợi lớn: việc được ghi cùng transaction với dữ liệu. Cần nhiều hơn, hoặc nhiều nơi cùng nghe, thì dùng message broker ở [bài sau](/docs/spring-boot/middle/kafka).
+
+<Advanced title="Test hai worker cùng lấy việc">
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/queue/BrewJobsIT.java#skip</include>
+</Advanced>
+
+<Callout title="Giữ transaction ngắn">
+Lock chỉ được nhả khi transaction kết thúc. Đừng gọi service bên ngoài trong transaction, và đặt câu lệnh lock dòng bị nhiều người tranh nhau nhất ở cuối.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Luôn có người trực">
+Barista được xin nghỉ giữa ca, miễn là còn ít nhất một người trực. Bảng `barista` có cột `on_duty`.
+
+- Hai người cuối cùng xin nghỉ cùng lúc thì một người được, một người bị từ chối.
+- Người bị từ chối nhận đúng lý do nghiệp vụ là `IllegalStateException`, không phải một lỗi database.
+
+Trong package `roster` của bộ bài tập, xóa phần thân và annotation của method `leave` trong `Roster.java`, và annotation `@Retryable` trong `RosterService.java`. Tự viết lại, mở Docker rồi kiểm tra:
+
+```bash
+mvn test "-Dtest=RosterIT"
+```
+
+<Hint title="Gợi ý 1">Thử với mức mặc định trước. Test dùng `@RepeatedTest(20)`, chạy 20 lần, để bạn thấy lỗi.</Hint>
+<Hint title="Gợi ý 2">`@Transactional` có thuộc tính `isolation`. Với `SERIALIZABLE`, một bên bị hủy bằng một lỗi thuộc `ConcurrencyFailureException`. Chạy lại thì nó đọc thấy số người mới.</Hint>
+<Hint title="Gợi ý 3">Việc chạy lại phải nằm **ngoài** transaction. Bài này đã chia sẵn hai class cho dễ thấy. Đặt cả hai annotation trên một method cũng đúng, như ở [bài JPA nâng cao](/docs/spring-boot/junior/jpa-advanced).</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/roster/Roster.java#leave</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/roster/RosterService.java#retry</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/roster/RosterIT.java#skew</include>
+
+`SERIALIZABLE` chỉ có tác dụng khi **mọi** transaction chạm vào luật này đều dùng nó. Chỗ nào sửa `on_duty` ở mức mặc định thì vẫn lọt.
+
+Đọc kỹ hơn: Spring Framework về [thuộc tính của @Transactional](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html#transaction-declarative-attransactional-settings) và [@Retryable cùng @Transactional](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable-combining-transactional)
+</Solution>
+</Exercise>

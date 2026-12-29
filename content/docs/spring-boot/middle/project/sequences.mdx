@@ -1,86 +1,86 @@
 ---
-title: Sequence
-description: "Sequence diagram của dự án bán vé: hai người giành vé cuối, cổng thanh toán báo hai lần, và tiền về khi đơn đã hết hạn."
+title: Sequences
+description: "Sequence diagrams of the ticket sales project: two people compete for the last ticket, a payment reported twice, and money for an expired order."
 icon: ArrowRightLeft
 ---
 
-## AC-01 Hai người giành chiếc vé cuối
+## AC-01 Two people compete for the last ticket
 
-<Uml kind="sequence" title="AC-01 Vé cuối cùng" caption="Điều kiện nằm trong câu UPDATE. Người đến sau đợi, rồi thấy con số mới." code={`
-control a "Đơn của A"
-control b "Đơn của B"
+<Uml kind="sequence" title="AC-01 The last ticket" caption="The condition is inside the UPDATE statement. The one who comes second waits, then sees the new number." code={`
+control a "Order of A"
+control b "Order of B"
 db pg "ticket_stock"
-a -> pg : UPDATE bớt 1 nếu available >= 1
-b -> pg : UPDATE bớt 1 nếu available >= 1
-note b,pg : B chờ row lock của A
-a -> pg : COMMIT, còn 0
-pg --> a : đổi 1 dòng
-pg --> b : đổi 0 dòng
+a -> pg : UPDATE take 1 if available >= 1
+b -> pg : UPDATE take 1 if available >= 1
+note b,pg : B waits for the row lock of A
+a -> pg : COMMIT, 0 left
+pg --> a : 1 row changed
+pg --> b : 0 rows changed
 b ->> b : SOLD_OUT, ROLLBACK
 `} />
 
-Câu này chạy **cuối cùng** trong transaction. Mọi người mua cùng loại vé phải lần lượt đi qua dòng tồn, nên dòng đó càng bị giữ ngắn thì càng bán được nhanh.
+This statement runs **last** in the transaction. All buyers of the same ticket type must pass through the inventory row one after another, so the shorter the row is locked, the faster tickets can be sold.
 
-## UC-04 Từ trả tiền tới có vé
+## UC-04 From payment to tickets
 
-<Uml kind="sequence" title="UC-04 Trả tiền" caption="Cổng thanh toán nhận câu trả lời ngay sau khi database commit. Phần còn lại chạy sau." code={`
-participant g "Cổng thanh toán"
+<Uml kind="sequence" title="UC-04 Pay" caption="The payment gateway gets the answer right after the database commits. The rest runs later." code={`
+participant g "Payment gateway"
 control p "payment"
 db pg "PostgreSQL"
 participant k "Kafka"
 control o "ordering"
 control t "ticketing"
-g -> p : POST thông báo, chữ ký
-p ->> p : kiểm tra chữ ký
-p -> pg : ghi mã thông báo, SUCCEEDED, outbox
+g -> p : POST notification, signature
+p ->> p : check the signature
+p -> pg : save notification id, SUCCEEDED, outbox
 pg --> p : COMMIT
 p --> g : 204
-pg ->> k : relay gửi PaymentSucceeded
+pg ->> k : relay sends PaymentSucceeded
 k ->> o : PaymentSucceeded
-o -> pg : đơn thành PAID, outbox
-pg ->> k : relay gửi OrderPaid
+o -> pg : order becomes PAID, outbox
+pg ->> k : relay sends OrderPaid
 k ->> t : OrderPaid
-t -> pg : INSERT vé
+t -> pg : INSERT tickets
 `} />
 
-Mỗi bước là một transaction riêng, tự đứng được. Ứng dụng tắt ở bất kỳ mũi tên nào thì bước đó chạy lại khi khởi động.
+Each step is a separate transaction that is complete by itself. If the application stops at any arrow, that step runs again when the application starts.
 
-## AC-05 Một thông báo tới hai lần
+## AC-05 One notification arrives twice
 
-<Uml kind="sequence" title="AC-05 Thông báo lặp" caption="Có ba lớp chặn: mã thông báo, trạng thái của khoản thanh toán, và mã message ở consumer." code={`
-participant g "Cổng thanh toán"
+<Uml kind="sequence" title="AC-05 Repeated notification" caption="There are three layers of protection: the notification id, the status of the payment, and the message id in the consumer." code={`
+participant g "Payment gateway"
 control p "PaymentService"
 db pg "PostgreSQL"
-g -> p : thông báo n-1
+g -> p : notification n-1
 p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
-pg --> p : 1 dòng
-p -> pg : CREATED thành SUCCEEDED, outbox
-p --> g : 204, nhưng mạng đứt
-g -> p : thông báo n-1 lần nữa
+pg --> p : 1 row
+p -> pg : CREATED becomes SUCCEEDED, outbox
+p --> g : 204, but the network drops
+g -> p : notification n-1 again
 p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
-pg --> p : 0 dòng
-p --> g : 204, không làm gì thêm
+pg --> p : 0 rows
+p --> g : 204, nothing more to do
 `} />
 
-Lần thứ hai vẫn trả 204. Trả lỗi thì cổng thanh toán sẽ gửi mãi.
+The second notification still gets a 204. If it got an error, the payment gateway would keep sending forever.
 
-## AC-07 Tiền về khi đơn đã hết hạn
+## AC-07 Money arrives for an expired order
 
-<Uml kind="sequence" title="AC-07 Hoàn tiền" caption="Tiền nằm ngoài database, nên không transaction nào bao được cả hai bên. Idempotency key lo phần còn lại." code={`
+<Uml kind="sequence" title="AC-07 Refund" caption="The money is outside the database, so no transaction can cover both sides. The idempotency key takes care of the rest." code={`
 control o "ordering"
 participant k "Kafka"
 control p "payment"
-participant g "Cổng thanh toán"
+participant g "Payment gateway"
 k ->> o : PaymentSucceeded
-o ->> o : đơn EXPIRED thành REFUND_DUE
+o ->> o : EXPIRED order becomes REFUND_DUE
 o ->> k : OrderRefundDue
 k ->> p : OrderRefundDue
-p -> g : hoàn tiền, key theo mã đơn
-g --> p : đã hoàn
-p ->> p : khoản thanh toán thành REFUNDED
+p -> g : refund, key based on the order id
+g --> p : refunded
+p ->> p : payment becomes REFUNDED
 p ->> k : PaymentRefunded
 k ->> o : PaymentRefunded
-o ->> o : đơn thành REFUNDED
+o ->> o : order becomes REFUNDED
 `} />
 
-Ứng dụng tắt sau khi hoàn tiền nhưng trước khi ghi `REFUNDED`? Message chưa được báo là xong nên sẽ tới lại, và lệnh hoàn được gửi lần hai **với cùng key**. Cổng thanh toán nhận ra key cũ và không hoàn thêm.
+What if the application stops after the refund but before it records `REFUNDED`? The message was not yet reported as done, so it arrives again, and the refund request is sent a second time **with the same key**. The payment gateway recognizes the old key and does not refund again.

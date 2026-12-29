@@ -1,30 +1,30 @@
 ---
 title: User flow
-description: "User flow của hệ thống mượn trả sách: những gì thủ thư làm tại quầy, và vòng đời của một phiếu mượn."
+description: "User flow of the library lending system: what the librarian does at the desk, and the states that a loan goes through from start to end."
 icon: Workflow
 ---
 
-## Cho mượn
+## Lending a book
 
-<Uml kind="activity" title="Cho mượn sách tại quầy" caption="Thủ thư tìm sách trước, vì hết sách thì không cần hỏi thông tin bạn đọc. Liên quan UC-02, UC-03, UC-04." code={`
+<Uml kind="activity" title="Lending a book at the desk" caption="The librarian searches for the book first, because if no copy is left, there is no need to ask for the member's details. Related: UC-02, UC-03, UC-04." code={`
 dir TB
 start s
-action find "Tìm sách theo tên hoặc tác giả"
-decision left "Còn bản nào?"
-action sorry "Báo bạn đọc là đã hết"
-decision known "Bạn đọc đã có mã?"
-action reg "Tạo bạn đọc"
-action borrow "Gửi mã bạn đọc và mã sách"
-decision ok "Hệ thống chấp nhận?"
-action explain "Đọc lý do từ mã lỗi"
-action give "Giao sách, báo hạn trả"
+action find "Search by title or author"
+decision left "Any copy left?"
+action sorry "Tell the member none is left"
+decision known "Member has an id?"
+action reg "Create the member"
+action borrow "Send member id and book id"
+decision ok "System accepts?"
+action explain "Read the reason in the error code"
+action give "Hand over, tell the due date"
 end e
 s -> find
 find -> left
-left -> sorry : không
-left -> known : còn
-known -> reg : chưa
-known -> borrow : rồi
+left -> sorry : no
+left -> known : yes
+known -> reg : no
+known -> borrow : yes
 reg -> borrow
 borrow -> ok
 ok -> give : 201
@@ -34,19 +34,19 @@ explain -> e
 sorry -> e
 `} />
 
-Bước tìm đã báo còn sách không có nghĩa là lệnh mượn chắc chắn thành công. Giữa hai bước, một quầy khác có thể đã cho mượn cuốn cuối. Vì vậy hệ thống kiểm tra lại lúc mượn, không tin vào con số đã hiện trước đó.
+When the search shows that a copy is left, it does not mean that borrowing is sure to succeed. Between the two steps, another desk may have lent the last copy. So the system checks again at the moment of borrowing, and does not trust the number that was shown before.
 
-## Nhận trả
+## Taking a book back
 
-<Uml kind="activity" title="Nhận trả sách" caption="Mã phiếu tìm được từ danh sách phiếu của bạn đọc. Liên quan UC-05, UC-06." code={`
+<Uml kind="activity" title="Taking a book back" caption="The loan id is found in the list of the member's loans. Related: UC-05, UC-06." code={`
 dir TB
 start s
-action list "Mở danh sách phiếu của bạn đọc"
-action pick "Chọn phiếu ứng với cuốn sách"
-action ret "Gửi lệnh trả"
-decision ok "Kết quả?"
-action shelf "Cất sách lên kệ"
-action check "Phiếu đã trả từ trước, kiểm tra lại mã"
+action list "Open the member's loan list"
+action pick "Pick the loan of this book"
+action ret "Send the return request"
+decision ok "Result?"
+action shelf "Put the book on the shelf"
+action check "Already returned, check the id"
 end e
 s -> list
 list -> pick
@@ -58,23 +58,23 @@ check -> list
 shelf -> e
 `} />
 
-## Vòng đời của phiếu mượn
+## The life of a loan
 
-<Uml kind="state" title="Loan" caption="Quá hạn không được lưu trong database. Nó được tính từ dueAt và thời điểm hiện tại." code={`
+<Uml kind="state" title="Loan" caption="Overdue is not stored in the database. It is calculated from dueAt and the current time." code={`
 dir TB
 start s
-state open "Đang mở"
-| returnedAt rỗng, chưa tới hạn
-state over "Quá hạn"
-| returnedAt rỗng, đã qua hạn
-state done "Đã trả"
-| returnedAt có giá trị
+state open "Open"
+| returnedAt empty, not yet due
+state over "Overdue"
+| returnedAt empty, past due
+state done "Returned"
+| returnedAt has a value
 end e
-s -> open : mượn
-open -> over : qua dueAt
-open -> done : trả
-over -> done : trả
+s -> open : borrow
+open -> over : past dueAt
+open -> done : return
+over -> done : return
 done -> e
 `} />
 
-Nếu lưu trạng thái quá hạn vào một cột thì phải có việc chạy định kỳ để cập nhật, và giữa hai lần chạy cột đó sai. Tính khi đọc thì luôn đúng.
+If the overdue state were stored in a column, a job would have to run regularly to update it, and between two runs the column would be wrong. A value that is calculated when it is read is always right.

@@ -2,25 +2,24 @@
 // Usage: node scripts/check-lessons.mjs [--links] <file or folder>...
 import { readFileSync, statSync, globSync } from 'node:fs';
 
-/** The fixed texts of a lesson. Translations are in `content/translations/<language>`. */
+/** The fixed texts of a lesson, and how many words it may show: the same content takes more words in English. */
 const TEXTS = {
   vi: {
+    maxWords: 1200,
     sections: ['## Lý thuyết', '## Cơ chế hoạt động', '## Giải thích code', '## Thực hành'],
     readMore: 'Đọc kỹ hơn: ',
     warmUp: '<Exercise title="Khởi động',
   },
   en: {
+    maxWords: 1440,
     sections: ['## Theory', '## How it works', '## Code explained', '## Practice'],
     readMore: 'Read more: ',
     warmUp: '<Exercise title="Warm-up',
   },
 };
 const WARM_UP_LEVELS = /\/(fresher|junior|java|javascript)\//;
-const MAX_WORDS = 1200;
-/** The same content takes more words in some languages. Nothing is left out to fit. */
-const TRANSLATION_FACTOR = 1.2;
-/** Lessons that also teach something the reader has not met anywhere else, here SQL itself. */
-const LONGER_LESSONS = { 'nodejs/fresher/sql.mdx': 1500 };
+/** How much longer a lesson may be that also teaches something the reader has not met anywhere else, here SQL itself. */
+const LONGER_LESSONS = { 'nodejs/fresher/sql.mdx': 1.25 };
 const MAX_INLINE_LINES = 3;
 const MAX_FIRST_EXAMPLE_LINES = 15;
 const TESTED_LANGUAGES = new Set(['java', 'ts', 'js', 'sql']);
@@ -50,8 +49,8 @@ function countWords(body) {
 
 function checkLesson(path, text) {
   const problems = [];
-  const translatedTo = path.replaceAll('\\', '/').match(/content\/translations\/([^/]+)\//)?.[1];
-  const { sections, readMore, warmUp } = TEXTS[translatedTo ?? 'vi'];
+  const language = path.replaceAll('\\', '/').match(/content\/translations\/([^/]+)\//)?.[1];
+  const { sections, readMore, warmUp, maxWords } = TEXTS[language ?? 'en'];
   const body = text.replace(/^---[\s\S]*?\n---\n/, '');
   const positions = sections.map((section) => body.indexOf(`\n${section}\n`));
   if (positions.some((position, index) => position === -1 || position < (positions[index - 1] ?? 0))) {
@@ -78,8 +77,7 @@ function checkLesson(path, text) {
     }
   }
   const words = countWords(body);
-  const sourceLimit = Object.entries(LONGER_LESSONS).find(([lesson]) => path.replaceAll('\\', '/').endsWith(lesson))?.[1] ?? MAX_WORDS;
-  const limit = translatedTo ? sourceLimit * TRANSLATION_FACTOR : sourceLimit;
+  const limit = maxWords * (Object.entries(LONGER_LESSONS).find(([lesson]) => path.replaceAll('\\', '/').endsWith(lesson))?.[1] ?? 1);
   if (words > limit) problems.push(`${words} words, at most ${limit}`);
   return problems;
 }

@@ -1,232 +1,232 @@
 ---
-title: "Bài 7: Spring Data JPA"
-seoTitle: Spring Data JPA và cách sửa lỗi N+1
-description: "Spring Data JPA: entity, repository, persistence context, migration bằng Flyway, và cách nhận ra rồi sửa lỗi N+1."
+title: "Lesson 7: Spring Data JPA"
+seoTitle: Spring Data JPA and How to Fix the N+1 Problem
+description: "Spring Data JPA: entities, repositories, the persistence context, Flyway migrations, and how to recognize and fix the N+1 problem."
 icon: Layers
 ---
 
-Ở [bài 6](/docs/spring-boot/fresher/sql) bạn viết SQL bằng tay. Học xong bài này, bạn đọc và ghi database bằng object Java, biết câu SQL nào thật sự chạy, và sửa được lỗi N+1.
+In [lesson 6](/docs/spring-boot/fresher/sql), you wrote SQL by hand. After this lesson, you can read and write the database with Java objects, you know which SQL statements really run, and you can fix the N+1 problem.
 
-## Lý thuyết
+## Theory
 
-Database lưu **dòng**, Java làm việc với **object**. **ORM** (object-relational mapping) chuyển đổi giữa hai thứ đó.
+A database stores **rows**, and Java works with **objects**. An **ORM** (object-relational mapping) converts between the two.
 
-| Tên | Là gì |
+| Name | What it is |
 |---|---|
-| JPA | Bộ đặc tả (quy định chung) về ORM trong Java |
-| Hibernate | Thư viện thực hiện JPA, sinh ra SQL |
-| Spring Data JPA | Tự viết phần đọc ghi từ interface của bạn |
+| JPA | The specification (a common set of rules) for ORM in Java |
+| Hibernate | A library that implements JPA and generates the SQL |
+| Spring Data JPA | Writes the read and write code for you from your interfaces |
 
-Ví dụ nằm trong package `examples.topping` của [bộ bài tập](/downloads/fresher-exercises.zip), các món thêm như ở bài 6. Chạy chúng:
+The examples are in the package `examples.topping` of the [exercise project](/downloads/fresher-exercises.zip). They use the extras from lesson 6. Run them:
 
 ```bash
 docker compose up -d --wait
 mvn test -Dtest=ToppingIT
 ```
 
-Trong log có mọi câu SQL, nhờ dòng `logging.level.org.hibernate.SQL=debug` khai báo trong test.
+The log shows every SQL statement, because the test declares the line `logging.level.org.hibernate.SQL=debug`.
 
 ### Entity
 
-Để Hibernate biết class nào ứng với bảng nào, bạn viết một **entity**:
+To tell Hibernate which class matches which table, you write an **entity**:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/Topping.java#entity</include>
 
-- `@Entity`: class này ứng với bảng `topping`, mỗi object là một dòng.
-- `@Id` đánh dấu primary key. `GenerationType.IDENTITY` để database cấp `id`, như `AS IDENTITY` ở bài 6.
-- Constructor không tham số là yêu cầu của JPA: Hibernate dùng nó khi đọc dữ liệu. `protected` để code khác không gọi nhầm.
-- Khác record ở bài 1, entity có định danh và thay đổi theo thời gian.
+- `@Entity`: this class matches the table `topping`, and each object is one row.
+- `@Id` marks the primary key. `GenerationType.IDENTITY` lets the database assign the `id`, like `AS IDENTITY` in lesson 6.
+- JPA requires a constructor without parameters: Hibernate uses it when it reads data. It is `protected` so that other code does not call it by mistake.
+- Unlike a record in lesson 1, an entity has an identity and changes over time.
 
-Tên được đổi từ kiểu `camelCase` sang `snake_case`: field `customerName` ứng với cột `customer_name`.
+Names are converted from `camelCase` to `snake_case`: the field `customerName` matches the column `customer_name`.
 
-Đọc kỹ hơn: [Hibernate: Entity types](https://docs.hibernate.org/orm/7.4/userguide/html_single/#entity) và [Spring Boot: Naming Strategy](https://docs.spring.io/spring-boot/how-to/data-access.html#howto.data-access.configure-hibernate-naming-strategy)
+Read more: [Hibernate: Entity types](https://docs.hibernate.org/orm/7.4/userguide/html_single/#entity) and [Spring Boot: Naming Strategy](https://docs.spring.io/spring-boot/how-to/data-access.html#howto.data-access.configure-hibernate-naming-strategy)
 
-### Flyway tạo bảng
+### Flyway creates the tables
 
-Entity không tạo bảng. **Flyway** chạy các file SQL đánh số trong `db/migration` lúc ứng dụng khởi động, mỗi file một lần. File `V3__create_topping_tables.sql` tạo bảng cho các ví dụ:
+An entity does not create a table. **Flyway** runs the numbered SQL files in `db/migration` when the application starts, each file only once. The file `V3__create_topping_tables.sql` creates the tables for the examples:
 
 <include cwd lang="sql">projects/fresher-exercises/src/main/resources/db/migration/V3__create_topping_tables.sql</include>
 
-Test chạy đạt nghĩa là Flyway đã tạo xong hai bảng. Trong `application.yml`, `ddl-auto: validate` bảo Hibernate chỉ kiểm tra entity có khớp bảng không, không tự sửa bảng.
+A passing test means that Flyway has created the two tables. In `application.yml`, `ddl-auto: validate` tells Hibernate only to check that the entities match the tables, and not to change the tables itself.
 
-Đọc kỹ hơn: [Spring Boot: Flyway](https://docs.spring.io/spring-boot/how-to/data-initialization.html#howto.data-initialization.migration-tool.flyway) và [ddl-auto](https://docs.spring.io/spring-boot/how-to/data-initialization.html#howto.data-initialization.using-hibernate)
+Read more: [Spring Boot: Flyway](https://docs.spring.io/spring-boot/how-to/data-initialization.html#howto.data-initialization.migration-tool.flyway) and [ddl-auto](https://docs.spring.io/spring-boot/how-to/data-initialization.html#howto.data-initialization.using-hibernate)
 
 ### Repository
 
-Viết `INSERT` và `SELECT` cho từng bảng rất lặp. Bạn chỉ khai báo một interface, gọi là **repository**, Spring Data tạo phần thực hiện lúc khởi động:
+Writing `INSERT` and `SELECT` for every table is very repetitive. You only declare an interface, called a **repository**, and Spring Data creates the implementation at startup:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingRepository.java#repository</include>
 
-`JpaRepository<Topping, Long>` nghĩa là repository của `Topping`, primary key kiểu `Long`. Bạn có sẵn `save`, `findById` (trả `Optional`), `findAll`, `count`, `deleteById`. Phần đầu của class test:
+`JpaRepository<Topping, Long>` means a repository of `Topping` with a primary key of type `Long`. You already have `save`, `findById` (returns `Optional`), `findAll`, `count` and `deleteById`. This is the first part of the test class:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/topping/ToppingIT.java#setup</include>
 
-`@SpringBootTest` chạy cả ứng dụng, `webEnvironment = NONE` là không mở server web, `@Autowired` đưa bean vào field. Một test trong đó lưu một món rồi đọc lại:
+`@SpringBootTest` runs the whole application, `webEnvironment = NONE` means that no web server is started, and `@Autowired` puts a bean into the field. One of the tests saves an extra and then reads it back:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/topping/ToppingIT.java#save</include>
 
-```text title="Kết quả"
+```text title="Output"
 insert into topping (group_id,name,price) values (?,?,?)
 select t1_0.id,t1_0.group_id,t1_0.name,t1_0.price from topping t1_0 where t1_0.id=?
 ```
 
-`?` là tham số, `t1_0` là tên ngắn Hibernate tự đặt cho bảng. `group_id` được giải thích ở phần Relation.
+`?` is a parameter, and `t1_0` is a short name that Hibernate gives the table. The Relations section explains `group_id`.
 
-Đọc kỹ hơn: [Spring Data JPA: Core concepts](https://docs.spring.io/spring-data/jpa/reference/repositories/core-concepts.html)
+Read more: [Spring Data JPA: Core concepts](https://docs.spring.io/spring-data/jpa/reference/repositories/core-concepts.html)
 
-### Query từ tên method
+### Queries from method names
 
-`findByPriceLessThanOrderByName` không có thân. Spring Data đọc tên: tìm theo `price` nhỏ hơn tham số, sắp theo `name`. Với giá 10.000, nó trả `Coconut jelly` (thạch dừa) và `Tapioca pearls`:
+`findByPriceLessThanOrderByName` has no body. Spring Data reads the name: search for a `price` less than the parameter, sorted by `name`. With a price of 10,000, it returns `Coconut jelly` and `Tapioca pearls`:
 
-```text title="Kết quả"
+```text title="Output"
 select ... from topping t1_0 where t1_0.price<? order by t1_0.name
 ```
 
-Keyword khác: `Containing` (chứa chuỗi), `GreaterThan` (lớn hơn).
+Other keywords: `Containing` (contains a string), `GreaterThan`.
 
-Đọc kỹ hơn: [Spring Data JPA: Query Creation](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.query-creation)
+Read more: [Spring Data JPA: Query Creation](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.query-creation)
 
-### Persistence context và dirty checking
+### Persistence context and dirty checking
 
-**Transaction** là nhóm thao tác cùng thành công hoặc cùng bị hủy. `@Transactional` mở một transaction quanh method, [bài 8](/docs/spring-boot/fresher/transaction) nói kỹ.
+A **transaction** is a group of operations that succeed together or are cancelled together. `@Transactional` opens a transaction around a method, and [lesson 8](/docs/spring-boot/fresher/transaction) covers it in detail.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingPriceService.java#raise</include>
 
-Không có `save`, nhưng tăng giá 1.000 vẫn được lưu:
+There is no `save`, but the price increase of 1,000 is still stored:
 
-```text title="Kết quả"
+```text title="Output"
 select ... from topping t1_0 where t1_0.id=?
 update topping set group_id=?,name=?,price=? where id=?
 ```
 
-Trong transaction, Hibernate giữ một **persistence context**: tập các entity đang theo dõi, gọi là Managed. Khi commit (xác nhận transaction), nó so từng entity với bản lúc đọc và tự sinh `UPDATE` cho entity đã đổi. Cơ chế này là **dirty checking**.
+Inside a transaction, Hibernate keeps a **persistence context**: the set of entities that it is tracking, which are called Managed. On commit (when the transaction is confirmed), it compares each entity with the version that it read, and generates an `UPDATE` by itself for each entity that has changed. This mechanism is **dirty checking**.
 
-Đọc kỹ hơn: [Hibernate: Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state)
+Read more: [Hibernate: Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state)
 
-### Relation
+### Relations
 
-Mỗi món thuộc một nhóm. Thay vì giữ số `group_id`, entity giữ luôn object nhóm:
+Each extra belongs to one group. Instead of keeping the number `group_id`, the entity keeps the group object itself:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/Topping.java#many-to-one</include>
 
-Phía nhóm có danh sách món:
+The group side has a list of extras:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingGroup.java#one-to-many</include>
 
-- `@ManyToOne`: nhiều món thuộc một nhóm. `@JoinColumn` chỉ cột foreign key.
-- `@OneToMany(mappedBy = "group")`: đầu bên kia của cùng relation, foreign key nằm ở field `group`.
-- `add` gọi constructor nhận thêm nhóm, để gán field `group`. Thiếu bước này thì `group_id` là `NULL`.
-- `cascade = CascadeType.ALL`: lưu hay xóa nhóm thì làm luôn với các món. `orphanRemoval = true`: món bị gỡ khỏi danh sách thì bị xóa khỏi database. Chỉ dùng hai thứ này khi phần tử con thuộc hẳn về cha.
-- `FetchType.LAZY`: chưa tải nhóm khi đọc món, chỉ tải khi bạn chạm vào. `@ManyToOne` mặc định là `EAGER` (tải ngay), nên phải ghi rõ. Danh sách `@OneToMany` mặc định đã `LAZY`.
+- `@ManyToOne`: many extras belong to one group. `@JoinColumn` names the foreign key column.
+- `@OneToMany(mappedBy = "group")`: the other end of the same relation, where the foreign key is held by the field `group`.
+- `add` calls a constructor that also receives the group, to set the field `group`. Without this step, `group_id` is `NULL`.
+- `cascade = CascadeType.ALL`: saving or deleting the group does the same to the extras. `orphanRemoval = true`: an extra that is removed from the list is deleted from the database. Use these two only when the child belongs entirely to the parent.
+- `FetchType.LAZY`: the group is not loaded when an extra is read, only when you access it. The default of `@ManyToOne` is `EAGER` (load at once), so you have to write `LAZY` explicitly. A `@OneToMany` list is `LAZY` by default.
 
-Đọc kỹ hơn: [Hibernate: @ManyToOne](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-many-to-one), [@OneToMany](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-one-to-many) và [Cascading](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-cascade). Giá trị mặc định: [Applying fetch strategies](https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching-strategies) và [No fetching](https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching-strategies-no-fetching)
+Read more: [Hibernate: @ManyToOne](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-many-to-one), [@OneToMany](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-one-to-many) and [Cascading](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-cascade). The default values: [Applying fetch strategies](https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching-strategies) and [No fetching](https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching-strategies-no-fetching)
 
-### N+1 và fetch
+### N+1 and fetching
 
-Đọc ba nhóm, rồi chạm vào danh sách món của từng nhóm:
+Suppose that you read three groups, then access the list of extras of each group:
 
-```text title="Kết quả"
+```text title="Output"
 select tg1_0.id,tg1_0.name from topping_group tg1_0
 select ... from topping t1_0 where t1_0.group_id=?
 select ... from topping t1_0 where t1_0.group_id=?
 select ... from topping t1_0 where t1_0.group_id=?
 ```
 
-Một câu cho danh sách, thêm một câu cho mỗi nhóm: lỗi **N+1**. Đổi sang `EAGER` không sửa được, `findAll` vẫn sinh thêm câu SQL, và từ đó mọi chỗ khác đều phải tải thừa. Hãy giữ `LAZY` và nói rõ ở từng query cần tải thêm gì:
+One query for the list, plus one query for each group: this is the **N+1** problem. Changing to `EAGER` does not fix it: `findAll` still generates extra SQL statements, and from then on every other place has to load data that it does not need. Keep `LAZY`, and state in each query what else has to be loaded:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingGroupRepository.java#fetch</include>
 
-- `@Query` viết query bằng **JPQL**: giống SQL nhưng dùng tên class và field. `join fetch` tải nhóm cùng các món.
-- `@EntityGraph(attributePaths = "toppings")` làm việc tương tự cho query theo tên method.
+- `@Query` writes a query in **JPQL**: like SQL, but with the names of classes and fields. `join fetch` loads the groups together with their extras.
+- `@EntityGraph(attributePaths = "toppings")` does the same for a query from a method name.
 
-`findAllWithToppings` chỉ gửi một câu, có `left join`.
+`findAllWithToppings` sends only one statement, with a `left join`.
 
-Đọc kỹ hơn: [Hibernate: Fetching associations](https://docs.hibernate.org/orm/7.4/userguide/html_single/#best-practices-fetching-associations) về `LAZY`, `EAGER` và N+1, [Spring Data JPA: @Query](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.at-query) và [@EntityGraph](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.entity-graph)
+Read more: [Hibernate: Fetching associations](https://docs.hibernate.org/orm/7.4/userguide/html_single/#best-practices-fetching-associations) about `LAZY`, `EAGER` and N+1, [Spring Data JPA: @Query](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.at-query) and [@EntityGraph](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.entity-graph)
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là những gì xảy ra khi đọc ba nhóm bằng `findAll`:
+This is what happens when you read three groups with `findAll`:
 
-<Uml kind="sequence" title="N+1 với 3 nhóm" caption="Bốn câu SQL cho một màn hình. Với 200 nhóm là 201 câu." code={`
+<Uml kind="sequence" title="N+1 with 3 groups" caption="Four SQL statements for one screen. With 200 groups, it is 201 statements." code={`
 control test "ToppingIT"
 control hib "Hibernate"
 db pg "PostgreSQL"
 test -> hib : groups.findAll()
 hib -> pg : SELECT topping_group
-pg --> hib : 3 dòng
+pg --> hib : 3 rows
 hib --> test : 3 ToppingGroup
-loop với từng nhóm
+loop for each group
 test -> hib : getToppings()
 hib -> pg : SELECT topping WHERE group_id = ?
-pg --> hib : các dòng
-hib --> test : danh sách
+pg --> hib : the rows
+hib --> test : list
 end
 `} />
 
 <Callout title="LazyInitializationException">
-Chạm vào relation `LAZY` sau khi transaction kết thúc sẽ ném lỗi này, với câu `Cannot lazily initialize collection ... (no session)`. Cách sửa: tải đủ dữ liệu trong transaction, rồi đổi sang DTO (object chỉ chứa dữ liệu trả về) trước khi trả ra ngoài. Dự án mẫu tắt `open-in-view` (giữ context mở suốt request web) để lỗi lộ ra sớm.
+If you access a `LAZY` relation after the transaction has ended, this error is thrown with the message `Cannot lazily initialize collection ... (no session)`. To fix it, load all the data that you need inside the transaction, then convert it to a DTO (an object that only holds the data to return) before you return it. The sample project turns off `open-in-view` (which keeps the context open for the whole web request), so that you see the error early.
 
-Đọc kỹ hơn: [Spring Boot: Open EntityManager in View](https://docs.spring.io/spring-boot/reference/data/sql.html#data.sql.jpa-and-spring-data.open-entity-manager-in-view)
+Read more: [Spring Boot: Open EntityManager in View](https://docs.spring.io/spring-boot/reference/data/sql.html#data.sql.jpa-and-spring-data.open-entity-manager-in-view)
 </Callout>
 
-<Advanced title="Vòng đời của entity">
-Chỉ entity Managed mới được theo dõi và tự lưu thay đổi.
+<Advanced title="The life cycle of an entity">
+Only a Managed entity is tracked and has its changes saved automatically.
 
-<Uml kind="state" title="Vòng đời của entity" caption="Entity Detached được đưa lại bằng save." code={`
+<Uml kind="state" title="The life cycle of an entity" caption="save makes a Detached entity Managed again." code={`
 dir TB
 start s
 state t "Transient"
-| vừa new, chưa có trong database
+| just created with new, not in the database
 state m "Managed"
-| đang được theo dõi
+| being tracked
 state d "Detached"
-| context đã đóng
+| the context is closed
 state r "Removed"
-| sẽ bị xóa khi commit
+| will be deleted on commit
 s -> t : new
 t -> m : save
-m -> d : hết transaction
+m -> d : transaction ends
 d -> m : save (merge)
 m -> r : delete
 `} />
 
-Đọc kỹ hơn: [Hibernate: Persistence Context](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc)
+Read more: [Hibernate: Persistence Context](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc)
 </Advanced>
 
-## Giải thích code
+## Code explained
 
-Package `examples.supply` quản lý nguyên liệu và nhà cung cấp, cùng kiểu relation với món và nhóm:
+The package `examples.supply` manages ingredients and suppliers, with the same kind of relation as extras and groups:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/Ingredient.java#entity</include>
 
-- `optional = false`: nguyên liệu nào cũng phải có nhà cung cấp.
-- Không có `setStock`. Số lượng chỉ đổi qua `receive`, nơi có kiểm tra.
+- `optional = false`: every ingredient must have a supplier.
+- There is no `setStock`. The quantity changes only through `receive`, which checks it.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/Supplier.java#entity</include>
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/SupplierRepository.java</include>
 
-SQL trả hai dòng cho nhà cung cấp có hai nguyên liệu, Hibernate tự gộp thành một object, không cần `distinct` như code cũ ([Hibernate: distinct](https://docs.hibernate.org/orm/7.4/userguide/html_single/#hql-distinct)). Test `SupplyIT` đếm số câu SQL thật bằng bộ đếm của Hibernate, với 3 nhà cung cấp:
+SQL returns two rows for a supplier that has two ingredients. Hibernate combines them into one object by itself, so there is no need for `distinct` as in old code ([Hibernate: distinct](https://docs.hibernate.org/orm/7.4/userguide/html_single/#hql-distinct)). The test `SupplyIT` uses the statistics of Hibernate to count the SQL statements that are really sent for 3 suppliers:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#n1</include>
 
-`findAll` gửi 1 + 3 câu, `findAllWithIngredients` gửi đúng 1 câu.
+`findAll` sends 1 + 3 statements, and `findAllWithIngredients` sends exactly 1 statement.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: tìm theo tên">
-1. Thêm vào `ToppingRepository` một method trả các món có tên chứa một chuỗi, rẻ trước.
-2. Thêm vào `ToppingIT` một test: lưu `Coconut jelly` giá 6000 và `Tapioca pearls` giá 8000, tìm `"jelly"`, kết quả chỉ có 1 món.
-3. Chạy `mvn test -Dtest=ToppingIT` và tìm câu `like` trong log.
+<Exercise title="Warm-up: search by name">
+1. Add to `ToppingRepository` a method that returns the extras whose name contains a string, cheapest first.
+2. Add a test to `ToppingIT`: save `Coconut jelly` at 6000 and `Tapioca pearls` at 8000, search for `"jelly"`, and expect only 1 extra in the result.
+3. Run `mvn test -Dtest=ToppingIT` and find the `like` statement in the log.
 
 <Solution>
-Trong repository:
+In the repository:
 
 ```java
 List<Topping> findByNameContainingOrderByPrice(String part);
 ```
 
-Trong test, có `@Test` trên method:
+In the test, with `@Test` on the method:
 
 ```java
 toppings.save(new Topping("Coconut jelly", 6000));
@@ -234,26 +234,26 @@ toppings.save(new Topping("Tapioca pearls", 8000));
 assertThat(toppings.findByNameContainingOrderByPrice("jelly")).hasSize(1);
 ```
 
-`hasSize(1)` kiểm tra danh sách có đúng 1 phần tử. SQL có `like ? escape '\'`: `Containing` thành `LIKE`.
+`hasSize(1)` checks that the list has exactly 1 element. The SQL has `like ? escape '\'`: `Containing` becomes `LIKE`.
 </Solution>
 </Exercise>
 
-<Exercise title="Đơn hàng và các dòng">
-Viết entity `CafeOrder` (tên khách, có constructor `new CafeOrder(String customerName)`) và `OrderLine` (tên món, số lượng kiểu `int`, đơn giá kiểu `long`). Bảng `cafe_order` và `order_line` đã có trong `V1__create_cafe_tables.sql`.
+<Exercise title="Orders and order lines">
+Write the entities `CafeOrder` (the customer name, with a constructor `new CafeOrder(String customerName)`) and `OrderLine` (the drink name, the quantity of type `int`, the unit price of type `long`). The tables `cafe_order` and `order_line` are already in `V1__create_cafe_tables.sql`.
 
-- `order.addLine(tên món, số lượng, đơn giá)` rồi `save(order)` lưu cả đơn và các dòng.
-- `order.total()` trả tổng tiền, kiểu `long`.
-- Tìm các đơn theo tên khách, theo thứ tự `id` (`findByCustomerNameOrderById`), rồi gọi `total()` **sau khi** transaction kết thúc mà không lỗi.
-- Chỉ dùng một câu `SELECT`.
+- `order.addLine(drink name, quantity, unit price)` followed by `save(order)` saves both the order and its lines.
+- `order.total()` returns the total amount, of type `long`.
+- Find the orders by customer name, in `id` order (`findByCustomerNameOrderById`), then call `total()` **after** the transaction has ended, without an error.
+- Use only one `SELECT` statement.
 
-Xóa thư mục `src/main/java/com/example/cafe/order` (lời giải) rồi viết lại ở đó, kèm interface `CafeOrderRepository`. Annotation của entity import từ `jakarta.persistence` (không phải `org.springframework.data.annotation.Id`), còn `@EntityGraph` và `@Query` từ `org.springframework.data.jpa.repository`. Trước khi bạn viết xong, không test nào chạy được, vì test của đơn hàng chưa biên dịch. Kiểm tra bằng lệnh sau, và đếm số câu `select` sau các câu `insert`:
+Delete the folder `src/main/java/com/example/cafe/order` (the solution), then write the code again there, together with the interface `CafeOrderRepository`. Import the entity annotations from `jakarta.persistence` (not `org.springframework.data.annotation.Id`), and `@EntityGraph` and `@Query` from `org.springframework.data.jpa.repository`. Until you have finished, no test can run, because the order test does not compile. Check your work with the command below, and count the `select` statements after the `insert` statements:
 
 ```bash
 mvn test -Dtest=CafeOrderRepositoryIT "-Dlogging.level.org.hibernate.SQL=debug"
 ```
 
-<Hint title="Gợi ý 1: lưu kèm">`cascade` trên `@OneToMany` lan thao tác lưu từ đơn sang dòng.</Hint>
-<Hint title="Gợi ý 2: một câu SQL">Dùng `join fetch` hoặc `@EntityGraph`.</Hint>
+<Hint title="Hint 1: saving the lines too">`cascade` on `@OneToMany` passes the save operation on from the order to its lines.</Hint>
+<Hint title="Hint 2: one SQL statement">Use `join fetch` or `@EntityGraph`.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/order/CafeOrder.java</include>
 
@@ -261,9 +261,9 @@ mvn test -Dtest=CafeOrderRepositoryIT "-Dlogging.level.org.hibernate.SQL=debug"
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/order/CafeOrderRepository.java</include>
 
-- `addLine` gán cả hai phía của relation. Quên gán `order` cho dòng thì `order_id` là `NULL` và database từ chối.
-- `orphanRemoval` hợp lý vì một dòng không tồn tại độc lập.
-- Đừng đặt `cascade` từ nguyên liệu sang nhà cung cấp: xóa một nguyên liệu không được xóa cả nhà cung cấp.
+- `addLine` sets both sides of the relation. If you forget to set `order` on a line, `order_id` is `NULL` and the database rejects it.
+- `orphanRemoval` makes sense because a line does not exist on its own.
+- Do not put `cascade` on the relation from an ingredient to its supplier: deleting an ingredient must not delete the supplier too.
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/order/CafeOrderRepositoryIT.java</include>
 </Solution>

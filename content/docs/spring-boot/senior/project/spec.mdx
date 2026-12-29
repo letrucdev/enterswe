@@ -1,122 +1,122 @@
 ---
-title: Đặc tả yêu cầu
-seoTitle: Đặc tả nền tảng giao hàng microservice
-description: "Đặc tả nền tảng giao hàng: bối cảnh, mười ba quy tắc, sáu use case, tiêu chí nghiệm thu và mục tiêu dịch vụ."
+title: Requirements specification
+seoTitle: Specification of a delivery platform
+description: "Specification of a delivery platform: context, thirteen business rules, six use cases, acceptance criteria and service level objectives."
 icon: ClipboardList
 ---
 
-## Bối cảnh
+## Context
 
-Một công ty giao hàng nội thành chạy mọi thứ trong một ứng dụng: đặt đơn, ví tiền, tìm tài xế, theo dõi đơn. Ba nhóm cùng sửa một mã nguồn và cùng đọc ghi một bảng `delivery`. Tháng trước, một câu truy vấn của trang theo dõi làm nghẽn database, và khách không đặt được đơn suốt 40 phút.
+A delivery company inside one city runs everything in one application: placing deliveries, wallets, finding couriers, tracking deliveries. Three teams change the same code and all read and write one `delivery` table. Last month, a query of the tracking page choked the database, and customers could not place deliveries for 40 minutes.
 
-Ứng dụng đang có khách dùng cả ngày. Không có khung giờ nào được phép dừng.
+The application is used by customers all day. There is no time slot in which it may stop.
 
-## Mục tiêu
+## Goals
 
-- Tách việc tìm tài xế và việc theo dõi đơn thành service riêng, mỗi service một database.
-- Khách không thấy lỗi nào trong suốt quá trình tách.
-- Mỗi đơn đã trả tiền kết thúc bằng giao xong hoặc được hoàn tiền.
-- Một service hỏng hoặc chậm thì những việc không cần nó vẫn chạy.
+- Split finding couriers and tracking deliveries into services of their own, each with its own database.
+- Customers see no error at all during the whole split.
+- Every paid delivery ends either delivered or refunded.
+- When one service is broken or slow, the work that does not need it keeps running.
 
-## Ngoài phạm vi
+## Out of scope
 
-- Nạp tiền qua ngân hàng. Nhân viên vận hành nạp ví.
-- Tính phí theo quãng đường. Mỗi khu vực một mức phí.
-- Bản đồ, tối ưu tuyến đường, một tài xế nhiều đơn.
-- Tách ví khỏi đặt đơn.
+- Topping up through a bank. Operations staff top up the wallet.
+- Fees by distance. Each zone has one fee.
+- Maps, route optimization, one courier with several deliveries.
+- Splitting the wallet from placing deliveries.
 
-## Thuật ngữ
+## Glossary
 
-| Thuật ngữ | Tên trong code | Nghĩa |
+| Term | Name in the code | Meaning |
 |---|---|---|
-| Đơn giao | `Delivery` | Một món hàng đi từ nơi lấy tới nơi giao. |
-| Mã theo dõi | `code` | Chuỗi ngẫu nhiên, ai có mã thì xem được trạng thái. |
-| Ví | `Wallet` | Tiền trả trước của khách. |
-| Khu vực | `zone` | Tài xế chỉ nhận đơn trong khu vực đang trực. |
-| Tài xế | `Courier` | Người giao, mỗi lúc một đơn. |
-| Việc | `Job` | Đơn giao dưới góc nhìn của bên điều phối. |
-| Bàn giao | `Handover` | Chuyển quyền điều phối từ ứng dụng cũ sang service mới. |
+| Delivery | `Delivery` | One parcel that travels from the pickup place to the drop-off place. |
+| Tracking code | `code` | A random string. Whoever has it can see the state. |
+| Wallet | `Wallet` | Money the customer has paid in advance. |
+| Zone | `zone` | A courier only takes deliveries in the zone where they are on shift. |
+| Courier | `Courier` | The person who delivers, one delivery at a time. |
+| Job | `Job` | A delivery as the dispatching side sees it. |
+| Handover | `Handover` | Moving the authority to dispatch from the old application to the new service. |
 
-## Quy tắc nghiệp vụ
+## Business rules
 
-| Mã | Quy tắc | Mã lỗi khi vi phạm |
+| Code | Rule | Error code when broken |
 |---|---|---|
-| BR-01 | Đặt đơn thì trừ phí khỏi ví ngay. Ví không bao giờ âm. | `INSUFFICIENT_BALANCE` |
-| BR-02 | Gửi lại cùng một `Idempotency-Key` thì nhận lại đơn cũ, không trừ tiền lần nữa. | |
-| BR-03 | Chỉ phục vụ những khu vực có trong bảng phí. | `ZONE_NOT_SERVED` |
-| BR-04 | Đơn chờ lâu nhất được giao cho tài xế đang trực, rảnh, cùng khu vực. | |
-| BR-05 | Mỗi tài xế giữ tối đa một đơn. | |
-| BR-06 | Sau 5 phút không có tài xế thì đơn bị hủy và hoàn tiền. | |
-| BR-07 | Khách hủy được cho tới khi tài xế lấy hàng. | `DELIVERY_CLOSED` |
-| BR-08 | Mỗi đơn bị hủy được hoàn đúng một lần, đủ số tiền đã trừ. | |
-| BR-09 | Tài xế lấy hàng rồi mới giao được. | `NO_SUCH_JOB` |
-| BR-10 | Tài xế đang giữ đơn thì chưa nghỉ được. | `JOB_IN_PROGRESS` |
-| BR-11 | Khách chỉ thấy đơn của mình. | `DELIVERY_NOT_FOUND` |
-| BR-12 | Trang theo dõi không cần đăng nhập, không lộ địa chỉ, tên khách và số tiền. | `TRACKING_NOT_FOUND` |
-| BR-13 | Vị trí tài xế chỉ hiện khi đơn đang được giao. | |
+| BR-01 | Placing a delivery takes the fee from the wallet at once. The wallet is never below zero. | `INSUFFICIENT_BALANCE` |
+| BR-02 | Sending the same `Idempotency-Key` again returns the old delivery and takes no money again. | |
+| BR-03 | Only zones in the fee table are served. | `ZONE_NOT_SERVED` |
+| BR-04 | The delivery that has waited longest is given to a free courier on shift in the same zone. | |
+| BR-05 | A courier holds at most one delivery. | |
+| BR-06 | After 5 minutes without a courier, the delivery is cancelled and refunded. | |
+| BR-07 | The customer can cancel until the courier picks up the parcel. | `DELIVERY_CLOSED` |
+| BR-08 | Every cancelled delivery is refunded exactly once, with the full amount that was taken. | |
+| BR-09 | A courier must pick up the parcel before delivering it. | `NO_SUCH_JOB` |
+| BR-10 | A courier who holds a delivery cannot end the shift yet. | `JOB_IN_PROGRESS` |
+| BR-11 | A customer sees only their own deliveries. | `DELIVERY_NOT_FOUND` |
+| BR-12 | The tracking page needs no login and shows no address, customer name or amount. | `TRACKING_NOT_FOUND` |
+| BR-13 | The courier's location is shown only while the delivery is under way. | |
 
-## Đặc tả use case
+## Use case specifications
 
-### UC-01 Đặt đơn
+### UC-01 Place a delivery
 
-- **Tác nhân:** Khách
-- **Luồng chính:** Nhập khu vực, nơi lấy, nơi giao. Hệ thống trừ ví và trả về mã theo dõi ngay, không đợi tìm tài xế.
+- **Actor:** Customer
+- **Main flow:** Enter the zone, the pickup place and the drop-off place. The system takes the fee from the wallet and returns the tracking code at once, without waiting for a courier.
 
-### UC-02 Hủy đơn
+### UC-02 Cancel a delivery
 
-- **Tác nhân:** Khách
-- **Luồng chính:** Đơn chuyển sang `CANCELLING`. Bên điều phối nhả tài xế, đơn thành `CANCELLED` và tiền về ví.
-- **Luồng phụ:** Tài xế vừa lấy hàng trước đó một chút. Đơn tiếp tục, thành `PICKED_UP`.
+- **Actor:** Customer
+- **Main flow:** The delivery moves to `CANCELLING`. The dispatching side releases the courier, the delivery becomes `CANCELLED` and the money returns to the wallet.
+- **Alternative flow:** The courier picked up the parcel a moment before. The delivery goes on and becomes `PICKED_UP`.
 
-### UC-03 Trực và giao hàng
+### UC-03 Work a shift and deliver
 
-- **Tác nhân:** Tài xế
-- **Luồng chính:** Bật trực ở một khu vực, gửi vị trí, nhận đơn, lấy hàng, giao hàng.
+- **Actor:** Courier
+- **Main flow:** Start a shift in a zone, send the location, get a delivery, pick up the parcel, deliver it.
 
-### UC-04 Theo dõi đơn
+### UC-04 Track a delivery
 
-- **Tác nhân:** Người có mã
-- **Luồng chính:** Xem trạng thái, các mốc giờ, vị trí tài xế.
-- **Luồng phụ:** Không lấy được vị trí thì vẫn trả các phần còn lại và ghi rõ vị trí đang không có.
+- **Actor:** Anyone who has the code
+- **Main flow:** See the state, the times, the courier's location.
+- **Alternative flow:** When the location cannot be fetched, the rest is still returned and says clearly that the location is not available.
 
-### UC-05 Không tìm được tài xế
+### UC-05 No courier is found
 
-- **Tác nhân:** Hệ thống
-- **Luồng chính:** Sau 5 phút, hệ thống hủy đơn và hoàn tiền.
+- **Actor:** System
+- **Main flow:** After 5 minutes, the system cancels the delivery and refunds it.
 
-### UC-06 Bàn giao điều phối
+### UC-06 Hand over dispatching
 
-- **Tác nhân:** Nhân viên vận hành
-- **Luồng chính:** Ra lệnh bàn giao. Từ thời điểm đó service mới tìm tài xế. Tài xế đang giao dở tiếp tục đơn của mình.
+- **Actor:** Operations staff
+- **Main flow:** Order the handover. From that moment the new service finds couriers. A courier in the middle of a delivery goes on with it.
 
-## Tiêu chí nghiệm thu
+## Acceptance criteria
 
-- **AC-01:** Cho ví 100.000, khi gửi song song 10 đơn giá 20.000, thì đúng 5 đơn được tạo và ví bằng 0.
-- **AC-02:** Cho đơn không có tài xế sau 5 phút, thì đơn thành `CANCELLED` và ví nhận lại đúng số tiền, đúng một lần.
-- **AC-03:** Cho 2 tài xế và 5 đơn cùng khu vực, khi hai bản điều phối chạy cùng lúc, thì mỗi tài xế có đúng một đơn.
-- **AC-04:** Khi khách hủy cùng lúc tài xế lấy hàng, thì chỉ một trong hai kết quả xảy ra: đơn đi tiếp và không hoàn tiền, hoặc đơn hủy và có hoàn tiền.
-- **AC-05:** Khi một message tới hai lần hoặc tới muộn, thì trạng thái cuối vẫn đúng.
-- **AC-06:** Khi dispatch-service ngừng, thì vẫn đặt đơn và theo dõi đơn được. Khi nó chạy lại, đơn được giao cho tài xế.
-- **AC-07:** Khi dispatch-service trả lời chậm 2 giây, thì trang theo dõi vẫn trả lời dưới 500 ms, không kèm vị trí.
-- **AC-08:** Trong suốt các bước chuyển từ ứng dụng cũ sang ba service, khi khách liên tục đặt và theo dõi đơn, thì không có request nào của khách bị lỗi và không đơn nào bị mất.
-- **AC-09:** Sau khi chuyển xong, tổng tiền trong ví cộng phí của các đơn chưa hủy bằng tổng tiền đã nạp.
-- **AC-10:** Khi một service đổi message làm hỏng bên nhận, thì build của bên gửi thất bại.
-- **AC-11:** Token của người dùng không gọi được API nội bộ giữa các service.
-- **AC-12:** Khi dừng một bản của service đang có tải, thì những request đang xử lý vẫn có câu trả lời.
+- **AC-01:** Given a wallet of 100,000, when 10 deliveries of 20,000 are sent in parallel, then exactly 5 deliveries are created and the wallet is 0.
+- **AC-02:** Given a delivery without a courier after 5 minutes, then the delivery becomes `CANCELLED` and the wallet gets the exact amount back, exactly once.
+- **AC-03:** Given 2 couriers and 5 deliveries in the same zone, when two dispatch instances run at the same time, then each courier has exactly one delivery.
+- **AC-04:** When the customer cancels while the courier picks up the parcel, then only one of two results happens: the delivery goes on and is not refunded, or the delivery is cancelled and refunded.
+- **AC-05:** When a message arrives twice or arrives late, then the final state is still right.
+- **AC-06:** When dispatch-service is down, deliveries can still be placed and tracked. When it runs again, the deliveries are given to couriers.
+- **AC-07:** When dispatch-service takes 2 seconds to answer, the tracking page still answers in under 500 ms, without the location.
+- **AC-08:** During all the steps from the old application to three services, while customers keep placing and tracking deliveries, no request of a customer fails and no delivery is lost.
+- **AC-09:** After the move is done, the money in the wallets plus the fees of the deliveries that were not cancelled equals the money paid in.
+- **AC-10:** When a service changes a message in a way that breaks a consumer, the build of the provider fails.
+- **AC-11:** A user's token cannot call the internal API between services.
+- **AC-12:** When one instance of a service under load is stopped, the requests it is working on still get an answer.
 
-## Mục tiêu dịch vụ (SLO)
+## Service level objectives (SLO)
 
-Tính trên 28 ngày, đo tại từng service.
+Over 28 days, measured at each service.
 
-| Việc | Thành công | Nhanh |
+| Action | Success | Fast |
 |---|---|---|
-| Đặt đơn | 99,9% không lỗi 5xx | 99% dưới 500 ms |
-| Theo dõi đơn | 99,9% không lỗi 5xx | 99% dưới 300 ms |
-| Trạng thái mới tới trang theo dõi | | 99% trong 5 giây |
+| Place a delivery | 99.9% without 5xx errors | 99% under 500 ms |
+| Track a delivery | 99.9% without 5xx errors | 99% under 300 ms |
+| A new state reaches the tracking page | | 99% within 5 seconds |
 
-## Yêu cầu phi chức năng
+## Non-functional requirements
 
-- Mỗi service chạy được nhiều bản và không giữ trạng thái trong bộ nhớ.
-- Mọi thay đổi schema chạy được cùng lúc với phiên bản ứng dụng liền trước.
-- Mỗi request và mọi message do nó sinh ra có chung một trace id.
-- Log không chứa token, địa chỉ hay mã theo dõi.
+- Each service can run as several instances and keeps no state in memory.
+- Every schema change works with the previous version of the application running at the same time.
+- Every request and every message it causes share one trace id.
+- Logs contain no token, address or tracking code.

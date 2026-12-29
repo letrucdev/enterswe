@@ -1,42 +1,42 @@
 ---
-title: "Bài 7: Subagent và worktree"
-seoTitle: Subagent và git worktree khi làm việc với AI Agent
-description: "Subagent là gì, khi nào nên dùng, cách viết một subagent review, và chạy nhiều AI Agent song song bằng git worktree."
+title: "Lesson 7: Subagents and worktrees"
+seoTitle: Subagents and git worktrees with AI agents
+description: "What a subagent is, when to use one, how to write a review subagent, and how to run several AI agents in parallel with git worktree."
 icon: Split
 ---
 
-Một phiên có một context. Hai cách để vượt giới hạn đó: giao việc phụ cho **subagent**, hoặc mở nhiều phiên, mỗi phiên một **worktree**.
+One session has one context. There are two ways to get past that limit: give side tasks to a **subagent**, or open several sessions, each with its own **worktree**.
 
-| | Subagent | Phiên khác trong worktree |
+| | Subagent | Another session in a worktree |
 |---|---|---|
-| Ai giao việc | Agent chính | Bạn |
-| Kết quả | Một bản tóm tắt gửi về agent chính | Một branch riêng |
-| Hợp với | Tìm kiếm rộng, đọc log, review | Hai task độc lập |
+| Who gives the task | The main agent | You |
+| Result | A summary that goes back to the main agent | A separate branch |
+| Good for | Wide searches, reading logs, reviews | Two independent tasks |
 
-## Subagent
+## Subagents
 
-Subagent có context riêng. Nó đọc năm mươi file rồi trả về mười dòng, nên context chính không bị đầy. Đổi lại:
+A subagent has its own context. It reads fifty files and returns ten lines, so the main context does not fill up. This has a cost:
 
-- Nó không thấy cuộc trò chuyện của bạn. Lời giao việc phải đủ ý như ở [bài 2](/docs/ai-agent/task-brief).
-- Bạn chỉ thấy bản tóm tắt, và chi tiết có thể rơi mất.
-- Mỗi subagent tốn thêm token. Việc đọc hai file thì làm thẳng.
+- It does not see your conversation. The task that it gets must be as complete as in [lesson 2](/docs/ai-agent/task-brief).
+- You only see the summary, and details can get lost.
+- Each subagent costs more tokens. If the work is reading two files, do it directly.
 
-Claude Code có sẵn vài loại, ví dụ `Explore` để tìm trong code. Viết thêm loại của bạn trong `.claude/agents/`. Đây là một subagent review:
+Claude Code has a few types built in, for example `Explore` to search the code. You can write your own types in `.claude/agents/`. This is a review subagent:
 
 <include cwd lang="md">projects/ai-agent-loan-renewal/claude/agents/spec-reviewer.md</include>
 
-`description` cho agent chính biết khi nào gọi nó. `tools` không có `Edit` và `Write`, nên nó không có công cụ sửa file. Nó vẫn có `Bash` để chạy `git diff`, và lệnh Bash vẫn đi qua [quy tắc quyền](/docs/ai-agent/permissions) của dự án.
+The `description` tells the main agent when to call it. `tools` has no `Edit` and `Write`, so it has no tool for editing files. It still has `Bash` to run `git diff`, and Bash commands still go through the [permission rules](/docs/ai-agent/permissions) of the project.
 
 ```text
-Dùng subagent spec-reviewer đối chiếu nhánh này với
-specs/002-loan-renewal/spec.md, nhánh gốc là main.
+Use the spec-reviewer subagent to compare this branch with
+specs/002-loan-renewal/spec.md. The base branch is main.
 ```
 
-Codex cũng có subagent tự định nghĩa, viết bằng file TOML trong `.codex/agents/`, với ba khóa bắt buộc là `name`, `description` và `developer_instructions`.
+Codex also has subagents that you define, written as TOML files in `.codex/agents/`, with three required keys: `name`, `description` and `developer_instructions`.
 
-## Worktree
+## Worktrees
 
-Hai agent sửa cùng một thư mục sẽ ghi đè nhau và chạy test trên code dở của nhau. `git worktree` cho mỗi việc một thư mục riêng, dùng chung lịch sử Git.
+Two agents that edit the same folder overwrite each other and run tests on each other's unfinished code. `git worktree` gives each task its own folder, with a shared Git history.
 
 ```bash
 git worktree add ../library-renewal -b feat/loan-renewal
@@ -44,36 +44,36 @@ git worktree list
 git worktree remove ../library-renewal
 ```
 
-Claude Code làm sẵn việc này: `claude --worktree loan-renewal` tạo thư mục `.claude/worktrees/loan-renewal` trên branch `worktree-loan-renewal`. Ứng dụng Codex trên máy tính cũng có worktree trong giao diện.
+Claude Code can do this for you: `claude --worktree loan-renewal` creates the folder `.claude/worktrees/loan-renewal` on the branch `worktree-loan-renewal`. The Codex desktop app also has worktrees in its interface.
 
-Worktree chỉ tách file. Những thứ sau vẫn dùng chung:
+A worktree only separates files. The following things are still shared:
 
-- **Database và cổng.** Hai phiên cùng chạy `mvn verify` vào một `library_test` sẽ xóa dữ liệu của nhau. Cho mỗi phiên một database, đặt qua `TEST_DB_URL`.
-- **File bị Git bỏ qua**, như `.env`, không có trong worktree mới. Claude Code đọc `.worktreeinclude` để biết file nào cần chép.
-- **Số thứ tự migration.** Hai branch cùng tạo `V2__` thì khi gộp lại Flyway báo trùng phiên bản.
+- **Database and ports.** Two sessions that run `mvn verify` against the same `library_test` delete each other's data. Give each session its own database, set through `TEST_DB_URL`.
+- **Files that Git ignores**, such as `.env`, are not in a new worktree. Claude Code reads `.worktreeinclude` to know which files to copy.
+- **Migration numbers.** If two branches both create a `V2__`, Flyway reports a duplicate version after the merge.
 
-## Việc nào chia được
+## Which work can be divided
 
-Chia được khi hai việc không sửa cùng file và không cần kết quả của nhau. Trong bài gia hạn, T-17 (viết test) và T-18 (viết `renew`) nối tiếp nhau, nên chia ra không nhanh hơn.
+Work can be divided when the two tasks do not edit the same files and do not need each other's result. In the renewal exercise, T-17 (write the tests) and T-18 (write `renew`) follow each other, so dividing them is not faster.
 
-Giới hạn thật thường là bạn. Ba agent chạy cùng lúc tạo ra ba diff phải đọc. Chỉ mở thêm khi bạn đọc kịp.
+The real limit is usually you. Three agents that run at the same time produce three diffs to read. Only start more agents when you can still read all of their diffs.
 
-<Exercise title="Chia hay không chia?">
-Với mỗi cặp, chọn: song song bằng worktree, dùng subagent, hay làm lần lượt.
+<Exercise title="Divide or not?">
+For each pair, choose: in parallel with worktrees, with a subagent, or one after the other.
 
-1. Thêm `POST /api/loans/{id}/renew` và viết lại README.
-2. Thêm cột vào bảng `loan` và viết service đọc cột đó.
-3. Tìm mọi nơi gọi `LoanPolicy` trong lúc đang sửa service.
+1. Add `POST /api/loans/{id}/renew` and rewrite the README.
+2. Add a column to the `loan` table and write a service that reads that column.
+3. Find every place that calls `LoanPolicy` while the service is being changed.
 
 <Solution>
 
-1. Song song: khác file, không phụ thuộc nhau. Nếu README mô tả endpoint mới thì phần đó làm sau.
-2. Lần lượt: service cần cột có trước.
-3. Subagent: chỉ đọc, kết quả là một danh sách ngắn. Dự án nhỏ thì một lệnh tìm kiếm là đủ.
+1. In parallel: different files, no dependency. If the README describes the new endpoint, do that part afterwards.
+2. One after the other: the service needs the column first.
+3. Subagent: it only reads, and the result is a short list. In a small project, one search command is enough.
 </Solution>
 </Exercise>
 
-## Tài liệu
+## References
 
 - [Claude Code: subagents](https://code.claude.com/docs/en/sub-agents), [worktrees](https://code.claude.com/docs/en/worktrees)
 - [Codex: subagents](https://learn.chatgpt.com/codex/agent-configuration/subagents), [worktrees](https://learn.chatgpt.com/codex/environments/git-worktrees)

@@ -1,161 +1,161 @@
 ---
-title: "Bài 11: Load testing"
-seoTitle: Load test ứng dụng Spring Boot với Gatling
-description: "Load test với Gatling: đặt mục tiêu bằng con số, đọc percentile, tìm nút cổ chai, sửa rồi đo lại."
+title: "Lesson 11: Load testing"
+seoTitle: Load testing a Spring Boot application with Gatling
+description: "Load testing with Gatling: set targets as numbers, read percentiles, find the bottleneck, fix it, then measure again."
 icon: Gauge
 ---
 
-Học xong bài này, bạn trả lời được bằng con số: ứng dụng chịu được bao nhiêu request mỗi giây, và chỗ nào làm nó chậm.
+After this lesson, you can answer with numbers: how many requests per second your application can handle, and what makes it slow.
 
-## Lý thuyết
+## Theory
 
-### Mục tiêu đo được
+### Targets that you can measure
 
-"Hệ thống phải nhanh" không kiểm tra được. "95% request đọc xong dưới 100 ms khi có 200 request mỗi giây" thì được. Câu thứ hai có đủ ba phần: tải bao nhiêu, đo cái gì, và ngưỡng nào là đạt. Một mục tiêu như vậy gọi là **SLO** (Service Level Objective).
+"The system must be fast" cannot be checked. "95% of read requests finish in under 100 ms at 200 requests per second" can. The second sentence has all three parts: how much load, what is measured, and which limit counts as a pass. A target like this is called an **SLO** (Service Level Objective).
 
-**Load testing** là gửi vào hệ thống một lượng request giống thật rồi so kết quả với mục tiêu.
+**Load testing** is sending a realistic amount of requests to a system and then comparing the results with the target.
 
-Đọc kỹ hơn: [Gatling: Understand how SLOs work](https://docs.gatling.io/concepts/slos/#understand-how-slos-work)
+Read more: [Gatling: Understand how SLOs work](https://docs.gatling.io/concepts/slos/#understand-how-slos-work)
 
 ### Percentile
 
-Đo 100 request: 99 cái mất 10 ms, một cái mất 5 giây. Con số nào nói đúng về trải nghiệm của người dùng?
+You measure 100 requests: 99 of them take 10 ms, and one takes 5 seconds. Which number describes the experience of users correctly?
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/percentile/Percentiles.java#percentiles</include>
 
-```text title="Kết quả"
+```text title="Output"
 Average: 59.9
 p95: 10
 p100: 5000
 ```
 
-Trung bình khoảng 60 ms nghe rất ổn, nhưng không request nào mất 60 ms cả, và nó giấu mất người phải đợi 5 giây.
+An average of about 60 ms sounds fine, but no request took 60 ms, and the average hides the person who had to wait 5 seconds.
 
-**Percentile** cho biết trải nghiệm của phần lớn người dùng. Xếp mọi kết quả từ nhanh tới chậm, p95 là giá trị mà 95% request nhanh hơn hoặc bằng. Ở đây p95 là 10 ms, còn p100, tức request chậm nhất, là 5.000 ms. Vì vậy hãy xem vài percentile cùng lúc, thường là p50, p95, p99 và giá trị lớn nhất. Ở ví dụ này p99 vẫn là 10 ms, chỉ giá trị lớn nhất cho thấy 5 giây.
+A **percentile** shows the experience of most users. Sort all results from fastest to slowest: p95 is the value that 95% of requests are faster than or equal to. Here p95 is 10 ms, while p100, the slowest request, is 5,000 ms. So look at several percentiles together, usually p50, p95, p99 and the largest value. In this example, p99 is still 10 ms, and only the largest value shows the 5 seconds.
 
-Đọc kỹ hơn: [Google SRE: Worrying About Your Tail](https://sre.google/sre-book/monitoring-distributed-systems/#worrying-about-your-tail-or-instrumentation-and-performance-Yms9Ck)
+Read more: [Google SRE: Worrying About Your Tail](https://sre.google/sre-book/monitoring-distributed-systems/#worrying-about-your-tail-or-instrumentation-and-performance-Yms9Ck)
 
-### Open model và closed model
+### Open model and closed model
 
-Công cụ đo tạo ra **người dùng ảo**. Có hai cách quyết định lúc nào có thêm người:
+A load testing tool creates **virtual users**. There are two ways to decide when another user appears:
 
-| Cách tạo tải | Nghĩa | Giống với |
+| Way of creating load | Meaning | It is like |
 |---|---|---|
-| Open model | Mỗi giây có N người **tới**, bất kể hệ thống nhanh hay chậm | Khách vào web đọc tin, xem hàng |
-| Closed model | Luôn có N người, xong việc này mới làm việc khác | Nhân viên dùng phần mềm nội bộ |
+| Open model | N users **arrive** every second, no matter how fast or slow the system is | Visitors of a website who read news or look at products |
+| Closed model | There are always N users, and each one starts a new task only after the last one is done | Staff who use an internal application |
 
-Giả sử hệ thống chỉ trả lời được 550 request mỗi giây. Với open model 1.000 người mỗi giây, cứ mỗi giây có thêm 450 người phải xếp hàng, và thời gian chờ tăng mãi. Với closed model 50 người, hệ thống chậm lại thì 50 người đó cũng gửi chậm lại, nên hàng không bao giờ dài quá 50. Bạn sẽ không thấy được cảnh quá tải. Web công khai hãy dùng open model.
+Suppose that the system can only answer 550 requests per second. With an open model of 1,000 users per second, 450 more users have to queue every second, and the waiting time keeps growing. With a closed model of 50 users, when the system slows down, those 50 users also send more slowly, so the queue is never longer than 50. You do not see the overload. For a public website, use the open model.
 
-Đọc kỹ hơn: [Gatling: Open vs closed workload models](https://docs.gatling.io/testing-concepts/workload-models/#open-vs-closed-workload-models)
+Read more: [Gatling: Open vs closed workload models](https://docs.gatling.io/testing-concepts/workload-models/#open-vs-closed-workload-models)
 
-### Nút cổ chai
+### Bottleneck
 
-**Nút cổ chai** là phần chậm nhất, quyết định tốc độ của cả hệ thống. Dấu hiệu của nó là một **queue**, tức hàng đợi: việc tới nhanh hơn việc xong. Thứ tự nên xem:
+The **bottleneck** is the slowest part, which decides the speed of the whole system. Its sign is a **queue**: work arrives faster than it is finished. Check in this order:
 
-1. **Connection pool**: số kết nối database mà ứng dụng dùng chung. Hết kết nối thì request phải đợi.
-2. Câu query chậm.
-3. CPU.
-4. Service bên ngoài.
+1. The **connection pool**: the database connections that the application shares. When they are all in use, a request has to wait.
+2. Slow queries.
+3. The CPU.
+4. External services.
 
-Spring Boot có sẵn metric cho connection pool, xem được ở `/actuator/metrics`. Tên bắt đầu bằng `hikaricp`, theo tên thư viện HikariCP.
+Spring Boot has ready-made metrics for the connection pool, which you can see at `/actuator/metrics`. Their names start with `hikaricp`, after the library HikariCP.
 
-Đọc kỹ hơn: [Spring Boot: DataSource Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html#actuator.metrics.supported.jdbc)
+Read more: [Spring Boot: DataSource Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html#actuator.metrics.supported.jdbc)
 
-## Cơ chế hoạt động
+## How it works
 
-Đo một lần không đủ. Bạn lặp lại vòng này cho tới khi đạt mục tiêu:
+Measuring once is not enough. You repeat this loop until you reach the target:
 
-<Uml kind="activity" title="Vòng lặp" caption="Mỗi lần chỉ sửa một thứ. Sửa hai thứ thì không biết thứ nào có tác dụng." code={`
+<Uml kind="activity" title="The loop" caption="Change only one thing each time. If you change two things, you do not know which one had an effect." code={`
 dir TB
 start s
-action g "Đặt mục tiêu"
-action m "Đo"
-decision d "Đạt chưa?"
-action f "Tìm nút cổ chai"
-action x "Sửa một thứ"
+action g "Set the target"
+action m "Measure"
+decision d "Reached?"
+action f "Find the bottleneck"
+action x "Change one thing"
 end e
 s -> g
 g -> m
 m -> d
-d -> e : đạt
-d -> f : chưa
+d -> e : yes
+d -> f : not yet
 f -> x
 x -> m
 `} />
 
-## Giải thích code
+## Code explained
 
-### Kịch bản
+### The simulation
 
-Khóa học đo bằng **Gatling**. Kịch bản là một class Java, nằm trong `src/test`. Đọc nó theo bốn phần:
+This course measures with **Gatling**. A simulation is a Java class in `src/test`. Read it in four parts:
 
-1. **Người dùng làm gì**: `scenario` đặt tên, `exec` thêm một việc. Việc ở đây là một request `GET`, và `check` yêu cầu status code 200.
-2. **Bao nhiêu người**: `injectOpen` là open model. `rampUsersPerSec` tăng dần từ 1 lên `PER_SECOND` trong 5 giây, rồi `constantUsersPerSec` giữ nguyên 15 giây.
-3. **Gửi tới đâu**: `baseUrl` là địa chỉ của ứng dụng. `shareConnections` cho mọi người dùng ảo dùng chung kết nối.
-4. **Mục tiêu**: `slos`. Không lỗi nào, và p95 dưới 100 ms. Không đạt thì lệnh `mvn gatling:test` thất bại.
+1. **What a user does**: `scenario` gives a name, and `exec` adds an action. The action here is one `GET` request, and `check` requires the status code 200.
+2. **How many users**: `injectOpen` is the open model. `rampUsersPerSec` goes up slowly from 1 to `PER_SECOND` in 5 seconds, then `constantUsersPerSec` keeps that rate for 15 seconds.
+3. **Where the requests go**: `baseUrl` is the address of the application. `shareConnections` lets all virtual users share connections.
+4. **The targets**: `slos`. No errors, and a p95 under 100 ms. If they are not reached, the command `mvn gatling:test` fails.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/load/SalesSimulation.java#simulation</include>
 
-`KEYSET` chọn một trong hai cách pagination ở [bài 5](/docs/spring-boot/middle/query-performance). Nó và `PER_SECOND` lấy giá trị từ lệnh chạy, mặc định là offset và 100 mỗi giây. Lệnh này đo keyset ở 1.000 mỗi giây, sau khi đã chuẩn bị ứng dụng và dữ liệu như ở phần Thực hành:
+`KEYSET` chooses one of the two kinds of pagination from [lesson 5](/docs/spring-boot/middle/query-performance). `KEYSET` and `PER_SECOND` take their values from the command, and the defaults are offset and 100 per second. This command measures keyset at 1,000 per second, after you have prepared the application and the data as in the section Practice:
 
 ```bash
 mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.SalesSimulation" "-DperSecond=1000" "-Dkeyset=true"
 ```
 
-Đọc kỹ hơn: [Gatling: Injection](https://docs.gatling.io/concepts/injection/#open-model) về phần 2, [Acceptance criteria](https://docs.gatling.io/concepts/simulation/#acceptance-criteria) về phần 4
+Read more: [Gatling: Injection](https://docs.gatling.io/concepts/injection/#open-model) on part 2, [Acceptance criteria](https://docs.gatling.io/concepts/simulation/#acceptance-criteria) on part 4
 
-### Đọc kết quả
+### Reading the results
 
-Bảng `sale` có 300.000 dòng từ `sql/seed.sql`, trang được đọc nằm sau 150.000 dòng. Số đo trên một máy 16 nhân, cả ứng dụng, database và Gatling chạy cùng máy:
+The table `sale` has 300,000 rows from `sql/seed.sql`, and the page that is read comes after 150,000 rows. These numbers were measured on a machine with 16 cores, with the application, the database and Gatling all on the same machine:
 
-| Endpoint | Tải | p50 | p95 | Đạt mục tiêu 100 ms |
+| Endpoint | Load | p50 | p95 | Reaches the 100 ms target |
 |---|---|---|---|---|
-| Offset | 100 mỗi giây | 14 ms | 17 ms | Có |
-| Offset | 1.000 mỗi giây | 4.591 ms | 11.418 ms | Không |
-| Keyset | 1.000 mỗi giây | 1 ms | 1 ms | Có |
+| Offset | 100 per second | 14 ms | 17 ms | Yes |
+| Offset | 1,000 per second | 4,591 ms | 11,418 ms | No |
+| Keyset | 1,000 per second | 1 ms | 1 ms | Yes |
 
-Ở mức 100 mỗi giây, mọi thứ có vẻ ổn. Ở mức 1.000, hệ thống chỉ trả lời được khoảng 550 mỗi giây, số còn lại xếp hàng.
+At 100 per second, everything looks fine. At 1,000, the system can only answer about 550 per second, and the rest queue up.
 
-Xếp hàng ở đâu? Xem hai metric trong lúc đang đo:
+Where do they queue? Look at two metrics while the test is running:
 
 ```text
 GET /actuator/metrics/hikaricp.connections.active     10
 GET /actuator/metrics/hikaricp.connections.pending    190
 ```
 
-Cả 10 kết nối đều bận, 190 request đợi kết nối. Khi quá tải, chính request hỏi metric cũng phải xếp hàng. Đặt `management.server.port` thì Actuator có cổng riêng, không chung hàng với API.
+All 10 connections are busy, and 190 requests are waiting for a connection. During an overload, even the request that asks for a metric has to queue. When you set `management.server.port`, Actuator gets its own port and does not queue with the API.
 
-Phản xạ đầu tiên là tăng pool. Nhưng mỗi câu query vẫn đọc 150.000 dòng, nên tăng pool chỉ chuyển queue sang database. `EXPLAIN` ở bài 5 chỉ ra nguyên nhân thật, và đổi sang keyset thì queue biến mất.
+The first reaction is to make the pool larger. But each query still reads 150,000 rows, so a larger pool only moves the queue into the database. The `EXPLAIN` of lesson 5 shows the real cause, and after the change to keyset, the queue disappears.
 
-Đọc kỹ hơn: [Spring Boot: Customizing the Management Server Port](https://docs.spring.io/spring-boot/reference/actuator/monitoring.html#actuator.monitoring.customizing-management-server-port)
+Read more: [Spring Boot: Customizing the Management Server Port](https://docs.spring.io/spring-boot/reference/actuator/monitoring.html#actuator.monitoring.customizing-management-server-port)
 
-### Ba cách đo sai
+### Three ways to get wrong measurements
 
-- **Đo khi JVM còn nguội:** JVM cần vài giây để biên dịch code nóng, tức code chạy nhiều. Vì vậy kịch bản tăng tải dần rồi mới giữ nguyên.
-- **Máy phát tải là nút cổ chai:** bản đầu của kịch bản này mở một kết nối mới cho mỗi người dùng ảo, hết cổng mạng và báo lỗi `Address already in use`, trong khi API không hề sao. `shareConnections` sửa việc đó. Hãy đọc loại lỗi trước khi đổ cho hệ thống.
-- **Dữ liệu quá ít:** bảng 100 dòng thì câu nào cũng nhanh.
+- **Measuring while the JVM is still cold:** the JVM needs a few seconds to compile hot code, which is code that runs often. That is why the simulation raises the load slowly before it keeps it steady.
+- **The load generator is the bottleneck:** the first version of this simulation opened a new connection for each virtual user, ran out of network ports and reported the error `Address already in use`, although there was nothing wrong with the API. `shareConnections` fixed that. Read the kind of error before you blame the system.
+- **Too little data:** with a table of 100 rows, every query is fast.
 
-Đọc kỹ hơn: [Gatling: shareConnections](https://docs.gatling.io/reference/script/http/protocol/#shareconnections)
+Read more: [Gatling: shareConnections](https://docs.gatling.io/reference/script/http/protocol/#shareconnections)
 
-## Thực hành
+## Practice
 
-<Exercise title="Cache có làm nhanh hơn không">
-Viết kịch bản so sánh `GET /drinks/1` (có cache Redis) với `GET /drinks/1/uncached` (hỏi thẳng database), mỗi endpoint 500 request mỗi giây.
+<Exercise title="Does the cache make it faster?">
+Write a simulation that compares `GET /drinks/1` (with the Redis cache) with `GET /drinks/1/uncached` (asks the database directly), each endpoint at 500 requests per second.
 
-- Hai phần chạy lần lượt để không ảnh hưởng nhau.
-- Mục tiêu p95 dưới 50 ms cho cả hai.
-- Viết ra dự đoán trước khi chạy.
+- The two parts run one after the other, so that they do not affect each other.
+- The target is a p95 under 50 ms for both.
+- Write down your prediction before you run it.
 
-Mở [bộ bài tập](/downloads/middle-exercises.zip). Lời giải là `MenuSimulation.java` trong `src/test/java/com/example/cafe/load`: xóa phần nằm giữa hai dòng `#region` và `#endregion` rồi tự viết lại.
+Open the [exercise project](/downloads/middle-exercises.zip). The solution is `MenuSimulation.java` in `src/test/java/com/example/cafe/load`: delete the part between the two lines `#region` and `#endregion`, then write it again yourself.
 
-Chuẩn bị ứng dụng, trong terminal thứ nhất:
+Prepare the application, in the first terminal:
 
 ```bash
 docker compose up -d --wait
 mvn spring-boot:run "-Dspring-boot.run.optimizedLaunch=false"
 ```
 
-Mặc định, `spring-boot:run` ưu tiên khởi động nhanh và bớt tối ưu code nóng. Tắt việc đó thì số đo gần với lúc chạy thật hơn. Lần chạy đầu tạo các bảng. Mở terminal thứ hai, thêm dữ liệu, rồi đo:
+By default, `spring-boot:run` prefers a fast startup and optimizes hot code less. When you turn that off, the numbers are closer to those in real use. The first run creates the tables. Open a second terminal, add the data, then measure:
 
 ```bash
 docker compose cp sql/seed.sql postgres:tmp
@@ -163,17 +163,17 @@ docker compose exec postgres psql -U cafe -d cafe -f tmp/seed.sql
 mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.MenuSimulation"
 ```
 
-Gatling in p95 và từng mục tiêu ra terminal, kèm đường dẫn tới báo cáo HTML. Chạy lệnh cuối hai lần và chỉ lấy kết quả lần hai, vì ở lần đầu phần chạy trước gặp JVM còn nguội. Sau đó đổi thứ tự hai phần và đo lại, để chắc rằng thứ tự không làm lệch kết quả.
+Gatling prints the p95 and each target in the terminal, with the path to an HTML report. Run the last command twice and use only the second result, because in the first run, the part that runs first meets a cold JVM. Then swap the order of the two parts and measure again, to make sure that the order does not distort the result.
 
-<Hint title="Gợi ý 1">`a.andThen(b)` cho kịch bản `b` chạy khi `a` xong. `a` và `b` là kết quả của `injectOpen`.</Hint>
-<Hint title="Gợi ý 2">Đặt mục tiêu riêng cho từng request theo tên: `slo.request("cached")`.</Hint>
+<Hint title="Hint 1">`a.andThen(b)` runs the simulation part `b` when `a` is done. `a` and `b` are results of `injectOpen`.</Hint>
+<Hint title="Hint 2">Set a separate target for each request by its name: `slo.request("cached")`.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/load/MenuSimulation.java#simulation</include>
 
-Trên máy của khóa học, cả hai đều có p95 là 1 ms. Tìm một dòng theo primary key đã nhanh như hỏi Redis, nên cache ở đây chỉ thêm chỗ để sai. Cache có ích khi câu query nặng, hoặc khi database là nơi quá tải và bạn muốn bớt việc cho nó.
+On the machine of this course, both have a p95 of 1 ms. Finding one row by its primary key is already as fast as asking Redis, so the cache here only adds a place where things can go wrong. A cache helps when the query is heavy, or when the database is the part that is overloaded and you want to take work away from it.
 
-Kết quả của bạn có thể khác. Điều quan trọng là quyết định dựa trên số đo, không dựa trên cảm giác.
+Your results may be different. What matters is that you decide from measurements, not from a feeling.
 
-Đọc kỹ hơn: [Gatling: Sequential scenarios](https://docs.gatling.io/concepts/injection/#sequential-scenarios)
+Read more: [Gatling: Sequential scenarios](https://docs.gatling.io/concepts/injection/#sequential-scenarios)
 </Solution>
 </Exercise>
