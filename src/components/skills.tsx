@@ -1,4 +1,5 @@
 import catalog from '@/data/agent-skills.json';
+import Link from 'fumadocs-core/link';
 import { Children, isValidElement, type ReactNode } from 'react';
 
 interface SkillProps {
@@ -22,7 +23,7 @@ export function Skills({ children }: { children: ReactNode }) {
     <>
       <div className="not-prose my-6 divide-y border">{children}</div>
       <p className="text-sm text-fd-muted-foreground">
-        Đọc từ <a href={`${catalog.repository}/tree/${catalog.commit}`}>commit {catalog.commit.slice(0, 7)}</a>, ngày{' '}
+        Đọc từ <Link href={`${catalog.repository}/tree/${catalog.commit}`}>commit {catalog.commit.slice(0, 7)}</Link>, ngày{' '}
         {catalog.updated.split('-').reverse().join('/')}.
       </p>
     </>
@@ -42,7 +43,7 @@ export function Skill({ name, children }: SkillProps) {
   return (
     <section id={name} className="scroll-mt-20 p-5">
       <h3 className="font-mono font-medium">
-        <a href={getSkillUrl(name)} className="underline underline-offset-4">{name}</a>
+        <Link href={getSkillUrl(name)} className="underline underline-offset-4">{name}</Link>
       </h3>
       <div className="mt-2 text-pretty">{children}</div>
       <p className="mt-2 text-sm text-fd-muted-foreground">{facts.join(' · ')}</p>

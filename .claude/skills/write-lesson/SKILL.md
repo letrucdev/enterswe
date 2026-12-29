@@ -64,12 +64,15 @@ drop a correct fact or warning of the old lesson without a reason: shorten it, o
 
 ## Official docs
 
-Open the page before you link to it, for the version in the project. Summarize it in your own words, enough to continue
+Open the page before you link to it, for the version in the project. The linked section must explain the same thing as the
+text right above it: a section on N+1 cites eager loading, not the page on logging because the text mentions logs. When the
+text makes two points from two sections, cite both and say which is for what. Summarize it in your own words, enough to continue
 without leaving the site. Never write a link, an error message or a default value from memory.
 
 ## Check
 
-1. `pnpm lessons:check --links <files>`, then the tests of the changed exercise project.
+1. `pnpm lessons:check --links <files>` proves that a link opens, not that it fits. Open every cited section again and compare
+   it with the text above it. Then run the tests of the changed exercise project.
 2. **Read as a beginner.** After the lessons of a level are done, a fresh subagent that did not write them reads the level
    in menu order. It knows only what "The reader" says and may not use other knowledge to fill a gap. For each lesson it:
    - lists every sentence, symbol or step it could not follow, with the quote and what was missing;

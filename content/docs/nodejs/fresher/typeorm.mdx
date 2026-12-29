@@ -35,7 +35,7 @@ Database lưu **dòng** trong bảng, còn code làm việc với **object**. **
 
 Gọi `await dataSource.initialize()` một lần để kết nối.
 
-Đọc kỹ hơn: [TypeORM: Creating a new DataSource](https://typeorm.io/docs/data-source/data-source/#creating-a-new-datasource)
+Đọc kỹ hơn: [TypeORM: Creating a new DataSource](https://typeorm.io/docs/data-source/data-source/#creating-a-new-datasource), [parseInt8](https://typeorm.io/docs/drivers/postgres/#data-source-options) và [logging](https://typeorm.io/docs/logging/#enabling-logging)
 
 ### Repository
 
@@ -43,7 +43,7 @@ Gọi `await dataSource.initialize()` một lần để kết nối.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#repository</include>
 
-Hàm này trả về `Trà trái cây`. Mỗi method ứng với một câu SQL:
+Hàm trả về `Trà trái cây`. Mỗi method ứng với một câu SQL:
 
 | Method | SQL |
 |---|---|
@@ -52,7 +52,7 @@ Hàm này trả về `Trà trái cây`. Mỗi method ứng với một câu SQL:
 | `findOneByOrFail({ id })` | `SELECT ... WHERE id = ...`, không thấy thì ném lỗi |
 | `find()` | `SELECT ...`, trả về mảng |
 
-Đọc kỹ hơn: [TypeORM: Working with Repository](https://typeorm.io/docs/working-with-entity-manager/working-with-repository/)
+Đọc kỹ hơn: [TypeORM: Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api)
 
 ### Relation
 
@@ -75,7 +75,7 @@ Mỗi món thuộc một nhóm. Trong database, bảng `drink` có cột `catego
 
 Lần đầu không có `relations`, nên `plain.category` là `undefined`.
 
-Đọc kỹ hơn: [TypeORM: Many-to-one / one-to-many relations](https://typeorm.io/docs/relations/many-to-one-one-to-many-relations/)
+Đọc kỹ hơn: [TypeORM: Many-to-one / one-to-many relations](https://typeorm.io/docs/relations/many-to-one-one-to-many-relations/) và [@JoinColumn](https://typeorm.io/docs/relations/relations/#joincolumn-options)
 
 ### Query builder
 
@@ -87,7 +87,7 @@ Khi cần nhiều hơn điều kiện "bằng", bạn dùng **query builder**: g
 - `:max` là tham số, giống `$1` ở bài 6, và lấy giá trị từ `{ max }`. Đừng ghép chuỗi vào `.where()`: đó là SQL injection.
 - Chỉ khi gọi `getMany()`, câu lệnh mới được gửi đi. Kết quả là mảng entity: với mức giá 30.000, chỉ còn món Đen đá.
 
-Đọc kỹ hơn: [TypeORM: Select using Query Builder](https://typeorm.io/docs/query-builder/select-query-builder/)
+Đọc kỹ hơn: [TypeORM: What is a QueryBuilder?](https://typeorm.io/docs/query-builder/select-query-builder/#what-is-a-querybuilder) và [parameters](https://typeorm.io/docs/query-builder/select-query-builder/#using-parameters-to-escape-data)
 
 ### Gom nhóm và dòng thô
 
@@ -123,7 +123,7 @@ Bạn cần in thực đơn kèm tên nhóm. Đoạn sau cho kết quả đúng,
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/menu.ts#n-plus-one</include>
 
-Câu lệnh dài trong vòng lặp tải `category` của đúng món đó. Mỗi lần chạy, nó gửi một câu SQL.
+Câu lệnh dài trong vòng lặp tải `category` của món đó, mỗi lần một câu SQL.
 
 <Uml kind="sequence" title="Thực đơn ba món, bốn câu SQL" caption="Một câu lấy danh sách, rồi mỗi món thêm một câu." code={`
 control app "listMenuSlowly"
@@ -136,15 +136,15 @@ pg --> app : 1 nhóm
 end
 `} />
 
-Với N món, tổng cộng là N + 1 câu. Thực đơn 100 món là 101 câu.
+Với N món, tổng cộng là N + 1 câu. 100 món là 101 câu.
 
-Cách sửa: tải luôn nhóm ngay từ đầu, bằng `relations` bạn vừa học. TypeORM ghép hai bảng bằng `JOIN` và chỉ gửi **một** câu:
+Cách sửa: tải luôn nhóm từ đầu bằng `relations`. TypeORM ghép hai bảng bằng `JOIN` và chỉ gửi **một** câu:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/menu.ts#joined</include>
 
-Với vài dòng dữ liệu, hai bản nhanh như nhau, nên hãy nhìn vào số câu SQL. Bài khởi động chỉ cách xem.
+Với ít dữ liệu, hai bản nhanh như nhau, nên hãy đếm số câu SQL như trong bài khởi động.
 
-Đọc kỹ hơn: [TypeORM: Enabling logging](https://typeorm.io/docs/logging/#enabling-logging)
+Đọc kỹ hơn: [TypeORM: Eager Loading](https://typeorm.io/docs/performance-optimization/lazy-and-eager-loading/#eager-loading) về lỗi N+1, và [Find Options](https://typeorm.io/docs/working-with-entity-manager/find-options/#basic-options) về `relations`
 
 ## Giải thích code
 
@@ -181,7 +181,7 @@ Node.js chạy thẳng được file `.ts` bằng cách xóa phần kiểu, như
 <Advanced title="Vì sao nên viết migration bằng tay">
 TypeORM có lệnh so entity với database rồi sinh ra migration. Nó không thấy hết mọi thay đổi: khi chúng tôi thử trên phiên bản 1.1, sửa điều kiện của một ràng buộc `CHECK` mà giữ nguyên tên thì lệnh báo không có gì thay đổi. Vì vậy các dự án ở đây viết migration bằng tay.
 
-Đọc kỹ hơn: [TypeORM: How migrations work?](https://typeorm.io/docs/migrations/why/)
+Đọc kỹ hơn: [TypeORM: Generating migrations](https://typeorm.io/docs/migrations/generating/)
 </Advanced>
 
 ## Thực hành

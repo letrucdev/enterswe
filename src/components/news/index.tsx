@@ -1,6 +1,7 @@
 import { PostDate } from '@/components/blog';
 import { newsTopics, type NewsDay, type NewsItem } from '@/lib/news';
 import { newsCredit } from '@/lib/shared';
+import ExternalLink from 'fumadocs-core/link';
 import Link from 'next/link';
 
 export function NewsCredit() {
@@ -29,7 +30,7 @@ export function NewsItems({ items, headingLevel: Heading = 'h2' }: { items: Date
               {item.sources.map(({ url, name }, index) => (
                 <span key={url}>
                   {index > 0 && ', '}
-                  <a href={url} rel="noreferrer" className="text-fd-foreground underline underline-offset-4">{name}</a>
+                  <ExternalLink href={url} className="text-fd-foreground underline underline-offset-4">{name}</ExternalLink>
                 </span>
               ))}
             </p>

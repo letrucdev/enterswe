@@ -2,7 +2,7 @@ import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
 import { cn } from '@/lib/cn';
 import { appDescription, blogAuthor, blogFeedRoute, blogRoute, docsRoute, newsRoute, repositoryUrl } from '@/lib/shared';
 import { trackGroups } from '@/lib/tracks';
-import Link from 'next/link';
+import Link from 'fumadocs-core/link';
 import { Brand } from './brand';
 
 const SECTIONS = [
@@ -48,16 +48,16 @@ export function Footer() {
           ))}
         </div>
         <p className="border-t py-5 text-fd-muted-foreground">
-          Viết bởi <a href={blogAuthor.url} className={cn(LINK, 'underline underline-offset-4')}>{blogAuthor.name}</a>
+          Viết bởi <Link href={blogAuthor.url} className={cn(LINK, 'underline underline-offset-4')}>{blogAuthor.name}</Link>
         </p>
       </div>
     </footer>
   );
 }
 
-/** The feed and other sites are not pages of the app, so the router must not open them. */
+/** The feed is not a page of the app, so the router must not open it. */
 function FooterLink({ href, children }: { href: string; children: string }) {
   const className = cn(LINK, 'inline-block py-1.5');
-  if (href === blogFeedRoute || !href.startsWith('/')) return <a href={href} className={className}>{children}</a>;
+  if (href === blogFeedRoute) return <a href={href} className={className}>{children}</a>;
   return <Link href={href} className={className}>{children}</Link>;
 }

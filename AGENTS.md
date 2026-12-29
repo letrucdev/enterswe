@@ -16,5 +16,6 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 - Lesson content is Vietnamese, technical terms stay in English. No emoji.
 - Every lesson, in every track and at every level, is written and checked with the `write-lesson` skill, including its reading as a beginner.
 - Code shown in lessons is included from `projects/`. Only one to three lines that show syntax may be pasted.
+- A link to another site opens in a new tab, a link inside this site does not. Markdown links do this by themselves; in components use `Link` from `fumadocs-core/link`.
 - Each track is a root folder in `content/docs`. `src/lib/tracks.ts` is the only list of tracks.
 - Before finishing: `pnpm lint`, `pnpm lessons:check --links <changed lessons>`, `pnpm types:check`, `pnpm build`, and `mvn verify` in each changed project.
