@@ -19,11 +19,11 @@ record SigningKeys(String active, Map<String, String> keys) {
             throw new IllegalArgumentException("No key named " + active);
         }
     }
-    // #endregion check
 
     /** Records print all their fields. These must never reach a log. */
     @Override
     public String toString() {
         return "SigningKeys[active=" + active + ", keys=" + keys.keySet() + "]";
     }
+    // #endregion check
 }

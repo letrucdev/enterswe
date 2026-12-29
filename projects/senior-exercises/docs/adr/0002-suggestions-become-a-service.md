@@ -4,7 +4,7 @@ Ngày: 2026-11-16. Trạng thái: chấp nhận.
 
 ## Bối cảnh
 
-Đội dữ liệu viết phần gợi ý món bằng Python và thay mô hình mỗi ngày. Ứng dụng bán hàng viết bằng Java, triển khai hai tuần một lần. Thiếu gợi ý thì khách vẫn mua được.
+Đội dữ liệu viết phần gợi ý món bằng Python và thay mô hình mỗi ngày. Ứng dụng bán hàng viết bằng Java, deploy hai tuần một lần. Thiếu gợi ý thì khách vẫn mua được.
 
 ## Quyết định
 
@@ -12,12 +12,12 @@ Gợi ý món là một service của đội dữ liệu, có REST API. Ứng d�
 
 ## Đã cân nhắc
 
-- **Viết lại bằng Java trong ứng dụng.** Đội dữ liệu phải chờ lịch triển khai của đội khác, đúng điều đang làm họ chậm.
+- **Viết lại bằng Java trong ứng dụng.** Đội dữ liệu phải chờ lịch deploy của đội khác, đúng điều đang làm họ chậm.
 - **Tính trước mỗi đêm và ghi vào một bảng.** Đơn giản hơn nhiều, và đủ tốt nếu gợi ý không cần biết giỏ hàng hiện tại. Yêu cầu là phải biết.
 
 ## Hệ quả
 
-- Hai đội triển khai độc lập.
+- Hai đội deploy độc lập.
 - Có thêm một lời gọi qua mạng trên trang bán hàng, nên phải có deadline, circuit breaker và câu trả lời thay thế.
 - Giỏ hàng đi sang service khác. Chỉ gửi mã món, không gửi mã khách.
 

@@ -81,7 +81,7 @@ Cái giá của event sourcing:
 - Event cũ phải đọc được **mãi mãi**, nên đổi mô hình khó hơn.
 - Người dùng có quyền yêu cầu xóa dữ liệu cá nhân, còn lịch sử thì không xóa được. Đừng đặt tên hay số điện thoại vào event.
 
-Đọc kỹ hơn: [Microsoft: Event Sourcing, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#problems-and-considerations) và [CQRS, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#when-to-use-this-pattern)
+Đọc kỹ hơn: [Microsoft: CQRS, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#when-to-use-this-pattern) và [Event Sourcing, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#when-to-use-this-pattern) về khi nào nên dùng, [Event Sourcing, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#problems-and-considerations) về cái giá
 
 ## Cơ chế hoạt động
 
@@ -96,14 +96,16 @@ s -> e : đọc mọi event của thẻ
 s ->> s : tính số dư, kiểm tra
 s -> e : INSERT Spent, version 4
 alt có người ghi version 4 trước
-e --> s : trùng khóa chính
+e --> s : trùng primary key
 s -> e : đọc lại từ đầu
 end
 p -> e : event sau vị trí 120
 p -> r : cộng dồn, lưu vị trí
 `} />
 
-Khóa chính của bảng là `(card, version)`. Hai quầy cùng đọc tới version 3 thì chỉ một bên ghi được version 4. Đây là khóa lạc quan, giống `@Version` ở [bài Locking](/docs/spring-boot/middle/locking).
+**Primary key** của bảng, tức các cột không được trùng nhau giữa hai dòng, là `(card, version)`. Hai quầy cùng đọc tới version 3 thì chỉ một bên ghi được version 4. Đây là optimistic locking: không khóa trước, tới lúc ghi mới biết có ai chen vào. Bạn đã gặp nó với `@Version` ở [bài JPA nâng cao](/docs/spring-boot/junior/jpa-advanced).
+
+Ngoài `version`, mỗi event còn có `position`: số thứ tự chung cho mọi thẻ, do database tự tăng. Projection đọc theo số này. "Vị trí 120" trong sơ đồ là `position` của event cuối cùng nó đã đọc.
 
 ## Giải thích code
 
@@ -126,7 +128,7 @@ Tiêu tiền là đọc, quyết định, rồi ghi. `current.spend` báo lỗi 
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvents.java#append</include>
 
-`pg_advisory_xact_lock` là advisory lock của bài Locking, giữ tới hết transaction. Không có nó, số `position` 8 có thể commit trước số 7. Projection đọc 8, nhớ 8, và không bao giờ thấy 7.
+`pg_advisory_xact_lock` là advisory lock của [bài Isolation level và locking](/docs/spring-boot/middle/locking), giữ tới hết transaction. Không có nó, số `position` 8 có thể commit trước số 7. Projection đọc 8, nhớ 8, và không bao giờ thấy 7.
 
 Khóa này làm mọi lần ghi xếp hàng. Vài trăm lần ghi mỗi giây vẫn chịu được. Cần nhiều hơn thì dùng một hệ thống chuyên cho việc này.
 
@@ -147,19 +149,20 @@ Quản lý muốn xem mỗi ngày khách tiêu bao nhiêu bằng thẻ quà tặ
 - Hai server cùng chạy `catchUp()` thì mỗi event vẫn chỉ tính một lần.
 - Viết cách dựng lại báo cáo từ đầu khi công thức thay đổi.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip). Trong `lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java`, xóa phần thân của `catchUp` và `startOver`, xóa cả method `count`, rồi viết lại. Giữ các trường và constructor.
+Tải [bộ bài tập](/downloads/senior-exercises.zip). Trong `lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java`, xóa phần thân của `catchUp` và `startOver`, xóa cả method `count`, rồi viết lại. Giữ các trường và constructor. Project sẽ không biên dịch được cho tới khi `catchUp` trả về một số.
 
 - `events.after(position, BATCH)` trả về các event sau vị trí đó, mỗi cái gồm `position`, `occurredAt` và `event`.
-- `catchUp` trả về số event vừa đọc.
+- `catchUp` trả về số event vừa đọc, là 0 khi không có gì mới.
+- Ngày tính theo giờ của quán, có sẵn trong `CAFE_TIME`.
 - Hai bảng nằm trong `src/main/resources/db/migration/V1__create_cafe_tables.sql`, đoạn `projection`.
 
 Bật Docker, rồi chạy từ thư mục `senior-exercises`:
 
 ```bash
-mvn verify -pl lessons -am -DskipTests "-Dit.test=CardSpendingIT"
+mvn test -pl lessons -am "-Dtest=CardSpendingIT" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-`-DskipTests` bỏ qua unit test, `-Dit.test` chọn integration test cần chạy.
+Kết quả phải có dòng `Tests run: 2`. Không có dòng đó thì chưa test nào chạy, dù Maven báo `BUILD SUCCESS`.
 
 <Hint title="Gợi ý 1">Lưu vị trí đã đọc ở đâu để ứng dụng tắt giữa chừng mà không đếm hai lần?</Hint>
 <Hint title="Gợi ý 2">Dòng chứa vị trí cũng là thứ tốt để khóa.</Hint>
