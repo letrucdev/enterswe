@@ -43,9 +43,19 @@ chờ trả tiền
 - `string | null`: chuỗi, hoặc không có giá trị. Cột database cho phép `NULL` thường có kiểu này.
 - Sau `if (note === null) { return ... }`, TypeScript biết `note` chắc chắn là `string`, nên cho gọi `toUpperCase()`. Việc hiểu thêm sau mỗi lần kiểm tra gọi là **narrowing** (thu hẹp kiểu).
 
-Hàm `async` trả về kiểu `Promise<T>`: giá trị kiểu `T` sẽ có sau, như `Promise<string>`. Mọi việc phải chờ, như đọc database, có kiểu này.
+Đọc kỹ hơn: [TypeScript: Union Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types), [Literal Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types) và [Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
 
-Đọc kỹ hơn: [TypeScript: Functions which return promises](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#functions-which-return-promises), [Union Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types) và [Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+### Promise<T>
+
+Đọc database hay gọi server khác thì phải chờ, nên kết quả chưa có ngay. Hàm `async` trả về kiểu `Promise<T>`: một giá trị kiểu `T` sẽ có sau.
+
+```ts
+async function findName(): Promise<string> { return 'Đen đá'; }
+```
+
+`await findName()` cho ra chuỗi `'Đen đá'`. Quên `await` thì bạn cầm một `Promise<string>`, và TypeScript không cho dùng nó như chuỗi.
+
+Đọc kỹ hơn: [TypeScript: Functions which return promises](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#functions-which-return-promises)
 
 ### unknown và any
 
@@ -74,8 +84,9 @@ Bạn có một bảng giá, và muốn kiểu "cỡ ly" tự cập nhật theo 
 ```
 
 - `25_000` là số 25000, dấu `_` chỉ để dễ đọc.
-- `as const` làm object chỉ đọc, và giữ đúng từng giá trị (`25000`) thay vì mở rộng thành `number`.
-- `typeof PRICES` lấy kiểu của object, `keyof` lấy tên các thuộc tính. Kết quả là `'small' | 'large'`. Thêm cỡ mới vào `PRICES` thì `Size` tự có thêm.
+- `as const` khiến TypeScript coi object là chỉ đọc (lúc chạy thì không có gì chặn), và giữ đúng từng giá trị (`25000`) thay vì mở rộng thành `number`.
+- `typeof PRICES` lấy kiểu của object. Đây không phải `typeof` trong `if` ở ví dụ trước: viết ở chỗ khai báo kiểu, nó lấy kiểu của một biến và không chạy gì.
+- `keyof` lấy tên các thuộc tính. Kết quả là `'small' | 'large'`. Thêm cỡ mới vào `PRICES` thì `Size` tự có thêm.
 
 Đọc kỹ hơn: [as const](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference), [keyof](https://www.typescriptlang.org/docs/handbook/2/keyof-types.html) và [typeof](https://www.typescriptlang.org/docs/handbook/2/typeof-types.html) trong tài liệu TypeScript
 
@@ -89,12 +100,13 @@ Trả bằng tiền mặt thì có số tiền nhận, trả bằng thẻ thì c
 thẻ ACB
 ```
 
+- `switch (payment.method)` so giá trị đó với từng `case` và chạy nhánh khớp. Không nhánh nào khớp thì chạy `default`. `return` thoát khỏi hàm. Nhánh không `return` thì cần `break`, nếu không nó chạy luôn sang nhánh sau.
 - Trong `case 'card'`, TypeScript biết có `bank`. Đọc `payment.received` ở đó là lỗi.
 - **never** là kiểu không có giá trị nào. Vào `default`, mọi loại đã được xử lý, nên `payment` còn kiểu `never`.
 - `satisfies never` yêu cầu TypeScript kiểm tra điều đó. Thêm loại mới mà quên `case`, nó báo lỗi ngay.
 - `throw` vẫn cần, vì dữ liệu lúc chạy có thể khác kiểu đã khai báo.
 
-Đọc kỹ hơn: [Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions), [Exhaustiveness checking](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking) và [satisfies](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)
+Đọc kỹ hơn: [MDN: switch](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch), [TypeScript: Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions), [Exhaustiveness checking](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking) và [satisfies](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)
 
 ### tsc và chạy file .ts bằng node
 
@@ -104,14 +116,14 @@ Node.js bản mới chạy thẳng file `.ts` bằng cách xóa phần kiểu. N
 npx tsc
 ```
 
-Trong bộ bài tập, lệnh này kiểm tra cả dự án và không in gì khi không có lỗi. Dự án thật vẫn cần `tsc` để:
+Lệnh này kiểm tra cả dự án và không in gì khi không có lỗi. Dự án thật vẫn cần `tsc` để:
 
 - kiểm tra kiểu trong **CI** (máy tự chạy kiểm tra mỗi khi code được đẩy lên);
-- biên dịch ra JavaScript khi dùng cú pháp mà Node.js không xóa được, như `enum` hay decorator của [TypeORM](/docs/nodejs/fresher/typeorm).
+- biên dịch ra JavaScript khi dùng cú pháp mà Node.js không xóa được, như `enum` (khai báo một nhóm hằng số có tên) hay decorator (nhãn `@...` gắn vào class) của [TypeORM](/docs/nodejs/fresher/typeorm).
 
-<Callout title="import type">
+<Advanced title="import type">
 Import chỉ dùng làm kiểu thì viết `import type`. Khi chạy thẳng file `.ts`, một import thường tới `interface` sẽ báo lỗi vì thứ đó không tồn tại lúc chạy.
-</Callout>
+</Advanced>
 
 Đọc kỹ hơn: [Node.js: Type stripping](https://nodejs.org/api/typescript.html#type-stripping) và [TypeScript features](https://nodejs.org/api/typescript.html#typescript-features)
 
@@ -134,11 +146,11 @@ node -> out
 
 ## Giải thích code
 
-[Dự án mẫu](/docs/nodejs/fresher/project) khai báo mọi mã lỗi của API ở một chỗ. Đây là `as const` và `keyof typeof` của `sizes.ts`, trên một bảng lớn hơn:
+[Dự án mẫu](/docs/nodejs/fresher/project) khai báo ở một chỗ mọi mã lỗi của **API** (các địa chỉ mà chương trình khác gọi vào server). Đây là `as const` và `keyof typeof` của `sizes.ts`, trên một bảng lớn hơn:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/error/error-code.ts</include>
 
-1. Ba hằng số đầu đặt tên cho các mã trạng thái HTTP (số báo kết quả của một request, [bài 3](/docs/nodejs/fresher/express) nói kỹ).
+1. Ba hằng số đầu đặt tên cho các **status code** (số trong câu trả lời của server, báo kết quả ra sao, [bài 3](/docs/nodejs/fresher/express) nói kỹ).
 2. `ERROR_CODES` là bảng: mỗi tên lỗi có `status` và `detail`, và `as const` giữ đúng từng giá trị.
 3. `ErrorCode` là union của mọi tên lỗi. Gõ sai tên mã là lỗi biên dịch.
 4. Cách này thay cho `enum`, và chạy được khi Node.js chỉ xóa kiểu.
@@ -164,30 +176,32 @@ case 'momo':
 </Solution>
 </Exercise>
 
-<Exercise title="Doanh thu từ các sự kiện đơn hàng">
-Quán lưu lịch sử đơn hàng thành danh sách sự kiện:
+<Exercise title="Doanh thu từ các event của đơn hàng">
+Quán lưu lịch sử đơn hàng thành danh sách **event** (việc đã xảy ra). Mỗi event có trường `type` cho biết loại:
 
 - `placed`: có `orderId` và `total`.
 - `refunded`: có `orderId` và `amount`, hoàn một phần tiền.
 - `cancelled`: chỉ có `orderId`, cả đơn không tính.
 
-Viết kiểu `OrderEvent` và hàm `revenue(events)` trả về tổng tiền còn giữ, export cả hai. Khi ai đó thêm loại sự kiện thứ tư mà quên xử lý, code phải **không biên dịch được**.
+Viết kiểu `OrderEvent` và hàm `revenue(events)` trả về tổng tiền còn giữ (không có event nào thì 0), export cả hai. Khi ai đó thêm loại event thứ tư mà quên xử lý, code phải **không biên dịch được**.
 
-File `src/typescript/order-events.ts` đang chứa lời giải: xóa hết nội dung rồi tự viết. Kiểm tra bằng:
+File `src/typescript/order-events.ts` đang chứa lời giải. Mở file, bấm `Ctrl+A` rồi `Delete` trước khi đọc, sau đó tự viết. Kiểm tra bằng:
 
 ```bash
 npx vitest run test/unit/order-events.test.ts
 npx tsc
 ```
 
+**Test** là code gọi hàm của bạn với dữ liệu biết trước rồi so kết quả. Lệnh đầu chạy test bằng công cụ Vitest. Đúng hết thì có dòng `Tests  2 passed (2)`. Sai thì có `failed`, kèm giá trị mong đợi (`Expected`) và giá trị nhận được (`Received`).
+
 <Hint title="Gợi ý 1: kiểu">Dùng discriminated union, trường chung là `type`.</Hint>
-<Hint title="Gợi ý 2: nhớ tiền từng đơn">`Map` là bảng khóa và giá trị: `new Map<number, number>()`, rồi `set(id, tiền)`, `get(id)` (không có thì `undefined`), `delete(id)`, `values()`.</Hint>
+<Hint title="Gợi ý 2: nhớ tiền từng đơn">`Map` là bảng key và value: `new Map<number, number>()`, rồi `set(id, tiền)`, `get(id)` (không có thì `undefined`), `delete(id)`, `values()`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/order-events.ts</include>
 
 - `keptByOrder` là một [`Map`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map) từ số đơn tới số tiền còn giữ.
 - `?? 0`: nếu vế trái là `undefined` hoặc `null` thì dùng 0.
-- `[...keptByOrder.values()]` đổi các số tiền thành mảng, `reduce` cộng dồn chúng, bắt đầu từ 0.
+- `[...keptByOrder.values()]` đổi các số tiền thành array, `reduce` cộng dồn chúng, bắt đầu từ 0.
 - Phần `default` là cách làm của `payment.ts`.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/order-events.test.ts</include>
