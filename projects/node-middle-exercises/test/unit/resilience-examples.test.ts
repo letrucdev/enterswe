@@ -45,6 +45,6 @@ test('a fixed window lets twice the limit through at its edge', () => {
   const times = [...Array<number>(10).fill(9_900), ...Array<number>(10).fill(10_100)];
   const passed = [fixedWindow(times, 10, 10_000), slidingWindow(times, 10, 10_000)];
   // #endregion edge
-  console.log(passed);
+  console.log(`fixed window: ${passed[0]}, sliding window: ${passed[1]}`);
   expect(passed).toEqual([20, 10]);
 });

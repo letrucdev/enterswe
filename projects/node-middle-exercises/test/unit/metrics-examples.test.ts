@@ -42,7 +42,7 @@ test('an order number as attribute makes one series per order, up to the limit o
   countPerOrder(3_000);
   const points = await read('orders.wrong');
   const overflow = points.find(({ attributes }) => attributes['otel.metric.overflow']);
-  console.log(points.length, overflow);
+  console.log(`${points.length} series, series cuối gộp ${overflow?.value as number} đơn`);
   expect(points.length).toBe(2_000);
   expect(overflow?.value).toBe(1_001);
 });

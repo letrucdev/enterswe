@@ -54,7 +54,8 @@ test('one table is always in one partition, until the number of partitions chang
   const tables = ['bàn 1', 'bàn 2', 'bàn 5'];
   const six = tables.map((table) => partitionOf(table, 6));
   const eight = tables.map((table) => partitionOf(table, 8));
-  console.log(six, eight);
+  console.log('6 partition:', six);
+  console.log('8 partition:', eight);
   expect(tables.map((table) => partitionOf(table, 6))).toEqual(six);
   expect(eight).not.toEqual(six);
 });

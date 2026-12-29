@@ -18,7 +18,14 @@ export class UnclaimedOrders {
 
   async ready(orderId: number, holdUntil: Date): Promise<void> {
     await this.dataSource.query(`UPDATE cafe_order SET status = 'READY', hold_until = $2 WHERE id = $1`, [orderId, holdUntil]);
-    await this.queue.add('give-up', { orderId }, { jobId: `order-${orderId}`, delay: holdUntil.getTime() - Date.now() });
+    await this.queue.add('give-up', { orderId }, {
+      jobId: `order-${orderId}`,
+      delay: holdUntil.getTime() - Date.now(),
+      attempts: 5,
+      backoff: { type: 'exponential', delay: 500 },
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
   }
 
   /** Only the database changes. The job finds the new time when it wakes up. */
