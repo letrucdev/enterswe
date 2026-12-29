@@ -15,7 +15,7 @@ export function LanguageOffer() {
   if (!exists) return null;
   const { tag, offer } = languages[preferred];
   return (
-    <aside lang={tag} className="fixed inset-x-4 bottom-4 z-50 flex items-center gap-4 border bg-fd-popover ps-4 text-sm text-fd-popover-foreground sm:start-auto sm:max-w-md">
+    <aside lang={tag} className="fixed inset-x-4 bottom-4 z-30 flex items-center gap-4 border bg-fd-popover ps-4 text-sm text-fd-popover-foreground sm:start-auto sm:max-w-md">
       <p className="py-3">
         {offer.text}{' '}
         <a href={url} hrefLang={tag} onClick={() => saveLanguage(preferred)} className="font-medium underline underline-offset-4">{offer.open}</a>

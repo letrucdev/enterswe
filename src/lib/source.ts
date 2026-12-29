@@ -51,6 +51,18 @@ function getDocsFiles(lang: Lang): DocsFile[] {
   return inLanguage<DocsFile>([...pages, ...metas], lang, 'docs');
 }
 
+/** Menus link to pages of other tracks without a language, such as `[Java](/docs/java)`. */
+function localizeMenuLinks(files: DocsFile[], lang: Lang): DocsFile[] {
+  const urls = new Set(files.filter(({ type }) => type === 'page').map(({ path }) => `${docsRoute}/${path.replace(/(\/index)?\.mdx$/, '')}`));
+  return files.map((file) => {
+    if (file.type !== 'meta' || !file.data.pages) return file;
+    const pages = file.data.pages.map((item) =>
+      item.replace(/\]\((\/docs\/[^)]+)\)$/, (_, path: string) => `](${localizePath(urls.has(path) ? lang : sourceLanguage, path)})`),
+    );
+    return { ...file, data: { ...file.data, pages } };
+  });
+}
+
 const showDrafts = process.env.VERCEL_ENV !== 'production';
 
 function getBlogFiles(lang: Lang) {
@@ -67,7 +79,7 @@ function getNewsFiles(lang: Lang) {
 // One loader for each language: the menu, the search index and llms.txt then only hold what exists in it.
 function createContent(lang: Lang) {
   // See https://fumadocs.dev/docs/headless/source-api for more info
-  const source = loader({ files: getDocsFiles(lang) }, { baseUrl: localizePath(lang, docsRoute), plugins: [lucideIconsPlugin()] });
+  const source = loader({ files: localizeMenuLinks(getDocsFiles(lang), lang) }, { baseUrl: localizePath(lang, docsRoute), plugins: [lucideIconsPlugin()] });
   const blogSource = loader({ files: getBlogFiles(lang) }, { baseUrl: localizePath(lang, blogRoute) });
 
   return {

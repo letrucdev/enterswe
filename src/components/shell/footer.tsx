@@ -5,6 +5,8 @@ import { blogAuthor, blogFeedRoute, blogRoute, docsRoute, newsRoute, repositoryU
 import type { Site } from '@/lib/site';
 import Link from 'fumadocs-core/link';
 import { Brand } from './brand';
+import { LanguageMenu } from './language-menu';
+import { ThemeToggle } from './theme-toggle';
 
 const getSections = ({ t, href, groups }: Site) => [
   { title: t.home.tracks, links: groups.map((group) => ({ title: group.title, href: group.href })) },
@@ -38,6 +40,7 @@ export async function Footer() {
           <div className="col-span-2 sm:col-span-3 lg:col-span-1">
             <Link href={href('/')} className="inline-block"><Brand /></Link>
             <p className="mt-3 max-w-xs text-pretty text-fd-muted-foreground">{t.site.description}</p>
+            <div className="-ms-2 mt-3 flex items-center"><LanguageMenu fullName /><ThemeToggle /></div>
           </div>
           {getSections(site).map((section) => (
             <nav key={section.title} aria-label={section.title}>

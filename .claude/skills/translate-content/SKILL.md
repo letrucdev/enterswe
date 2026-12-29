@@ -36,6 +36,11 @@ Read the glossary of the language in `i18n/glossary` first, and add a row before
 
 - Write what a good teacher would write in that language, not a word for word copy. Join or split sentences when that reads
   better. Readers often learn in a second language: short sentences, common words, no idioms, no emoji, no em dash.
+- Full sentences in prose, not "The fix: ..." or a sentence without a verb. No informal phrasal verbs such as "pay off",
+  "slip in", "get by". Check what every "it", "which" and "yourself" points to.
+- Do not use a term before the lesson explains it, also when the source gets by without it.
+- A heading that is a full question ends with "?". A short label does not. Lists of topics use plurals.
+- A news sentence that can be read in two ways: open its source. If that fails, write what is true in both readings.
 - Speak to the reader as "you". Technical terms are the ones developers use in that language.
 - `title` stays short enough for the menu, `description` has 90 to 160 characters and the words people search for.
 

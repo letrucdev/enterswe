@@ -10,8 +10,6 @@ import { usePathname } from 'fumadocs-core/framework';
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { Brand } from './brand';
-import { LanguageMenu } from './language-menu';
-import { ThemeToggle } from './theme-toggle';
 
 const LINK = 'group relative flex h-full items-center gap-1.5 px-2 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-8! max-[22rem]:px-1 sm:px-3 lg:px-4';
 const ACTIVE = 'after:absolute after:inset-x-2 after:-bottom-px after:h-px after:bg-fd-foreground max-[22rem]:after:inset-x-1 sm:after:inset-x-3 lg:after:inset-x-4';
@@ -115,10 +113,8 @@ export function HomeNav() {
     <header className={BAR}>
       <div className={cn(COLUMN, COLUMN_PADDING, 'flex h-full items-center justify-between border-x')}>
         <Link href={href('/')}><Brand /></Link>
-        <div className="-me-2.5 flex h-full items-center">
+        <div className="-me-2 h-full max-[22rem]:-me-1 sm:-me-3 lg:-me-4">
           <Menu />
-          <LanguageMenu />
-          <ThemeToggle />
         </div>
       </div>
     </header>
@@ -131,10 +127,8 @@ export function DocsNav() {
   return (
     <header className={cn(BAR, 'flex max-md:hidden')}>
       <Link href={href('/')} className="flex w-(--shell-sidebar) shrink-0 items-center border-e px-4"><Brand /></Link>
-      <div className="flex flex-1 items-center justify-end pe-1.5">
+      <div className="flex flex-1 items-center justify-end">
         <Menu />
-        <LanguageMenu />
-        <ThemeToggle />
       </div>
     </header>
   );
