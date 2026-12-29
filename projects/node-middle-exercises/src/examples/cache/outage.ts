@@ -8,6 +8,7 @@ const redis = new Redis('redis://localhost:6390', {
   commandTimeout: 200,
 });
 redis.on('error', () => undefined);
+await new Promise((resolve) => redis.once('error', resolve));
 
 const menu = await redis.get('menu:today').catch(() => 'Hỏi database thay cho Redis');
 console.log(menu);

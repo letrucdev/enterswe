@@ -1,11 +1,11 @@
 ---
 title: "Bài 7: Query performance"
 seoTitle: "Tối ưu PostgreSQL: partial index, covering, LATERAL"
-description: "Chọn index theo câu truy vấn: index nhiều cột, partial index, covering index, tìm tiếng Việt không dấu và lấy N dòng mới nhất mỗi nhóm."
+description: "Chọn index theo câu query: index nhiều cột, partial index, covering index, tìm tiếng Việt không dấu và lấy N dòng mới nhất mỗi nhóm."
 icon: Rabbit
 ---
 
-[Bài 7 Junior](/docs/nodejs/junior/queries) dạy đọc `EXPLAIN` và phân trang keyset. Học xong bài này, bạn **chọn được index** cho một câu truy vấn, và chứng minh được nó tốt hơn bằng số đo.
+[Bài 7 Junior](/docs/nodejs/junior/queries) dạy đọc `EXPLAIN` và pagination keyset. Học xong bài này, bạn **chọn được index** cho một câu query, và chứng minh được nó tốt hơn bằng số đo.
 
 ## Lý thuyết
 
@@ -15,7 +15,7 @@ Quán có 400.000 đơn, 400 đơn còn mở. Màn hình quầy hỏi 50 đơn �
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#query</include>
 
-`PREPARE` đặt tên cho câu truy vấn, để chạy lại nhiều lần bằng `EXECUTE open_orders`.
+`PREPARE` đặt tên cho câu query, để chạy lại nhiều lần bằng `EXECUTE open_orders`.
 
 PostgreSQL đọc dữ liệu theo từng **trang** 8 kB. Thêm `BUFFERS` vào `EXPLAIN ANALYZE` thì kế hoạch có dòng `Buffers`: `hit` là số trang có sẵn trong bộ nhớ của PostgreSQL, `read` là số trang phải lấy từ ngoài vào. Cộng hai số là lượng việc phải làm.
 
@@ -36,7 +36,7 @@ Index Scan using ix_created_at on cafe_order (rows=50)
   Buffers: shared hit=417 read=139
 ```
 
-Đây là cái bẫy: kế hoạch ghi `Index Scan`, mà vẫn đọc rồi bỏ gần 50.000 dòng. Index xếp đúng thứ tự thời gian, nhưng không biết đơn nào còn mở.
+Đây là cái bẫy: kế hoạch ghi `Index Scan`, mà vẫn đọc rồi bỏ gần 50.000 dòng. Dấu hiệu nằm ở `Rows Removed by Filter`. Index xếp đúng thứ tự thời gian, nhưng không biết đơn nào còn mở.
 
 Thêm `status` vào trước:
 
@@ -64,7 +64,7 @@ Index trên vẫn chứa cả 400.000 đơn, dù màn hình chỉ hỏi 400 đơ
 <include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#partial</include>
 
 - `WHERE status = 'PAID'`: chỉ đưa các dòng này vào index. Đó là **partial index**. Nó nặng 32 kB, còn `ix_status` nặng 16 MB. Số đơn đã xong tăng mỗi ngày, nhưng index này không lớn theo.
-- `INCLUDE (id)`: chép thêm cột `id` vào index. Câu truy vấn chỉ cần `id` và `created_at`, nên index có đủ, khỏi đọc bảng. Đó là **covering index**.
+- `INCLUDE (id)`: chép thêm cột `id` vào index. Câu query chỉ cần `id` và `created_at`, nên index có đủ, khỏi đọc bảng. Đó là **covering index**.
 
 ```text title="Kết quả, rút gọn"
 Index Only Scan using ix_open on cafe_order (rows=50)
@@ -100,9 +100,15 @@ Cà phê sữa đá
 
 `plainto_tsquery` biến câu người dùng gõ thành "có mọi từ này". `@@` hỏi danh sách từ có khớp không. Nó tìm **từ trọn vẹn**: gõ `ph` thì không ra gì.
 
-Một dòng có nhiều từ, nên cần loại index khác: **GIN**. Index này đi từ mỗi từ tới các dòng chứa nó.
+Một dòng có nhiều từ, nên cần loại index khác: **GIN**. Index này đi từ mỗi từ tới các dòng chứa nó. Dự án Đấu giá tạo nó trên cột `search`, chứa sẵn danh sách từ:
 
-Đọc kỹ hơn: [PostgreSQL 17: Parsing Queries](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES), [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS) và [GIN](https://www.postgresql.org/docs/17/indexes-types.html#INDEXES-TYPES-GIN)
+```sql
+CREATE INDEX ix_auction_search ON auction USING gin (search) WHERE published_at IS NOT NULL;
+```
+
+`USING gin` chọn loại index. Không ghi thì PostgreSQL tạo B-tree, loại của mọi index ở trên. GIN cũng dùng cho array và `jsonb`, vì một dòng ở đó cũng chứa nhiều giá trị.
+
+Đọc kỹ hơn: [PostgreSQL 17: Parsing Documents](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-DOCUMENTS) về `to_tsvector`, [Parsing Queries](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES) về `plainto_tsquery`, [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS) và [GIN](https://www.postgresql.org/docs/17/indexes-types.html#INDEXES-TYPES-GIN)
 
 ### Vài dòng mới nhất của mỗi nhóm
 
@@ -116,7 +122,7 @@ Quận 1 | Bạc xỉu
 Quận 3 | Cold brew
 ```
 
-Chi nhánh Thủ Đức chưa bán gì nên biến mất. Gom các món thành một mảng JSON thì mỗi chi nhánh có đúng một dòng:
+Chi nhánh Thủ Đức chưa bán gì. Câu con của nó không trả về dòng nào, và `CROSS JOIN` không có gì để ghép, nên nó biến mất. Gom các món thành một array JSON thì mỗi chi nhánh có đúng một dòng:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/lateral.sql#json</include>
 
@@ -126,14 +132,14 @@ Quận 3 | ["Cold brew"]
 Thủ Đức | []
 ```
 
-`json_agg` gom nhiều dòng thành một mảng. Không có dòng nào thì nó trả về `NULL`, nên `coalesce` thay bằng mảng rỗng.
+`json_agg` gom nhiều dòng thành một array. Câu gom mà không có `GROUP BY` thì **luôn** trả về đúng một dòng, kể cả khi không có gì để gom. Vì vậy Thủ Đức có mặt trở lại. Giá trị của dòng đó là `NULL`, nên `coalesce` thay bằng array rỗng.
 
 Đọc kỹ hơn: [PostgreSQL 17: LATERAL Subqueries](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL) và [Aggregate functions](https://www.postgresql.org/docs/17/functions-aggregate.html)
 
 ## Cơ chế hoạt động
 
 <Uml kind="sequence" title="LATERAL chạy một lần cho mỗi chi nhánh" caption="Có index (branch_id, id DESC) thì mỗi lần chỉ đọc đúng hai dòng." code={`
-control q "Câu truy vấn"
+control q "Câu query"
 db b "branch"
 db s "sale"
 q -> b : đọc các chi nhánh
@@ -156,10 +162,15 @@ Còn đây là số đo của cả bốn cách hỏi 50 đơn đang mở:
 | Partial, covering | Chỉ đọc index | 3 | 0,04 ms |
 
 <Advanced title="Tự chạy các câu SQL của bài">
-Mở [bộ bài tập](/downloads/node-middle-exercises.zip) và bật Docker. Lệnh đầu tiên tạo một PostgreSQL riêng, đợi vài giây cho nó khởi động:
+Mở [bộ bài tập](/downloads/node-middle-exercises.zip) và bật Docker. Lệnh này tạo một PostgreSQL riêng:
 
 ```bash
 docker run -d --rm --name cafe-sql -e POSTGRES_PASSWORD=cafe postgres:17-alpine
+```
+
+Đợi khoảng mười giây cho nó khởi động, rồi chạy từng lệnh:
+
+```bash
 docker cp sql cafe-sql:sql
 docker exec cafe-sql psql -U postgres -f sql/schema.sql
 docker exec cafe-sql psql -U postgres -f sql/examples/search.sql
@@ -183,7 +194,7 @@ Trang tìm kiếm của [dự án Đấu giá](/docs/nodejs/middle/project) có 
 - `auction.search` là một cột chứa sẵn danh sách từ của tên phiên, có index GIN. Database tự tính lại nó khi tên đổi.
 - Lấy `size + 1` dòng: dòng thừa cho biết còn trang sau hay không, khỏi phải `COUNT`.
 
-Trong `PHASES`, `status = 'PUBLISHED'` được viết thẳng vào câu SQL, không phải tham số. PostgreSQL chỉ dùng partial index khi **chứng minh** được câu truy vấn nằm trong điều kiện của index. Với tham số, có lúc nó không chứng minh được.
+Trong `PHASES`, `status = 'PUBLISHED'` được viết thẳng vào câu SQL, không phải tham số. PostgreSQL chỉ dùng partial index khi **chứng minh** được câu query nằm trong điều kiện của index. Với tham số, có lúc nó không chứng minh được.
 
 <Advanced title="Vì sao migration bọc unaccent trong một hàm riêng">
 Cột tự tính đòi hỏi hàm `IMMUTABLE`, tức là cùng đầu vào thì luôn cho cùng kết quả. `unaccent` chỉ là `STABLE`, vì từ điển của nó có thể đổi. Migration bọc nó trong hàm `search_text` và tự nhận là `IMMUTABLE`. Đổi lại, nếu đổi từ điển thì bạn phải tính lại cột này.
@@ -196,14 +207,14 @@ Cột tự tính đòi hỏi hàm `IMMUTABLE`, tức là cùng đầu vào thì 
 <Exercise title="Menu kèm đánh giá">
 Trang menu hiện 300 món, mỗi món kèm **hai đánh giá mới nhất**. Bản hiện tại chạy một câu lấy menu, rồi mỗi món thêm một câu: 301 câu cho một trang.
 
-- Viết lại bằng **một** câu truy vấn. Món chưa có đánh giá vẫn hiện, với danh sách rỗng.
+- Viết lại bằng **một** câu query. Món chưa có đánh giá vẫn hiện, với danh sách rỗng.
 - Không đọc cả bảng `review`.
 - Chọn index cho nó.
 
 Bộ bài tập đã có lời giải. Trong `src/review/menu-reviews.ts`, xóa nội dung của chuỗi `MENU_WITH_REVIEWS`. Trong `sql/schema.sql`, xóa dòng tạo `ix_review_item`. Rồi tự viết lại cả hai:
 
-- Câu truy vấn nhận số đánh giá qua `$1`, và trả về ba cột `id`, `name`, `reviews`, xếp theo tên. Mỗi đánh giá là một object có `stars` và `comment`, tạo bằng `json_build_object('stars', stars, 'comment', comment)`.
-- Index vẫn phải tên `ix_review_item`, vì test tìm tên đó trong kế hoạch.
+- Câu query nhận số đánh giá qua `$1`, và trả về ba cột `id`, `name`, `reviews`, xếp theo tên. Mỗi đánh giá là một object có `stars` và `comment`, tạo bằng `json_build_object('stars', stars, 'comment', comment)`.
+- Index tên `ix_review_item`, gồm hai cột, xếp **cùng chiều** với `ORDER BY` của câu con, và không có `INCLUDE`. Test tìm đúng dòng `Index Scan using ix_review_item`. Xếp ngược chiều thì PostgreSQL vẫn dùng được index, nhưng kế hoạch ghi `Index Scan Backward`. Thêm `INCLUDE` thì có thể thành `Index Only Scan`.
 
 Kiểm tra, nhớ bật Docker trước:
 
@@ -220,6 +231,6 @@ Index là `review (item_id, id DESC)`. Với mỗi món, database tới đúng c
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/menu-reviews.test.ts</include>
 
-Test thứ hai đọc kế hoạch, nên ai đó xóa index thì nó đỏ. Bản đầu của test chỉ có ba món, và PostgreSQL chọn một index khác hẳn, đọc thừa hai vạn dòng. Nó không sai: với dữ liệu đó, nó ước lượng cách kia rẻ hơn. **Kế hoạch phụ thuộc dữ liệu**, nên hãy thử với dữ liệu có hình dạng giống thật.
+Test thứ hai đọc kế hoạch, nên ai đó xóa index thì nó đỏ. Test tạo hẳn 300 món, vì **kế hoạch phụ thuộc dữ liệu**. Khi chúng tôi thử với ba món, PostgreSQL chọn một index khác và đọc thừa hai vạn dòng, do nó ước lượng cách đó rẻ hơn. Hãy thử với dữ liệu có hình dạng giống thật.
 </Solution>
 </Exercise>
