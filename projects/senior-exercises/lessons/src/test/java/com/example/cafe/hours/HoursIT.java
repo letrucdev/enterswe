@@ -37,7 +37,7 @@ class HoursIT {
         old = new OldBranches(jdbc);
         current = new NewBranches(jdbc);
         migrateTo("1");
-        old.save("Hàng Bài", EARLY);
+        old.save("Hang Bai", EARLY);
     }
 
     // #region together
@@ -46,18 +46,18 @@ class HoursIT {
     void bothVersionsWorkInTheMiddle() {
         migrateTo("3");
 
-        assertThat(current.of("Hàng Bài")).isEqualTo(EARLY);
+        assertThat(current.of("Hang Bai")).isEqualTo(EARLY);
 
-        current.save("Hàng Bài", LATE);
-        assertThat(old.of("Hàng Bài")).isEqualTo(LATE);
+        current.save("Hang Bai", LATE);
+        assertThat(old.of("Hang Bai")).isEqualTo(LATE);
 
-        old.save("Hàng Bài", EARLY);
-        assertThat(current.of("Hàng Bài")).isEqualTo(EARLY);
+        old.save("Hang Bai", EARLY);
+        assertThat(current.of("Hang Bai")).isEqualTo(EARLY);
 
-        current.save("Tràng Tiền", LATE);
-        assertThat(old.of("Tràng Tiền")).isEqualTo(LATE);
-        old.save("Lò Sũ", EARLY);
-        assertThat(current.of("Lò Sũ")).isEqualTo(EARLY);
+        current.save("Trang Tien", LATE);
+        assertThat(old.of("Trang Tien")).isEqualTo(LATE);
+        old.save("Lo Su", EARLY);
+        assertThat(current.of("Lo Su")).isEqualTo(EARLY);
     }
 
     /** The first step is done, the copy is not. Saving a form without changing it is the case that is easy to forget. */
@@ -65,18 +65,18 @@ class HoursIT {
     void theOldVersionMaySaveUnchangedHoursBeforeTheCopy() {
         migrateTo("2");
 
-        old.save("Hàng Bài", EARLY);
+        old.save("Hang Bai", EARLY);
 
-        assertThat(old.of("Hàng Bài")).isEqualTo(EARLY);
-        assertThat(current.of("Hàng Bài")).isEqualTo(EARLY);
+        assertThat(old.of("Hang Bai")).isEqualTo(EARLY);
+        assertThat(current.of("Hang Bai")).isEqualTo(EARLY);
     }
 
     @Test
     void theOldVersionMustBeGoneBeforeTheLastStep() {
         migrateTo("4");
 
-        assertThat(current.of("Hàng Bài")).isEqualTo(EARLY);
-        assertThatThrownBy(() -> old.of("Hàng Bài")).isInstanceOf(DataAccessException.class);
+        assertThat(current.of("Hang Bai")).isEqualTo(EARLY);
+        assertThatThrownBy(() -> old.of("Hang Bai")).isInstanceOf(DataAccessException.class);
     }
     // #endregion together
 

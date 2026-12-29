@@ -55,7 +55,7 @@ abstract class DispatchTestBase {
 
     protected void startShift(String courier) {
         assertThat(api.put("/api/v1/couriers/me/shift", token(courier),
-                "{\"name\": \"Tài xế A\", \"zone\": \"HOAN_KIEM\"}")).hasStatus(204);
+                "{\"name\": \"Driver A\", \"zone\": \"HOAN_KIEM\"}")).hasStatus(204);
     }
 
     protected MvcTestResult step(String courier, long deliveryId, String step) {
@@ -67,7 +67,7 @@ abstract class DispatchTestBase {
     }
 
     protected void request(long deliveryId) {
-        receive(new DispatchRequested(deliveryId, "code" + deliveryId, "HOAN_KIEM", "1 Hàng Bài", "2 Tràng Tiền",
+        receive(new DispatchRequested(deliveryId, "code" + deliveryId, "HOAN_KIEM", "1 Hang Bai", "2 Trang Tien",
                 MutableClock.START.plusSeconds(deliveryId)));
     }
 

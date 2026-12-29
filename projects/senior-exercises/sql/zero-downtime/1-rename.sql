@@ -3,7 +3,7 @@ DROP TABLE IF EXISTS drink;
 
 -- #region rename
 CREATE TABLE drink (name TEXT PRIMARY KEY, price INTEGER);
-INSERT INTO drink VALUES ('Đen đá', 25000);
+INSERT INTO drink VALUES ('Iced black coffee', 25000);
 
 ALTER TABLE drink RENAME COLUMN price TO price_vnd;
 

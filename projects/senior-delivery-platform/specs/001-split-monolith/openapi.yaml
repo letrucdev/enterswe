@@ -10,104 +10,104 @@ paths:
   /deliveries:
     post:
       tags: [order]
-      summary: Đặt đơn và trừ ví
+      summary: Place a delivery and charge the wallet
       parameters: [{ $ref: "#/components/parameters/key" }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/DeliveryRequest" } } } }
       responses:
-        "201": { description: Đã đặt. Gửi lại cùng khóa thì nhận lại đơn cũ, content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
+        "201": { description: "Placed. Sending the same key again returns the old delivery", content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
         "400": { $ref: "#/components/responses/E400" }
         "401": { $ref: "#/components/responses/E401" }
         "409": { description: "ZONE_NOT_SERVED, INSUFFICIENT_BALANCE", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
     get:
       tags: [order]
-      summary: 50 đơn mới nhất của tôi
-      parameters: [{ name: before, in: query, description: Mã đơn nhỏ nhất của trang trước, schema: { type: integer, format: int64 } }]
+      summary: My 50 latest deliveries
+      parameters: [{ name: before, in: query, description: Smallest delivery id of the previous page, schema: { type: integer, format: int64 } }]
       responses:
-        "200": { description: Mới nhất trước, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Delivery" } } } } }
+        "200": { description: Newest first, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Delivery" } } } } }
         "401": { $ref: "#/components/responses/E401" }
   /deliveries/{id}:
     get:
       tags: [order]
-      summary: Xem một đơn của tôi
+      summary: One of my deliveries
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
+        "200": { description: Success, content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
         "401": { $ref: "#/components/responses/E401" }
         "404": { $ref: "#/components/responses/E404" }
   /deliveries/{id}/cancel:
     post:
       tags: [order]
-      summary: Yêu cầu hủy đơn. Gọi nhiều lần cũng như một lần
+      summary: Ask to cancel a delivery. Calling it many times is the same as once
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "200": { description: "CANCELLING: đang chờ bên điều phối trả lời", content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
+        "200": { description: "CANCELLING: waiting for the dispatching side to answer", content: { application/json: { schema: { $ref: "#/components/schemas/Delivery" } } } }
         "401": { $ref: "#/components/responses/E401" }
         "404": { $ref: "#/components/responses/E404" }
         "409": { description: DELIVERY_CLOSED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /wallet:
     get:
       tags: [order]
-      summary: Số dư ví của tôi
+      summary: My wallet balance
       responses:
-        "200": { description: Thành công, content: { application/json: { schema: { type: object, properties: { balance: { type: integer, format: int64 } } } } } }
+        "200": { description: Success, content: { application/json: { schema: { type: object, properties: { balance: { type: integer, format: int64 } } } } } }
         "401": { $ref: "#/components/responses/E401" }
   /tracking/{code}:
     get:
       tags: [tracking]
-      summary: Theo dõi đơn bằng mã
+      summary: Track a delivery by its code
       security: []
       parameters: [{ name: code, in: path, required: true, schema: { type: string } }]
       responses:
-        "200": { description: Thành công, content: { application/json: { schema: { $ref: "#/components/schemas/Tracking" } } } }
+        "200": { description: Success, content: { application/json: { schema: { $ref: "#/components/schemas/Tracking" } } } }
         "404": { $ref: "#/components/responses/E404" }
   /couriers/me/shift:
     put:
       tags: [dispatch]
-      summary: Bắt đầu trực ở một khu vực
+      summary: Start a shift in a zone
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [name, zone], properties: { name: { type: string, maxLength: 100 }, zone: { type: string, example: HOAN_KIEM } } } } } }
       responses:
-        "204": { description: Đang trực }
+        "204": { description: On shift }
         "403": { $ref: "#/components/responses/E403" }
         "409": { description: ZONE_NOT_SERVED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
     delete:
       tags: [dispatch]
-      summary: Nghỉ
+      summary: End the shift
       responses:
-        "204": { description: Đã nghỉ }
+        "204": { description: Shift ended }
         "403": { $ref: "#/components/responses/E403" }
         "409": { description: JOB_IN_PROGRESS, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /couriers/me/location:
     put:
       tags: [dispatch]
-      summary: Gửi vị trí hiện tại
+      summary: Send the current location
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [latitude, longitude], properties: { latitude: { type: number }, longitude: { type: number } } } } } }
       responses:
-        "204": { description: Đã nhận }
+        "204": { description: Received }
         "403": { $ref: "#/components/responses/E403" }
   /couriers/me/job:
     get:
       tags: [dispatch]
-      summary: Đơn tôi đang giữ
+      summary: The delivery I hold
       responses:
-        "200": { description: Có đơn, content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } } }
-        "204": { description: Chưa có đơn }
+        "200": { description: There is a delivery, content: { application/json: { schema: { $ref: "#/components/schemas/Job" } } } }
+        "204": { description: No delivery yet }
         "403": { $ref: "#/components/responses/E403" }
   /couriers/me/jobs/{id}/pick-up:
     post:
       tags: [dispatch]
-      summary: Đã lấy hàng
+      summary: The parcel is picked up
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "204": { description: Đã ghi nhận. Gọi lại cũng nhận 204 }
+        "204": { description: Recorded. Calling again also returns 204 }
         "403": { $ref: "#/components/responses/E403" }
         "409": { description: NO_SUCH_JOB, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   /couriers/me/jobs/{id}/deliver:
     post:
       tags: [dispatch]
-      summary: Đã giao hàng
+      summary: The parcel is delivered
       parameters: [{ $ref: "#/components/parameters/id" }]
       responses:
-        "204": { description: Đã ghi nhận. Gọi lại cũng nhận 204 }
+        "204": { description: Recorded. Calling again also returns 204 }
         "403": { $ref: "#/components/responses/E403" }
         "409": { description: NO_SUCH_JOB, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
 components:
@@ -118,8 +118,8 @@ components:
     key: { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
   responses:
     E400: { description: VALIDATION_FAILED, content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
-    E401: { description: Thiếu token hoặc token không hợp lệ }
-    E403: { description: Không phải tài xế }
+    E401: { description: The token is missing or not valid }
+    E403: { description: Not a courier }
     E404: { description: "DELIVERY_NOT_FOUND, TRACKING_NOT_FOUND", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problem" } } } }
   schemas:
     DeliveryRequest:

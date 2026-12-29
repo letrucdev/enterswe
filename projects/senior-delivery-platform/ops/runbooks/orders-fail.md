@@ -1,10 +1,10 @@
-# Khách không đặt được đơn
+# Customers cannot place deliveries
 
-**Ảnh hưởng:** công ty không nhận được đơn mới. Đơn đang giao không bị ảnh hưởng.
+**Impact:** the company gets no new deliveries. Deliveries under way are not affected.
 
-1. Vừa có bản mới lên không? `kubectl rollout history deployment/order-service`. Có thì quay lui trước, tìm hiểu sau: `kubectl rollout undo deployment/order-service`. Không quay lui về bản trước bước 4 nếu migration trong `db/contract` đã chạy.
-2. Lọc log theo `ERROR`, lấy một trace id, xem request chết ở đâu.
-3. Lỗi `CannotGetJdbcConnection`: xem số kết nối và câu lệnh chạy lâu trong `pg_stat_activity`.
-4. Lỗi chỉ ở một pod: xóa pod đó, giữ lại log.
+1. Was a new version just released? `kubectl rollout history deployment/order-service`. If so, roll back first and investigate later: `kubectl rollout undo deployment/order-service`. Do not roll back to a version before step 4 if the migrations in `db/contract` have run.
+2. Filter the logs by `ERROR`, take one trace id, see where the request dies.
+3. A `CannotGetJdbcConnection` error: look at the number of connections and long running statements in `pg_stat_activity`.
+4. Errors in one pod only: delete that pod and keep its logs.
 
-Đặt đơn không cần Kafka và không cần `dispatch-service`. Đừng tìm nguyên nhân ở đó.
+Placing a delivery needs neither Kafka nor `dispatch-service`. Do not look for the cause there.

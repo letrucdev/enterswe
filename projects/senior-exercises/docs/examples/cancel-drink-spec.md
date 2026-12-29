@@ -1,12 +1,12 @@
-# Hủy món
+# Cancel a drink
 
-Khách được hủy món khi quán chưa bắt đầu pha.
+A customer may cancel a drink while the cafe has not started making it.
 
-- BR-01: Chỉ hủy được món đang ở trạng thái `WAITING`.
-- BR-02: Món đã trả tiền thì được hoàn đúng số tiền đã trả.
-- BR-03: Gửi lệnh hủy hai lần thì chỉ hoàn tiền một lần.
+- BR-01: Only a drink in status `WAITING` can be cancelled.
+- BR-02: A drink that was paid is refunded with exactly the amount that was paid.
+- BR-03: Sending the cancel command twice refunds only once.
 
-Nghiệm thu:
+Acceptance:
 
-- Món đang `MAKING`, khách hủy: trả lời 409, món vẫn `MAKING`. (BR-01)
-- Hủy món 45.000 đồng đã trả tiền, gửi lệnh hai lần: hoàn 45.000 đồng một lần. (BR-02, BR-03)
+- A drink is `MAKING` and the customer cancels it: the answer is 409, the drink stays `MAKING`. (BR-01)
+- Cancel a paid drink of 45,000 VND and send the command twice: 45,000 VND is refunded once. (BR-02, BR-03)

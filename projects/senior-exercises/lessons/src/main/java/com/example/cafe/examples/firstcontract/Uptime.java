@@ -15,7 +15,7 @@ public class Uptime {
     public static void main(String[] args) {
         for (int services : new int[] {1, 3, 10}) {
             double chain = ofChain(0.999, services);
-            System.out.printf(Locale.ROOT, "%d service: %.1f%%, ngừng %.0f phút mỗi tháng%n",
+            System.out.printf(Locale.ROOT, "%d service(s): %.1f%%, %.0f minutes down a month%n",
                     services, chain * 100, (1 - chain) * MINUTES_PER_MONTH);
         }
     }

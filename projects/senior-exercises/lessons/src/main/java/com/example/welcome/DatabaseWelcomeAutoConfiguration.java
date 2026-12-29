@@ -19,7 +19,7 @@ public class DatabaseWelcomeAutoConfiguration {
         @Bean
         @ConditionalOnBean(JdbcClient.class)
         Welcome welcome(JdbcClient jdbc) {
-            return () -> jdbc.sql("SELECT 'Mở tới 22 giờ'").query(String.class).single();
+            return () -> jdbc.sql("SELECT 'Open until 22:00'").query(String.class).single();
         }
     }
 }

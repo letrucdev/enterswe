@@ -134,12 +134,12 @@ class MonolithIT {
 
     private void startShift(String courier) {
         assertThat(api.put("/api/v1/couriers/me/shift", issuer.token(courier, "COURIER"),
-                "{\"name\": \"Tài xế A\", \"zone\": \"HOAN_KIEM\"}")).hasStatus(204);
+                "{\"name\": \"Driver A\", \"zone\": \"HOAN_KIEM\"}")).hasStatus(204);
     }
 
     private MvcTestResult place(String customer, UUID key) {
         return api.post("/api/v1/deliveries", issuer.token(customer), """
-                {"zone": "HOAN_KIEM", "pickupAddress": "1 Hàng Bài", "dropoffAddress": "2 Tràng Tiền"}
+                {"zone": "HOAN_KIEM", "pickupAddress": "1 Hang Bai", "dropoffAddress": "2 Trang Tien"}
                 """, "Idempotency-Key", key.toString());
     }
 

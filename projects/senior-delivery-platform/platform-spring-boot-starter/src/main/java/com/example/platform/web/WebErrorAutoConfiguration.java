@@ -46,7 +46,7 @@ public class WebErrorAutoConfiguration {
                     .getFieldErrors()
                     .forEach(error -> errors.putIfAbsent(error.getField(), error.getDefaultMessage()));
             ProblemDetail problem =
-                    problem(HttpStatus.BAD_REQUEST, "Dữ liệu gửi lên không hợp lệ", "VALIDATION_FAILED");
+                    problem(HttpStatus.BAD_REQUEST, "The request is not valid", "VALIDATION_FAILED");
             problem.setProperty("errors", errors);
             return handleExceptionInternal(ex, problem, headers, status, request);
         }

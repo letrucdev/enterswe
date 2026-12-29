@@ -184,7 +184,7 @@ class FaultsIT {
     private static void startShift(String courier, String zone) throws Exception {
         Answer answer = platform.customers.put("/api/v1/couriers/me/shift",
                 platform.infra.issuer.token(courier, "COURIER"),
-                "{\"name\": \"Tài xế A\", \"zone\": \"%s\"}".formatted(zone));
+                "{\"name\": \"Driver A\", \"zone\": \"%s\"}".formatted(zone));
         assertThat(answer.status()).isEqualTo(204);
     }
 

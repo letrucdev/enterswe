@@ -5,14 +5,14 @@ import org.springframework.http.HttpStatus;
 
 public enum OrderError implements ErrorCode {
 
-    ZONE_NOT_SERVED(HttpStatus.CONFLICT, "Khu vực này chưa được phục vụ"),
-    INSUFFICIENT_BALANCE(HttpStatus.CONFLICT, "Ví không đủ tiền"),
-    KEY_REUSED(HttpStatus.CONFLICT, "Idempotency-Key này đã dùng cho một số tiền khác"),
-    DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy đơn giao"),
-    DELIVERY_CLOSED(HttpStatus.CONFLICT, "Đơn không còn hủy được"),
-    TRACKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy mã theo dõi"),
-    NO_SUCH_JOB(HttpStatus.CONFLICT, "Bạn không giữ đơn này hoặc chưa lấy hàng"),
-    JOB_IN_PROGRESS(HttpStatus.CONFLICT, "Hãy giao xong đơn đang giữ trước");
+    ZONE_NOT_SERVED(HttpStatus.CONFLICT, "This zone is not served yet"),
+    INSUFFICIENT_BALANCE(HttpStatus.CONFLICT, "Not enough money in the wallet"),
+    KEY_REUSED(HttpStatus.CONFLICT, "This Idempotency-Key was already used for another amount"),
+    DELIVERY_NOT_FOUND(HttpStatus.NOT_FOUND, "Delivery not found"),
+    DELIVERY_CLOSED(HttpStatus.CONFLICT, "This delivery can no longer be cancelled"),
+    TRACKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Tracking code not found"),
+    NO_SUCH_JOB(HttpStatus.CONFLICT, "You do not hold this delivery or have not picked it up"),
+    JOB_IN_PROGRESS(HttpStatus.CONFLICT, "Finish the delivery you hold first");
 
     private final HttpStatus status;
     private final String detail;

@@ -12,7 +12,7 @@ public class WelcomeAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     Welcome welcome() {
-        return () -> "Quán mở cửa";
+        return () -> "The cafe is open";
     }
 }
 // #endregion configuration

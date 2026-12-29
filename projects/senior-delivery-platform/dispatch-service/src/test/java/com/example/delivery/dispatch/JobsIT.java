@@ -27,7 +27,7 @@ class JobsIT extends DispatchTestBase {
         assertThat(statusOf(1)).isEqualTo("ASSIGNED");
         assertThat(statusOf(2)).isEqualTo("WAITING");
         assertThat(read(api.get("/api/v1/couriers/me/job", token("courier1")), "$.pickupAddress").toString())
-                .isEqualTo("1 Hàng Bài");
+                .isEqualTo("1 Hang Bai");
     }
 
     // #region together
@@ -104,8 +104,8 @@ class JobsIT extends DispatchTestBase {
 
     @Test
     void aCourierOfTheOldApplicationContinuesTheirDelivery() {
-        receive(new CourierHandedOver("courier1", "Tài xế A", "HOAN_KIEM", true, 21.03, 105.85, MutableClock.START,
-                new HandedOverJob(7, "code7", "HOAN_KIEM", "1 Hàng Bài", "2 Tràng Tiền", MutableClock.START,
+        receive(new CourierHandedOver("courier1", "Driver A", "HOAN_KIEM", true, 21.03, 105.85, MutableClock.START,
+                new HandedOverJob(7, "code7", "HOAN_KIEM", "1 Hang Bai", "2 Trang Tien", MutableClock.START,
                         "ASSIGNED")));
         request(8);
         assigner.run();
@@ -121,8 +121,8 @@ class JobsIT extends DispatchTestBase {
         request(8);
         assigner.run();
 
-        receive(new CourierHandedOver("courier1", "Tài xế A", "HOAN_KIEM", true, 21.03, 105.85, MutableClock.START,
-                new HandedOverJob(7, "code7", "HOAN_KIEM", "1 Hàng Bài", "2 Tràng Tiền", MutableClock.START,
+        receive(new CourierHandedOver("courier1", "Driver A", "HOAN_KIEM", true, 21.03, 105.85, MutableClock.START,
+                new HandedOverJob(7, "code7", "HOAN_KIEM", "1 Hang Bai", "2 Trang Tien", MutableClock.START,
                         "PICKED_UP")));
 
         assertThat(statusOf(8)).isEqualTo("WAITING");

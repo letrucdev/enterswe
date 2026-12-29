@@ -31,8 +31,8 @@ class SagaIT extends OrderTestBase {
         assertThat(balance("an")).isZero();
         assertThat(sent("dispatch-commands")).containsExactly("DispatchRequested");
 
-        receive(new CourierAssigned(id, "courier1", "Tài xế A", MutableClock.START));
-        receive(new ParcelPickedUp(id, "courier1", "Tài xế A", MutableClock.START));
+        receive(new CourierAssigned(id, "courier1", "Driver A", MutableClock.START));
+        receive(new ParcelPickedUp(id, "courier1", "Driver A", MutableClock.START));
         receive(new ParcelDelivered(id, MutableClock.START));
 
         assertThat(statusOf(id)).isEqualTo("DELIVERED");
@@ -122,10 +122,10 @@ class SagaIT extends OrderTestBase {
     @Test
     void aCourierWhoWasFasterKeepsTheDeliveryAndTheMoney() {
         long id = placePaid("an");
-        receive(new CourierAssigned(id, "courier1", "Tài xế A", MutableClock.START));
+        receive(new CourierAssigned(id, "courier1", "Driver A", MutableClock.START));
         assertThat(read(cancel("an", id), "$.status").toString()).isEqualTo("CANCELLING");
 
-        receive(new ParcelPickedUp(id, "courier1", "Tài xế A", MutableClock.START));
+        receive(new ParcelPickedUp(id, "courier1", "Driver A", MutableClock.START));
 
         assertThat(statusOf(id)).isEqualTo("PICKED_UP");
         assertThat(balance("an")).isZero();
@@ -135,11 +135,11 @@ class SagaIT extends OrderTestBase {
     @Test
     void dispatchMayChooseAnotherCourier() {
         long id = placePaid("an");
-        receive(new CourierAssigned(id, "courier1", "Tài xế A", MutableClock.START));
-        receive(new CourierAssigned(id, "courier2", "Tài xế B", MutableClock.START));
+        receive(new CourierAssigned(id, "courier1", "Driver A", MutableClock.START));
+        receive(new CourierAssigned(id, "courier2", "Driver B", MutableClock.START));
 
         assertThat(read(api.get("/api/v1/deliveries/" + id, issuer.token("an")), "$.courierName").toString())
-                .isEqualTo("Tài xế B");
+                .isEqualTo("Driver B");
     }
 
     @Test
@@ -147,7 +147,7 @@ class SagaIT extends OrderTestBase {
         long id = placePaid("an");
         assertThat(cancel("an", id)).hasStatusOk();
 
-        receive(new CourierAssigned(id, "courier1", "Tài xế A", MutableClock.START));
+        receive(new CourierAssigned(id, "courier1", "Driver A", MutableClock.START));
 
         assertThat(statusOf(id)).isEqualTo("CANCELLING");
     }

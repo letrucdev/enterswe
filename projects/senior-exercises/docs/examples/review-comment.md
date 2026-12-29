@@ -1,9 +1,9 @@
-**Chưa giúp được gì**
+**Does not help yet**
 
-> Sao bạn lại viết thế này? Sai rồi.
+> Why did you write it like this? It is wrong.
 
-**Làm theo được**
+**Can be acted on**
 
-> **Phải sửa.** `Checkout.total` giảm giá happy hour hai lần, vì thực đơn đã trả về giá đã giảm.
-> Món 50.000 đồng thành 32.000 thay vì 40.000. Bỏ dòng giảm giá ở đây là đủ.
-> Nhờ bạn thêm một test với món 50.000 đồng.
+> **Must fix.** `Checkout.total` applies the happy hour discount twice, because the menu already returns the reduced price.
+> A drink of 50,000 VND comes to 32,000 instead of 40,000. Removing the discount line here is enough.
+> Please also add a test with a drink of 50,000 VND.

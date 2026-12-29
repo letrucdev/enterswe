@@ -74,7 +74,7 @@ class MigrationIT extends OrderTestBase {
         jdbc.sql("UPDATE delivery SET status = 'ASSIGNED', courier_id = 'courier1' WHERE id = ?").param(id).update();
 
         assertThat(read(api.get("/api/v1/deliveries/" + id, issuer.token("an")), "$.courierName").toString())
-                .isEqualTo("Tài xế A");
+                .isEqualTo("Driver A");
     }
     // #endregion old-application
 
@@ -140,7 +140,7 @@ class MigrationIT extends OrderTestBase {
     }
 
     private void startShift(String token) {
-        assertThat(api.put("/api/v1/couriers/me/shift", token, "{\"name\": \"Tài xế A\", \"zone\": \"HOAN_KIEM\"}"))
+        assertThat(api.put("/api/v1/couriers/me/shift", token, "{\"name\": \"Driver A\", \"zone\": \"HOAN_KIEM\"}"))
                 .hasStatus(204);
     }
 }
