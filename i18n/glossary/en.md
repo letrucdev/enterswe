@@ -96,3 +96,33 @@ not here, so that every project uses the same words.
 | Khung giờ, lời nhắc | Time slot, reminder |
 | Hóa đơn, ca làm | Receipt, shift |
 | Câu hỏi còn mở | Open questions |
+
+## Site and lesson terms
+
+| Vietnamese | English |
+|---|---|
+| Lộ trình | Roadmap |
+| Mảng | Track for one course, field for a group (Foundations, Backend, Frontend, Operations, AI and process) |
+| Chặng | Stage |
+| Khóa (học) | Course |
+| Đang soạn | In progress (the label on the site), being written in prose |
+| Vận hành | Operations |
+| Đặc tả | Specification |
+| Cài môi trường | Set up your environment |
+| Bộ bài tập | Exercise project |
+| Quán, chuỗi quán, chi nhánh | Cafe, cafe chain, branch |
+| Bản lưu (cache), bản lưu cũ | Cached copy, stale copy |
+| Hạn dùng (cache) | Expiry, expiry time |
+| Đợi chung | Wait together |
+| Redis ngừng | Redis is down, Redis outage |
+| Ghi song song | Concurrent writes |
+| Mượn trả sách, Đặt lịch khám, Bán vé sự kiện, Nền tảng giao hàng, Đấu giá trực tuyến (project names) | Library lending, Clinic appointments, Event tickets, Delivery platform, Online auction |
+| Bài thực hành (part of a lesson) | Exercise (the section heading stays Practice) |
+| Tách service | Split an application into services |
+| Dữ liệu sai (400) | Invalid data |
+| Nghiệm thu (as an action) | Check the result against the specification |
+| Dự án cuối level | Level project |
+| Nên học theo thứ tự nào | What order to learn in |
+| Trong lúc chờ bài | While the lessons are being written |
+| Câu hỏi hay gặp | Common questions |
+| Bắt đầu / Bắt đầu từ đâu | Get started / Where to start |
