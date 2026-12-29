@@ -1,4 +1,7 @@
+import { readFile } from 'node:fs/promises';
+import { Client, type QueryResult } from 'pg';
 import { afterEach, expect, test, vi } from 'vitest';
+import { url } from '../../src/sql/tour/url.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -10,6 +13,19 @@ async function output(script: () => Promise<unknown>): Promise<unknown[]> {
   await script();
   return log.mock.calls.map(([line]) => line as unknown);
 }
+
+test('the basic statements of lesson 6', async () => {
+  const db = new Client(url);
+  await db.connect();
+  const results = (await db.query(await readFile('src/sql/tour/basics.sql', 'utf8'))) as unknown as QueryResult[];
+  await db.end();
+
+  expect(results.filter(({ command }) => command === 'SELECT').map(({ rows }) => rows as unknown)).toEqual([
+    [{ name: 'Đen đá', price: 25_000 }, { name: 'Bạc xỉu', price: 35_000 }],
+    [{ name: 'Đen đá', price: 30_000 }],
+    [{ name: 'Đen đá', category: 'Cà phê' }, { name: 'Bạc xỉu', category: 'Cà phê' }, { name: 'Trà đào', category: 'Trà' }],
+  ]);
+});
 
 test('constraints refuse wrong rows', async () => {
   expect(await output(() => import('../../src/sql/tour/constraints.ts'))).toEqual([

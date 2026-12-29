@@ -5,7 +5,7 @@ description: "Xử lý lỗi trong Express 5 ở một chỗ: lỗi nghiệp v�
 icon: CircleX
 ---
 
-Sau bài này bạn viết được một chỗ duy nhất đổi mọi lỗi thành response, và biết điều gì không được gửi cho client.
+Sau bài này bạn viết được một chỗ duy nhất đổi mọi lỗi thành response, và biết điều gì không được gửi cho client. **Status code** là số trong response cho biết kết quả, như 404 hay 500.
 
 ## Lý thuyết
 
@@ -23,13 +23,13 @@ Route sau luôn lỗi, và thông báo lỗi chứa địa chỉ một server n�
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/first-handler.ts</include>
 
-- `app.use(hideDetails)` đứng sau mọi route. Route ném lỗi thì Express chuyển lỗi tới đây. Tên `_req` nghĩa là tham số không dùng tới.
+- `app.use(hideDetails)` đứng sau mọi route. Route ném lỗi thì Express chuyển lỗi tới đây. Dấu `_` ở đầu `_req` báo rằng tham số này không được dùng.
 - Express nhận ra error handler nhờ **đủ bốn tham số**. Bỏ `next` đi thì nó thành middleware thường và không nhận được lỗi.
 - `ErrorRequestHandler` là kiểu có sẵn của Express cho hàm đó.
 - `error` có kiểu `unknown`, vì JavaScript cho ném bất cứ thứ gì.
-- `res.headersSent` là `true` khi response đã gửi một phần. Lúc đó không đổi mã trạng thái được nữa, nên `next(error)` giao lại cho Express đóng kết nối.
+- `res.headersSent` là `true` khi response đã gửi một phần. Lúc đó không đổi status code được nữa, nên `next(error)` giao lại cho Express đóng kết nối.
 
-Test gọi route này bằng Supertest, thư viện gửi request vào app mà không cần mở cổng:
+Test gọi route này bằng Supertest, thư viện gửi request vào app mà bạn không phải tự mở cổng:
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/errors-tour.test.ts#hidden</include>
 
@@ -86,12 +86,13 @@ Nếu mỗi API trả lỗi một hình dạng, client phải viết code riêng
 
 | Trường | Nội dung |
 |---|---|
-| `status` | Mã HTTP, giống mã của response |
+| `type` | URI định danh loại lỗi. Không có thì hiểu là `about:blank` |
+| `status` | Status code, giống của response |
 | `title` | Tên ngắn của loại lỗi |
 | `detail` | Câu giải thích cho lần lỗi này |
-| `instance` | Đường dẫn bị lỗi |
+| `instance` | URI chỉ lần lỗi này |
 
-Không trường nào bắt buộc, và bạn được thêm trường riêng như `code`. Client nên dựa vào `code`, không dựa vào câu chữ trong `detail`, vì câu chữ có thể đổi.
+Các ví dụ ở đây không gửi `type` mà phân biệt lỗi bằng trường riêng `code`. Dự án mẫu dùng đường dẫn của request làm `instance`. Không trường nào bắt buộc, và bạn được thêm trường riêng như `code`. Client nên dựa vào `code`, không dựa vào câu chữ trong `detail`, vì câu chữ có thể đổi.
 
 Đọc kỹ hơn: [RFC 9457: Members of a problem details object](https://www.rfc-editor.org/rfc/rfc9457#name-members-of-a-problem-detail) và [Extension members](https://www.rfc-editor.org/rfc/rfc9457#name-extension-members)
 
@@ -131,7 +132,7 @@ Route `async` cũng vậy: từ Express 5, lỗi trong đó tự đi tới error
 2. `errorHandler` gọi `toProblem` để đổi lỗi thành object, rồi `sendProblem` gửi đi.
 3. `toProblem` thử từng loại, theo thứ tự trong diagram dưới.
 4. `firstErrorPerField` lấy lỗi đầu tiên của mỗi trường từ `ZodError` của [bài 4](/docs/nodejs/fresher/validation). `??=` chỉ gán khi chỗ đó chưa có giá trị.
-5. `isIntegrityViolation`: `QueryFailedError` là lỗi TypeORM ([bài 7](/docs/nodejs/fresher/typeorm)) ném khi PostgreSQL từ chối câu lệnh. Mã bắt đầu bằng `23` là vi phạm ràng buộc, như trùng giá trị. `error is QueryFailedError` báo TypeScript: hàm trả `true` thì `error` có kiểu đó.
+5. `isIntegrityViolation`: `QueryFailedError` là lỗi TypeORM ([bài 7](/docs/nodejs/fresher/typeorm)) ném khi PostgreSQL từ chối câu lệnh. Mã bắt đầu bằng `23` là vi phạm **constraint**, tức luật của bảng trong database, ví dụ không được trùng giá trị. `error is QueryFailedError` báo TypeScript: hàm trả `true` thì `error` có kiểu đó.
 6. `clientErrorStatus` giữ mã 4xx mà Express đặt sẵn, ví dụ khi JSON hỏng.
 7. `sendProblem` thêm `title` lấy từ `STATUS_CODES` của Node.js, và `instance` là đường dẫn đã bỏ phần sau `?`.
 
@@ -142,7 +143,7 @@ decision biz "BusinessError?"
 action a1 "404 hoặc 409 kèm code"
 decision zod "ZodError?"
 action a2 "400 kèm lỗi từng trường"
-decision db "Vi phạm ràng buộc?"
+decision db "Vi phạm constraint?"
 action a3 "409 DATA_CONFLICT"
 decision http "Lỗi 4xx của Express?"
 action a4 "Giữ mã đó"
@@ -158,7 +159,7 @@ http -> a4 : đúng
 http -> a5 : không
 `} />
 
-Vì sao vẫn có vi phạm ràng buộc khi service đã kiểm tra trước? Hai request có thể cùng qua bước kiểm tra rồi cùng ghi. [Bài 8](/docs/nodejs/fresher/transaction) giải thích.
+Vì sao vẫn có vi phạm constraint khi service đã kiểm tra trước? Hai request có thể cùng qua bước kiểm tra rồi cùng ghi. [Bài 8](/docs/nodejs/fresher/transaction) giải thích.
 
 <Callout title="Đừng bắt lỗi rồi bỏ qua">
 `catch {}` rỗng biến một lỗi rõ ràng thành dữ liệu sai âm thầm. Chỉ bắt khi bạn có việc cụ thể để làm, còn lại để nó đi tới error handler.
@@ -167,7 +168,7 @@ Vì sao vẫn có vi phạm ràng buộc khi service đã kiểm tra trước? H
 ## Thực hành
 
 <Exercise title="Khởi động: để lộ thông báo lỗi">
-Trong `src/errors/tour/first-handler.ts`, sửa để response 500 chứa `message` của lỗi. Đoán xem test nào đỏ, rồi chạy:
+Trong `src/errors/tour/first-handler.ts`, sửa để response 500 chứa `message` của lỗi. Đoán xem test nào đỏ (không đạt), rồi chạy:
 
 ```bash
 npx vitest run test/unit/errors-tour.test.ts
@@ -196,11 +197,11 @@ Viết `POST /api/coupons/:code/redeem`:
 | Hết hạn, tính từ đúng thời điểm `expiresAt` | 409 `COUPON_EXPIRED` |
 | Hàm tìm mã bị lỗi | 500, không lộ thông báo gốc, có ghi log |
 
-Body của lỗi 404 và 409 có `status` và `code`.
+Body khi thành công chỉ có `percent`. Body của lỗi 404 và 409 có `status` và `code`. Lỗi 500 được ghi bằng `console.error`.
 
-Mở [bộ bài tập](/downloads/node-fresher-exercises.zip). File `src/errors/coupon-app.ts` đang chứa lời giải: xóa hết, **trừ** dòng `import`, `interface Coupon` và `type FindCoupon`. Viết vào đó hàm `createCouponApp(findCoupon, clock)` trả về một app Express. Nó nhận từ ngoài hai thứ, để test tự chọn được:
+Mở [bộ bài tập](/downloads/node-fresher-exercises.zip). File `src/errors/coupon-app.ts` đang chứa lời giải. Trước khi đọc nó, xóa hết, **trừ** dòng `import`, `interface Coupon` và `type FindCoupon`. Viết vào đó hàm `createCouponApp(findCoupon, clock)` trả về một app Express. Nó nhận từ ngoài hai thứ, để test tự chọn được:
 
-- `findCoupon(code)`: hàm `async` trả về mã giảm giá, hoặc `undefined`.
+- `findCoupon(code)`: hàm `async` trả về mã giảm giá, hoặc `undefined`. Đánh dấu đã dùng bằng cách gán `coupon.used = true` trên chính object mà nó trả về.
 - `clock()`: hàm trả về thời điểm hiện tại.
 
 Kiểm tra bằng test có sẵn:

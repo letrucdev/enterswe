@@ -13,12 +13,20 @@ icon: Table2
 
 Database lưu **dòng** trong bảng, còn code làm việc với **object**. **ORM** (Object-Relational Mapping) chuyển đổi qua lại giữa hai thứ đó. TypeORM là một ORM cho TypeScript.
 
+Các ví dụ lý thuyết nằm trong `src/typeorm/` của [bộ bài tập](/downloads/node-fresher-exercises.zip). `node` không chạy được decorator, nên bạn chạy chúng bằng test:
+
+```bash
+npm ci
+docker compose up -d --wait
+npx vitest run test/integration/first-steps.test.ts
+```
+
 Để TypeORM biết bảng nào ứng với class nào, bạn viết một **entity**. Đây là entity cho bảng `category`, tức nhóm đồ uống. Phần bắt đầu bằng `@` là **decorator**: một nhãn gắn thêm thông tin vào class hoặc thuộc tính.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/entities.ts#category</include>
 
 - `@Entity('category')`: class này ứng với bảng `category`. Mỗi object là một dòng.
-- `@PrimaryGeneratedColumn`: khóa chính. `'identity'` nghĩa là database tự sinh giá trị, như `GENERATED ... AS IDENTITY` ở bài 6.
+- `@PrimaryGeneratedColumn`: primary key. `'identity'` nghĩa là database tự sinh giá trị, như `GENERATED ... AS IDENTITY` ở bài 6.
 - `@Column`: một cột bình thường. `type` và `length` ứng với `VARCHAR(60)` trong bảng.
 - Dấu `!` sau tên: báo cho TypeScript rằng TypeORM sẽ gán giá trị, để nó không báo lỗi thuộc tính chưa được khởi tạo.
 
@@ -84,7 +92,7 @@ Khi cần nhiều hơn điều kiện "bằng", bạn dùng **query builder**: g
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#builder</include>
 
 - `'drink'` là tên bạn đặt cho bảng trong câu lệnh này. Các dòng sau dùng tên đó: `drink.price`.
-- `:max` là tham số, giống `$1` ở bài 6, và lấy giá trị từ `{ max }`. Đừng ghép chuỗi vào `.where()`: đó là SQL injection.
+- `:max` là parameter, giống `$1` ở bài 6, và lấy giá trị từ `{ max }`. Đừng ghép chuỗi vào `.where()`: đó là SQL injection.
 - Chỉ khi gọi `getMany()`, câu lệnh mới được gửi đi. Kết quả là mảng entity: với mức giá 30.000, chỉ còn món Đen đá.
 
 Đọc kỹ hơn: [TypeORM: What is a QueryBuilder?](https://typeorm.io/docs/query-builder/select-query-builder/#what-is-a-querybuilder) và [parameters](https://typeorm.io/docs/query-builder/select-query-builder/#using-parameters-to-escape-data)
@@ -105,6 +113,16 @@ Nhóm Cà phê có `id` là 1, gồm Đen đá 25.000 và Cold brew 55.000, nên
 - Phần trong `<...>` là kiểu của mỗi dòng, do bạn khai báo.
 - `category_id` là tên **cột** trong bảng. Query builder nhận cả tên cột, kể cả khi entity không có thuộc tính cùng tên.
 
+`count` đếm số giá trị, `min` lấy số nhỏ nhất. `getRawOne` trả về một dòng duy nhất:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#count</include>
+
+Với hai món trên, hàm trả về:
+
+```text title="Kết quả"
+{ drinks: 2, cheapest: 25000 }
+```
+
 Các method còn lại đọc gần như SQL:
 
 | SQL | Method |
@@ -113,7 +131,7 @@ Các method còn lại đọc gần như SQL:
 | `GROUP BY`, `ORDER BY` | `groupBy`, `orderBy` (tăng dần nếu không nói gì) |
 | `LIMIT`, `OFFSET` | `limit`, `offset` |
 
-Đọc kỹ hơn: [TypeORM: Getting raw results](https://typeorm.io/docs/query-builder/select-query-builder/#getting-raw-results)
+Đọc kỹ hơn: [TypeORM: Getting raw results](https://typeorm.io/docs/query-builder/select-query-builder/#getting-raw-results) và [PostgreSQL: count, min](https://www.postgresql.org/docs/17/functions-aggregate.html#FUNCTIONS-AGGREGATE)
 
 ## Cơ chế hoạt động
 
@@ -156,19 +174,21 @@ Với ít dữ liệu, hai bản nhanh như nhau, nên hãy đếm số câu SQL
 - `name`: tên cột, khi khác tên thuộc tính.
 - `nullable: true`: cột được phép `NULL`. Sách chưa trả thì `returnedAt` là `null`.
 - Entity có thể có method. `returnAt` ném lỗi nếu sách đã trả rồi.
-- `Loan.open(...)` tạo phiếu mới. Không viết constructor có tham số, vì TypeORM tự gọi `new Loan()` khi đọc dữ liệu.
+- `Loan.open(...)` tạo phiếu mới. `static` nghĩa là gọi trên class, không cần có object trước. Không viết constructor có tham số, vì TypeORM tự gọi `new Loan()` khi đọc dữ liệu.
 
-Tiếp theo là tìm sách theo trang, kèm số bản đang cho mượn:
+<Advanced title="Tìm sách theo trang bằng query builder">
+Đoạn này tìm sách theo trang, kèm số bản đang cho mượn:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/service/book-service.ts#search</include>
 
-1. `where` lọc sách có tiêu đề hoặc tác giả chứa từ khóa. `strpos` của PostgreSQL trả về vị trí tìm thấy, hoặc 0.
+1. `where` lọc sách có tiêu đề hoặc tác giả chứa từ khóa. `strpos` của PostgreSQL trả về vị trí tìm thấy, hoặc 0. `lower` đổi sang chữ thường, nên không phân biệt hoa thường.
 2. `getCount()` gửi câu thứ nhất: đếm tất cả sách khớp, để biết có bao nhiêu trang.
-3. `leftJoin` ghép các phiếu chưa trả, `addSelect` thêm số đếm bên cạnh các cột của sách. `offset` bỏ qua các trang trước, `limit` lấy đúng một trang.
+3. `leftJoin` ghép các phiếu chưa trả, `addSelect` thêm số đếm bên cạnh các cột của sách. `addOrderBy` thêm cột sắp xếp thứ hai. `offset` bỏ qua các trang trước, `limit` lấy đúng một trang.
 4. `getRawAndEntities()` gửi câu thứ hai và trả về hai mảng cùng thứ tự: `entities` là các cuốn sách, `raw` là dòng thô có cột `borrowed`. Vì vậy `raw[index].borrowed` là số bản đang mượn của `entities[index]`.
 5. `toBookResponse` và `toPageResponse` tạo object trả về cho client.
 
 Trang nào cũng chỉ cần hai câu SQL, nên không bị N+1.
+</Advanced>
 
 <Callout type="warn" title="Đừng bật synchronize">
 Với `synchronize: true`, TypeORM tự sửa bảng mỗi lần khởi động và có thể làm mất dữ liệu. Hãy đổi bảng bằng migration như ở bài 6.
@@ -179,7 +199,7 @@ Node.js chạy thẳng được file `.ts` bằng cách xóa phần kiểu, như
 </Advanced>
 
 <Advanced title="Vì sao nên viết migration bằng tay">
-TypeORM có lệnh so entity với database rồi sinh ra migration. Nó không thấy hết mọi thay đổi: khi chúng tôi thử trên phiên bản 1.1, sửa điều kiện của một ràng buộc `CHECK` mà giữ nguyên tên thì lệnh báo không có gì thay đổi. Vì vậy các dự án ở đây viết migration bằng tay.
+TypeORM có lệnh so entity với database rồi sinh ra migration. Nó không thấy hết mọi thay đổi: khi chúng tôi thử trên phiên bản 1.1, sửa điều kiện của một constraint `CHECK` mà giữ nguyên tên thì lệnh báo không có gì thay đổi. Vì vậy các dự án ở đây viết migration bằng tay.
 
 Đọc kỹ hơn: [TypeORM: Generating migrations](https://typeorm.io/docs/migrations/generating/)
 </Advanced>
@@ -203,14 +223,14 @@ File test đi kèm kiểm tra đúng điều này với ba món. Mảng `queries
 Muốn tận mắt thấy các câu SQL, mở `test/integration/menu.test.ts` trong [bộ bài tập](/downloads/node-fresher-exercises.zip), thêm `console.log(queries);` ngay trên hai dòng `toHaveLength(4)` và `toHaveLength(1)` của đoạn này, rồi chạy:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npx vitest run test/integration/menu.test.ts
 ```
 </Solution>
 </Exercise>
 
 <Exercise title="Tổng kết nhóm đồ uống">
-Tải [bộ bài tập](/downloads/node-fresher-exercises.zip). Trong `src/typeorm/menu.ts`, xóa phần thân của `summarizeCategories` rồi tự viết lại. Hàm trả về mỗi nhóm gồm `name`, `drinks` (số món) và `cheapest` (giá thấp nhất).
+Tải [bộ bài tập](/downloads/node-fresher-exercises.zip). File `src/typeorm/menu.ts` đang chứa lời giải: xóa phần thân của `summarizeCategories` trước khi đọc, rồi tự viết lại. Hàm trả về mỗi nhóm gồm `name`, `drinks` (số món) và `cheapest` (giá thấp nhất).
 
 - Nhóm chưa có món nào vẫn có mặt, với `drinks` là 0 và `cheapest` là `null`.
 - Sắp theo tên, và chỉ dùng **một** câu SQL.
@@ -218,7 +238,7 @@ Tải [bộ bài tập](/downloads/node-fresher-exercises.zip). Trong `src/typeo
 Bắt đầu bằng `manager.createQueryBuilder(Category, 'category')`. Kiểm tra bằng test có sẵn:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npx vitest run test/integration/menu.test.ts
 ```
 

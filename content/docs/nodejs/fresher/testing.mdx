@@ -1,7 +1,7 @@
 ---
 title: "Bài 9: Testing"
-seoTitle: "Kiểm thử API Node.js với Vitest và Supertest"
-description: "Kiểm thử backend Node.js với Vitest và Supertest: unit, web, integration test, cố định thời gian, và test race condition cho chắc."
+seoTitle: "Testing API Node.js với Vitest và Supertest"
+description: "Testing backend Node.js với Vitest và Supertest: unit, web, integration test, cố định thời gian, và test race condition cho chắc."
 icon: FlaskConical
 ---
 
@@ -16,8 +16,8 @@ Chọn loại test rẻ nhất mà vẫn bắt được lỗi bạn lo.
 | Loại | Chạy thật | Bắt được |
 |---|---|---|
 | Unit | Một hàm hoặc class | Sai phép tính, sai trường hợp biên |
-| Web | Express và Zod, service giả | Sai mã trạng thái, sai kiểm tra dữ liệu |
-| Integration | Tất cả, với PostgreSQL thật | Sai SQL, ràng buộc, transaction, khóa |
+| Web | Express và Zod, service giả | Sai status code, sai kiểm tra dữ liệu |
+| Integration | Tất cả, với PostgreSQL thật | Sai SQL, constraint, transaction, lock |
 
 ### Test và expect
 
@@ -25,7 +25,12 @@ Sửa code xong, bạn không muốn thử lại mọi trường hợp bằng ta
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/testing/tour/bill.ts</include>
 
-Test của nó, trong `test/unit/bill.test.ts`:
+Test của nó, trong `test/unit/bill.test.ts`. Đầu file là dòng lấy công cụ của Vitest, rồi tới hàm cần thử:
+
+```ts
+import { expect, test } from 'vitest';
+import { deliveryFee, isExpired } from '../../src/testing/tour/bill.ts';
+```
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/bill.test.ts#fee</include>
 
@@ -44,6 +49,8 @@ Test Files  1 passed (1)
      Tests  4 passed (4)
 ```
 
+Có 4 test: hai dòng của `test.each`, test lỗi, và test thời gian ở phần sau.
+
 Đọc kỹ hơn: [Vitest: Writing tests](https://vitest.dev/guide/#writing-tests), [test.each](https://vitest.dev/api/test#test-each), [toBe](https://vitest.dev/api/expect#tobe), [toEqual](https://vitest.dev/api/expect#toequal) và [toThrow](https://vitest.dev/api/expect#tothrow)
 
 ### Biên và thời gian
@@ -60,7 +67,7 @@ Tại đúng thời điểm thì chưa hết hạn, thêm 1 ms thì hết. Viế
 
 ### Web test
 
-Bạn muốn kiểm tra route trả đúng mã trạng thái mà không cần database. Vậy đưa vào một hàm giả. Route này nhận `findPrice` từ ngoài:
+Bạn muốn kiểm tra route trả đúng status code mà không cần database. Vậy đưa vào một hàm giả. Route này nhận `findPrice` từ ngoài:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/testing/tour/price-app.ts</include>
 
@@ -75,21 +82,26 @@ Bạn muốn kiểm tra route trả đúng mã trạng thái mà không cần da
 
 Chạy `npx vitest run test/unit/price-app.test.ts`, cả hai test đạt: route trả 200 kèm giá, và 404 khi không có món.
 
-Đọc kỹ hơn: [Supertest: Example](https://github.com/forwardemail/supertest), [vi.fn](https://vitest.dev/api/vi#vi-fn) và [mockResolvedValue](https://vitest.dev/api/mock#mockresolvedvalue)
+Đọc kỹ hơn: [Supertest: Example](https://github.com/forwardemail/supertest#example), [vi.fn](https://vitest.dev/api/vi#vi-fn) và [mockResolvedValue](https://vitest.dev/api/mock#mockresolvedvalue)
 
 ### Integration test
 
-Hàm giả không biết `UNIQUE` hay SQL sai. Đừng thay PostgreSQL bằng object giả để kiểm tra truy vấn: test sẽ đạt vì object giả làm đúng điều bạn tưởng tượng. **Integration test** chạy với database thật:
+Hàm giả không biết `UNIQUE` hay SQL sai. Đừng thay PostgreSQL bằng object giả để kiểm tra query: test sẽ đạt vì object giả làm đúng điều bạn tưởng tượng. **Integration test** chạy với database thật:
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/integration/real-database.test.ts#real</include>
 
 - `beforeAll` chạy một lần trước mọi test, `beforeEach` trước từng test, `afterAll` sau cùng.
 - `TRUNCATE` xóa hết dòng, để test sau không thấy dữ liệu của test trước.
-- `await expect(promise).rejects.toThrow(...)`: Promise phải lỗi, với thông báo chứa chữ đó. `menu_pkey` là tên PostgreSQL đặt cho khóa chính.
+- `await expect(promise).rejects.toThrow(...)`: Promise phải lỗi, với thông báo chứa chữ đó. `menu_pkey` là tên PostgreSQL đặt cho primary key.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npx vitest run test/integration/real-database.test.ts
+```
+
+```text title="Kết quả"
+Test Files  1 passed (1)
+     Tests  1 passed (1)
 ```
 
 Đọc kỹ hơn: [Vitest: Hooks](https://vitest.dev/api/hooks#beforeeach) và [rejects](https://vitest.dev/api/expect#rejects)
@@ -127,26 +139,27 @@ Route chạy thật, ba service là giả. Những chỗ mới:
 
 - `as unknown as Services` ép TypeScript nhận object giả thiếu nhiều method.
 - `vi.resetAllMocks()` xóa giá trị và lịch sử của mọi hàm giả trước mỗi test.
+- `$totalCopies` trong tên test được thay bằng giá trị của trường đó. `AC-07`, `BR-02` là mã yêu cầu trong đặc tả của dự án.
 - `mockRejectedValue` làm hàm giả trả Promise lỗi. `.send(...)` gửi body, `.expect(200)` kiểm tra mã, `toMatchObject` chỉ so các trường được nêu.
 
 ### Test hai request cùng lúc
 
 Cách đầu tiên ai cũng nghĩ tới là `Promise.all` với hai lời gọi mượn, rồi kiểm tra chỉ một người được. Chúng tôi viết đúng như vậy cho dự án mẫu. Test đạt.
 
-Rồi chúng tôi **xóa khóa** khỏi service để thử. Test vẫn đạt, vì hai request tình cờ chạy nối nhau. Test đó không bảo vệ được gì.
+Rồi chúng tôi **xóa lock** khỏi service để thử. Test vẫn đạt, vì hai request tình cờ chạy nối nhau. Test đó không bảo vệ được gì.
 
-Bản sau tự quyết định thứ tự. Nó giữ khóa, thêm phiếu nhưng chưa commit, gửi request, đợi tới khi PostgreSQL cho thấy request đó đang chờ, rồi mới commit:
+Bản sau tự quyết định thứ tự. Nó giữ lock, thêm phiếu nhưng chưa commit, gửi request, đợi tới khi PostgreSQL cho thấy request đó đang chờ, rồi mới commit:
 
 <include cwd lang="ts">projects/node-fresher-library-api/test/integration/library-flow.test.ts#waiting</include>
 
 - `createQueryRunner` lấy riêng một kết nối, để test tự `startTransaction` và `commitTransaction`.
 - `send().then(...)` gửi request ngay mà chưa đợi trả lời.
 - `vi.waitFor` chạy lại phép kiểm tra tới khi đạt, tối đa 3 giây.
-- `countWaitingQueries` đếm trong `pg_stat_activity`, bảng của PostgreSQL về các kết nối, xem có bao nhiêu kết nối đang chờ khóa.
+- `countWaitingQueries` đếm trong `pg_stat_activity` xem có bao nhiêu kết nối đang chờ lock. Đây là một view (bảng ảo) của PostgreSQL, mỗi dòng là một tiến trình phục vụ, thường ứng với một kết nối.
 
 <include cwd lang="ts">projects/node-fresher-library-api/test/integration/library-flow.test.ts#ac06</include>
 
-Giờ bỏ khóa thì test đỏ mỗi lần chạy.
+Giờ bỏ lock thì test đỏ mỗi lần chạy.
 
 Đọc kỹ hơn: [Vitest: vi.waitFor](https://vitest.dev/api/vi#vi-waitfor) và [PostgreSQL: pg_stat_activity](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW)
 
@@ -171,20 +184,24 @@ Trong `src/testing/tour/bill.ts`, làm lần lượt hai việc, đoán trước
 <Exercise title="Giờ vàng">
 Từ 14 giờ tới trước 16 giờ, theo giờ Việt Nam, mọi món giảm 20%. Viết hàm `priceAt(price, now)` cùng test cho nó.
 
+Số tiền sau giảm được làm tròn tới đồng bằng `Math.round`.
+
 Trước khi viết hàm, liệt kê các thời điểm cần thử. Sau khi xong, sửa `<` thành `<=` rồi chạy lại: test có đỏ không?
 
-Mở [bộ bài tập](/downloads/node-fresher-exercises.zip). Xóa hết nội dung của `src/testing/happy-hour.ts` và `test/unit/happy-hour.test.ts`, rồi viết vào đó. Hàm cần `export`, và test `import` nó từ `'../../src/testing/happy-hour.ts'`. Chạy:
+Mở [bộ bài tập](/downloads/node-fresher-exercises.zip). Hai file `src/testing/happy-hour.ts` và `test/unit/happy-hour.test.ts` đang chứa lời giải. Chưa mở chúng ra: đổi tên file test thành `happy-hour-answer.test.ts` để dành, rồi xóa hết nội dung `happy-hour.ts`. Viết code vào đó, và viết test của bạn vào file mới `test/unit/happy-hour.test.ts`. Hàm cần `export`, và test `import` nó từ `'../../src/testing/happy-hour.ts'`. Chạy:
 
 ```bash
 npx vitest run test/unit/happy-hour.test.ts
 ```
+
+Xong thì chạy test để dành: `npx vitest run test/unit/happy-hour-answer.test.ts`.
 
 <Hint title="Gợi ý 1: thời điểm">Ranh giới có hai đầu, mỗi đầu cần một giá trị bên trong và một bên ngoài. Viết thời điểm kèm múi giờ: `new Date('2026-03-01T14:00:00+07:00')`.</Hint>
 <Hint title="Gợi ý 2: múi giờ">Test chạy đúng trên máy bạn mà sai trên CI (máy chủ tự chạy test), vì CI thường dùng UTC. `getHours()` phụ thuộc múi giờ của máy, còn `getUTCHours()` thì không.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/testing/happy-hour.ts</include>
 
-Giờ Việt Nam bằng giờ UTC cộng 7, và `% 24` đưa kết quả về trong một ngày. `Math.round` làm tròn về số đồng nguyên.
+Giờ Việt Nam bằng giờ UTC cộng 7, và `% 24` đưa kết quả về trong một ngày. `%s` trong tên test giống `%i`, nhưng cho chuỗi.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/happy-hour.test.ts</include>
 

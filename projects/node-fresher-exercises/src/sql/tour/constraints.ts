@@ -15,8 +15,8 @@ await db.query(`${insert} ('Đen đá', 25000)`);
 await db.query(`${insert} ('Đen đá', 30000)`).catch(print);
 await db.query(`${insert} ('Nước lọc', 0)`).catch(print);
 // #endregion table
-await db.query('CREATE TEMP TABLE sale (drink_id BIGINT NOT NULL REFERENCES drink (id))');
 // #region foreign
+await db.query('CREATE TEMP TABLE sale (drink_id BIGINT NOT NULL REFERENCES drink (id))');
 await db.query('INSERT INTO sale (drink_id) VALUES (99)').catch(print);
 // #endregion foreign
 await db.end();
