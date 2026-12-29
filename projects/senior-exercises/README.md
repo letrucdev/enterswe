@@ -4,12 +4,12 @@ Code của level Senior. Package `examples` là code được giải thích tron
 
 | Bài học | Code trong bài | Lời giải |
 |---|---|---|
-| Architecture và trade-off | `docs/adr/0001`, `examples/report` | `docs/adr/0002` |
-| Service boundary | `examples/till` | `partner` |
-| Distributed data và saga | `examples/catering` | `workshop` |
-| CQRS và event sourcing | `examples/giftcard` | `cardreport` |
-| Contract giữa các service | `senior-delivery-platform` | `pricefeed` |
-| System security | `senior-delivery-platform` | `signing` |
+| Architecture và trade-off | `docs/examples`, `docs/adr/0001`, `examples/onerule`, `examples/report` | `docs/adr/0002` |
+| Service boundary | `examples/threeorders`, `examples/supplier`, `examples/till` | `partner` |
+| Distributed data và saga | `examples/firstsaga`, `examples/catering` | `workshop` |
+| CQRS và event sourcing | `examples/firstevents`, `examples/giftcard` | `cardreport` |
+| Contract giữa các service | `examples/firstcontract`, `senior-delivery-platform` | `pricefeed` |
+| System security | `examples/firstsecurity`, `senior-delivery-platform` | `signing` |
 | Kubernetes | `senior-delivery-platform` | `k8s` |
 | Zero-downtime deployment | `senior-delivery-platform` | `hours`, `db/hours` |
 | SLO và vận hành | `senior-delivery-platform` | `slo`, `docs/postmortem.md` |

@@ -4,13 +4,13 @@ Code của level Fresher. Package `examples` là code được giải thích tro
 
 | Package | Bài học |
 |---|---|
-| `basics` | Java cần cho Spring |
-| `notify` | IoC và Dependency Injection |
-| `config` | Spring Boot hoạt động thế nào |
-| `menu` | REST API |
-| `member` | Validation và error handling |
+| `basics`, `examples/menuboard`, `examples/basics` | Java cần cho Spring |
+| `notify`, `examples/coffee`, `examples/pricing` | IoC và Dependency Injection |
+| `config`, `examples/boot`, `examples/receipt` | Spring Boot hoạt động thế nào |
+| `menu`, `examples/web`, `examples/table` | REST API |
+| `member`, `examples/checking`, `examples/reservation` | Validation và error handling |
 | `sql/` | SQL và database design |
-| `order` | Spring Data JPA |
+| `order`, `examples/supply` | Spring Data JPA |
 | `loyalty` | Service và Transaction, Testing |
 
 ```bash

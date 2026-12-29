@@ -4,11 +4,11 @@ Code của level Junior. Package `examples` là code được giải thích tron
 
 | Bài học | Code trong bài | Lời giải |
 |---|---|---|
-| API design | `examples/branch`, `examples/topup` | `sale` |
-| Spring Security | `examples/kitchen` | `warehouse` |
-| Authentication bằng JWT | `examples/token` | `badge` |
-| Authorization | `examples/review` | `giftcard` |
-| JPA nâng cao | `examples/lot` | `menu` |
+| API design | `examples/apidesign`, `examples/branch`, `examples/topup` | `sale` |
+| Spring Security | `examples/door`, `examples/kitchen` | `warehouse` |
+| Authentication bằng JWT | `examples/jwtbasics`, `examples/token` | `badge` |
+| Authorization | `examples/authzbasics`, `examples/review` | `giftcard` |
+| JPA nâng cao | `examples/jpabasics`, `examples/lot` | `menu` |
 | Relation và query phức tạp | `examples/tag`, `examples/revenue`, `sql/explain.sql` | `bestseller` |
 | Gọi external service | `examples/weather` | `delivery` |
 | Background job | `examples/expiry` | `birthday` |
