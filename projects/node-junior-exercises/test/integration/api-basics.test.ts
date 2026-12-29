@@ -9,7 +9,7 @@ beforeAll(async () => {
   // startCafe already installs the validation pipe, so the module's own one only matters outside tests.
   cafe = await startCafe({ imports: [ApiBasicsModule] });
   await cafe.dataSource.query(
-    `INSERT INTO menu_item (name, price) VALUES ('Trà đào', 40000), ('Bạc xỉu', 45000), ('Cà phê đen', 25000)`,
+    `INSERT INTO menu_item (name, price) VALUES ('Peach tea', 40000), ('White coffee', 45000), ('Black coffee', 25000)`,
   );
 });
 
@@ -20,10 +20,10 @@ const http = () => request(cafe.app.getHttpServer() as Parameters<typeof request
 test('a list is cut into pages of a limited size, in a named order', async () => {
   const first = await http().get('/api/v1/drinks').expect(200);
   console.log(first.body);
-  expect(first.body).toEqual({ names: ['Bạc xỉu', 'Cà phê đen'], totalItems: 3 });
+  expect(first.body).toEqual({ names: ['Black coffee', 'Peach tea'], totalItems: 3 });
   const cheapest = await http().get('/api/v1/drinks?sort=CHEAPEST&page=1').expect(200);
   console.log(cheapest.body);
-  expect(cheapest.body).toEqual({ names: ['Bạc xỉu'], totalItems: 3 });
+  expect(cheapest.body).toEqual({ names: ['White coffee'], totalItems: 3 });
   const tooBig = await http().get('/api/v1/drinks?size=1000000').expect(400);
   console.log(tooBig.body);
   await http().get('/api/v1/drinks?sort=price').expect(400);

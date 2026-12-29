@@ -22,7 +22,7 @@ export class HttpReminderGateway extends ReminderGateway {
   private textFor({ startsAt }: Reminder): string {
     const time = this.calendar.at(startsAt);
     const two = (value: number) => String(value).padStart(2, '0');
-    return `Bạn có lịch khám lúc ${two(time.hour)}:${two(time.minute)} ngày ${two(time.day)}/${two(time.month)}/${time.year}`;
+    return `You have an appointment at ${two(time.hour)}:${two(time.minute)} on ${two(time.day)}/${two(time.month)}/${time.year}`;
   }
 }
 

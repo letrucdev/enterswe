@@ -24,7 +24,7 @@ const CODE_BY_CONSTRAINT: Record<string, ErrorCode | undefined> = {
 };
 // #endregion constraints
 
-const INTERNAL_ERROR: Problem = { status: 500, detail: 'Hệ thống gặp lỗi, hãy thử lại sau' };
+const INTERNAL_ERROR: Problem = { status: 500, detail: 'Something went wrong, try again later' };
 
 // #region filter
 /** The only place that turns errors into responses, as Problem Details (RFC 9457). */

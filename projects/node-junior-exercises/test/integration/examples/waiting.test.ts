@@ -18,7 +18,7 @@ const WAITING = "SELECT count(*)::int AS n FROM pg_stat_activity WHERE wait_even
 test('the second writer waits, then finds the seat taken', async () => {
   await first.query('BEGIN');
   await first.query(TAKE, ['An']);
-  const late = second.query(TAKE, ['Bình']);
+  const late = second.query(TAKE, ['Binh']);
   await expect.poll(async () => (await first.query<{ n: number }>(WAITING)).rows[0]?.n).toBe(1);
   await first.query('COMMIT');
   expect((await late).rowCount).toBe(0);

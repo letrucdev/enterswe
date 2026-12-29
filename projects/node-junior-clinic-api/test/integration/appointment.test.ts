@@ -26,7 +26,7 @@ beforeEach(async () => {
 });
 
 const book = (slotId: number, user = patient) =>
-  clinic.call('post', '/appointments', user).send({ slotId, reason: 'Đau đầu' });
+  clinic.call('post', '/appointments', user).send({ slotId, reason: 'Headache' });
 const act = (id: number, action: string, user: User, body: object = {}) =>
   clinic.call('post', `/appointments/${id}/${action}`, user).send(body);
 const list = async (user: User, query = '') => {
@@ -45,7 +45,7 @@ test('UC-04: a patient books a free slot', async () => {
     endsAt: '2027-03-02T02:30:00.000Z',
     doctorName: expect.any(String) as string,
     patientName: expect.any(String) as string,
-    reason: 'Đau đầu',
+    reason: 'Headache',
     resultNote: null,
   });
   const reloaded = await clinic.call('get', '/appointments/1', patient).expect(200);
@@ -75,7 +75,7 @@ test('AC-03: a booking that passed the check is still refused by the index', asy
   const other = await clinic.user('PATIENT');
   const response = await clinic.requestDuring(
     (manager) =>
-      manager.query('INSERT INTO appointment (slot_id, patient_id, reason) VALUES ($1, $2, $3)', [slot, other.id, 'Ho']),
+      manager.query('INSERT INTO appointment (slot_id, patient_id, reason) VALUES ($1, $2, $3)', [slot, other.id, 'Cough']),
     () => book(slot),
   );
   expect(response.body).toMatchObject({ status: 409, code: 'SLOT_TAKEN' });
@@ -94,7 +94,7 @@ test('AC-04: the appointment of another patient or doctor looks missing', async 
   await act(id, 'cancel', otherPatient).expect(404);
   await clinic.call('get', `/appointments/${id}`, otherDoctor).expect(404);
   clinic.clock.set(TEN);
-  await act(id, 'complete', await clinic.logIn(otherDoctor), { resultNote: 'Khỏe' }).expect(404);
+  await act(id, 'complete', await clinic.logIn(otherDoctor), { resultNote: 'Healthy' }).expect(404);
 });
 // #endregion ownership
 
@@ -200,14 +200,14 @@ test('UC-06: only a receptionist moves an appointment, and only to a free slot',
 
 test('UC-07: the doctor records the result once the slot has started', async () => {
   const id = await clinic.book(patient, slot);
-  expect((await act(id, 'complete', doctor, { resultNote: 'Khỏe' }).expect(409)).body).toMatchObject({
+  expect((await act(id, 'complete', doctor, { resultNote: 'Healthy' }).expect(409)).body).toMatchObject({
     code: 'APPOINTMENT_NOT_STARTED',
   });
   clinic.clock.set(NINE);
   doctor = await clinic.logIn(doctor);
   await act(id, 'complete', doctor, { resultNote: '' }).expect(400);
-  const { body } = await act(id, 'complete', doctor, { resultNote: 'Khỏe' }).expect(200);
-  expect(body).toMatchObject({ status: 'COMPLETED', resultNote: 'Khỏe' });
+  const { body } = await act(id, 'complete', doctor, { resultNote: 'Healthy' }).expect(200);
+  expect(body).toMatchObject({ status: 'COMPLETED', resultNote: 'Healthy' });
 });
 
 // #region stale

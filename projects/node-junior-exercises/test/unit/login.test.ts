@@ -22,7 +22,7 @@ const http = () => request(app.getHttpServer() as Parameters<typeof request>[0])
 const post = (path: string, body: object) => http().post(path).send(body);
 const me = (token: string) => http().get('/me').set('Authorization', `Bearer ${token}`);
 const logIn = async () => {
-  const { body } = await post('/login', { name: 'an', password: 'ca-phe-sua' }).expect(200);
+  const { body } = await post('/login', { name: 'an', password: 'milk-coffee' }).expect(200);
   return body as { accessToken: string; refreshToken: string; expiresIn: number };
 };
 const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString()) as Record<string, unknown>;
@@ -46,8 +46,8 @@ test('a changed payload no longer matches the signature', async () => {
 test('no token and a wrong password are refused', async () => {
   const { body } = await http().get('/me').expect(401);
   console.log(body);
-  const wrongPassword = await post('/login', { name: 'an', password: 'sai' }).expect(401);
-  const unknownName = await post('/login', { name: 'chi', password: 'sai' }).expect(401);
+  const wrongPassword = await post('/login', { name: 'an', password: 'wrong' }).expect(401);
+  const unknownName = await post('/login', { name: 'chi', password: 'wrong' }).expect(401);
   expect(unknownName.body).toEqual(wrongPassword.body);
 });
 

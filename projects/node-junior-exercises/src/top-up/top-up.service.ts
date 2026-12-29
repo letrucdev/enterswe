@@ -19,7 +19,7 @@ export class TopUpService {
     return this.dataSource.transaction(async (manager) => {
       const cards = await manager.query<unknown[]>('SELECT 1 FROM gift_card WHERE code = $1', [cardCode]);
       if (cards.length === 0) {
-        throw new NotFoundException('Không tìm thấy thẻ');
+        throw new NotFoundException('Card not found');
       }
       // A second request with this key waits here until the first one commits, then inserts nothing.
       const inserted = await manager.query<unknown[]>(
@@ -51,7 +51,7 @@ async function replay(manager: EntityManager, key: string, request: TopUp): Prom
     [key],
   );
   if (first?.cardCode !== request.cardCode || first.amount !== request.amount) {
-    throw new UnprocessableEntityException('Idempotency-Key đã dùng cho một yêu cầu khác');
+    throw new UnprocessableEntityException('This Idempotency-Key was used for another request');
   }
   return first;
 }

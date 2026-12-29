@@ -27,10 +27,10 @@ test('each part runs in its place', async () => {
   expect(lines()).toEqual([
     '1. middleware',
     '2. guard',
-    '3. interceptor, trước',
+    '3. interceptor, before',
     '4. pipe',
     '5. handler',
-    '6. interceptor, sau',
+    '6. interceptor, after',
   ]);
 });
 
@@ -45,7 +45,7 @@ test('a guard that says no stops everything after it', async () => {
 
 test('a pipe refuses bad input before the handler', async () => {
   const { body } = await order('0').expect(400);
-  expect(body).toMatchObject({ message: 'cups phải là số nguyên từ 1' });
+  expect(body).toMatchObject({ message: 'cups must be a whole number, 1 or more' });
   expect(lines()).not.toContain('5. handler');
 });
 
@@ -55,7 +55,7 @@ test('a filter turns an error into a response, and the second half of the interc
 });
 
 test('the schema of the parameter is checked by the built-in pipe', async () => {
-  await http().post('/drinks').send({ name: 'Trà đào', price: 40000 }).expect(201, { name: 'Trà đào', price: 40000 });
+  await http().post('/drinks').send({ name: 'Peach tea', price: 40000 }).expect(201, { name: 'Peach tea', price: 40000 });
   const { body } = await http().post('/drinks').send({ name: '', price: -1 }).expect(400);
   console.info(JSON.stringify(body));
 });

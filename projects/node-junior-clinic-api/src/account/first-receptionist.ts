@@ -19,7 +19,7 @@ export class FirstReceptionist implements OnApplicationBootstrap {
     if (!email || !password || (await this.accounts.emailExists(email))) {
       return;
     }
-    await this.accounts.createStaff({ email, password, fullName: 'Lễ tân', role: 'RECEPTIONIST' });
+    await this.accounts.createStaff({ email, password, fullName: 'Receptionist', role: 'RECEPTIONIST' });
     this.logger.log('Created the first receptionist account');
   }
 }

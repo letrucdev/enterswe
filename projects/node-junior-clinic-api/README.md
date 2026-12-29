@@ -1,14 +1,14 @@
 # Clinic API (NestJS)
 
-Dự án thực hành level Junior của mảng Node.js: REST API đặt lịch khám, có đăng nhập, phân quyền và nhắc lịch. Cùng đặc tả với dự án Spring Boot `junior-clinic-api`.
+Practice project of the Junior level of the Node.js track: a REST API to book appointments, with login, authorization and reminders. Same specification as the Spring Boot project `junior-clinic-api`.
 
-## Yêu cầu
+## Requirements
 
-Node.js 26 trở lên, Docker.
+Node.js 26 or newer, Docker.
 
-## Chạy
+## Run
 
-Ứng dụng cần một khóa ký token và không có khóa mặc định.
+The application needs a key to sign tokens and has no default key.
 
 ```bash
 docker compose up -d --wait
@@ -17,36 +17,36 @@ cp .env.example .env
 npm start
 ```
 
-Trước khi chạy `npm start`, mở `.env` và điền:
+Before you run `npm start`, open `.env` and fill in:
 
-- `CLINIC_JWT_SECRET`: tạo bằng `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`
-- `CLINIC_FIRST_RECEPTIONIST_EMAIL` và `CLINIC_FIRST_RECEPTIONIST_PASSWORD`: tạo tài khoản lễ tân đầu tiên, chỉ cần cho lần chạy đầu
+- `CLINIC_JWT_SECRET`: create it with `node -e "console.log(crypto.randomBytes(32).toString('base64'))"`
+- `CLINIC_FIRST_RECEPTIONIST_EMAIL` and `CLINIC_FIRST_RECEPTIONIST_PASSWORD`: create the first receptionist account, needed only on the first run
 
-API chạy tại http://localhost:8080. Ứng dụng tự chạy migration lúc khởi động.
+The API runs at http://localhost:8080. The application runs the migrations itself when it starts.
 
-Khi đang viết code, mở hai terminal: `npm run build:watch` và `npm run dev`.
+While you write code, open two terminals: `npm run build:watch` and `npm run dev`.
 
-## Kiểm thử
+## Tests
 
 ```bash
-npm test                    # unit test, không cần database
-npm run test:integration    # Testcontainers tự tạo PostgreSQL trong Docker
-npm run verify              # lint, kiểm tra kiểu, mọi test và build
+npm test                    # unit tests, no database needed
+npm run test:integration    # Testcontainers creates PostgreSQL in Docker
+npm run verify              # lint, type check, every test and the build
 ```
 
-Muốn dùng PostgreSQL có sẵn thì đặt `TEST_DATABASE_URL`. Test xóa sạch database đó:
+To use a PostgreSQL you already have, set `TEST_DATABASE_URL`. The tests delete everything in that database:
 
 ```bash
 TEST_DATABASE_URL=postgres://clinic:clinic@localhost:5434/clinic_test npm run test:integration
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:TEST_DATABASE_URL = "postgres://clinic:clinic@localhost:5434/clinic_test"`.
+A variable set in front of a command, as above, works in Git Bash, macOS and Linux. In PowerShell, set each variable first and then run the command, for example `$env:TEST_DATABASE_URL = "postgres://clinic:clinic@localhost:5434/clinic_test"`.
 
-Sửa `tsconfig.json` mà test vẫn báo lỗi cũ thì chạy `npx vitest --clearCache`.
+If you change `tsconfig.json` and the tests still report the old error, run `npx vitest --clearCache`.
 
-## Tài liệu đặc tả
+## Specification documents
 
-- `specs/001-appointments/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu
-- `specs/001-appointments/plan.md`: công nghệ và quyết định thiết kế
-- `specs/001-appointments/tasks.md`: danh sách việc theo thứ tự
-- `specs/001-appointments/openapi.yaml`: hợp đồng API
+- `specs/001-appointments/spec.md`: requirements, business rules, acceptance criteria
+- `specs/001-appointments/plan.md`: technology and design decisions
+- `specs/001-appointments/tasks.md`: the work in order
+- `specs/001-appointments/openapi.yaml`: API contract

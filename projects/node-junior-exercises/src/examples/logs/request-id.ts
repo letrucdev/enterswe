@@ -6,9 +6,9 @@ const requestId = new AsyncLocalStorage<string>();
 const log = (message: string) => console.log(requestId.getStore(), message);
 
 async function makeDrink(ms: number) {
-  log('bắt đầu pha');
+  log('drink started');
   await sleep(ms);
-  log('pha xong');
+  log('drink ready');
 }
 
 await Promise.all([

@@ -46,7 +46,7 @@ test('sends the time at the clinic', async () => {
   expect(received).toEqual([
     {
       key: 'appointment-7-1803952800',
-      body: { to: 'patient@example.com', text: 'Bạn có lịch khám lúc 09:00 ngày 02/03/2027' },
+      body: { to: 'patient@example.com', text: 'You have an appointment at 09:00 on 02/03/2027' },
     },
   ]);
 });

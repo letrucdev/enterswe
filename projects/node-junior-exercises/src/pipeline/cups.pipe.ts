@@ -7,7 +7,7 @@ export class CupsPipe implements PipeTransform<unknown, number> {
     console.log('4. pipe');
     const cups = Number(value);
     if (!Number.isInteger(cups) || cups < 1) {
-      throw new BadRequestException('cups phải là số nguyên từ 1');
+      throw new BadRequestException('cups must be a whole number, 1 or more');
     }
     return cups;
   }

@@ -11,7 +11,7 @@ beforeAll(async () => {
   await cafe.dataSource.query(
     'CREATE TABLE order_slip (id INTEGER PRIMARY KEY, taken_by VARCHAR(50) NOT NULL, drink VARCHAR(80) NOT NULL)',
   );
-  await cafe.dataSource.query(`INSERT INTO order_slip VALUES (7, 'an', 'Bạc xỉu'), (8, 'chi', 'Trà đào')`);
+  await cafe.dataSource.query(`INSERT INTO order_slip VALUES (7, 'an', 'White coffee'), (8, 'chi', 'Peach tea')`);
 });
 
 afterAll(() => cafe.app.close());
@@ -37,7 +37,7 @@ test('the slip of someone else looks like a missing one', async () => {
   const other = await get('an', '/slips/8');
   const missing = await get('an', '/slips/99');
   console.log(own.body, other.status, other.body);
-  expect(own.body).toEqual({ id: 7, takenBy: 'an', drink: 'Bạc xỉu' });
+  expect(own.body).toEqual({ id: 7, takenBy: 'an', drink: 'White coffee' });
   expect(other.status).toBe(404);
   expect(other.body).toEqual(missing.body);
 });

@@ -16,8 +16,8 @@ export class Accounts implements OnModuleInit {
   constructor(private readonly passwords: PasswordHasher) {}
 
   async onModuleInit(): Promise<void> {
-    await this.add({ name: 'an', role: 'BARISTA' }, 'ca-phe-sua');
-    await this.add({ name: 'binh', role: 'MANAGER' }, 'tra-dao');
+    await this.add({ name: 'an', role: 'BARISTA' }, 'milk-coffee');
+    await this.add({ name: 'binh', role: 'MANAGER' }, 'peach-tea');
   }
 
   // #region verify

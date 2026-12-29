@@ -2,8 +2,8 @@ import { z } from 'zod';
 import { dayParam, IdParam, instantField } from '../common/fields.ts';
 
 export const SlotRequest = z.object({
-  startsAt: instantField('Giờ bắt đầu là bắt buộc, dạng ISO 8601 có múi giờ'),
-  endsAt: instantField('Giờ kết thúc là bắt buộc, dạng ISO 8601 có múi giờ'),
+  startsAt: instantField('Start time is required, in ISO 8601 form with a time zone'),
+  endsAt: instantField('End time is required, in ISO 8601 form with a time zone'),
 });
 
 export type SlotRequest = z.infer<typeof SlotRequest>;

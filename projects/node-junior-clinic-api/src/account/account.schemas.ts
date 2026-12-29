@@ -3,16 +3,17 @@ import { textField } from '../common/fields.ts';
 import { Account } from './account.entity.ts';
 
 const PASSWORD_MIN_CHARACTERS = 8;
-/** BR-02. A Vietnamese letter takes up to three bytes, so characters cannot be counted. */
+/** BR-02. A letter with accents can take three bytes, so characters cannot be counted. */
 const PASSWORD_MAX_BYTES = 72;
 
 /** BR-01: stored in lower case, so the unique constraint ignores the case. */
 export const emailField = z
-  .string('Email là bắt buộc')
-  .max(Account.EMAIL_MAX, 'Email quá dài')
-  .pipe(z.email('Email không đúng định dạng').toLowerCase());
+  .string('Email is required')
+  .max(Account.EMAIL_MAX, 'Email is too long')
+  .pipe(z.email('Email is not valid').toLowerCase());
 
-const PASSWORD_RULE = `Mật khẩu cần ít nhất ${PASSWORD_MIN_CHARACTERS} ký tự và tối đa ${PASSWORD_MAX_BYTES} byte`;
+const PASSWORD_RULE =
+  `Password needs at least ${PASSWORD_MIN_CHARACTERS} characters and at most ${PASSWORD_MAX_BYTES} bytes`;
 
 export const passwordField = z
   .string(PASSWORD_RULE)
@@ -23,13 +24,13 @@ export const passwordField = z
 export const RegisterRequest = z.object({
   email: emailField,
   password: passwordField,
-  fullName: textField('Họ tên là bắt buộc', Account.FULL_NAME_MAX, 'Họ tên quá dài'),
+  fullName: textField('Full name is required', Account.FULL_NAME_MAX, 'Full name is too long'),
 });
 
 export type RegisterRequest = z.infer<typeof RegisterRequest>;
 
 export const StaffRequest = RegisterRequest.extend({
-  role: z.enum(['DOCTOR', 'RECEPTIONIST'], 'Vai trò là DOCTOR hoặc RECEPTIONIST'),
+  role: z.enum(['DOCTOR', 'RECEPTIONIST'], 'Role must be DOCTOR or RECEPTIONIST'),
 });
 
 export type StaffRequest = z.infer<typeof StaffRequest>;

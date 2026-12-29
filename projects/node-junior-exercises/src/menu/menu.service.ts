@@ -12,10 +12,10 @@ export class MenuService {
     const { affected } = await this.items.update({ id, version: seenVersion }, { price });
     const item = await this.items.findOneBy({ id });
     if (!item) {
-      throw new NotFoundException('Không tìm thấy món');
+      throw new NotFoundException('Drink not found');
     }
     if (affected !== 1) {
-      throw new ConflictException(`Giá đã được người khác đổi thành ${item.price}`);
+      throw new ConflictException(`Someone else has already changed the price to ${item.price}`);
     }
     return item;
   }

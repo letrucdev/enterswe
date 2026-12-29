@@ -19,7 +19,7 @@ export class AuthController {
   @HttpCode(200)
   async login(@Body({ schema: Login }) { name, password }: z.infer<typeof Login>) {
     if (!(await this.accounts.verify(name, password))) {
-      throw new UnauthorizedException('Sai tên hoặc mật khẩu');
+      throw new UnauthorizedException('Wrong name or password');
     }
     return this.tokens.issue(name);
   }
