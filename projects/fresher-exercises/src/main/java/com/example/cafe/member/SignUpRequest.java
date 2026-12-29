@@ -13,7 +13,7 @@ public record SignUpRequest(
         String fullName,
 
         @NotNull(message = "Phone number is required")
-        @Pattern(regexp = "0\\d{9}", message = "Phone number has 10 digits and starts with 0")
+        @Pattern(regexp = "0\\d{9}", message = "Phone number must have 10 digits and start with 0")
         String phone,
 
         @Past(message = "Birthday must be in the past")

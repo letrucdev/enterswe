@@ -3,7 +3,7 @@ function cupPrice(base, extra) {
 }
 
 function announce(drink) {
-  console.log(`Order up: ${drink}`);
+  console.log(`Order ready: ${drink}`);
 }
 
 console.log(cupPrice(29000, 6000));

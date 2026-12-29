@@ -4,7 +4,7 @@ import { outputOf } from '../helpers/output-of.js';
 
 describe('lesson 2: functions and closures', () => {
   it('returns a value or undefined', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/declaration.js'))).toEqual(['35000', 'Order up: Peach tea', 'undefined']);
+    expect(await outputOf(() => import('../../src/examples/02-functions/declaration.js'))).toEqual(['35000', 'Order ready: Peach tea', 'undefined']);
   });
 
   it('writes arrow functions', async () => {
