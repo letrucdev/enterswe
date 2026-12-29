@@ -20,7 +20,7 @@ const config: NextConfig = {
     // Links from the time when the site only had Spring Boot.
     { source: '/docs/:level(fresher|junior|middle|senior)/:path*', destination: '/docs/spring-boot/:level/:path*', permanent: true },
     { source: '/docs/setup', destination: '/docs/spring-boot/setup', permanent: true },
-    // One URL for each page. Never permanent: browsers would keep it after the default language changes.
+    // One URL for each page. Not permanent, so the default language can still change.
     { source: `/${defaultLanguage}/:path*`, destination: '/:path*', permanent: false },
   ],
   // Every page lives under `[lang]`, and the default language does not show it.
