@@ -9,7 +9,7 @@ Node.js 26 trở lên, Docker.
 ## Chạy
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npm ci
 cp .env.example .env
 npm start

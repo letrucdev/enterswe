@@ -7,6 +7,8 @@ const READ_MORE = 'Đọc kỹ hơn: ';
 const WARM_UP = '<Exercise title="Khởi động';
 const WARM_UP_LEVELS = /\/(fresher|junior|java|javascript)\//;
 const MAX_WORDS = 1200;
+/** Lessons that also teach something the reader has not met anywhere else, here SQL itself. */
+const LONGER_LESSONS = { 'nodejs/fresher/sql.mdx': 1500 };
 const MAX_INLINE_LINES = 3;
 const MAX_FIRST_EXAMPLE_LINES = 15;
 const TESTED_LANGUAGES = new Set(['java', 'ts', 'js', 'sql']);
@@ -62,7 +64,8 @@ function checkLesson(path, text) {
     }
   }
   const words = countWords(body);
-  if (words > MAX_WORDS) problems.push(`${words} words, at most ${MAX_WORDS}`);
+  const limit = Object.entries(LONGER_LESSONS).find(([lesson]) => path.replaceAll('\\', '/').endsWith(lesson))?.[1] ?? MAX_WORDS;
+  if (words > limit) problems.push(`${words} words, at most ${limit}`);
   return problems;
 }
 

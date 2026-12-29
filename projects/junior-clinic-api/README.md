@@ -11,7 +11,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 Ứng dụng cần một khóa ký token và không có khóa mặc định. Tạo khóa rồi đặt vào biến môi trường.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 export CLINIC_JWT_SECRET=$(openssl rand -base64 32)
 export CLINIC_FIRSTRECEPTIONIST_EMAIL=letan@example.com
 export CLINIC_FIRSTRECEPTIONIST_PASSWORD=doi-mat-khau-nay

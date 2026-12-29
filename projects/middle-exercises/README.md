@@ -18,7 +18,7 @@ Code của level Middle. Package `examples` là code được giải thích tron
 | Virtual thread | `examples/threads`, `examples/dashboard` | `pricecheck` |
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn spring-boot:run
 mvn test      # không cần database
 mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL, Kafka và Redis

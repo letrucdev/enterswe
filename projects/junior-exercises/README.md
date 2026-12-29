@@ -17,7 +17,7 @@ Code của level Junior. Package `examples` là code được giải thích tron
 | Docker và CI | `docker-demo`, `Dockerfile` | `.github/workflows/ci.yml` |
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn spring-boot:run
 mvn test      # không cần database
 mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL trong Docker

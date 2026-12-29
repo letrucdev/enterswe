@@ -15,10 +15,10 @@ Code của level Fresher. Package `examples` là code được giải thích tro
 | `loyalty`, `examples/cupprice`, `examples/table` | Testing |
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn spring-boot:run
 mvn test      # không cần database
-mvn verify    # thêm integration test, cần docker compose up -d
+mvn verify    # thêm integration test, cần docker compose up -d --wait
 ```
 
 Database chạy ở cổng 5433 để không trùng với dự án `fresher-library-api`.

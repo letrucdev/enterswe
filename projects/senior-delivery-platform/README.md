@@ -24,7 +24,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 Các service cần một nhà cung cấp danh tính. Chạy dự án `middle-idp` ở một cửa sổ khác, rồi:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn package -DskipTests
 ```
 

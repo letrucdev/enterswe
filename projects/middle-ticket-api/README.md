@@ -11,7 +11,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 Ứng dụng cần một nhà cung cấp danh tính. Chạy dự án `middle-idp` ở một cửa sổ khác, rồi:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 export PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)
 mvn spring-boot:run
 ```
@@ -19,7 +19,7 @@ mvn spring-boot:run
 Trên PowerShell:
 
 ```powershell
-docker compose up -d
+docker compose up -d --wait
 $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:PAYMENT_WEBHOOK_SECRET = [Convert]::ToBase64String($bytes)

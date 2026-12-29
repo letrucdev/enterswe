@@ -9,7 +9,7 @@ Node.js 24.12 trở lên (khuyên dùng 26 LTS), Docker.
 ## Chạy
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npm ci
 npm run build
 npm start
@@ -23,7 +23,7 @@ Khi đang viết code, mở hai terminal: `npm run build:watch` và `npm run dev
 
 ```bash
 npm test                    # unit test và web test, không cần database
-npm run test:integration    # cần docker compose up -d
+npm run test:integration    # cần docker compose up -d --wait
 npm run verify              # lint, kiểm tra kiểu, mọi test và build
 ```
 

@@ -11,7 +11,7 @@ Node.js 26 trở lên, Docker.
 Ứng dụng cần một khóa ký token và không có khóa mặc định.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npm ci
 cp .env.example .env
 npm start
