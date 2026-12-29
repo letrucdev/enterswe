@@ -1,10 +1,10 @@
 # Clinic API (NestJS)
 
-Practice project of the Junior level of the Node.js track: a REST API to book appointments, with login, authorization and reminders. Same specification as the Spring Boot project `junior-clinic-api`.
+Practice project of the Junior level of the Node.js track: a REST API to book clinic appointments, with login, authorization and reminders. Same specification as the Spring Boot project `junior-clinic-api`.
 
 ## Requirements
 
-Node.js 26 or newer, Docker.
+Node.js 26 or later, Docker.
 
 ## Run
 

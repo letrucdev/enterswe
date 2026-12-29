@@ -4,7 +4,7 @@
 |---|---|---|
 | Base | Java 21, Spring Boot 4.2.1, PostgreSQL 17, Flyway | Same as the Fresher project |
 | Login | Spring Security, OAuth2 Resource Server | A library checks the JWT, we do not write that ourselves |
-| Calling the messaging service | `RestClient`, `@Retryable` | Built into Spring Framework 7 |
+| Calling the message service | `RestClient`, `@Retryable` | Built into Spring Framework 7 |
 | Testing | Testcontainers | The tests create their own database, nothing to install first |
 | Monitoring | Actuator, logs in ECS format | Built into Spring Boot |
 
@@ -24,13 +24,13 @@
 
 **D-07. `@Version` on appointments.** When a patient cancels just as the doctor records the result, one of the two gets 409 `DATA_CONFLICT`, and nobody overwrites the other.
 
-**D-08. Reminders claim the work first and send after.** One `UPDATE` marks `reminded_at` and commits, then the messaging service is called. If the application dies between the two steps, one reminder is lost, and in return nobody is reminded twice. When sending fails, the mark is removed so that the next run sends again.
+**D-08. Reminders claim the work first and send after.** One `UPDATE` marks `reminded_at` and commits, then the message service is called. If the application dies between the two steps, one reminder is lost, and in return nobody is reminded twice. When sending fails, the mark is removed so that the next run sends again.
 
 **D-09. There is no `/api/v2`, so there is no versioning mechanism.** Paths start with `/api/v1` to leave room.
 
-## Open points
+## Open questions
 
 - Failed logins are not limited. This is needed before opening to the internet, and is often done at the gateway.
 - Expired `login_session` rows are not cleaned up.
 - The 401 and 403 answers of Spring Security have no body, only the `WWW-Authenticate` header.
-- When the messaging service has accepted a message but the answer is lost, the application sends again with the same `Idempotency-Key`. Only a service that supports this header avoids a duplicate.
+- When the message service has accepted a message but the answer is lost, the application sends again with the same `Idempotency-Key`. Only a service that supports this header avoids a duplicate.

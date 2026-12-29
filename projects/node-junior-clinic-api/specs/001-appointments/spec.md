@@ -54,7 +54,7 @@ When booking, the system checks in this order: the time slot exists, BR-07, BR-0
 
 - **Actor:** Everyone
 - **Main flow:** A patient registers with email, password and full name. At login the system returns an access token that lives 15 minutes and a refresh token that lives 7 days.
-- **Alternative flows:** Exchange the refresh token for a new pair of tokens by BR-13. At logout the session is ended.
+- **Alternative flows:** Exchange the refresh token for a new pair of tokens, following BR-13. At logout the session is ended.
 - **Error flow:** A wrong email and a wrong password give the same error `BAD_CREDENTIALS`.
 
 ### UC-02 Create a staff account
@@ -67,7 +67,7 @@ When booking, the system checks in this order: the time slot exists, BR-07, BR-0
 
 - **Actor:** Doctor
 - **Main flow:** The doctor sends a start and an end time. The system checks BR-04 and BR-05.
-- **Alternative flows:** Delete an own time slot by BR-14.
+- **Alternative flows:** Delete one of their own time slots, following BR-14.
 
 ### UC-04 Book an appointment
 
@@ -88,7 +88,7 @@ When booking, the system checks in this order: the time slot exists, BR-07, BR-0
 ### UC-07 Record a result
 
 - **Actor:** Doctor
-- **Main flow:** The doctor records the result of an own appointment. The appointment becomes `COMPLETED`.
+- **Main flow:** The doctor records the result of one of their own appointments. The appointment becomes `COMPLETED`.
 
 ### UC-08 View appointments
 

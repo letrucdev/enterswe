@@ -30,7 +30,7 @@ Work in order. Each task ends with a test run and a commit.
 - [ ] **T-14** `ReminderGateway` with a stub server: timeout, retry, no retry on 4xx. (UC-09)
 - [ ] **T-15** `ReminderJob` and `ReminderClaims`. (BR-12, AC-08, AC-09, AC-11)
 
-### Phase 6: Ship it
+### Phase 6: Release
 
 - [ ] **T-16** Actuator, structured logs, request id.
 - [ ] **T-17** `Dockerfile` and CI pipeline.

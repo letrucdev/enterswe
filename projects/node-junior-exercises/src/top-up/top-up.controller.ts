@@ -18,7 +18,7 @@ export class TopUpController {
   ): Promise<Receipt> {
     const { data: key } = IdempotencyKey.safeParse(header);
     if (!key) {
-      throw new BadRequestException('The Idempotency-Key header must be a UUID');
+      throw new BadRequestException('The Idempotency-Key header is required and must be a UUID');
     }
     return this.topUps.topUp(key, { cardCode, amount });
   }

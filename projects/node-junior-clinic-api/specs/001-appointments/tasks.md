@@ -21,7 +21,7 @@ Work in order. Each task ends with a test run and a commit.
 ### Phase 4: Appointments
 
 - [ ] **T-10** Tests of `Appointment`, then `Appointment`. (BR-08 to BR-10)
-- [ ] **T-11** Booking, with the test of two people booking at once. (UC-04, AC-03)
+- [ ] **T-11** Booking, with the test of two people booking at the same time. (UC-04, AC-03)
 - [ ] **T-12** `visibleAppointments`, list and detail views. (UC-08, BR-11, AC-04)
 - [ ] **T-13** Cancel, move, record the result. (UC-05 to UC-07, AC-05)
 
