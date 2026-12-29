@@ -30,18 +30,18 @@ public class TopUpController {
     @ExceptionHandler(KeyReusedException.class)
     ProblemDetail handleReusedKey() {
         return ProblemDetail.forStatusAndDetail(
-                HttpStatus.UNPROCESSABLE_CONTENT, "Khóa này đã dùng cho một yêu cầu khác");
+                HttpStatus.UNPROCESSABLE_CONTENT, "This key was already used for another request");
     }
 
     /** The only constraint a valid request can break is the foreign key to the card. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleUnknownCard() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Không tìm thấy thẻ");
+        return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Card not found");
     }
 
     public record TopUpRequest(
-            @NotBlank(message = "Mã thẻ là bắt buộc") String cardCode,
-            @Positive(message = "Số tiền phải lớn hơn 0") long amount) {
+            @NotBlank(message = "Card code is required") String cardCode,
+            @Positive(message = "Amount must be greater than 0") long amount) {
     }
 
     public record TopUpReceipt(String cardCode, long amount, long balanceAfter) {

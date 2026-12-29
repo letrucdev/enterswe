@@ -9,7 +9,7 @@ export class OpeningBell {
   @Cron('* * * * * *', { timeZone: 'Asia/Ho_Chi_Minh' })
   ring(): void {
     this.rings++;
-    console.log(`Reng, lần ${this.rings}`);
+    console.log(`Ring number ${this.rings}`);
   }
 }
 

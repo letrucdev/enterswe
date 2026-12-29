@@ -46,7 +46,7 @@ record Client(HttpClient http, Supplier<String> baseUrl) {
 
     Answer place(String token, String zone) throws Exception {
         return post("/api/v1/deliveries", token, """
-                {"zone": "%s", "pickupAddress": "1 Hàng Bài", "dropoffAddress": "2 Tràng Tiền"}
+                {"zone": "%s", "pickupAddress": "1 Hang Bai", "dropoffAddress": "2 Trang Tien"}
                 """.formatted(zone));
     }
 

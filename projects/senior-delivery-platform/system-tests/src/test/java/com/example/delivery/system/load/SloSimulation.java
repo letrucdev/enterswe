@@ -39,7 +39,7 @@ public class SloSimulation extends Simulation {
                     .header("Authorization", "Bearer #{token}")
                     .header("Idempotency-Key", "#{key}")
                     .body(StringBody("""
-                            {"zone": "HOAN_KIEM", "pickupAddress": "1 Hàng Bài", "dropoffAddress": "2 Tràng Tiền"}
+                            {"zone": "HOAN_KIEM", "pickupAddress": "1 Hang Bai", "dropoffAddress": "2 Trang Tien"}
                             """))
                     .asJson()
                     .check(status().is(201), jsonPath("$.code").saveAs("code")))

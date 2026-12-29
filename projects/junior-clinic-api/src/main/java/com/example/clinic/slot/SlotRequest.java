@@ -4,6 +4,6 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 
 public record SlotRequest(
-        @NotNull(message = "Giờ bắt đầu là bắt buộc") Instant startsAt,
-        @NotNull(message = "Giờ kết thúc là bắt buộc") Instant endsAt) {
+        @NotNull(message = "Start time is required") Instant startsAt,
+        @NotNull(message = "End time is required") Instant endsAt) {
 }

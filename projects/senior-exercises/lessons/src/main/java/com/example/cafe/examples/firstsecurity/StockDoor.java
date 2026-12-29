@@ -20,7 +20,7 @@ public class StockDoor {
     // #region main
     public static void main(String[] args) {
         System.out.println(answer(new Token("report-service", "stock-service", Set.of("stock.read"))));
-        System.out.println(answer(new Token("khách An", "stock-service", Set.of())));
+        System.out.println(answer(new Token("customer An", "stock-service", Set.of())));
         System.out.println(answer(new Token("report-service", "mail-service", Set.of("stock.read"))));
     }
     // #endregion main

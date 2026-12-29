@@ -31,10 +31,10 @@ class ModularTest {
     @Test
     void oneOrderReachesTheKitchenAndTheStampCard() {
         try (var context = new AnnotationConfigApplicationContext("com.example.cafe.examples.modular")) {
-            long total = context.getBean(OrderDesk.class).place("an", "Bạc xỉu", 2);
+            long total = context.getBean(OrderDesk.class).place("an", "White coffee", 2);
 
             assertThat(total).isEqualTo(70_000);
-            assertThat(context.getBean(BrewQueue.class).waiting()).containsExactly("2 x Bạc xỉu");
+            assertThat(context.getBean(BrewQueue.class).waiting()).containsExactly("2 x White coffee");
             assertThat(context.getBean(StampCard.class).stampsOf("an")).isEqualTo(2);
         }
     }

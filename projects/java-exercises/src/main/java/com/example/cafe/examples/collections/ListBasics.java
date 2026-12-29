@@ -9,7 +9,7 @@ public class ListBasics {
     public static void main(String[] args) {
         List<String> orders = new ArrayList<>();
         orders.add("latte");
-        orders.add("trà");
+        orders.add("tea");
         orders.add("latte");
         System.out.println(orders);
         System.out.println(orders.get(1) + ", " + orders.size());

@@ -45,9 +45,9 @@ class SupplyIT {
         ingredients.deleteAllInBatch();
         suppliers.deleteAllInBatch();
         for (int i = 1; i <= SUPPLIERS; i++) {
-            Supplier supplier = suppliers.save(new Supplier("Nhà cung cấp " + i));
-            milkId = ingredients.save(new Ingredient(supplier, "Sữa", 10)).getId();
-            sugarId = ingredients.save(new Ingredient(supplier, "Đường", 10)).getId();
+            Supplier supplier = suppliers.save(new Supplier("Supplier " + i));
+            milkId = ingredients.save(new Ingredient(supplier, "Milk", 10)).getId();
+            sugarId = ingredients.save(new Ingredient(supplier, "Sugar", 10)).getId();
         }
     }
 
@@ -73,11 +73,11 @@ class SupplyIT {
 
     @Test
     void derivedQueryFindsLowStock() {
-        ingredients.save(new Ingredient(suppliers.findAll().getFirst(), "Trà", 2));
+        ingredients.save(new Ingredient(suppliers.findAll().getFirst(), "Tea", 2));
 
         assertThat(ingredients.findByStockLessThanOrderByName(5))
                 .extracting(Ingredient::getName)
-                .containsExactly("Trà");
+                .containsExactly("Tea");
     }
 
     // #region rollback

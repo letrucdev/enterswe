@@ -19,7 +19,7 @@ class CafeTableTest {
     void overlappingReservationsAreRefused(String from, String to) {
         table.reserve("An", 2, window("09:00", "10:00"));
 
-        assertThatIllegalStateException().isThrownBy(() -> table.reserve("Bình", 2, window(from, to)));
+        assertThatIllegalStateException().isThrownBy(() -> table.reserve("Binh", 2, window(from, to)));
     }
 
     @ParameterizedTest
@@ -27,7 +27,7 @@ class CafeTableTest {
     void neighboursAreFine(String from, String to) {
         table.reserve("An", 2, window("09:00", "10:00"));
 
-        assertThatCode(() -> table.reserve("Bình", 2, window(from, to))).doesNotThrowAnyException();
+        assertThatCode(() -> table.reserve("Binh", 2, window(from, to))).doesNotThrowAnyException();
     }
     // #endregion overlap
 

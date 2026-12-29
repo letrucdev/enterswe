@@ -1,7 +1,7 @@
 import express from 'express';
 
 export const app = express();
-const drinks = [{ id: 1, name: 'Đen đá' }];
+const drinks = [{ id: 1, name: 'Iced black coffee' }];
 
 // #region routes
 // Before /:id, which would also match the word "count".

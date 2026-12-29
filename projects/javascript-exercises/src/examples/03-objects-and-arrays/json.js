@@ -1,5 +1,5 @@
 const order = {
-  drink: 'Trà đào',
+  drink: 'Peach tea',
   note: undefined,
   paidAt: new Date('2026-12-29T08:00:00Z'),
   tags: new Set(['vip']),

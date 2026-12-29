@@ -20,7 +20,8 @@ public @interface PasswordRule {
     /** BCrypt reads no further. A Vietnamese letter takes up to three bytes, so characters cannot be counted. */
     int MAX_BYTES = 72;
 
-    String message() default "Mật khẩu cần ít nhất " + MIN_CHARACTERS + " ký tự và tối đa " + MAX_BYTES + " byte";
+    String message() default
+            "Password needs at least " + MIN_CHARACTERS + " characters and at most " + MAX_BYTES + " bytes";
 
     Class<?>[] groups() default {};
 

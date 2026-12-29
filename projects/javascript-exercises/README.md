@@ -1,22 +1,22 @@
-# Bài tập JavaScript và TypeScript
+# JavaScript and TypeScript exercises
 
-Ví dụ và lời giải của sáu bài học, cùng bối cảnh một quán cà phê.
+Examples and solutions of the six lessons, all set in a cafe.
 
 ```bash
 npm ci
-npm test            # mọi test
-npm run verify      # lint, kiểm tra kiểu và mọi test
+npm test            # all tests
+npm run verify      # lint, type check and all tests
 ```
 
-Cần Node.js 26 LTS, tối thiểu 24.12. Không cần database hay Docker.
+You need Node.js 26 LTS, at least 24.12. No database or Docker is needed.
 
-| Thư mục | Nội dung |
+| Folder | Content |
 |---|---|
-| `src/examples` | Ví dụ nhỏ trong phần Lý thuyết, mỗi bài một thư mục |
-| `src/cafe` | Code được đọc ở phần Giải thích code |
-| `src/solutions` | Lời giải bài thực hành chính |
-| `test` | Test của ví dụ (`test/examples`) và của bài thực hành (`test/solutions`) |
+| `src/examples` | Small examples of the theory part, one folder per lesson |
+| `src/cafe` | Code that is read in the code walkthrough part |
+| `src/solutions` | Solutions of the main exercises |
+| `test` | Tests of the examples (`test/examples`) and of the exercises (`test/solutions`) |
 
-Ví dụ chạy thẳng được, chẳng hạn `node src/examples/05-async/await.js`. File `.ts` của bài 6 cũng vậy.
+The examples run directly, for example `node src/examples/05-async/await.js`. The `.ts` files of lesson 6 do too.
 
-Làm bài thực hành: xóa phần thân trong file của `src/solutions`, viết lại, rồi chạy test của bài đó, ví dụ `npx vitest run test/solutions/01-types.test.js`. Bài 6 thì xóa toàn bộ nội dung `checkout.ts`, vì bạn tự viết cả các kiểu.
+To do an exercise: delete the body in the file under `src/solutions`, write it again, then run the test of that lesson, for example `npx vitest run test/solutions/01-types.test.js`. For lesson 6, delete the whole content of `checkout.ts`, because you write the types yourself too.

@@ -33,7 +33,7 @@ class DeliveryChangedConsumerTest {
                 .integerType("version", 3)
                 .stringType("code", "c0de")
                 .stringMatcher("status", "PLACED|ASSIGNED|PICKED_UP|DELIVERED|CANCELLING|CANCELLED", "PICKED_UP")
-                .stringType("courierName", "Tài xế A")
+                .stringType("courierName", "Driver A")
                 .stringMatcher("placedAt", UTC, TIME)
                 .stringMatcher("assignedAt", UTC, TIME)
                 .stringMatcher("pickedUpAt", UTC, TIME)

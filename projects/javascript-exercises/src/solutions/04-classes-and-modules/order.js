@@ -3,7 +3,7 @@ export class Order {
 
   add(name, price, quantity = 1) {
     if (!Number.isInteger(quantity) || quantity < 1) {
-      throw new Error('Số lượng phải là số nguyên dương');
+      throw new Error('Quantity must be a positive whole number');
     }
     this.#items.push({ name, price, quantity });
   }

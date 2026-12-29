@@ -15,15 +15,15 @@ afterEach(() => {
 
 test('takes the next order while the timer is waiting', async () => {
   expect(await run(() => import('../../src/async/basics/order.ts'), 150)).toEqual([
-    'nhận đơn của bàn 1',
-    'nhận đơn của bàn 2',
-    'cà phê bàn 1 đã pha xong',
+    'took the order of table 1',
+    'took the order of table 2',
+    'coffee for table 1 is ready',
   ]);
 });
 
 test('runs the current code, then promises, then timers', async () => {
   expect(await run(() => import('../../src/async/basics/turns.ts'), 20)).toEqual([
-    '1. code đang chạy',
+    '1. running code',
     '2. promise',
     '3. timer',
   ]);
@@ -31,32 +31,32 @@ test('runs the current code, then promises, then timers', async () => {
 
 test('serves another table while one waits', async () => {
   expect(await run(() => import('../../src/async/basics/interleave.ts'))).toEqual([
-    'Bàn A: hỏi database',
-    'Bàn B: hỏi database',
-    'Bàn B: trả lời',
-    'Bàn A: trả lời',
+    'Table A: asks the database',
+    'Table B: asks the database',
+    'Table B: answers',
+    'Table A: answers',
   ]);
 });
 
 test('sees the changed value after await', async () => {
   expect(await run(() => import('../../src/async/basics/stale.ts'))).toEqual([
-    'trước await: 25000',
-    'sau await: 30000',
+    'before await: 25000',
+    'after await: 30000',
   ]);
 });
 
 test('reports each result of allSettled', async () => {
   expect(await run(() => import('../../src/async/basics/settled.ts'))).toEqual([
-    'fulfilled có đường',
-    'rejected Error: hết sữa',
+    'fulfilled got sugar',
+    'rejected Error: out of milk',
   ]);
 });
 
 test('two workers never take the same item', async () => {
   expect(await run(() => import('../../src/async/basics/shared-queue.ts'))).toEqual([
-    'An lấy việc 0: sữa',
-    'Bình lấy việc 1: đường',
-    'An lấy việc 2: đá',
+    'An takes job 0: milk',
+    'Binh takes job 1: sugar',
+    'An takes job 2: ice',
   ]);
 });
 

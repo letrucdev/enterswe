@@ -11,6 +11,6 @@ public class SpeakerNotifier implements Notifier {
 
     @Override
     public void send(String message) {
-        log.info("Loa: {}", message);
+        log.info("Speaker: {}", message);
     }
 }

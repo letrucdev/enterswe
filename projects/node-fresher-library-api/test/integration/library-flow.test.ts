@@ -53,7 +53,7 @@ async function createBook(change: Partial<ReturnType<typeof newBook>> = {}): Pro
 }
 
 async function createMember(): Promise<MemberResponse> {
-  const body = { fullName: 'Bạn đọc', email: `reader${++sequence}@example.com` };
+  const body = { fullName: 'Reader', email: `reader${++sequence}@example.com` };
   return (await api.post('/api/members').send(body).expect(201)).body as MemberResponse;
 }
 
@@ -135,7 +135,7 @@ describe('books', () => {
   });
 
   test('UC-02: search matches title or author, ignores case, sorts by title and pages', async () => {
-    await createBook({ title: 'Đắc Nhân Tâm', author: 'Dale Carnegie' });
+    await createBook({ title: 'Les Misérables', author: 'Victor Hugo' });
     await createBook({ title: 'Clean Code', author: 'Robert Martin' });
     await createBook({ title: 'Clean Architecture', author: 'Robert Martin' });
     const titles = async (query: Record<string, unknown>) => {
@@ -143,7 +143,7 @@ describe('books', () => {
       return (response.body as { items: BookResponse[] }).items.map((book) => book.title);
     };
 
-    expect(await titles({ keyword: 'ĐẮC' })).toEqual(['Đắc Nhân Tâm']);
+    expect(await titles({ keyword: 'MISÉRABLES' })).toEqual(['Les Misérables']);
     expect(await titles({ keyword: ' martin ' })).toEqual(['Clean Architecture', 'Clean Code']);
     expect(await titles({})).toHaveLength(3);
     expect(await titles({ keyword: '%' })).toEqual([]);
@@ -178,7 +178,7 @@ describe('members', () => {
     const response = await api.post('/api/members').send({ fullName: '', email: 'lan' });
     expect(response.body).toMatchObject({
       status: 400,
-      errors: { fullName: 'Họ tên là bắt buộc', email: 'Email không đúng định dạng' },
+      errors: { fullName: 'Full name is required', email: 'Email is not valid' },
     });
     await setStatus((await createMember()).id, 'GONE').expect(400);
   });

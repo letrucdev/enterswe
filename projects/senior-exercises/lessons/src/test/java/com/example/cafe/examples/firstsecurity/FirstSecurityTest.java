@@ -14,7 +14,7 @@ class FirstSecurityTest {
     @Test
     void onlyTheRightAudienceAndScopeOpenTheDoor() {
         assertThat(StockDoor.answer(new Token("report-service", "stock-service", Set.of("stock.read")))).isEqualTo(200);
-        assertThat(StockDoor.answer(new Token("khách An", "stock-service", Set.of()))).isEqualTo(403);
+        assertThat(StockDoor.answer(new Token("customer An", "stock-service", Set.of()))).isEqualTo(403);
         assertThat(StockDoor.answer(new Token("report-service", "mail-service", Set.of("stock.read")))).isEqualTo(401);
     }
 

@@ -21,7 +21,7 @@ class CrowdIT extends IntegrationTest {
     // #region crowd
     @Test
     void aCrowdAsksTheDatabaseOnce() throws Exception {
-        publishEvent("Đêm nhạc", "Hà Nội", 10);
+        publishEvent("Music night", "Hanoi", 10);
         clearInvocations(inventory);
         Callable<Integer> reader = () -> get("/api/v1/events/1/availability", null).getResponse().getStatus();
 

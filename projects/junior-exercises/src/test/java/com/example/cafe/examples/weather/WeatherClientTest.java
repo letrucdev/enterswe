@@ -27,19 +27,19 @@ class WeatherClientTest {
 
     @Test
     void suggestsAColdDrinkOnAHotDay() {
-        server.expect(requestToUriTemplate(URL, "Đà Nẵng"))
+        server.expect(requestToUriTemplate(URL, "Da Nang"))
                 .andRespond(withSuccess("{\"temperature\": 34.5}", MediaType.APPLICATION_JSON));
 
-        assertThat(suggestion.forCity("Đà Nẵng")).isEqualTo("Trà đào đá");
+        assertThat(suggestion.forCity("Da Nang")).isEqualTo("Iced peach tea");
     }
 
     @Test
     void stillSuggestsSomethingWhenTheServiceFails() {
-        server.expect(requestToUriTemplate(URL, "Huế")).andRespond(withServerError());
+        server.expect(requestToUriTemplate(URL, "Hue")).andRespond(withServerError());
         server.expect(requestToUriTemplate(URL, "Vinh")).andRespond(withException(new SocketTimeoutException()));
 
-        assertThat(suggestion.forCity("Huế")).isEqualTo("Cà phê sữa");
-        assertThat(suggestion.forCity("Vinh")).isEqualTo("Cà phê sữa");
+        assertThat(suggestion.forCity("Hue")).isEqualTo("Milk coffee");
+        assertThat(suggestion.forCity("Vinh")).isEqualTo("Milk coffee");
     }
 }
 // #endregion test

@@ -15,12 +15,12 @@ test('an empty variable counts as missing', () => {
 });
 
 test('the first receptionist needs both an email and a valid password', () => {
-  const email = { ...minimal, CLINIC_FIRST_RECEPTIONIST_EMAIL: 'LeTan@example.com' };
+  const email = { ...minimal, CLINIC_FIRST_RECEPTIONIST_EMAIL: 'FrontDesk@example.com' };
   expect(failingFields(email)).toEqual(['CLINIC_FIRST_RECEPTIONIST_PASSWORD']);
   expect(failingFields({ ...email, CLINIC_FIRST_RECEPTIONIST_PASSWORD: 'short' })).toEqual([
     'CLINIC_FIRST_RECEPTIONIST_PASSWORD',
   ]);
-  expect(Env.parse({ ...email, CLINIC_FIRST_RECEPTIONIST_PASSWORD: 'mat-khau-du-dai' })).toMatchObject({
-    CLINIC_FIRST_RECEPTIONIST_EMAIL: 'letan@example.com',
+  expect(Env.parse({ ...email, CLINIC_FIRST_RECEPTIONIST_PASSWORD: 'long-enough-password' })).toMatchObject({
+    CLINIC_FIRST_RECEPTIONIST_EMAIL: 'frontdesk@example.com',
   });
 });

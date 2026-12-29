@@ -8,7 +8,7 @@ export class Greeter {
 
   greet(): string {
     const hourInVietnam = (this.clock.now().getUTCHours() + 7) % 24;
-    return hourInVietnam < 12 ? 'Chào buổi sáng' : 'Chào buổi chiều';
+    return hourInVietnam < 12 ? 'Good morning' : 'Good afternoon';
   }
 }
 // #endregion greeter

@@ -62,10 +62,10 @@ class LibraryFlowIT {
     }
 
     @Test
-    void searchIgnoresCaseOfVietnameseLetters() {
-        books.create(new BookRequest("9786041000001", "Đắc Nhân Tâm", "Dale Carnegie", 5));
+    void searchIgnoresCaseOfAccentedLetters() {
+        books.create(new BookRequest("9786041000001", "Les Misérables", "Victor Hugo", 5));
 
-        assertThat(books.search("ĐẮC", 0, 20).items()).hasSize(1);
+        assertThat(books.search("MISÉRABLES", 0, 20).items()).hasSize(1);
     }
 
     @Test
@@ -163,6 +163,6 @@ class LibraryFlowIT {
     }
 
     private Long createMember(String email) {
-        return members.create(new MemberRequest("Bạn đọc", email)).id();
+        return members.create(new MemberRequest("Member", email)).id();
     }
 }

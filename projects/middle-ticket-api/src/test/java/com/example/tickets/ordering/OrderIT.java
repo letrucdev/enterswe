@@ -27,7 +27,7 @@ class OrderIT extends IntegrationTest {
     // #region oversell
     @Test
     void twoHundredBuyersCannotTakeMoreThanFiftyTickets() throws Exception {
-        long type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        long type = publishEvent("Music night", "Hanoi", 50);
         List<Callable<MvcTestResult>> buyers = IntStream.range(0, 200)
                 .<Callable<MvcTestResult>>mapToObj(i -> () -> order("buyer-" + i, type, 1))
                 .toList();
@@ -45,7 +45,7 @@ class OrderIT extends IntegrationTest {
     // #region limit
     @Test
     void parallelOrdersOfOneCustomerRespectTheLimit() {
-        long type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        long type = publishEvent("Music night", "Hanoi", 50);
 
         // The first order is placed but not committed, so the second one cannot see it yet.
         CompletableFuture<MvcTestResult> second = transaction.execute(status -> {
@@ -62,7 +62,7 @@ class OrderIT extends IntegrationTest {
 
     @Test
     void theSameKeyGivesTheSameOrder() throws Exception {
-        long type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        long type = publishEvent("Music night", "Hanoi", 50);
         UUID key = UUID.randomUUID();
         Callable<Long> send = () -> orderId(order("an", key, type, 2));
 
@@ -75,7 +75,7 @@ class OrderIT extends IntegrationTest {
 
     @Test
     void ticketsCannotBeOrderedBeforeTheOpening() {
-        long type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        long type = publishEvent("Music night", "Hanoi", 50);
         clock.set(NOW.minusSeconds(61));
 
         assertCode(order("an", type, 1), "SALES_CLOSED");
@@ -83,7 +83,7 @@ class OrderIT extends IntegrationTest {
 
     @Test
     void someoneElsesOrderLooksMissing() {
-        long id = orderId(order("an", publishEvent("Đêm nhạc", "Hà Nội", 50), 1));
+        long id = orderId(order("an", publishEvent("Music night", "Hanoi", 50), 1));
         String other = issuer.token("binh");
 
         assertThat(get("/api/v1/orders/" + id, other)).hasStatus(404);
@@ -94,7 +94,7 @@ class OrderIT extends IntegrationTest {
 
     @Test
     void cancellingGivesTheSeatsBackOnce() {
-        long type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        long type = publishEvent("Music night", "Hanoi", 50);
         long id = orderId(order("an", type, 4));
         assertCode(order("an", type, 1), "TICKET_LIMIT_REACHED");
         String cancel = "/api/v1/orders/" + id + "/cancel";
@@ -109,7 +109,7 @@ class OrderIT extends IntegrationTest {
     // #region expire
     @Test
     void anOldOrderExpiresOnceEvenWithTwoServers() {
-        long type = publishEvent("Đêm nhạc", "Hà Nội", 50);
+        long type = publishEvent("Music night", "Hanoi", 50);
         long id = orderId(order("an", type, 2));
         clock.advance(Duration.ofMinutes(10).minusMillis(1));
         assertThat(expiry.expireBatch()).isZero();
@@ -131,8 +131,8 @@ class OrderIT extends IntegrationTest {
 
     @Test
     void ordersAreListedNewestFirst() {
-        long first = orderId(order("an", publishEvent("A", "Huế", 5), 1));
-        long second = orderId(order("an", publishEvent("B", "Huế", 5), 1));
+        long first = orderId(order("an", publishEvent("A", "Hue", 5), 1));
+        long second = orderId(order("an", publishEvent("B", "Hue", 5), 1));
 
         var page = get("/api/v1/orders?size=1", issuer.token("an"));
 

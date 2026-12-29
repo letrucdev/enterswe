@@ -1,26 +1,26 @@
-# 1. Báo cáo doanh thu nằm trong ứng dụng, có bảng riêng
+# 1. The revenue report stays in the application, with its own table
 
-Ngày: 2026-10-05. Trạng thái: chấp nhận.
+Date: 2026-10-05. Status: accepted.
 
-## Bối cảnh
+## Context
 
-Chủ quán muốn xem doanh thu theo ngày. Câu query hiện nay quét bảng hóa đơn, mất 4 giây và làm chậm việc bán hàng vào giờ cao điểm. Một đội ba người lo toàn bộ ứng dụng. Số liệu chậm vài giây không sao.
+The owner of the cafe wants to see the revenue of each day. Today's query scans the receipts table, takes 4 seconds and slows down selling at busy hours. One team of three people looks after the whole application. Numbers that are a few seconds late are fine.
 
-## Quyết định
+## Decision
 
-Module `report` nằm trong ứng dụng hiện có. Nó nghe event `SaleClosed` và cộng dồn vào bảng `daily_revenue` của riêng nó. Nó không đọc bảng hóa đơn.
+The `report` module stays in the existing application. It listens to the `SaleClosed` event and adds up into its own `daily_revenue` table. It does not read the receipts table.
 
-## Đã cân nhắc
+## Options considered
 
-- **Tách thành một service.** Thêm một thứ phải deploy và theo dõi cho ba người. Không ai cần deploy báo cáo riêng.
-- **Query trên bản sao chỉ đọc.** Hết làm chậm việc bán hàng, nhưng vẫn mất 4 giây và báo cáo dính vào cấu trúc bảng hóa đơn.
+- **Split it into a service.** One more thing to deploy and to watch, for three people. Nobody needs to deploy the report on its own.
+- **Query a read-only copy.** Selling is no longer slowed down, but the query still takes 4 seconds and the report depends on the structure of the receipts table.
 
-## Hệ quả
+## Consequences
 
-- Báo cáo đọc một dòng cho mỗi ngày.
-- Hóa đơn sửa sau khi đóng phải phát thêm event, nếu không số liệu lệch.
-- Sau này tách ra được, vì module chỉ biết một event. `ArchitectureTest` giữ điều đó.
+- The report reads one row for each day.
+- A receipt that is changed after it was closed must publish another event, or the numbers drift.
+- It can be split out later, because the module knows only one event. `ArchitectureTest` keeps it that way.
 
-## Khi nào xem lại
+## When to look again
 
-Có đội riêng lo báo cáo, hoặc báo cáo cần lịch deploy khác với việc bán hàng.
+There is a team of its own for reports, or reports need a deploy schedule that differs from the one of selling.

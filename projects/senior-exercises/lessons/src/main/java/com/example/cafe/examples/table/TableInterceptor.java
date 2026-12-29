@@ -17,7 +17,7 @@ class TableInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if (request.getHeader("Table") == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu số bàn");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Table number is required");
         }
         return true;
     }

@@ -100,8 +100,8 @@ test('an invalid request names every wrong field', async () => {
 
 test('a wrong password and an unknown email give the same answer', async () => {
   await post('/auth/register', an).expect(201);
-  const wrong = await post('/auth/login', { email: an.email, password: 'sai-mat-khau' }).expect(401);
-  const unknown = await post('/auth/login', { email: 'ai-do@example.com', password: PASSWORD }).expect(401);
+  const wrong = await post('/auth/login', { email: an.email, password: 'wrong-password' }).expect(401);
+  const unknown = await post('/auth/login', { email: 'nobody@example.com', password: PASSWORD }).expect(401);
   expect(wrong.body).toMatchObject({ code: 'BAD_CREDENTIALS' });
   expect(unknown.body).toEqual(wrong.body);
 });

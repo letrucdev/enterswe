@@ -5,11 +5,11 @@ public class StockStatus {
     // #region main
     static String status(int cups) {
         if (cups == 0) {
-            return "hết";
+            return "sold out";
         } else if (cups < 5) {
-            return "sắp hết";
+            return "almost sold out";
         }
-        return "còn";
+        return "available";
     }
 
     public static void main(String[] args) {

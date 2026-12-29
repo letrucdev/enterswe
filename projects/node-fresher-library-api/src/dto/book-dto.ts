@@ -4,14 +4,14 @@ import { requiredText } from './fields.ts';
 import { PageQuery } from './page.ts';
 
 export const BookRequest = z.object({
-  isbn: z.string('ISBN là bắt buộc').regex(/^\d{13}$/, 'ISBN phải gồm đúng 13 chữ số'),
-  title: requiredText('Tên sách', 200),
-  author: requiredText('Tác giả', 120),
+  isbn: z.string('ISBN is required').regex(/^\d{13}$/, 'ISBN must have exactly 13 digits'),
+  title: requiredText('Title', 200),
+  author: requiredText('Author', 120),
   totalCopies: z
-    .number('Số bản là bắt buộc')
-    .int('Số bản phải là số nguyên')
-    .min(1, 'Số bản tối thiểu là 1')
-    .max(1000, 'Số bản tối đa là 1000'),
+    .number('Number of copies is required')
+    .int('Number of copies must be a whole number')
+    .min(1, 'At least 1 copy')
+    .max(1000, 'At most 1000 copies'),
 });
 export type BookRequest = z.infer<typeof BookRequest>;
 

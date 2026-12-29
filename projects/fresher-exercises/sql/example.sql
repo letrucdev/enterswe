@@ -21,7 +21,7 @@ CREATE INDEX ix_shift_employee ON shift (employee_id);
 
 -- #region data
 INSERT INTO employee (full_name, phone) VALUES
-    ('Nhân viên A', '+84910000001'), ('Nhân viên B', '+84910000002'), ('Nhân viên C', '+84910000003');
+    ('Staff A', '+84910000001'), ('Staff B', '+84910000002'), ('Staff C', '+84910000003');
 INSERT INTO shift (employee_id, started_at, ended_at) VALUES
     (1, '2026-01-05 00:00Z', '2026-01-05 08:00Z'),
     (1, '2026-01-06 00:00Z', '2026-01-06 04:00Z'),

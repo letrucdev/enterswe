@@ -1,12 +1,12 @@
 # Library API (Express)
 
-Dự án thực hành level Fresher của mảng Node.js: REST API mượn trả sách, viết theo Spec Driven Development. Cùng đặc tả với dự án Spring Boot `fresher-library-api`.
+Practice project of the Fresher level in the Node.js track: a REST API for lending books, written with Spec Driven Development. It has the same specification as the Spring Boot project `fresher-library-api`.
 
-## Yêu cầu
+## Requirements
 
-Node.js 24.12 trở lên (khuyên dùng 26 LTS), Docker.
+Node.js 24.12 or later (26 LTS is recommended), Docker.
 
-## Chạy
+## Run
 
 ```bash
 docker compose up -d --wait
@@ -15,25 +15,25 @@ npm run build
 npm start
 ```
 
-API chạy tại http://localhost:8080. Ứng dụng tự chạy migration lúc khởi động. Muốn đổi cấu hình thì chép `.env.example` thành `.env`.
+The API runs at http://localhost:8080. The application runs the migrations when it starts. To change the configuration, copy `.env.example` to `.env`.
 
-Khi đang viết code, mở hai terminal: `npm run build:watch` và `npm run dev`.
+While you write code, open two terminals: `npm run build:watch` and `npm run dev`.
 
-## Kiểm thử
+## Tests
 
 ```bash
-npm test                    # unit test và web test, không cần database
-npm run test:integration    # cần docker compose up -d --wait
-npm run verify              # lint, kiểm tra kiểu, mọi test và build
+npm test                    # unit and web tests, no database needed
+npm run test:integration    # needs docker compose up -d --wait
+npm run verify              # lint, type check, every test and build
 ```
 
-Integration test xóa sạch database `library_test`. Đổi địa chỉ bằng biến `TEST_DATABASE_URL`.
+The integration tests empty the database `library_test`. Change its address with the variable `TEST_DATABASE_URL`.
 
-Sửa `tsconfig.json` mà test vẫn báo lỗi cũ thì chạy `npx vitest --clearCache`.
+If you change `tsconfig.json` and the tests still report the old error, run `npx vitest --clearCache`.
 
-## Tài liệu đặc tả
+## Specification
 
-- `specs/001-library-loans/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu
-- `specs/001-library-loans/plan.md`: công nghệ và quyết định thiết kế
-- `specs/001-library-loans/tasks.md`: danh sách việc theo thứ tự
-- `specs/001-library-loans/openapi.yaml`: hợp đồng API
+- `specs/001-library-loans/spec.md`: requirements, business rules, acceptance criteria
+- `specs/001-library-loans/plan.md`: technology and design decisions
+- `specs/001-library-loans/tasks.md`: the task list in order
+- `specs/001-library-loans/openapi.yaml`: the API contract

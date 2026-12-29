@@ -15,7 +15,7 @@ afterEach(() => {
 
 test('drops fields that the schema does not name', async () => {
   expect(await run(() => import('../../src/validation/basics/first-schema.ts'))).toEqual([
-    [{ drink: 'Đen đá', cups: 2 }],
+    [{ drink: 'Iced black coffee', cups: 2 }],
   ]);
 });
 
@@ -23,8 +23,8 @@ test('lists every problem', async () => {
   expect(await run(() => import('../../src/validation/basics/safe-parse.ts'))).toEqual([
     [
       [
-        ['drink', 'Thiếu tên món'],
-        ['cups', 'Tối thiểu 1 ly'],
+        ['drink', 'Drink name is required'],
+        ['cups', 'At least 1 cup'],
       ],
     ],
   ]);
@@ -41,12 +41,12 @@ test('turns text into a number and a date', async () => {
 test('checks two fields together', async () => {
   expect(await run(() => import('../../src/validation/basics/refine.ts'))).toEqual([
     [true],
-    ['Đóng cửa phải sau mở cửa'],
+    ['Closing time must be after opening time'],
   ]);
 });
 
 test('answers 400 for a wrong order and 201 for a good one', async () => {
-  const bad = await request(app).post('/api/orders').send({ drink: 'Đen đá', cups: 0 }).expect(400);
-  expect(bad.body).toEqual({ errors: ['Tối thiểu 1 ly'] });
-  await request(app).post('/api/orders').send({ drink: 'Đen đá', cups: 2 }).expect(201);
+  const bad = await request(app).post('/api/orders').send({ drink: 'Iced black coffee', cups: 0 }).expect(400);
+  expect(bad.body).toEqual({ errors: ['At least 1 cup'] });
+  await request(app).post('/api/orders').send({ drink: 'Iced black coffee', cups: 2 }).expect(201);
 });

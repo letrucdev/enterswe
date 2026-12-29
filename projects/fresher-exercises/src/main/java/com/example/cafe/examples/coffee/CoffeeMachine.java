@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 public class CoffeeMachine {
 
     public String brew() {
-        return "một ly cà phê";
+        return "a cup of coffee";
     }
 }
 // #endregion bean

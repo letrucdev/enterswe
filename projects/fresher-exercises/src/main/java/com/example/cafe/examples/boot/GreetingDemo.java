@@ -11,7 +11,7 @@ public class GreetingDemo {
         SpringApplication app = new SpringApplication(GreetingDemo.class);
         app.setWebApplicationType(WebApplicationType.NONE);
         try (ConfigurableApplicationContext context = app.run(args)) {
-            System.out.println(context.getEnvironment().getProperty("shop.greeting", "Xin chào"));
+            System.out.println(context.getEnvironment().getProperty("shop.greeting", "Hello"));
         }
     }
     // #endregion main

@@ -2,10 +2,10 @@ import express, { Router } from 'express';
 
 const drinks = Router();
 drinks.get('/', (req, res) => {
-  res.send('mọi món');
+  res.send('all drinks');
 });
 drinks.get('/:id', (req, res) => {
-  res.send(`món số ${req.params.id}`);
+  res.send(`drink number ${req.params.id}`);
 });
 
 export const app = express();

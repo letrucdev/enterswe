@@ -27,7 +27,7 @@ class DoorSecurityTest {
     void theScheduleNeedsALogin() {
         assertThat(mvc.get().uri("/door/schedule")).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(mvc.get().uri("/door/schedule").with(httpBasic("barista", "barista-pass")))
-                .hasBodyTextEqualTo("Lịch làm của barista");
+                .hasBodyTextEqualTo("Work schedule of barista");
     }
 
     @Test

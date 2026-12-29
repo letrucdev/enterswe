@@ -1,36 +1,36 @@
-Làm theo thứ tự. Sau mỗi task, hệ thống vẫn chạy được và mọi test đạt.
+Work in this order. After each task, the system still runs and all tests pass.
 
-### Giai đoạn 1: Hiểu cái đang có
+### Phase 1: Understand what is there
 
-- [ ] **T-01** Chạy `monolith`, đi hết các use case, vẽ context map của nó.
-- [ ] **T-02** Viết `docs/adr/0001`. Nhờ một người khác đọc và phản biện.
-- [ ] **T-03** Viết test mô tả hành vi hiện tại của API. Các test này phải đạt ở mọi bước sau.
+- [ ] **T-01** Run `monolith`, go through all use cases, draw its context map.
+- [ ] **T-02** Write `docs/adr/0001`. Ask someone else to read and challenge it.
+- [ ] **T-03** Write tests that describe the current behaviour of the API. These tests must pass in every later step.
 
-### Giai đoạn 2: Chuẩn bị
+### Phase 2: Prepare
 
-- [ ] **T-04** Gateway đứng trước ứng dụng cũ. (Bước 0)
-- [ ] **T-05** Starter: outbox, inbox, mẫu lỗi, vai trò. (D-08)
-- [ ] **T-06** `order-service` thay ứng dụng cũ, migration mở rộng. (Bước 1, D-09)
+- [ ] **T-04** A gateway stands in front of the old application. (Step 0)
+- [ ] **T-05** Starter: outbox, inbox, error format, roles. (D-08)
+- [ ] **T-06** `order-service` replaces the old application, expand migrations. (Step 1, D-09)
 
-### Giai đoạn 3: Tách phần theo dõi
+### Phase 3: Split out tracking
 
-- [ ] **T-07** `DeliveryChanged` cho mọi thay đổi trạng thái. (D-05)
-- [ ] **T-08** `tracking-service`: nhận message, trang theo dõi. (UC-04, BR-12, AC-05)
-- [ ] **T-09** Nạp dữ liệu ban đầu, so sánh hai bên, đổi hướng. (Bước 2)
+- [ ] **T-07** `DeliveryChanged` for every state change. (D-05)
+- [ ] **T-08** `tracking-service`: receive messages, tracking page. (UC-04, BR-12, AC-05)
+- [ ] **T-09** Load the first data, compare the two sides, redirect. (Step 2)
 
-### Giai đoạn 4: Tách phần điều phối
+### Phase 4: Split out dispatching
 
-- [ ] **T-10** `dispatch-service`: tài xế, việc, giao việc. (UC-03, AC-03)
-- [ ] **T-11** Saga trong `order-service`: giao, hủy, hết giờ. (UC-02, UC-05, AC-02, AC-04)
-- [ ] **T-12** Contract test cho mọi message. (AC-10)
-- [ ] **T-13** Bàn giao. (UC-06, Bước 3)
-- [ ] **T-14** Vị trí tài xế qua gRPC: deadline, giới hạn, ngắt mạch, token riêng. (BR-13, AC-07, AC-11)
-- [ ] **T-15** Tắt phần cũ, rồi ở lần triển khai sau mới chạy migration thu gọn. (Bước 4 và 5)
+- [ ] **T-10** `dispatch-service`: couriers, jobs, assignment. (UC-03, AC-03)
+- [ ] **T-11** The saga in `order-service`: assign, cancel, timeout. (UC-02, UC-05, AC-02, AC-04)
+- [ ] **T-12** Contract tests for every message. (AC-10)
+- [ ] **T-13** Handover. (UC-06, Step 3)
+- [ ] **T-14** Courier location over gRPC: deadline, limit, circuit breaker, its own token. (BR-13, AC-07, AC-11)
+- [ ] **T-15** Switch off the old part, and only in the next deployment run the contract migrations. (Steps 4 and 5)
 
-### Giai đoạn 5: Vận hành
+### Phase 5: Operate
 
-- [ ] **T-16** Test toàn bộ quá trình chuyển đổi khi đang có tải. (AC-08, AC-09)
-- [ ] **T-17** Gây lỗi: tắt và làm chậm `dispatch-service`. (AC-06, AC-07)
-- [ ] **T-18** Manifest Kubernetes và test kiểm tra chúng. (AC-12)
-- [ ] **T-19** SLO, cảnh báo theo tốc độ đốt ngân sách lỗi, runbook.
-- [ ] **T-20** Thử tải, so với SLO, đi hết bảng nghiệm thu.
+- [ ] **T-16** Test the whole migration under load. (AC-08, AC-09)
+- [ ] **T-17** Inject faults: stop and slow down `dispatch-service`. (AC-06, AC-07)
+- [ ] **T-18** Kubernetes manifests and tests that check them. (AC-12)
+- [ ] **T-19** SLOs, alerts on the error budget burn rate, runbooks.
+- [ ] **T-20** Load test, compare with the SLOs, go through the whole acceptance table.

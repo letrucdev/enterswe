@@ -4,10 +4,10 @@ async function serve(drink) {
   try {
     console.log(await brew(drink));
   } catch (error) {
-    console.log(`Xin lỗi: ${error.message}`);
+    console.log(`Sorry: ${error.message}`);
   } finally {
-    console.log('Dọn quầy');
+    console.log('Clean the counter');
   }
 }
 
-await serve('Trà vải');
+await serve('Lychee tea');

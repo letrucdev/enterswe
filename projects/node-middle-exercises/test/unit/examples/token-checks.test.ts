@@ -68,7 +68,7 @@ test('the guard stops a message without a token, but not somebody who only liste
   const refused = new Promise((resolve) => socket.once('exception', resolve));
   socket.emit('follow', 12);
   await expect(refused).resolves.toMatchObject({ status: 'error', message: 'Unauthorized' });
-  cafe.get(BellGateway).announce('Mua một tặng một');
-  await expect.poll(() => heard).toEqual(['Mua một tặng một']);
+  cafe.get(BellGateway).announce('Buy one, get one free');
+  await expect.poll(() => heard).toEqual(['Buy one, get one free']);
   expect(socket.connected).toBe(true);
 });

@@ -16,8 +16,8 @@ async function readMenu(): Promise<string> {
 
 /** Stands in for a query. */
 function askDatabase(): Promise<string> {
-  console.log('Hỏi database');
-  return Promise.resolve('Cà phê muối');
+  console.log('Asking the database');
+  return Promise.resolve('Salt coffee');
 }
 
 await redis.del('menu:today');

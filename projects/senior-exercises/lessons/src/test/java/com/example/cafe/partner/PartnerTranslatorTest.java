@@ -37,6 +37,6 @@ class PartnerTranslatorTest {
     // #endregion partner
 
     private static PartnerPickup pickup(String order, int code) {
-        return new PartnerPickup(order, code, new Rider("Tài xế A", "0900000000"), ETA);
+        return new PartnerPickup(order, code, new Rider("Driver A", "0900000000"), ETA);
     }
 }

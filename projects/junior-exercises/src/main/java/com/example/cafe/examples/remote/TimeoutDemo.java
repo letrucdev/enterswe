@@ -16,7 +16,7 @@ public class TimeoutDemo {
             RestClient client = RestClient.builder().requestFactory(factory).baseUrl(supplier.url()).build();
             client.get().uri("/beans/slow").retrieve().body(String.class);
         } catch (ResourceAccessException ex) {
-            System.out.println("Hết thời gian chờ: " + ex.getClass().getSimpleName());
+            System.out.println("Timed out: " + ex.getClass().getSimpleName());
         }
     }
     // #endregion timeout

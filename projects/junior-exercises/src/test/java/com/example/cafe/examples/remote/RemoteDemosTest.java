@@ -28,20 +28,20 @@ class RemoteDemosTest {
     void onStatusThrowsItsOwnException(CapturedOutput output) {
         StatusDemo.main(new String[0]);
 
-        assertThat(output.getOut()).contains("Không có loại hạt này");
+        assertThat(output.getOut()).contains("No such coffee bean");
     }
 
     @Test
     void givesUpOnASlowAnswer(CapturedOutput output) {
         TimeoutDemo.main(new String[0]);
 
-        assertThat(output.getOut()).contains("Hết thời gian chờ: ResourceAccessException");
+        assertThat(output.getOut()).contains("Timed out: ResourceAccessException");
     }
 
     @Test
     void retriesUntilTheThirdCall(CapturedOutput output) {
         RetryDemo.main(new String[0]);
 
-        assertThat(output.getOut()).containsSubsequence("Lần gọi 1", "Lần gọi 2", "Lần gọi 3", "Đã in");
+        assertThat(output.getOut()).containsSubsequence("Call 1", "Call 2", "Call 3", "Printed");
     }
 }

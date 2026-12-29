@@ -14,7 +14,7 @@ class TopUpIT extends IntegrationTest {
 
     @BeforeEach
     void createCard() {
-        jdbc.sql("INSERT INTO gift_card (code, owner, balance) VALUES ('THE-1', 'an', 50000)").update();
+        jdbc.sql("INSERT INTO gift_card (code, owner, balance) VALUES ('CARD-1', 'an', 50000)").update();
     }
 
     // #region repeat
@@ -22,7 +22,7 @@ class TopUpIT extends IntegrationTest {
     void theSameKeyAddsTheMoneyOnce() throws Exception {
         UUID key = UUID.randomUUID();
 
-        var answers = twice(() -> topUp(key, "THE-1", 100_000));
+        var answers = twice(() -> topUp(key, "CARD-1", 100_000));
 
         assertThat(answers).allSatisfy(answer -> assertThat(answer)
                 .hasStatusOk()
@@ -35,8 +35,8 @@ class TopUpIT extends IntegrationTest {
 
     @Test
     void anotherKeyAddsTheMoneyAgain() {
-        topUp(UUID.randomUUID(), "THE-1", 100_000);
-        topUp(UUID.randomUUID(), "THE-1", 100_000);
+        topUp(UUID.randomUUID(), "CARD-1", 100_000);
+        topUp(UUID.randomUUID(), "CARD-1", 100_000);
 
         assertThat(balance()).isEqualTo(250_000);
     }
@@ -44,15 +44,15 @@ class TopUpIT extends IntegrationTest {
     @Test
     void aKeyCannotBeReusedForAnotherRequest() {
         UUID key = UUID.randomUUID();
-        topUp(key, "THE-1", 100_000);
+        topUp(key, "CARD-1", 100_000);
 
-        assertThat(topUp(key, "THE-1", 999_000)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
+        assertThat(topUp(key, "CARD-1", 999_000)).hasStatus(HttpStatus.UNPROCESSABLE_CONTENT);
         assertThat(balance()).isEqualTo(150_000);
     }
 
     @Test
     void anUnknownCardIsNotFound() {
-        assertThat(topUp(UUID.randomUUID(), "THE-9", 100_000)).hasStatus(HttpStatus.NOT_FOUND);
+        assertThat(topUp(UUID.randomUUID(), "CARD-9", 100_000)).hasStatus(HttpStatus.NOT_FOUND);
     }
 
     @Test
@@ -71,6 +71,6 @@ class TopUpIT extends IntegrationTest {
     }
 
     private long balance() {
-        return jdbc.sql("SELECT balance FROM gift_card WHERE code = 'THE-1'").query(Long.class).single();
+        return jdbc.sql("SELECT balance FROM gift_card WHERE code = 'CARD-1'").query(Long.class).single();
     }
 }

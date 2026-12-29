@@ -10,7 +10,9 @@ public class TotalsDemo {
 
     public static void main(String[] args) {
         List<Cup> sold = List.of(
-                new Cup("Đen đá", 25_000), new Cup("Trà đào", 45_000), new Cup("Đen đá", 25_000));
+                new Cup("Iced black coffee", 25_000),
+                new Cup("Peach tea", 45_000),
+                new Cup("Iced black coffee", 25_000));
         // #region totals
         long total = sold.stream().mapToLong(Cup::price).sum();
         Map<String, Long> byDrink = sold.stream()
@@ -18,7 +20,7 @@ public class TotalsDemo {
         String best = byDrink.entrySet().stream()
                 .max(Comparator.comparingLong(Map.Entry::getValue))
                 .map(Map.Entry::getKey)
-                .orElse("chưa bán gì");
+                .orElse("nothing sold yet");
         System.out.println(total);
         System.out.println(byDrink);
         System.out.println(best);

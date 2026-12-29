@@ -21,7 +21,7 @@ class PriceBoardDemoTest {
     void aBaristaReadsOnlyTheirOwnTips(CapturedOutput output) {
         PriceBoardDemo.main(new String[0]);
 
-        assertThat(output).containsSubsequence("Access Denied", "Tiền tip của an", "Access Denied")
-                .doesNotContain("Đã đổi bảng giá", "Tiền tip của binh");
+        assertThat(output).containsSubsequence("Access Denied", "Tips of an", "Access Denied")
+                .doesNotContain("Price board updated", "Tips of binh");
     }
 }

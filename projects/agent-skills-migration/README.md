@@ -1,20 +1,20 @@
 # Skill add-migration
 
-Skill mẫu của mảng Agent Skills, viết cho dự án `fresher-library-api`. Nó giúp agent viết migration Flyway an toàn cho database đang chạy.
+The sample skill of the Agent Skills track, written for the `fresher-library-api` project. It helps an agent write Flyway migrations that are safe for a running database.
 
-| File | Nội dung |
+| File | Content |
 |---|---|
-| `add-migration/SKILL.md` | Chỉ dẫn chính |
-| `add-migration/references/large-tables.md` | Chỉ đọc khi thêm index hoặc ràng buộc vào bảng lớn |
-| `add-migration/scripts/CheckMigrations.java` | Kiểm tra tên, phiên bản và lịch sử của migration |
-| `add-migration/evals` | Ba việc để đo kết quả, tám câu để đo lúc nào skill được gọi |
+| `add-migration/SKILL.md` | The main instructions |
+| `add-migration/references/large-tables.md` | Read only when adding an index or a constraint to a large table |
+| `add-migration/scripts/CheckMigrations.java` | Checks the names, versions and history of the migrations |
+| `add-migration/evals` | Three tasks that measure the result, eight queries that measure when the skill is called |
 
-Số dòng của các bảng trong `SKILL.md` là giả định của bài học: một chuỗi thư viện lớn dùng API này.
+The row counts of the tables in `SKILL.md` are an assumption of the lesson: a large chain of libraries uses this API.
 
-Cài vào dự án, cho Claude Code và Codex:
+Install it into a project, for Claude Code and Codex:
 
 ```bash
-npx skills add duong-dan-toi/agent-skills-migration -a claude-code -a codex --copy
+npx skills add path-to/agent-skills-migration -a claude-code -a codex --copy
 ```
 
-Hoặc chép thư mục `add-migration` vào `.claude/skills/` (Claude Code) hay `.agents/skills/` (Codex).
+Or copy the `add-migration` folder into `.claude/skills/` (Claude Code) or `.agents/skills/` (Codex).

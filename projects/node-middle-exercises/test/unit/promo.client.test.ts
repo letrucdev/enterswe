@@ -6,7 +6,7 @@ import { Test } from '@nestjs/testing';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { PromoClient } from '../../src/promo/promo.client.ts';
 
-const PROMOS = [{ code: 'SANG', percent: 20 }];
+const PROMOS = [{ code: 'MORNING', percent: 20 }];
 
 let server: Server;
 let client: PromoClient;

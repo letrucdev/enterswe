@@ -55,6 +55,6 @@ public class TokenController {
 
     @GetMapping("/shifts/mine")
     String myShift(@AuthenticationPrincipal Jwt token) {
-        return "Ca làm của " + token.getSubject();
+        return "Shift of " + token.getSubject();
     }
 }

@@ -1,40 +1,40 @@
-# Postmortem: không đặt món được trong 38 phút
+# Postmortem: no orders could be placed for 38 minutes
 
-Ngày 2026-11-20. Mức độ: cao. Tình trạng: xong.
+Date 2026-11-20. Severity: high. State: resolved.
 
-**Tóm tắt.** Từ 11:42 tới 12:20, 61% yêu cầu đặt món nhận lỗi 500. Khoảng 1.900 yêu cầu bị ảnh hưởng. Quầy chuyển sang ghi giấy từ 11:55.
+**Summary.** From 11:42 to 12:20, 61% of order requests got a 500 error. About 1,900 requests were affected. The counter switched to writing on paper from 11:55.
 
-**Error budget.** SLO 99,5% trong 28 ngày, khoảng 430.000 yêu cầu, tức được phép hỏng 2.150. Sự cố này dùng hết 88%.
+**Error budget.** The SLO is 99.5% over 28 days, about 430,000 requests, so 2,150 may fail. This incident used 88% of that.
 
-## Diễn biến
+## Timeline
 
-| Giờ | Việc |
+| Time | What happened |
 |---|---|
-| 11:40 | Triển khai bản 3.8 |
-| 11:42 | Lỗi 500 đầu tiên |
-| 11:50 | Cảnh báo `OrdersFailFast` gọi người trực |
-| 11:58 | Người trực thấy `CannotGetJdbcConnection`, nghi database và liên hệ đội database |
-| 12:12 | Nhận ra lỗi bắt đầu ngay sau lần deploy |
-| 12:18 | Quay lui về 3.7 |
-| 12:20 | Hết lỗi |
+| 11:40 | Version 3.8 is deployed |
+| 11:42 | First 500 error |
+| 11:50 | Alert `OrdersFailFast` pages the person on call |
+| 11:58 | The person on call sees `CannotGetJdbcConnection`, suspects the database and contacts the database team |
+| 12:12 | They notice that the errors started right after the deploy |
+| 12:18 | Rollback to 3.7 |
+| 12:20 | No more errors |
 
-## Vì sao xảy ra
+## Why it happened
 
-Bản 3.8 gọi dịch vụ gợi ý món bên trong transaction. Dịch vụ đó trả lời chậm, nên mỗi transaction giữ kết nối 2 giây thay vì 10 mili giây. Connection pool cạn.
+Version 3.8 calls the drink suggestion service inside a transaction. That service answered slowly, so each transaction held a connection for 2 seconds instead of 10 milliseconds. The connection pool ran out.
 
-- Test không thấy, vì trong test dịch vụ gợi ý trả lời ngay.
-- Review không thấy, vì annotation `@Transactional` nằm ở class cha.
-- Mất 20 phút mới quay lui, vì runbook không hỏi "vừa deploy gì không" ở bước đầu tiên.
+- The tests did not see it, because in the tests the suggestion service answers at once.
+- The review did not see it, because the `@Transactional` annotation is on the parent class.
+- It took 20 minutes to decide on the rollback, because the runbook did not ask "was something just deployed" in its first step.
 
-## Điều làm tốt
+## What went well
 
-Cảnh báo gọi đúng người trong 8 phút. Quay lui mất 2 phút.
+The alert paged the right person within 8 minutes. The rollback took 2 minutes.
 
-## Việc cần làm
+## Action items
 
-| Việc | Loại | Người lo | Hạn |
+| Action | Type | Owner | Due |
 |---|---|---|---|
-| Đưa lời gọi ra ngoài transaction | Sửa lỗi | Đội bán hàng | 2026-11-21 |
-| Kiểm tra tự động: không gọi HTTP trong transaction | Ngăn ngừa | Đội bán hàng | 2026-12-04 |
-| Test tải với dịch vụ gợi ý chậm 2 giây | Phát hiện | Đội bán hàng | 2026-12-04 |
-| Runbook bắt đầu bằng câu hỏi về lần deploy gần nhất | Giảm thiệt hại | Người trực | 2026-11-24 |
+| Move the call out of the transaction | Fix | Sales team | 2026-11-21 |
+| Automatic check: no HTTP call inside a transaction | Prevent | Sales team | 2026-12-04 |
+| Load test with a suggestion service that takes 2 seconds to answer | Detect | Sales team | 2026-12-04 |
+| The runbook starts with a question about the latest deploy | Reduce damage | Person on call | 2026-11-24 |

@@ -6,11 +6,11 @@ const url = process.env.REDIS_URL ?? 'redis://localhost:6379';
 // #region main
 const publisher = new Redis(url);
 const subscriber = new Redis(url);
-subscriber.on('message', (_channel, text) => console.log('Nhận:', text));
+subscriber.on('message', (_channel, text) => console.log('Received:', text));
 
-console.log('Số nơi nhận:', await publisher.publish('bell', 'Đơn 11 đã xong'));
+console.log('Receivers:', await publisher.publish('bell', 'Order 11 is ready'));
 await subscriber.subscribe('bell');
-console.log('Số nơi nhận:', await publisher.publish('bell', 'Đơn 12 đã xong'));
+console.log('Receivers:', await publisher.publish('bell', 'Order 12 is ready'));
 // #endregion main
 
 await setTimeout(200);

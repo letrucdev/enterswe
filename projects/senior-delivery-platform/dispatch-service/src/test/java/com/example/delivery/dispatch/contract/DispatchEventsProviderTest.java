@@ -42,13 +42,13 @@ class DispatchEventsProviderTest {
 
     @PactVerifyProvider("CourierAssigned")
     MessageAndMetadata courierAssigned() {
-        return message(new CourierAssigned(42, "courier1", "Tài xế A", TIME));
+        return message(new CourierAssigned(42, "courier1", "Driver A", TIME));
     }
     // #endregion provider
 
     @PactVerifyProvider("ParcelPickedUp")
     MessageAndMetadata parcelPickedUp() {
-        return message(new ParcelPickedUp(42, "courier1", "Tài xế A", TIME));
+        return message(new ParcelPickedUp(42, "courier1", "Driver A", TIME));
     }
 
     @PactVerifyProvider("ParcelDelivered")

@@ -12,7 +12,7 @@ class BaristaTest {
         try (var context = new AnnotationConfigApplicationContext(getClass().getPackageName())) {
             Barista barista = context.getBean(Barista.class);
 
-            assertThat(barista.serve()).startsWith("Mời bạn một ly");
+            assertThat(barista.serve()).startsWith("Here is a cup");
             assertThat(context.getBean(Barista.class)).isSameAs(barista);
         }
     }

@@ -10,7 +10,7 @@ import { AppModule } from '../../src/app.module.ts';
 import { Clock } from '../../src/common/clock.ts';
 import { type Reminder, ReminderGateway } from '../../src/reminder/reminder.ts';
 
-export const PASSWORD = 'mat-khau-du-dai';
+export const PASSWORD = 'long-enough-password';
 
 export class MutableClock extends Clock {
   private instant = new Date();
@@ -72,7 +72,7 @@ export async function startClinic() {
 
   /** Creates an account and logs in. The token lives 15 minutes on the test clock. */
   async function user(role: Role): Promise<User> {
-    const person = { email: `person${++people}@example.com`, password: PASSWORD, fullName: `Người ${people}` };
+    const person = { email: `person${++people}@example.com`, password: PASSWORD, fullName: `Person ${people}` };
     const accounts = app.get(AccountService);
     const { id, email } = await (role === 'PATIENT'
       ? accounts.registerPatient(person)
@@ -93,7 +93,7 @@ export async function startClinic() {
   }
 
   async function book(patient: User, slotId: number): Promise<number> {
-    const { body } = await call('post', '/appointments', patient).send({ slotId, reason: 'Đau đầu' }).expect(201);
+    const { body } = await call('post', '/appointments', patient).send({ slotId, reason: 'Headache' }).expect(201);
     return (body as { id: number }).id;
   }
 

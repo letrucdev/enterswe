@@ -224,7 +224,7 @@ class AppointmentIT extends IntegrationTest {
     }
 
     private static String booking(Long slotId) {
-        return "{\"slotId\": %d, \"reason\": \"Đau đầu\"}".formatted(slotId);
+        return "{\"slotId\": %d, \"reason\": \"Headache\"}".formatted(slotId);
     }
 
     private static String move(Long slotId) {
@@ -232,6 +232,6 @@ class AppointmentIT extends IntegrationTest {
     }
 
     private static String result() {
-        return "{\"resultNote\": \"Nghỉ ngơi, tái khám sau 7 ngày\"}";
+        return "{\"resultNote\": \"Rest, come back in 7 days\"}";
     }
 }

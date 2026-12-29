@@ -2,25 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { checkout, percentOff } from '../../src/cafe/pricing.js';
 import { outputOf } from '../helpers/output-of.js';
 
-describe('bài 2: function và closure', () => {
+describe('lesson 2: functions and closures', () => {
   it('returns a value or undefined', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/declaration.js'))).toEqual(['35000', 'Xong món Trà đào', 'undefined']);
+    expect(await outputOf(() => import('../../src/examples/02-functions/declaration.js'))).toEqual(['35000', 'Order ready: Peach tea', 'undefined']);
   });
 
   it('writes arrow functions', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/arrow.js'))).toEqual(['58000', 'Trà đào: 35000đ', "{ name: 'Đen đá' }"]);
+    expect(await outputOf(() => import('../../src/examples/02-functions/arrow.js'))).toEqual(['58000', 'Peach tea: 35000 VND', "{ name: 'Iced black coffee' }"]);
   });
 
   it('takes default and rest parameters', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/parameters.js'))).toEqual(['Trà sữa (M), 0 topping', 'Trà sữa (L), 2 topping', 'Trà sữa (M), 1 topping', 'Trà sữa (null), 0 topping']);
+    expect(await outputOf(() => import('../../src/examples/02-functions/parameters.js'))).toEqual(['Milk tea (M), 0 topping', 'Milk tea (L), 2 topping', 'Milk tea (M), 1 topping', 'Milk tea (null), 0 topping']);
   });
 
   it('calls a callback', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/callback.js'))).toEqual(['Đen đá đã xong', 'TRÀ ĐÀO ĐÃ XONG']);
+    expect(await outputOf(() => import('../../src/examples/02-functions/callback.js'))).toEqual(['Iced black coffee is ready', 'PEACH TEA IS READY']);
   });
 
   it('keeps variables inside their block', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/scope.js'))).toEqual(['Quán Gió chào An', 'undefined', 'undefined']);
+    expect(await outputOf(() => import('../../src/examples/02-functions/scope.js'))).toEqual(['Breeze Cafe welcomes An', 'undefined', 'undefined']);
   });
 
   it('remembers a variable in a closure', async () => {

@@ -43,12 +43,12 @@ class OrderMessagesProviderTest {
     @PactVerifyProvider("DeliveryChanged")
     MessageAndMetadata deliveryChanged() {
         return message(new DeliveryChanged(
-                42, 3, "c0de", "PICKED_UP", null, "courier1", "Tài xế A", TIME, TIME, TIME, null, TIME));
+                42, 3, "c0de", "PICKED_UP", null, "courier1", "Driver A", TIME, TIME, TIME, null, TIME));
     }
 
     @PactVerifyProvider("DispatchRequested")
     MessageAndMetadata dispatchRequested() {
-        return message(new DispatchRequested(42, "c0de", "HOAN_KIEM", "1 Hàng Bài", "2 Tràng Tiền", TIME));
+        return message(new DispatchRequested(42, "c0de", "HOAN_KIEM", "1 Hang Bai", "2 Trang Tien", TIME));
     }
 
     @PactVerifyProvider("DispatchCancelled")
@@ -58,8 +58,8 @@ class OrderMessagesProviderTest {
 
     @PactVerifyProvider("CourierHandedOver")
     MessageAndMetadata courierHandedOver() {
-        return message(new CourierHandedOver("courier1", "Tài xế A", "HOAN_KIEM", true, 21.03, 105.85, TIME,
-                new HandedOverJob(42, "c0de", "HOAN_KIEM", "1 Hàng Bài", "2 Tràng Tiền", TIME, "ASSIGNED")));
+        return message(new CourierHandedOver("courier1", "Driver A", "HOAN_KIEM", true, 21.03, 105.85, TIME,
+                new HandedOverJob(42, "c0de", "HOAN_KIEM", "1 Hang Bai", "2 Trang Tien", TIME, "ASSIGNED")));
     }
 
     private MessageAndMetadata message(Object message) {

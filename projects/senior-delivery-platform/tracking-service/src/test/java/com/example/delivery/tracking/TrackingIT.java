@@ -197,7 +197,7 @@ class TrackingIT {
     }
 
     private static DeliveryChanged changed(long version, String status) {
-        return new DeliveryChanged(1, version, CODE, status, "Tài xế A", MutableClock.START, MutableClock.START, null,
+        return new DeliveryChanged(1, version, CODE, status, "Driver A", MutableClock.START, MutableClock.START, null,
                 null, MutableClock.START);
     }
 

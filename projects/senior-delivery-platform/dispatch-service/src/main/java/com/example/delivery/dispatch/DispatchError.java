@@ -5,9 +5,9 @@ import org.springframework.http.HttpStatus;
 
 enum DispatchError implements ErrorCode {
 
-    ZONE_NOT_SERVED(HttpStatus.CONFLICT, "Khu vực này chưa được phục vụ"),
-    NO_SUCH_JOB(HttpStatus.CONFLICT, "Bạn không giữ đơn này hoặc chưa lấy hàng"),
-    JOB_IN_PROGRESS(HttpStatus.CONFLICT, "Hãy giao xong đơn đang giữ trước");
+    ZONE_NOT_SERVED(HttpStatus.CONFLICT, "This zone is not served yet"),
+    NO_SUCH_JOB(HttpStatus.CONFLICT, "You do not hold this delivery or have not picked it up"),
+    JOB_IN_PROGRESS(HttpStatus.CONFLICT, "Finish the delivery you hold first");
 
     private final HttpStatus status;
     private final String detail;

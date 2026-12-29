@@ -140,8 +140,8 @@ export async function openAuctionHouse({ realTime = false, servers: count = 1, w
     const start = (await now()).getTime() + MINUTE;
     const { body } = await call('post', '/my-auctions', seller)
       .send({
-        title: 'Đồng hồ quả quýt',
-        description: 'Còn chạy tốt',
+        title: 'Pocket watch',
+        description: 'Still works well',
         startingPrice: 1_000_000,
         bidStep: 10_000,
         startsAt: new Date(start).toISOString(),

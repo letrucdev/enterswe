@@ -22,22 +22,22 @@ class ReviewServiceIT extends IntegrationTest {
 
     @BeforeEach
     void createReview() {
-        id = reviews.save(new Review("an", "Ngon")).getId();
+        id = reviews.save(new Review("an", "Tasty")).getId();
     }
 
     // #region rules
     @Test
     @WithMockUser("an")
     void theAuthorRewritesAReview() {
-        service.rewrite(id, "Rất ngon");
+        service.rewrite(id, "Very tasty");
 
-        assertThat(reviews.findById(id).orElseThrow().getContent()).isEqualTo("Rất ngon");
+        assertThat(reviews.findById(id).orElseThrow().getContent()).isEqualTo("Very tasty");
     }
 
     @Test
     @WithMockUser(username = "boss", roles = "MANAGER")
     void theManagerDeletesButDoesNotRewrite() {
-        assertThatThrownBy(() -> service.rewrite(id, "Tuyệt vời")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.rewrite(id, "Wonderful")).isInstanceOf(AccessDeniedException.class);
 
         service.delete(id);
 
@@ -47,7 +47,7 @@ class ReviewServiceIT extends IntegrationTest {
     @Test
     @WithMockUser("binh")
     void anotherCustomerDoesNeither() {
-        assertThatThrownBy(() -> service.rewrite(id, "Dở")).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.rewrite(id, "Bad")).isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(() -> service.delete(id)).isInstanceOf(AccessDeniedException.class);
     }
     // #endregion rules

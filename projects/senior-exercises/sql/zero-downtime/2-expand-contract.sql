@@ -2,7 +2,7 @@
 DROP TABLE IF EXISTS drink;
 DROP FUNCTION IF EXISTS copy_price();
 CREATE TABLE drink (name TEXT PRIMARY KEY, price INTEGER);
-INSERT INTO drink VALUES ('Đen đá', 25000);
+INSERT INTO drink VALUES ('Iced black coffee', 25000);
 
 -- #region expand
 ALTER TABLE drink ADD COLUMN price_vnd INTEGER;

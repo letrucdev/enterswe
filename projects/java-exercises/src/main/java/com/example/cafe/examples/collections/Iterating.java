@@ -8,14 +8,14 @@ public class Iterating {
 
     // #region main
     public static void main(String[] args) {
-        List<String> queue = new ArrayList<>(List.of("latte", "trà", "mocha"));
-        queue.removeIf(drink -> drink.equals("trà"));
+        List<String> queue = new ArrayList<>(List.of("latte", "tea", "mocha"));
+        queue.removeIf(drink -> drink.equals("tea"));
         for (String drink : queue) {
-            System.out.println("Pha " + drink);
+            System.out.println("Making " + drink);
         }
         Map<String, Integer> stock = Map.of("latte", 5);
         for (Map.Entry<String, Integer> entry : stock.entrySet()) {
-            System.out.println(entry.getKey() + " còn " + entry.getValue());
+            System.out.println(entry.getKey() + ": " + entry.getValue() + " left");
         }
     }
     // #endregion main

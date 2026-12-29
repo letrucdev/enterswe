@@ -11,15 +11,17 @@ Học xong bài này, bạn làm cho hai người ở hai server cùng thấy m�
 
 ### Mỗi server chỉ biết room của mình
 
-Một server không đủ thì bạn chạy hai, và đặt một **load balancer** phía trước để chia khách vào từng server. An vào server 1, Bình vào server 2, cả hai theo dõi đơn 12. `openBell` và `ring` là hai hàm ở [bài 4](/docs/nodejs/middle/websocket):
+Một server không đủ thì bạn chạy hai, và đặt một **load balancer** phía trước để chia khách vào từng server. An vào server 1, Binh vào server 2, cả hai theo dõi đơn 12. `openBell` và `ring` là hai hàm ở [bài 4](/docs/nodejs/middle/websocket):
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/two-servers.ts#main</include>
 
 ```text title="Kết quả"
-Bình nhận: Đơn 12 đã xong
+Binh received: Order 12 is ready
 ```
 
-An không nhận được gì. Danh sách room nằm trong **bộ nhớ của từng server**: room `order:12` của server 2 chỉ có Bình. Trong Socket.IO, phần giữ danh sách room và gửi tin cho cả room gọi là **adapter**. Adapter mặc định chỉ làm việc trong bộ nhớ.
+(Binh nhận: đơn 12 đã xong)
+
+An không nhận được gì. Danh sách room nằm trong **bộ nhớ của từng server**: room `order:12` của server 2 chỉ có Binh. Trong Socket.IO, phần giữ danh sách room và gửi tin cho cả room gọi là **adapter**. Adapter mặc định chỉ làm việc trong bộ nhớ.
 
 Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): `npm ci`, rồi `node src/examples/scaling/two-servers.ts`.
 
@@ -32,10 +34,12 @@ Hai server cần một chỗ để nhắn cho nhau. **Redis** là một server g
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/pub-sub.ts#main</include>
 
 ```text title="Kết quả"
-Số nơi nhận: 0
-Số nơi nhận: 1
-Nhận: Đơn 12 đã xong
+Receivers: 0
+Receivers: 1
+Received: Order 12 is ready
 ```
+
+`Receivers` là số nơi nhận được tin.
 
 Hai dòng cuối đến từ hai kết nối, nên trên máy bạn thứ tự có thể khác.
 
@@ -61,8 +65,8 @@ Cho mỗi server nghe Redis, rồi tự gửi cho người của mình:
 Gọi `listen` cho cả hai server, rồi `publish('ready', '12')` một lần:
 
 ```text title="Kết quả"
-Bình nhận: Đơn 12 đã xong
-An nhận: Đơn 12 đã xong
+Binh received: Order 12 is ready
+An received: Order 12 is ready
 ```
 
 Hai dòng này cũng có thể đổi chỗ cho nhau. Chạy thử: `node src/examples/scaling/relay.ts`, khi Redis đang bật.
@@ -90,14 +94,14 @@ WebSocket là một kết nối duy nhất, đã vào server nào thì ở yên 
 
 ### Số phiên bản
 
-Tin có thể tới trễ: "đang pha" tới sau "đã xong". Cho mỗi trạng thái một `version` chỉ tăng, thì client biết tin nào cũ:
+Tin có thể tới trễ: `brewing` (đang pha) tới sau `ready` (đã xong). Cho mỗi trạng thái một `version` chỉ tăng, thì client biết tin nào cũ:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/cup-screen.ts#screen</include>
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/cup-screen.ts#main</include>
 
 ```text title="Kết quả"
-đã xong
+ready
 ```
 
 Tin nên chứa **cả trạng thái**, không phải phần thay đổi. Với giá, hãy gửi "giá là 510.000", đừng gửi "tăng thêm 10.000". Mất một tin thì tin sau vẫn đủ để hiện đúng.
@@ -112,15 +116,15 @@ db r "Redis"
 control s1 "Server 1"
 control s2 "Server 2"
 boundary a "An"
-boundary b "Bình"
+boundary b "Binh"
 s1 ->> r : subscribe ready
 s2 ->> r : subscribe ready
 p -> r : publish ready, 12
 r --> p : 2 nơi nhận
 r ->> s1 : 12
 r ->> s2 : 12
-s1 ->> a : Đơn 12 đã xong
-s2 ->> b : Đơn 12 đã xong
+s1 ->> a : Order 12 is ready
+s2 ->> b : Order 12 is ready
 `} />
 
 ## Giải thích code
@@ -129,7 +133,7 @@ s2 ->> b : Đơn 12 đã xong
 
 Trong [dự án Đấu giá](/docs/nodejs/middle/project), giá mới đi qua **Kafka**, một server chuyển message sẽ học ở [bài 10](/docs/nodejs/middle/kafka). Lúc này chỉ cần biết: Kafka giao mỗi giá mới cho đúng **một** server. Redis lo phần còn lại.
 
-<Uml kind="component" title="Từ một lượt trả giá tới mọi màn hình" caption="An và Bình ở hai server khác nhau, nhưng cùng thấy giá mới." code={`
+<Uml kind="component" title="Từ một lượt trả giá tới mọi màn hình" caption="An và Binh ở hai server khác nhau, nhưng cùng thấy giá mới." code={`
 dir TB
 db pg "PostgreSQL"
 artifact k "Kafka"
@@ -138,7 +142,7 @@ component s1 "Server 1"
 component s2 "Server 2"
 db r "Redis pub/sub"
 actor a "An"
-actor b "Bình"
+actor b "Binh"
 pg -> k : giá mới
 k -> s2 : một server nhận
 s2 -> b : cùng server

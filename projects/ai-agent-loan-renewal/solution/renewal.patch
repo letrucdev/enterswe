@@ -1,5 +1,5 @@
 diff --git a/specs/001-library-loans/openapi.yaml b/specs/001-library-loans/openapi.yaml
-index 4e35e9b..f782486 100644
+index 52f79a7..34134aa 100644
 --- a/specs/001-library-loans/openapi.yaml
 +++ b/specs/001-library-loans/openapi.yaml
 @@ -135,6 +135,15 @@ paths:
@@ -9,7 +9,7 @@ index 4e35e9b..f782486 100644
 +  /api/loans/{id}/renew:
 +    parameters: [{ $ref: '#/components/parameters/id' }]
 +    post:
-+      summary: Gia hạn phiếu mượn
++      summary: Renew a loan
 +      operationId: renewLoan
 +      responses:
 +        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Loan' } } } }
@@ -101,16 +101,16 @@ index 9c0172b..7a75970 100644
      }
  }
 diff --git a/src/main/java/com/example/library/error/ErrorCode.java b/src/main/java/com/example/library/error/ErrorCode.java
-index 94b10eb..b0ed742 100644
+index 256c8fe..4fb29f2 100644
 --- a/src/main/java/com/example/library/error/ErrorCode.java
 +++ b/src/main/java/com/example/library/error/ErrorCode.java
 @@ -18,6 +18,8 @@ public enum ErrorCode {
-     BOOK_ALREADY_BORROWED(HttpStatus.CONFLICT, "Bạn đọc đang mượn cuốn sách này"),
-     BOOK_UNAVAILABLE(HttpStatus.CONFLICT, "Sách đã được mượn hết"),
-     LOAN_ALREADY_RETURNED(HttpStatus.CONFLICT, "Phiếu mượn đã được trả"),
-+    LOAN_OVERDUE(HttpStatus.CONFLICT, "Phiếu mượn đã quá hạn"),
-+    RENEWAL_LIMIT_REACHED(HttpStatus.CONFLICT, "Phiếu mượn đã hết lượt gia hạn"),
-     DATA_CONFLICT(HttpStatus.CONFLICT, "Dữ liệu vừa bị thay đổi, hãy thử lại");
+     BOOK_ALREADY_BORROWED(HttpStatus.CONFLICT, "The member is already borrowing this book"),
+     BOOK_UNAVAILABLE(HttpStatus.CONFLICT, "All copies of this book are on loan"),
+     LOAN_ALREADY_RETURNED(HttpStatus.CONFLICT, "The loan has already been returned"),
++    LOAN_OVERDUE(HttpStatus.CONFLICT, "The loan is overdue"),
++    RENEWAL_LIMIT_REACHED(HttpStatus.CONFLICT, "The loan has no renewals left"),
+     DATA_CONFLICT(HttpStatus.CONFLICT, "The data has just changed, try again");
  
      private final HttpStatus status;
 diff --git a/src/main/java/com/example/library/service/LoanService.java b/src/main/java/com/example/library/service/LoanService.java
@@ -194,7 +194,7 @@ index 0000000..d4b46a7
 +    ADD COLUMN renewal_count INTEGER NOT NULL DEFAULT 0,
 +    ADD CONSTRAINT ck_loan_renewal_count CHECK (renewal_count >= 0);
 diff --git a/src/test/java/com/example/library/LibraryFlowIT.java b/src/test/java/com/example/library/LibraryFlowIT.java
-index 1f0809f..69b06da 100644
+index 8d09282..ac11dc7 100644
 --- a/src/test/java/com/example/library/LibraryFlowIT.java
 +++ b/src/test/java/com/example/library/LibraryFlowIT.java
 @@ -12,6 +12,7 @@ import com.example.library.error.ErrorCode;
@@ -263,7 +263,7 @@ index 1f0809f..69b06da 100644
              } catch (BusinessException ex) {
                  return ex.code().name();
 diff --git a/src/test/java/com/example/library/domain/LoanTest.java b/src/test/java/com/example/library/domain/LoanTest.java
-index 2352d8e..f92074f 100644
+index 400b088..056643f 100644
 --- a/src/test/java/com/example/library/domain/LoanTest.java
 +++ b/src/test/java/com/example/library/domain/LoanTest.java
 @@ -36,6 +36,14 @@ class LoanTest {
@@ -282,7 +282,7 @@ index 2352d8e..f92074f 100644
      void cannotBeReturnedTwice() {
          loan.returnAt(BORROWED.plusSeconds(60));
 diff --git a/src/test/java/com/example/library/service/LoanServiceTest.java b/src/test/java/com/example/library/service/LoanServiceTest.java
-index ffaab02..75fafea 100644
+index d30b50d..c419afb 100644
 --- a/src/test/java/com/example/library/service/LoanServiceTest.java
 +++ b/src/test/java/com/example/library/service/LoanServiceTest.java
 @@ -36,6 +36,8 @@ class LoanServiceTest {

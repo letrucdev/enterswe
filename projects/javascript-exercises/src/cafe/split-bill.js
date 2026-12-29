@@ -1,4 +1,4 @@
-/** Splits a bill into whole đồng that add up to the total again. */
+/** Splits a bill into whole VND that add up to the total again. */
 export function splitBill(total, people) {
   if (!Number.isSafeInteger(total) || !Number.isSafeInteger(people) || people < 1) {
     return null;

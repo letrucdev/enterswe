@@ -1,5 +1,5 @@
-console.log('nhận đơn của bàn 1');
+console.log('took the order of table 1');
 
-setTimeout(() => console.log('cà phê bàn 1 đã pha xong'), 100);
+setTimeout(() => console.log('coffee for table 1 is ready'), 100);
 
-console.log('nhận đơn của bàn 2');
+console.log('took the order of table 2');

@@ -19,7 +19,7 @@ export class GiftCardService {
   async get(visitor: Visitor, code: string): Promise<GiftCard> {
     const card = await this.cards.findOneBy({ code, ...visibleTo(visitor) });
     if (!card) {
-      throw new NotFoundException('Không tìm thấy thẻ');
+      throw new NotFoundException('Card not found');
     }
     return card;
   }

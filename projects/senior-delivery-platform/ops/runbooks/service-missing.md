@@ -1,7 +1,7 @@
-# Một service biến mất
+# A service disappeared
 
-**Ảnh hưởng:** tùy service. `gateway`: khách không vào được. `order-service`: khách không đặt được đơn. `tracking-service`: không xem được trạng thái. `dispatch-service`: tài xế không nhận được đơn, tiền của đơn hủy về chậm.
+**Impact:** depends on the service. `gateway`: customers cannot get in. `order-service`: customers cannot place deliveries. `tracking-service`: the state cannot be seen. `dispatch-service`: couriers get no deliveries, money of cancelled deliveries returns late.
 
-1. `kubectl get pods -l app=<service>`. Không có pod `Running` thì xem `kubectl describe pod` và `kubectl logs --previous`.
-2. Pod dừng ngay lúc khởi động: thường do secret, cấu hình hoặc migration. Vừa có bản mới thì quay lui: `kubectl rollout undo deployment/<service>`. Riêng `order-service`, không quay lui về bản trước bước 4 nếu migration trong `db/contract` đã chạy.
-3. Pod vẫn chạy và khách vẫn dùng được: Prometheus không đọc được số đo. Xem trang targets của Prometheus. Khi đó các cảnh báo khác của service này cũng im lặng, nên sửa ngay.
+1. `kubectl get pods -l app=<service>`. If no pod is `Running`, look at `kubectl describe pod` and `kubectl logs --previous`.
+2. The pod stops right at startup: usually a secret, the configuration or a migration. If a new version was just released, roll back: `kubectl rollout undo deployment/<service>`. For `order-service`, do not roll back to a version before step 4 if the migrations in `db/contract` have run.
+3. The pod runs and customers can still use it: Prometheus cannot read the metrics. Look at the targets page of Prometheus. The other alerts of this service are then silent too, so fix it at once.

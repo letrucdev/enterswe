@@ -7,7 +7,7 @@ public class OutOfStockDemo {
         if (stock == 0) {
             throw new OutOfStockException(drink);
         }
-        System.out.println("Phục vụ " + drink);
+        System.out.println("Serving " + drink);
     }
 
     public static void main(String[] args) {

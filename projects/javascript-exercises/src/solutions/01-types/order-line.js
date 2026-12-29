@@ -4,6 +4,6 @@ export function orderLine(order) {
     return null;
   }
   const quantity = order.quantity ?? 1;
-  const name = order.customer?.name || 'Khách lẻ';
-  return `${name}: ${quantity} x ${order.drink} = ${(price * quantity).toLocaleString('vi-VN')}đ`;
+  const name = order.customer?.name || 'Walk-in customer';
+  return `${name}: ${quantity} x ${order.drink} = ${(price * quantity).toLocaleString('en-US')} VND`;
 }

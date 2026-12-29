@@ -4,7 +4,7 @@ package com.example.cafe.examples.interfaces;
 public class KitchenSlip extends Slip {
     @Override
     protected String title() {
-        return "Phiếu bếp";
+        return "Kitchen slip";
     }
 }
 // #endregion kitchen

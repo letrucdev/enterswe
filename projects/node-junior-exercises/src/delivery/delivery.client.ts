@@ -18,7 +18,7 @@ export class DeliveryClient {
       return Quote.parse(data).fee;
     } catch (error) {
       if (error instanceof HttpResponseError && error.status === 404) {
-        throw new DistrictNotServedError(`Không giao tới ${district}`);
+        throw new DistrictNotServedError(`No delivery to ${district}`);
       }
       throw error;
     }

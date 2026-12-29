@@ -3,13 +3,13 @@ import { type Sale, totalsByItem } from '../../src/report/daily-report.ts';
 
 function* sales(count: number): Generator<Sale> {
   for (let n = 0; n < count; n++) {
-    yield { item: n % 2 ? 'Trà đào' : 'Bạc xỉu', total: 1 };
+    yield { item: n % 2 ? 'Peach tea' : 'White coffee', total: 1 };
   }
 }
 
 test('adds up a million sales', async () => {
   const totals = await totalsByItem(sales(1_000_000));
-  expect(Object.fromEntries(totals)).toEqual({ 'Bạc xỉu': 500_000, 'Trà đào': 500_000 });
+  expect(Object.fromEntries(totals)).toEqual({ 'White coffee': 500_000, 'Peach tea': 500_000 });
 });
 
 test('other work gets its turn in between', async () => {

@@ -15,7 +15,7 @@ test('one JSON object per line, without the phone number', async () => {
 });
 
 test('each request keeps its own id across await', async () => {
-  expect(await run('request-id')).toEqual(['A bắt đầu pha', 'B bắt đầu pha', 'B pha xong', 'A pha xong']);
+  expect(await run('request-id')).toEqual(['A drink started', 'B drink started', 'B drink ready', 'A drink ready']);
 });
 
 test('only the chosen fields of an error are logged', async () => {

@@ -5,7 +5,7 @@ export interface CupState {
 
 // #region screen
 export class CupScreen {
-  private shown: CupState = { version: 0, status: 'chưa có tin' };
+  private shown: CupState = { version: 0, status: 'no news yet' };
 
   receive(state: CupState): void {
     if (state.version > this.shown.version) {
@@ -22,8 +22,8 @@ export class CupScreen {
 if (import.meta.main) {
   // #region main
   const screen = new CupScreen();
-  screen.receive({ version: 3, status: 'đã xong' });
-  screen.receive({ version: 2, status: 'đang pha' });
+  screen.receive({ version: 3, status: 'ready' });
+  screen.receive({ version: 2, status: 'brewing' });
   console.log(screen.text);
   // #endregion main
 }

@@ -1,5 +1,5 @@
 import { brew } from './brew.js';
 
-const order = brew('Đen đá');
-console.log(`Của bạn: ${order}`);
-console.log(`Của bạn: ${await order}`);
+const order = brew('Iced black coffee');
+console.log(`Yours: ${order}`);
+console.log(`Yours: ${await order}`);

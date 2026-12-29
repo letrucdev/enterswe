@@ -21,10 +21,10 @@ const subscribers = await Promise.all(servers.map(listen));
 const publisher = new Redis(url);
 const an = io('http://localhost:3221');
 const binh = io('http://localhost:3222');
-an.on('order', (text) => console.log('An nhận:', text));
+an.on('order', (text) => console.log('An received:', text));
 await an.emitWithAck('follow', 12);
 await binh.emitWithAck('follow', 12);
-binh.on('order', (text) => console.log('Bình nhận:', text));
+binh.on('order', (text) => console.log('Binh received:', text));
 
 await publisher.publish('ready', '12');
 

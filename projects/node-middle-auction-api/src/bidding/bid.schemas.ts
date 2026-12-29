@@ -17,7 +17,7 @@ const Key = z.uuid();
 export function requireIdempotencyKey(header: string | undefined): string {
   const { success, data } = Key.safeParse(header);
   if (!success) {
-    throw new BusinessError('VALIDATION_FAILED', { errors: { [IDEMPOTENCY_KEY]: 'Bắt buộc và phải là UUID' } });
+    throw new BusinessError('VALIDATION_FAILED', { errors: { [IDEMPOTENCY_KEY]: 'Required and must be a UUID' } });
   }
   return data.toLowerCase();
 }

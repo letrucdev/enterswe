@@ -23,7 +23,7 @@ class MenuServiceIT extends IntegrationTest {
     @BeforeEach
     void createItems() {
         latte = items.save(new MenuItem("Latte", 45_000));
-        items.saveAll(List.of(new MenuItem("Cà phê sữa", 30_000), new MenuItem("Cà phê đen", 25_000)));
+        items.saveAll(List.of(new MenuItem("Milk coffee", 30_000), new MenuItem("Black coffee", 25_000)));
     }
 
     @Test
@@ -37,9 +37,9 @@ class MenuServiceIT extends IntegrationTest {
 
     @Test
     void everyFilterIsOptionalAndTheyCombine() {
-        assertNames(new MenuFilter(null, null, null), "Cà phê sữa", "Cà phê đen", "Latte");
-        assertNames(new MenuFilter("CÀ PHÊ", null, null), "Cà phê sữa", "Cà phê đen");
-        assertNames(new MenuFilter("cà phê", 26_000L, 45_000L), "Cà phê sữa");
+        assertNames(new MenuFilter(null, null, null), "Milk coffee", "Black coffee", "Latte");
+        assertNames(new MenuFilter("COFFEE", null, null), "Milk coffee", "Black coffee");
+        assertNames(new MenuFilter("coffee", 26_000L, 45_000L), "Milk coffee");
         assertNames(new MenuFilter(null, 45_000L, null), "Latte");
     }
 

@@ -1,7 +1,7 @@
 class Wallet {
   #balance = 0;
   deposit(amount) {
-    if (amount <= 0) throw new Error('Số tiền phải dương');
+    if (amount <= 0) throw new Error('The amount must be positive');
     this.#balance += amount;
   }
   get balance() {

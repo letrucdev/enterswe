@@ -14,7 +14,7 @@ export class OrderSlipController {
   async get(@CurrentUser() staff: Staff, @Param('id', ParseIntPipe) id: number): Promise<OrderSlip> {
     const slip = await this.slips.findOneBy({ id, takenBy: staff.name });
     if (!slip) {
-      throw new NotFoundException('Không tìm thấy phiếu');
+      throw new NotFoundException('Slip not found');
     }
     return slip;
   }

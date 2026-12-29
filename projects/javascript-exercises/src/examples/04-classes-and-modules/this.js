@@ -1,7 +1,7 @@
 class Cashier {
   name = 'An';
   greet() {
-    return this === undefined ? 'this là undefined' : `${this.name} chào bạn`;
+    return this === undefined ? 'this is undefined' : `${this.name} says hello`;
   }
 }
 

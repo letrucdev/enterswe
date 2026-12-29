@@ -14,20 +14,20 @@ class LostUpdateTest {
     void theSecondSaveHidesTheFirst(CapturedOutput output) {
         LostUpdate.main(new String[0]);
 
-        assertThat(output).contains("Còn 5");
+        assertThat(output).contains("Left: 5");
     }
 
     @Test
     void theVersionStopsTheSecondSave(CapturedOutput output) {
         VersionCheck.main(new String[0]);
 
-        assertThat(output).contains("true", "false", "Còn 7");
+        assertThat(output).contains("true", "false", "Left: 7");
     }
 
     @Test
     void aRetryThatReadsAgainKeepsBothChanges(CapturedOutput output) {
         VersionRetry.main(new String[0]);
 
-        assertThat(output).contains("Còn 2");
+        assertThat(output).contains("Left: 2");
     }
 }

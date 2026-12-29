@@ -1,8 +1,8 @@
-# Trang theo dõi chậm hoặc cũ
+# The tracking page is slow or out of date
 
-**Ảnh hưởng:** khách không thấy trạng thái mới. Đơn vẫn được giao.
+**Impact:** customers do not see new states. Deliveries are still made.
 
-1. `tracking_location_circuit_open` bằng 1: `dispatch-service` đang chậm hoặc ngừng. Trang vẫn đúng, chỉ thiếu vị trí. Chuyển sang xử lý `dispatch-service`.
-2. Chậm dù circuit đóng: xem CPU và số pod. HPA đã chạm mức tối đa chưa?
-3. Dữ liệu cũ: xem `platform_outbox_oldest_seconds` của `order-service`. Tăng đều nghĩa là không gửi được vào Kafka.
-4. Sai trạng thái dù message đã tới: gửi lại toàn bộ bằng `POST /api/v1/operations/deliveries/replay`. Lệnh này an toàn khi chạy nhiều lần.
+1. `tracking_location_circuit_open` is 1: `dispatch-service` is slow or down. The page is still right, it only misses the location. Move on to fixing `dispatch-service`.
+2. Slow although the circuit is closed: look at CPU and the number of pods. Has the HPA reached its maximum?
+3. Old data: look at `platform_outbox_oldest_seconds` of `order-service`. A steady rise means messages cannot be sent to Kafka.
+4. Wrong state although the message arrived: send everything again with `POST /api/v1/operations/deliveries/replay`. This command is safe to run many times.

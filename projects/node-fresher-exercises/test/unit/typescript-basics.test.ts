@@ -17,16 +17,16 @@ test('a type does not change the value at run time', async () => {
 
 test('narrows a union before using it', async () => {
   expect(await run(() => import('../../src/typescript/basics/union.ts'))).toEqual([
-    ['chờ trả tiền'],
-    ['đã trả tiền (MANG ĐI)'],
+    ['waiting for payment'],
+    ['paid (TAKEAWAY)'],
   ]);
 });
 
 test('checks an unknown value before reading it', async () => {
   expect(await run(() => import('../../src/typescript/basics/unknown.ts'))).toEqual([
-    ['hết sữa'],
-    ['hết đá'],
-    ['lỗi không rõ'],
+    ['out of milk'],
+    ['out of ice'],
+    ['unknown error'],
   ]);
 });
 
@@ -35,5 +35,5 @@ test('takes the type of the keys from the object', async () => {
 });
 
 test('reads the field that belongs to the kind of payment', async () => {
-  expect(await run(() => import('../../src/typescript/basics/payment.ts'))).toEqual([['thẻ ACB']]);
+  expect(await run(() => import('../../src/typescript/basics/payment.ts'))).toEqual([['card ACB']]);
 });

@@ -1,47 +1,47 @@
-## Công nghệ
+## Technology
 
-| Phần | Lựa chọn | Lý do |
+| Part | Choice | Why |
 |---|---|---|
-| Nền | Node.js 26, TypeScript 6, NestJS 12, Express 5 | NestJS chia ứng dụng thành module và tự nối các lớp |
-| Database | PostgreSQL 17, TypeORM 1.1 qua `@nestjs/typeorm` | Giữ như dự án Fresher |
-| Đăng nhập | `@nestjs/authentication` | Phát và kiểm tra JWT, xoay refresh token, băm mật khẩu bằng thư viện, không tự viết |
-| Kiểm tra dữ liệu | Zod 4 với `StandardSchemaValidationPipe` của NestJS | Một schema vừa kiểm tra vừa cho kiểu TypeScript |
-| Ngày giờ | `Temporal` | Có sẵn từ Node.js 26, tính đúng ngày và giờ theo múi giờ phòng khám |
-| Gọi dịch vụ nhắn tin | `@nestjs/http-client` | Có sẵn timeout và thử lại |
-| Việc định kỳ | `@nestjs/schedule` | Có múi giờ và không chạy chồng lên chính nó |
-| Theo dõi | `@nestjs/terminus`, `nestjs-pino` | Health check và log JSON kèm mã request |
-| Kiểm thử | Vitest, supertest, Testcontainers | Test tự tạo database, không cần cài trước |
+| Base | Node.js 26, TypeScript 6, NestJS 12, Express 5 | NestJS splits the application into modules and wires the classes itself |
+| Database | PostgreSQL 17, TypeORM 1.1 through `@nestjs/typeorm` | Same as the Fresher project |
+| Login | `@nestjs/authentication` | A library issues and checks JWTs, rotates refresh tokens and hashes passwords, nothing hand-written |
+| Validation | Zod 4 with `StandardSchemaValidationPipe` of NestJS | One schema both validates and gives the TypeScript type |
+| Date and time | `Temporal` | Built into Node.js 26, gets days and hours right in the time zone of the clinic |
+| Message service calls | `@nestjs/http-client` | Has timeouts and retries |
+| Scheduled jobs | `@nestjs/schedule` | Has time zones and does not run over itself |
+| Monitoring | `@nestjs/terminus`, `nestjs-pino` | Health checks and JSON logs with a request id |
+| Testing | Vitest, supertest, Testcontainers | The tests create the database, nothing to install first |
 
-## Quyết định thiết kế
+## Design decisions
 
-**D-01. Mỗi chức năng là một module.** `auth`, `account`, `slot`, `appointment`, `reminder`. Sửa một chức năng thì chỉ mở một thư mục. Dự án Fresher chia theo tầng vì chỉ có một chức năng chính.
+**D-01. Each feature is a module.** `auth`, `account`, `slot`, `appointment`, `reminder`. A change to one feature opens one folder. The Fresher project is split by layer because it has only one main feature.
 
-**D-02. Access token là JWT ký HS256, sống 15 phút.** Cùng một ứng dụng vừa phát vừa kiểm tra token, nên một khóa bí mật là đủ. Khi có service thứ hai cần kiểm tra token thì chuyển sang khóa bất đối xứng.
+**D-02. The access token is a JWT signed with HS256 and lives 15 minutes.** The same application issues and checks the token, so one secret key is enough. When a second service has to check tokens, switch to an asymmetric key.
 
-**D-03. Refresh token do thư viện tạo, database chỉ giữ SHA-256.** Mỗi lần đăng nhập là một dòng `login_session`, mỗi lần đổi token thêm một dòng `refresh_token`. Token đã dùng được giữ lại để nhận ra lần dùng thứ hai. Đánh dấu đã dùng là một câu `UPDATE` có điều kiện, nên hai lần đổi song song không cùng thành công.
+**D-03. The library creates the refresh token, the database only keeps its SHA-256.** Each login is one `login_session` row, each token exchange adds one `refresh_token` row. A used token is kept to notice a second use. Marking it as used is one conditional `UPDATE`, so two parallel exchanges cannot both succeed.
 
-**D-04. Hủy phiên không hủy access token đã phát.** Token cũ còn dùng được tối đa 15 phút. Đánh đổi này giúp mỗi request không phải tra database để kiểm tra phiên.
+**D-04. Ending a session does not end the access tokens already issued.** An old token works for at most 15 more minutes. This trade-off saves a database read on every request to check the session.
 
-**D-05. Mặc định đóng.** Guard đăng nhập áp cho mọi route, route công khai phải ghi `@Public()`. Quyền theo vai trò đặt ở controller bằng `@Roles()`. Quyền theo dữ liệu đặt trong truy vấn `visibleAppointments`, nên không có đường nào đọc lịch mà quên kiểm tra chủ sở hữu.
+**D-05. Closed by default.** The login guard applies to every route, a public route has to say `@Public()`. Role rules sit on controllers with `@Roles()`. Data rules sit in the `visibleAppointments` query, so no path reads an appointment and forgets to check the owner.
 
-**D-06. Constraint quyết định, service chỉ báo lỗi sớm.** `uq_appointment_active_slot` giữ BR-06, `ex_time_slot_overlap` giữ BR-05. `ProblemFilter` đổi tên constraint thành mã lỗi, nên người thua trong cuộc đua vẫn nhận đúng `SLOT_TAKEN`.
+**D-06. The constraint decides, the service only reports the error early.** `uq_appointment_active_slot` holds BR-06, `ex_time_slot_overlap` holds BR-05. `ProblemFilter` turns the constraint name into an error code, so the loser of a race still gets `SLOT_TAKEN`.
 
-**D-07. So phiên bản trong câu `UPDATE`.** `@VersionColumn` chỉ tăng số, `save()` không so số cũ. Vì vậy mọi thay đổi lịch khám đi qua `UPDATE ... WHERE id = ? AND version = ?`. Bệnh nhân hủy đúng lúc bác sĩ ghi kết quả thì một trong hai nhận 409 `DATA_CONFLICT`, không ai ghi đè lên ai.
+**D-07. The version is compared in the `UPDATE` statement.** `@VersionColumn` only raises the number, `save()` does not compare the old one. So every change to an appointment goes through `UPDATE ... WHERE id = ? AND version = ?`. If a patient cancels while the doctor records the result, one of them gets 409 `DATA_CONFLICT` and neither overwrites the other.
 
-**D-08. Nhắc lịch theo kiểu nhận việc trước, gửi sau.** Câu `UPDATE` đánh dấu `reminded_at` và tự commit, sau đó mới gọi dịch vụ nhắn tin. Ứng dụng chết giữa hai bước thì mất một lời nhắc, đổi lại không ai bị nhắc hai lần. Gửi lỗi thì bỏ đánh dấu để lần sau gửi lại.
+**D-08. A reminder is claimed first and sent after.** The `UPDATE` sets `reminded_at` and commits by itself, only then is the message service called. If the application dies between the two steps, one reminder is lost, and in return nobody is reminded twice. When sending fails, the mark is removed so the next run sends it.
 
-**D-09. Không có `/api/v2` nên không có cơ chế versioning.** Đường dẫn bắt đầu bằng `/api/v1` để chừa chỗ.
+**D-09. There is no `/api/v2`, so there is no versioning mechanism.** Paths start with `/api/v1` to leave room.
 
-## Khác với bản Spring Boot
+## Differences from the Spring Boot version
 
-- Phản hồi 401 và 403 có thân dạng Problem Details.
-- Kiểm tra vai trò chạy trước kiểm tra dữ liệu, nên người không có quyền luôn nhận 403.
-- Gọi sai phương thức HTTP nhận 404 thay vì 405, vì Express không phân biệt hai trường hợp.
-- Phiên hết hạn của một tài khoản được dọn ở lần đăng nhập hoặc đổi token kế tiếp của tài khoản đó.
+- 401 and 403 responses have a Problem Details body.
+- The role check runs before validation, so a person without permission always gets 403.
+- A wrong HTTP method gets 404 instead of 405, because Express does not tell the two cases apart.
+- Expired sessions of an account are removed at the next login or token exchange of that account.
 
-## Điều chưa giải quyết
+## Open questions
 
-- Chưa giới hạn số lần đăng nhập sai. Trước khi mở ra internet cần có, thường đặt ở gateway.
-- Phiên hết hạn của người không quay lại vẫn nằm trong database.
-- Hai bản cùng khởi động trên một database chưa có bảng thì một bản báo lỗi migration rồi tự thử lại. Muốn log sạch thì chạy migration thành một bước riêng trước khi triển khai.
-- Khi dịch vụ nhắn tin đã nhận nhưng phản hồi bị mất, ứng dụng gửi lại với cùng `Idempotency-Key`. Dịch vụ phải hỗ trợ header này thì mới không gửi trùng.
+- Failed logins are not limited yet. This is needed before the API is opened to the internet, and is often done at a gateway.
+- Expired sessions of people who never come back stay in the database.
+- When two instances start on a database that has no tables yet, one reports a migration error and tries again. For a clean log, run the migration as a separate step before deployment.
+- When the message service received a reminder but its answer was lost, the application sends it again with the same `Idempotency-Key`. The service must support this header, otherwise the message arrives twice.

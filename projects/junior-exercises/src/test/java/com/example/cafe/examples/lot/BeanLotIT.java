@@ -27,7 +27,7 @@ class BeanLotIT extends IntegrationTest {
     // #region stale
     @Test
     void theSecondOfTwoStaleCopiesFails() {
-        Long id = lots.save(new BeanLot("Cầu Đất", 1000)).getId();
+        Long id = lots.save(new BeanLot("Cau Dat", 1000)).getId();
         BeanLot first = lots.findById(id).orElseThrow();
         BeanLot second = lots.findById(id).orElseThrow();
 
@@ -42,7 +42,7 @@ class BeanLotIT extends IntegrationTest {
 
     @Test
     void aRetryKeepsBothChanges() throws Exception {
-        Long id = lots.save(new BeanLot("Cầu Đất", 1000)).getId();
+        Long id = lots.save(new BeanLot("Cau Dat", 1000)).getId();
 
         twice(() -> {
             roasting.roast(id, 300);
@@ -59,7 +59,7 @@ class BeanLotIT extends IntegrationTest {
         statistics.setStatisticsEnabled(true);
         statistics.clear();
 
-        lots.saveAll(IntStream.range(0, 50).mapToObj(i -> new BeanLot("Lô " + i, 1000)).toList());
+        lots.saveAll(IntStream.range(0, 50).mapToObj(i -> new BeanLot("Lot " + i, 1000)).toList());
 
         // A few calls to the sequence and one INSERT, instead of 50 INSERTs.
         assertThat(statistics.getPrepareStatementCount()).isLessThanOrEqualTo(3);
@@ -68,9 +68,9 @@ class BeanLotIT extends IntegrationTest {
 
     @Test
     void summarizesByOrigin() {
-        lots.saveAll(List.of(new BeanLot("Cầu Đất", 1000), new BeanLot("Cầu Đất", 500), new BeanLot("Buôn Hồ", 200)));
+        lots.saveAll(List.of(new BeanLot("Cau Dat", 1000), new BeanLot("Cau Dat", 500), new BeanLot("Buon Ho", 200)));
 
         assertThat(lots.summarize())
-                .containsExactly(new LotSummary("Buôn Hồ", 1, 200), new LotSummary("Cầu Đất", 2, 1500));
+                .containsExactly(new LotSummary("Buon Ho", 1, 200), new LotSummary("Cau Dat", 2, 1500));
     }
 }

@@ -1,6 +1,6 @@
 export class OutOfStockError extends Error {
   constructor(drink) {
-    super(`Hết ${drink}`);
+    super(`${drink} is sold out`);
     this.name = 'OutOfStockError';
     this.drink = drink;
   }

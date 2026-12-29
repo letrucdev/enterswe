@@ -4,5 +4,5 @@ import { Stock } from './stock/index.ts';
 // #region main
 const stock = new Stock();
 new Menu(stock);
-stock.takeLast('bánh sừng bò');
+stock.takeLast('croissant');
 // #endregion main

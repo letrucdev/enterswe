@@ -12,7 +12,7 @@ public class ValidateDemo {
             Validator validator = factory.getValidator();
             validator.validate(new TakeawayOrder("", 0)).forEach(violation ->
                     System.out.println(violation.getPropertyPath() + ": " + violation.getMessage()));
-            System.out.println(validator.validate(new TakeawayOrder("Đen đá", 1)).size());
+            System.out.println(validator.validate(new TakeawayOrder("Iced black coffee", 1)).size());
         }
     }
     // #endregion main

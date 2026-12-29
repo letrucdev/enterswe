@@ -10,7 +10,7 @@ public class MemberCard {
 
     public MemberCard(String owner) {
         if (owner == null || owner.isBlank()) {
-            throw new IllegalArgumentException("Thiếu tên khách");
+            throw new IllegalArgumentException("Customer name is required");
         }
         this.owner = owner.strip();
     }
@@ -27,7 +27,7 @@ public class MemberCard {
 
     @Override
     public String toString() {
-        return owner + ": " + points + " điểm";
+        return owner + ": " + points + " points";
     }
     // #endregion pay
 

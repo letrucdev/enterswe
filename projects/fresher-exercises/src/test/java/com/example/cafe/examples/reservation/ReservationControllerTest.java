@@ -36,7 +36,7 @@ class ReservationControllerTest {
         willThrow(new SlotTakenException()).given(book).reserve(any());
 
         assertThat(reserve("""
-                {"guestName": "Khách A", "guests": 2, "arrivesAt": "2999-01-01T12:00:00Z"}
+                {"guestName": "Customer A", "guests": 2, "arrivesAt": "2999-01-01T12:00:00Z"}
                 """))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()

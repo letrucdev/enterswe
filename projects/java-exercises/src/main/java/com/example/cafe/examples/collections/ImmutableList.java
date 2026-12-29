@@ -9,7 +9,7 @@ public class ImmutableList {
     public static void main(String[] args) {
         List<String> draft = new ArrayList<>(List.of("latte"));
         List<String> copy = List.copyOf(draft);
-        draft.add("trà");
+        draft.add("tea");
         System.out.println(draft + " " + copy);
         copy.add("mocha");
     }

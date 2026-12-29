@@ -15,12 +15,12 @@ beforeAll(async () => {
 afterAll(() => cafe.app.close());
 
 test('the second manager is refused and told the new price', async () => {
-  const { id, version } = await cafe.dataSource.getRepository(MenuItem).save({ name: 'Bạc xỉu', price: 45_000 });
+  const { id, version } = await cafe.dataSource.getRepository(MenuItem).save({ name: 'White coffee', price: 45_000 });
 
   expect(await menu.changePrice(id, 49_000, version)).toMatchObject({ price: 49_000, version: version + 1 });
   await expect(menu.changePrice(id, 39_000, version)).rejects.toMatchObject({
     status: 409,
-    message: 'Giá đã được người khác đổi thành 49000',
+    message: 'Someone else has already changed the price to 49000',
   });
   expect(await menu.changePrice(id, 39_000, version + 1)).toMatchObject({ price: 39_000 });
 });

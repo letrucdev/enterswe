@@ -17,7 +17,7 @@ export class DevPaymentController {
   async show(@Param('ref') ref: string): Promise<string> {
     this.requireFake();
     const { amount } = await this.payments.findByRef(ref);
-    return page(`<p>Số tiền: ${amount.toLocaleString('vi-VN')} đồng</p><form method="post"><button>Trả tiền</button></form>`);
+    return page(`<p>Amount: ${amount.toLocaleString('en-US')} VND</p><form method="post"><button>Pay</button></form>`);
   }
 
   @Post(':ref')
@@ -26,7 +26,7 @@ export class DevPaymentController {
     this.requireFake();
     const { providerRef, amount } = await this.payments.findByRef(ref);
     await this.payments.confirm({ id: `dev-${providerRef}`, paymentRef: providerRef, status: 'SUCCEEDED', amount });
-    return page('<p>Đã trả tiền. Bạn đóng trang này được rồi.</p>');
+    return page('<p>Paid. You can close this page.</p>');
   }
 
   private requireFake(): void {
@@ -37,4 +37,4 @@ export class DevPaymentController {
 }
 
 const page = (body: string) =>
-  `<!doctype html><html lang="vi"><meta charset="utf-8"><title>Cổng thanh toán giả</title><h1>Cổng thanh toán giả</h1>${body}</html>`;
+  `<!doctype html><html lang="en"><meta charset="utf-8"><title>Fake payment gateway</title><h1>Fake payment gateway</h1>${body}</html>`;

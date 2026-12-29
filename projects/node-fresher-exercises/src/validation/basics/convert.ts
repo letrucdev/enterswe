@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const TableNumber = z.string().regex(/^\d+$/, 'Phải là số').transform(Number);
+const TableNumber = z.string().regex(/^\d+$/, 'Must be a number').transform(Number);
 const PickupTime = z.iso.datetime({ offset: true }).pipe(z.coerce.date());
 
 console.log(TableNumber.parse('12') + 1);

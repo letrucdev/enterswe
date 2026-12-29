@@ -25,11 +25,11 @@ class ProfileIT extends IntegrationTest {
 
     @Test
     void everyoneRenamesOnlyThemselves() {
-        rename("an", "An Đen Đá");
-        rename("binh", "Bình Bạc Xỉu");
+        rename("an", "An Black Coffee");
+        rename("binh", "Binh White Coffee");
 
         assertThat(mvc.get().uri("/profile").header("Authorization", "Bearer " + issuer.token("an")))
-                .bodyJson().extractingPath("$.nickname").isEqualTo("An Đen Đá");
+                .bodyJson().extractingPath("$.nickname").isEqualTo("An Black Coffee");
     }
 
     private void rename(String user, String nickname) {

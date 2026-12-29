@@ -14,6 +14,7 @@ class BellDemoTest {
     void theWaiterFinishesBeforeTheBarGoesOn(CapturedOutput output) {
         BellDemo.main(new String[0]);
 
-        assertThat(output.getOut()).containsSubsequence("Phục vụ mang bạc xỉu ra bàn", "Pha chế làm ly tiếp theo");
+        assertThat(output.getOut()).containsSubsequence(
+                "The waiter brings white coffee to the table", "The barista makes the next cup");
     }
 }

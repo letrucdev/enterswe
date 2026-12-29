@@ -1,34 +1,34 @@
 # Cafe exercises, Junior
 
-Code của level Junior. Package `examples` là code được giải thích trong bài, các package còn lại là lời giải bài thực hành.
+The code of the Junior level. The `examples` packages hold the code that the lessons explain, the other packages hold the solutions of the exercises.
 
-| Bài học | Code trong bài | Lời giải |
+| Lesson | Code in the lesson | Solution |
 |---|---|---|
 | API design | `examples/apidesign`, `examples/branch`, `examples/topup` | `sale` |
 | Spring Security | `examples/door`, `examples/kitchen` | `warehouse` |
-| Authentication bằng JWT | `examples/jwtbasics`, `examples/token` | `badge` |
+| Authentication with JWT | `examples/jwtbasics`, `examples/token` | `badge` |
 | Authorization | `examples/authzbasics`, `examples/review` | `giftcard` |
-| JPA nâng cao | `examples/jpabasics`, `examples/lot` | `menu` |
-| Relation và query phức tạp | `examples/report`, `examples/tag`, `examples/revenue`, `sql/report`, `sql/explain.sql` | `bestseller` |
-| Gọi external service | `examples/remote`, `examples/weather` | `delivery` |
-| Background job | `examples/schedule`, `examples/expiry`, `sql/jobs` | `birthday` |
+| Advanced JPA | `examples/jpabasics`, `examples/lot` | `menu` |
+| Relations and complex queries | `examples/report`, `examples/tag`, `examples/revenue`, `sql/report`, `sql/explain.sql` | `bestseller` |
+| Calling external services | `examples/remote`, `examples/weather` | `delivery` |
+| Background jobs | `examples/schedule`, `examples/expiry`, `sql/jobs` | `birthday` |
 | Testcontainers | `examples/containers`, `TestcontainersConfiguration`, `examples/tag` | `TestCafeApplication` |
-| Logging và Actuator | `examples/logs`, `examples/trace` | `birthday` |
-| Docker và CI | `docker-demo`, `Dockerfile` | `.github/workflows/ci.yml` |
+| Logging and Actuator | `examples/logs`, `examples/trace` | `birthday` |
+| Docker and CI | `docker-demo`, `Dockerfile` | `.github/workflows/ci.yml` |
 
 ```bash
 docker compose up -d --wait
 mvn spring-boot:run
-mvn test      # không cần database
-mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL trong Docker
+mvn test      # no database needed
+mvn verify    # also integration tests, Testcontainers creates PostgreSQL in Docker
 ```
 
-Database của `compose.yaml` chạy ở cổng 5435. Máy không có Docker thì dùng PostgreSQL cài sẵn:
+The database of `compose.yaml` runs on port 5435. On a machine without Docker, use an installed PostgreSQL:
 
 ```bash
 SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe_test mvn verify
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
+A variable written in front of a command, as above, works in Git Bash, macOS and Linux. In PowerShell, set each variable first and then run the command, for example `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
 
-Các tài khoản và khóa trong project này chỉ dùng để học.
+The accounts and keys in this project are for learning only.

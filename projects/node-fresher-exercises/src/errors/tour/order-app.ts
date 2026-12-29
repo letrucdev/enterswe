@@ -5,7 +5,7 @@ export class SoldOutError extends Error {
   readonly drink: string;
 
   constructor(drink: string) {
-    super(`Hết món ${drink}`);
+    super(`${drink} is sold out`);
     this.drink = drink;
   }
 }
@@ -26,7 +26,7 @@ const toResponse: ErrorRequestHandler = (error: unknown, _req, res, next) => {
     return;
   }
   console.error(error);
-  res.status(500).json({ detail: 'Hệ thống gặp lỗi' });
+  res.status(500).json({ detail: 'Something went wrong' });
 };
 app.use(toResponse);
 // #endregion handler

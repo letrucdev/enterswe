@@ -2,8 +2,8 @@
 BEGIN;
 
 -- #region join-table
-INSERT INTO drink (id, name) VALUES (901, 'Trà đào'), (902, 'Cà phê đá');
-INSERT INTO tag (id, name) VALUES (901, 'lạnh'), (902, 'ít đường');
+INSERT INTO drink (id, name) VALUES (901, 'Peach tea'), (902, 'Iced coffee');
+INSERT INTO tag (id, name) VALUES (901, 'cold'), (902, 'less sugar');
 INSERT INTO drink_tag (drink_id, tag_id) VALUES (901, 901), (901, 902), (902, 901);
 
 SELECT d.name AS drink, t.name AS tag
@@ -18,7 +18,7 @@ SELECT d.name, count(*) AS matched
 FROM drink d
 JOIN drink_tag dt ON dt.drink_id = d.id
 JOIN tag t ON t.id = dt.tag_id
-WHERE t.name IN ('lạnh', 'ít đường')
+WHERE t.name IN ('cold', 'less sugar')
 GROUP BY d.id, d.name
 HAVING count(*) = 2;
 -- #endregion all-tags

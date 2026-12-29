@@ -16,7 +16,7 @@ test('answers over HTTP', async () => {
 
   const response = await request(app.getHttpServer() as Parameters<typeof request>[0]).get('/greeting');
 
-  expect(response.body).toEqual({ text: 'Chào buổi sáng' });
+  expect(response.body).toEqual({ text: 'Good morning' });
   await app.close();
 });
 // #endregion http

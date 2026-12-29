@@ -21,9 +21,9 @@ test('the basic statements of lesson 6', async () => {
   await db.end();
 
   expect(results.filter(({ command }) => command === 'SELECT').map(({ rows }) => rows as unknown)).toEqual([
-    [{ name: 'Đen đá', price: 25_000 }, { name: 'Bạc xỉu', price: 35_000 }],
-    [{ name: 'Đen đá', price: 30_000 }],
-    [{ name: 'Đen đá', category: 'Cà phê' }, { name: 'Bạc xỉu', category: 'Cà phê' }, { name: 'Trà đào', category: 'Trà' }],
+    [{ name: 'Iced black coffee', price: 25_000 }, { name: 'White coffee', price: 35_000 }],
+    [{ name: 'Iced black coffee', price: 30_000 }],
+    [{ name: 'Iced black coffee', category: 'Coffee' }, { name: 'White coffee', category: 'Coffee' }, { name: 'Peach tea', category: 'Tea' }],
   ]);
 });
 
@@ -36,14 +36,14 @@ test('constraints refuse wrong rows', async () => {
 });
 
 test('a bigint comes back as text', async () => {
-  expect(await output(() => import('../../src/sql/tour/pool.ts'))).toEqual([[{ id: '1', name: 'Đen đá', price: 25_000 }]]);
+  expect(await output(() => import('../../src/sql/tour/pool.ts'))).toEqual([[{ id: '1', name: 'Iced black coffee', price: 25_000 }]]);
 });
 
 test('a condition in ON keeps the drink without sales, WHERE drops it', async () => {
   expect(await output(() => import('../../src/sql/tour/join.ts'))).toEqual([
-    [{ name: 'Đen đá', quantity: 2 }, { name: 'Bạc xỉu', quantity: null }],
-    [{ name: 'Đen đá', quantity: 2 }],
-    [{ name: 'Đen đá', cups: 3 }, { name: 'Bạc xỉu', cups: 0 }],
+    [{ name: 'Iced black coffee', quantity: 2 }, { name: 'White coffee', quantity: null }],
+    [{ name: 'Iced black coffee', quantity: 2 }],
+    [{ name: 'Iced black coffee', cups: 3 }, { name: 'White coffee', cups: 0 }],
   ]);
 });
 

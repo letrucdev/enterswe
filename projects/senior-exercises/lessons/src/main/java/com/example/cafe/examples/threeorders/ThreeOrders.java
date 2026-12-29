@@ -23,7 +23,7 @@ public class ThreeOrders {
     // #region main
     public static void main(String[] args) {
         System.out.println(new Order(12, 80_000, true));
-        System.out.println(new DrinksToMake(12, List.of("Latte", "Trà đào")));
+        System.out.println(new DrinksToMake(12, List.of("Latte", "Peach tea")));
         System.out.println(new RevenueLine(LocalDate.of(2027, 1, 5), 80_000));
     }
     // #endregion main

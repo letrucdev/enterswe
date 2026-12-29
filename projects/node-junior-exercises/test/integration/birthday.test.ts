@@ -20,14 +20,14 @@ afterAll(() => cafe.app.close());
 beforeEach(async () => {
   await cafe.dataSource.query('TRUNCATE customer, birthday_coupon RESTART IDENTITY');
   await cafe.dataSource.query(`
-    INSERT INTO customer (name, birthday) VALUES ('An', '1999-03-02'), ('Bình', '2001-03-02'), ('Chi', '2000-03-03')`);
+    INSERT INTO customer (name, birthday) VALUES ('An', '1999-03-02'), ('Binh', '2001-03-02'), ('Chi', '2000-03-03')`);
 });
 
 const http = () => request(cafe.app.getHttpServer() as Parameters<typeof request>[0]);
 
 // #region coupons
 test('one coupon per customer and year, however often the job runs', async () => {
-  // 00:30 on 2 March at the café, still 1 March in UTC.
+  // 00:30 on 2 March at the cafe, still 1 March in UTC.
   cafe.clock.set('2027-03-01T17:30:00Z');
   const given = await Promise.all([coupons.giveToday(), coupons.giveToday(), coupons.giveToday()]);
   expect(given.reduce((sum, count) => sum + count, 0)).toBe(2);

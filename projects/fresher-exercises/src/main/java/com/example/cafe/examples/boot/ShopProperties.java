@@ -10,7 +10,7 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("shop")
 public record ShopProperties(
-        @NotBlank @DefaultValue("Góc Phố") String name,
+        @NotBlank @DefaultValue("Corner Cafe") String name,
         @Positive @DefaultValue("20") int seats) {
 }
 // #endregion properties

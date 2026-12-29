@@ -3,8 +3,8 @@ function cupPrice(base, extra) {
 }
 
 function announce(drink) {
-  console.log(`Xong món ${drink}`);
+  console.log(`Order ready: ${drink}`);
 }
 
 console.log(cupPrice(29000, 6000));
-console.log(announce('Trà đào'));
+console.log(announce('Peach tea'));

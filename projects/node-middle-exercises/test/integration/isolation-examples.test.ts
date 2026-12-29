@@ -37,7 +37,7 @@ test('two people take beans at once: REPEATABLE READ allows both, SERIALIZABLE o
     ]);
     const [stock] = await cafe.dataSource.query<{ total: number }[]>('SELECT sum(grams)::int AS total FROM bean_stock');
     const errors = results.flatMap((result) => (result.status === 'rejected' ? [String(result.reason)] : []));
-    console.log(`${level}: còn ${stock!.total} g, ${errors.length} người bị lỗi`, ...errors);
+    console.log(`${level}: ${stock!.total} g left, errors: ${errors.length}`, ...errors);
     expect(stock!.total).toBe(left);
     expect(errors).toHaveLength(level === 'SERIALIZABLE' ? 1 : 0);
   }

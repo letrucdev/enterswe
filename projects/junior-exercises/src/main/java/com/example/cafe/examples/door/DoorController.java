@@ -12,17 +12,17 @@ public class DoorController {
     // #region endpoints
     @GetMapping("/sign")
     String sign() {
-        return "Quán mở cửa lúc 7:00";
+        return "The cafe opens at 7:00";
     }
 
     @GetMapping("/schedule")
     String schedule(Principal user) {
-        return "Lịch làm của " + user.getName();
+        return "Work schedule of " + user.getName();
     }
 
     @GetMapping("/safe")
     String safe() {
-        return "Két tiền";
+        return "Cash box";
     }
     // #endregion endpoints
 }

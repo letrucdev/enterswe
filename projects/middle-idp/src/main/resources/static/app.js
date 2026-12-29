@@ -33,7 +33,7 @@ async function start() {
 // #region finish
 async function finish(code, state) {
   if (state !== sessionStorage.getItem("state")) {
-    throw new Error("state không khớp");
+    throw new Error("state does not match");
   }
   const response = await fetch("/oauth2/token", {
     method: "POST",
@@ -46,7 +46,7 @@ async function finish(code, state) {
     }),
   });
   if (!response.ok) {
-    throw new Error("Không đổi được code lấy token: " + response.status);
+    throw new Error("Could not exchange the code for a token: " + response.status);
   }
   return (await response.json()).access_token;
 }

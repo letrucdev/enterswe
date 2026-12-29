@@ -28,7 +28,7 @@ class RedisDownIT extends IntegrationTest {
     // #region down
     @Test
     void withoutRedisEveryReadGoesToTheDatabase() {
-        jdbc.sql("INSERT INTO drink (name, price) VALUES ('Bạc xỉu', 35000)").update();
+        jdbc.sql("INSERT INTO drink (name, price) VALUES ('White coffee', 35000)").update();
 
         assertThat(menu.get(1L).price()).isEqualTo(35_000);
         menu.changePrice(1L, 39_000);

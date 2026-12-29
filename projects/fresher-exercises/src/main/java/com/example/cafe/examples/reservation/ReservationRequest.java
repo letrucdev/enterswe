@@ -9,15 +9,15 @@ import java.time.Instant;
 
 // #region request
 public record ReservationRequest(
-        @NotBlank(message = "Tên người đặt là bắt buộc")
+        @NotBlank(message = "Guest name is required")
         String guestName,
 
-        @Min(value = 1, message = "Cần ít nhất 1 khách")
-        @Max(value = 12, message = "Tối đa 12 khách")
+        @Min(value = 1, message = "At least 1 guest is needed")
+        @Max(value = 12, message = "At most 12 guests")
         int guests,
 
-        @NotNull(message = "Giờ đến là bắt buộc")
-        @Future(message = "Giờ đến phải ở tương lai")
+        @NotNull(message = "Arrival time is required")
+        @Future(message = "Arrival time must be in the future")
         Instant arrivesAt) {
 }
 // #endregion request

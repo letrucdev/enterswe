@@ -3,8 +3,8 @@
 CREATE TEMP TABLE category (id INTEGER, name TEXT);
 CREATE TEMP TABLE drink (id INTEGER, category_id INTEGER, name TEXT, price INTEGER);
 
-INSERT INTO category VALUES (1, 'Cà phê'), (2, 'Trà');
-INSERT INTO drink VALUES (1, 1, 'Đen đá', 25000), (2, 1, 'Bạc xỉu', 35000), (3, 2, 'Trà đào', 45000);
+INSERT INTO category VALUES (1, 'Coffee'), (2, 'Tea');
+INSERT INTO drink VALUES (1, 1, 'Iced black coffee', 25000), (2, 1, 'White coffee', 35000), (3, 2, 'Peach tea', 45000);
 -- #endregion table
 
 -- #region select

@@ -18,7 +18,7 @@ class StockReportTest {
 
     private static final int ROUNDS = 30;
     private static final List<Line> LINES = IntStream.range(0, 5_000)
-            .mapToObj(i -> new Line("Chi nhánh " + i % 40, "ITEM-" + i, i))
+            .mapToObj(i -> new Line("Branch " + i % 40, "ITEM-" + i, i))
             .toList();
 
     // #region record

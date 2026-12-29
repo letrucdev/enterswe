@@ -13,7 +13,7 @@ public class OrderAnnouncer {
     }
 
     public void ready(long orderNumber) {
-        String message = "Mời khách nhận đơn số " + orderNumber;
+        String message = "Please collect order number " + orderNumber;
         notifiers.forEach(notifier -> notifier.send(message));
     }
 }

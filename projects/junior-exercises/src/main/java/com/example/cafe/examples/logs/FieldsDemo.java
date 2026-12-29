@@ -17,10 +17,10 @@ public class FieldsDemo {
         try (var context = app.run(args)) {
             // #region mdc
             try (var ignored = MDC.putCloseable("requestId", "a1b2")) {
-                log.atInfo().addKeyValue("orderId", 42).log("Đã nhận đơn");
-                log.info("Đã in phiếu");
+                log.atInfo().addKeyValue("orderId", 42).log("Order received");
+                log.info("Ticket printed");
             }
-            log.info("Rảnh tay");
+            log.info("Free again");
             // #endregion mdc
         }
     }

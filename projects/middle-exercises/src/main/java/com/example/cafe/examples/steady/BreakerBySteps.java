@@ -14,7 +14,7 @@ class BreakerBySteps {
             try {
                 breaker.executeSupplier(BreakerBySteps::askSupplier);
             } catch (CallNotPermittedException ex) {
-                System.out.println(i + ": bị chặn, " + breaker.getState());
+                System.out.println(i + ": blocked, " + breaker.getState());
             } catch (IllegalStateException ex) {
                 System.out.println(i + ": " + ex.getMessage() + ", " + breaker.getState());
             }
@@ -22,7 +22,7 @@ class BreakerBySteps {
     }
 
     private static String askSupplier() {
-        throw new IllegalStateException("nhà cung cấp lỗi");
+        throw new IllegalStateException("supplier error");
     }
     // #endregion steps
 }

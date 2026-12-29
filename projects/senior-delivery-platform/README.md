@@ -1,34 +1,34 @@
 # Delivery platform
 
-Dự án thực hành level Senior: tách một ứng dụng giao hàng đang chạy thành ba service mà khách không nhận ra.
+The practice project of the Senior level: split a running delivery application into three services without customers noticing.
 
-| Thư mục | Nội dung |
+| Folder | Content |
 |---|---|
-| `monolith` | Ứng dụng lúc bắt đầu |
-| `order-service` | Đơn giao, ví, điều khiển saga. Package `legacy` là phần chuyển tiếp |
-| `dispatch-service` | Tài xế, tìm tài xế, vị trí qua gRPC |
-| `tracking-service` | Trang theo dõi, đọc từ bản sao riêng |
-| `gateway` | Địa chỉ duy nhất client biết |
-| `platform-spring-boot-starter` | Outbox, inbox, mẫu lỗi, vai trò |
-| `dispatch-api` | Hợp đồng gRPC |
-| `pacts` | Hợp đồng message, do bên nhận viết |
-| `system-tests` | Chạy các service thật: chuyển đổi khi có tải, gây lỗi, thử tải |
-| `k8s`, `ops` | Manifest, cảnh báo, runbook |
+| `monolith` | The application at the start |
+| `order-service` | Deliveries, wallets, saga orchestration. The `legacy` package is the migration code |
+| `dispatch-service` | Couriers, finding couriers, locations over gRPC |
+| `tracking-service` | The tracking page, reads from its own copy |
+| `gateway` | The only address clients know |
+| `platform-spring-boot-starter` | Outbox, inbox, error format, roles |
+| `dispatch-api` | The gRPC contract |
+| `pacts` | Message contracts, written by the consumers |
+| `system-tests` | Runs the real services: migration under load, fault injection, load test |
+| `k8s`, `ops` | Manifests, alerts, runbooks |
 
-## Yêu cầu
+## Requirements
 
-JDK 21 trở lên, Maven 3.9 trở lên, Docker.
+JDK 21 or later, Maven 3.9 or later, Docker.
 
-## Chạy hệ thống đã tách
+## Run the split system
 
-Các service cần một nhà cung cấp danh tính. Chạy dự án `middle-idp` ở một cửa sổ khác, rồi:
+The services need an identity provider. Run the `middle-idp` project in another window, then:
 
 ```bash
 docker compose up -d --wait
 mvn package -DskipTests
 ```
 
-Mỗi lệnh sau chạy ở một cửa sổ riêng:
+Each command below runs in its own window:
 
 ```bash
 java -jar order-service/target/order-service-1.0.0.jar
@@ -37,9 +37,9 @@ DISPATCH_CLIENT_SECRET=tracking-service java -jar tracking-service/target/tracki
 java -jar gateway/target/gateway-1.0.0.jar
 ```
 
-Trên PowerShell, đặt biến trước rồi chạy: `$env:DISPATCH_CLIENT_SECRET = "tracking-service"`.
+In PowerShell, set the variable first and then run: `$env:DISPATCH_CLIENT_SECRET = "tracking-service"`.
 
-Client gọi http://localhost:8080. Lấy token tại http://localhost:9000 bằng `an`, `courier1` hoặc `operator`, mật khẩu trùng tên. Nạp ví bằng token của `operator`, gọi thẳng `order-service`:
+Clients call http://localhost:8080. Get a token at http://localhost:9000 as `an`, `courier1` or `operator`, the password is the same as the name. Top up a wallet with the token of `operator`, calling `order-service` directly:
 
 ```bash
 curl -X POST http://localhost:8081/api/v1/wallets/an/top-ups \
@@ -47,31 +47,31 @@ curl -X POST http://localhost:8081/api/v1/wallets/an/top-ups \
   -H "Content-Type: application/json" -d '{"amount": 500000}'
 ```
 
-## Đi lại từng bước chuyển đổi
+## Walk through the migration steps again
 
-Bắt đầu với database trống (`docker compose down -v`), chạy `monolith` bằng `PORT=8081`, rồi theo bảng trong `specs/001-split-monolith/plan.md`. `order-service` ở bước 1 tới 3 chạy với `SPRING_PROFILES_ACTIVE=migration`, ở bước 4 bỏ profile đó, và chỉ ở bước 5 mới thêm `FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/contract`. Từ đó giữ nguyên biến này. Gateway đổi hướng bằng `ORDER_URL`, `COURIERS_URL` và `TRACKING_URL`.
+Start with an empty database (`docker compose down -v`), run `monolith` with `PORT=8081`, then follow the table in `specs/001-split-monolith/plan.md`. `order-service` runs with `SPRING_PROFILES_ACTIVE=migration` in steps 1 to 3, drops that profile in step 4, and only in step 5 gets `FLYWAY_LOCATIONS=classpath:db/migration,classpath:db/contract`. Keep this variable from then on. The gateway is redirected with `ORDER_URL`, `COURIERS_URL` and `TRACKING_URL`.
 
-Test `MigrationUnderTrafficIT` làm đúng các bước này.
+The test `MigrationUnderTrafficIT` does exactly these steps.
 
-## Kiểm thử
+## Testing
 
 ```bash
-mvn test                        # unit test, contract test, kiểm tra manifest
-mvn verify                      # thêm integration test và test toàn hệ thống
-mvn verify -Pload -DskipTests -DskipITs   # thử tải, kết quả trong system-tests/target/gatling
+mvn test                        # unit tests, contract tests, manifest checks
+mvn verify                      # also runs integration tests and whole-system tests
+mvn verify -Pload -DskipTests -DskipITs   # load test, results in system-tests/target/gatling
 ```
 
-Đừng thêm `-T` để build song song: các module cùng đọc và ghi thư mục `pacts`, nên contract test có thể hỏng ngẫu nhiên.
+Do not add `-T` to build in parallel: the modules read and write the same `pacts` folder, so contract tests can fail at random.
 
-Máy không có Docker thì dùng PostgreSQL cài sẵn, với tài khoản `delivery` và các database trống `monolith_test`, `order_test`, `dispatch_test`, `tracking_test`, `system_orders`, `system_dispatch`, `system_tracking`. Test xóa sạch ba database `system_*` mỗi lần chạy.
+On a machine without Docker, use an installed PostgreSQL, with an account `delivery` and the empty databases `monolith_test`, `order_test`, `dispatch_test`, `tracking_test`, `system_orders`, `system_dispatch`, `system_tracking`. The tests wipe the three `system_*` databases on every run.
 
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_HOST=localhost:5432 mvn verify
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+Setting variables in front of a command like this works in Git Bash, on macOS and on Linux. In PowerShell, set each variable first and then run the command, for example `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
 
-## Đưa lên Kubernetes
+## Deploy to Kubernetes
 
 ```bash
 kubectl create namespace delivery
@@ -80,4 +80,4 @@ kubectl -n delivery create secret generic order-service \
 kubectl apply -k k8s
 ```
 
-Mỗi service có một secret trùng tên. `tracking-service` có thêm khóa `spring.security.oauth2.client.registration.dispatch.client-secret`. Địa chỉ trong `k8s` là ví dụ, hãy thay bằng của bạn.
+Each service has a secret with its own name. `tracking-service` also has the key `spring.security.oauth2.client.registration.dispatch.client-secret`. The addresses in `k8s` are examples, replace them with your own.

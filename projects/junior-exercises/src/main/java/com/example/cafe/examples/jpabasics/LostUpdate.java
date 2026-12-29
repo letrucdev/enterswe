@@ -11,7 +11,7 @@ public class LostUpdate {
         milk = seenByAn - 3;    // An takes 3 cartons and saves 7
         milk = seenByBinh - 5;  // Binh takes 5 cartons and saves 5
 
-        System.out.println("Còn " + milk);
+        System.out.println("Left: " + milk);
     }
     // #endregion main
 }

@@ -16,13 +16,13 @@ class WelcomeTest {
 
     @Test
     void theDefaultIsThere() {
-        runner.run(context -> assertThat(context.getBean(Welcome.class).text()).isEqualTo("Quán mở cửa"));
+        runner.run(context -> assertThat(context.getBean(Welcome.class).text()).isEqualTo("The cafe is open"));
     }
 
     @Test
     void theApplicationWins() {
-        runner.withBean(Welcome.class, () -> () -> "Chào buổi sáng")
-                .run(context -> assertThat(context.getBean(Welcome.class).text()).isEqualTo("Chào buổi sáng"));
+        runner.withBean(Welcome.class, () -> () -> "Good morning")
+                .run(context -> assertThat(context.getBean(Welcome.class).text()).isEqualTo("Good morning"));
     }
     // #endregion runner
 

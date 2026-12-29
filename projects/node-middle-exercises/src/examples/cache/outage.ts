@@ -10,7 +10,7 @@ const redis = new Redis('redis://localhost:6390', {
 redis.on('error', () => undefined);
 await new Promise((resolve) => redis.once('error', resolve));
 
-const menu = await redis.get('menu:today').catch(() => 'Hỏi database thay cho Redis');
+const menu = await redis.get('menu:today').catch(() => 'Asking the database instead of Redis');
 console.log(menu);
 // #endregion main
 

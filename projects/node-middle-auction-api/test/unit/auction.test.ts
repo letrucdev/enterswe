@@ -8,7 +8,7 @@ const LAN = { id: 'lan', no: 1 };
 const MINH = { id: 'minh', no: 2 };
 
 const DRAFT = {
-  title: 'Đồng hồ quả quýt',
+  title: 'Pocket watch',
   description: '',
   startingPrice: 500_000,
   bidStep: 10_000,
@@ -119,6 +119,6 @@ describe('BR-05: cancelling', () => {
     const auction = running();
     auction.close(END);
     expect(auction.status).toBe('UNSOLD');
-    expect(codeOf(() => auction.cancelByAdmin('Hàng giả', END))).toBe('CANCEL_NOT_ALLOWED');
+    expect(codeOf(() => auction.cancelByAdmin('Fake goods', END))).toBe('CANCEL_NOT_ALLOWED');
   });
 });

@@ -9,8 +9,8 @@ class FirstSagaTest {
     @Test
     void withoutAVanTheLastStepIsUndoneFirst() {
         assertThat(CateringByHand.book(false))
-                .containsExactly("Giữ lịch bếp", "Thu cọc", "Trả cọc", "Nhả lịch bếp");
-        assertThat(CateringByHand.book(true)).containsExactly("Giữ lịch bếp", "Thu cọc", "Đặt xe");
+                .containsExactly("Reserve kitchen", "Take deposit", "Return deposit", "Release kitchen");
+        assertThat(CateringByHand.book(true)).containsExactly("Reserve kitchen", "Take deposit", "Book van");
     }
 
     @Test

@@ -12,7 +12,7 @@ public class AsyncDemo {
         @Async
         public CompletableFuture<String> send() throws InterruptedException {
             Thread.sleep(200);
-            return CompletableFuture.completedFuture("Tin đã gửi ở thread " + Thread.currentThread().getName());
+            return CompletableFuture.completedFuture("Message sent on thread " + Thread.currentThread().getName());
         }
     }
     // #endregion bean
@@ -25,7 +25,7 @@ public class AsyncDemo {
     public static void main(String[] args) throws InterruptedException {
         try (var context = new AnnotationConfigApplicationContext(Config.class, SmsSender.class)) {
             CompletableFuture<String> result = context.getBean(SmsSender.class).send();
-            System.out.println("Trả lời khách ở thread " + Thread.currentThread().getName());
+            System.out.println("Replying to the customer on thread " + Thread.currentThread().getName());
             System.out.println(result.join());
         }
     }

@@ -40,14 +40,15 @@ class HistoryIT extends IntegrationTest {
     void searchFindsWordsWithoutAccents() {
         jdbc.sql("""
                 INSERT INTO recipe (name, content) VALUES
-                    ('Cà phê trứng', 'Đánh lòng đỏ với sữa đặc'),
-                    ('Bạc xỉu', 'Nhiều sữa, ít cà phê'),
-                    ('Trà đào', 'Đào ngâm và sả')
+                    ('Crème brûlée latte', 'Egg yolk with condensed milk'),
+                    ('White coffee', 'Lots of milk, a little crème brûlée'),
+                    ('Peach tea', 'Soaked peaches and lemongrass')
                 """).update();
 
-        assertThat(recipes.find("ca phe")).containsExactlyInAnyOrder("Cà phê trứng", "Bạc xỉu");
-        assertThat(recipes.find("ca phe -trung")).containsExactly("Bạc xỉu");
-        assertThat(recipes.find("\"sua dac\"")).containsExactly("Cà phê trứng");
+        assertThat(recipes.find("creme brulee"))
+                .containsExactlyInAnyOrder("Crème brûlée latte", "White coffee");
+        assertThat(recipes.find("creme brulee -latte")).containsExactly("White coffee");
+        assertThat(recipes.find("\"brulee latte\"")).containsExactly("Crème brûlée latte");
         assertThat(recipes.find("' & | (")).isEmpty();
     }
 

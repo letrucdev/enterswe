@@ -58,7 +58,7 @@ class DispatchCommandsConsumerTest {
     V4Pact courierHandedOver(PactBuilder pact) {
         PactDslJsonBody body = new PactDslJsonBody()
                 .stringType("courierId", "courier1")
-                .stringType("name", "Tài xế A")
+                .stringType("name", "Driver A")
                 .stringType("zone", "HOAN_KIEM")
                 .booleanType("online", true)
                 .decimalType("latitude", 21.03)
@@ -82,8 +82,8 @@ class DispatchCommandsConsumerTest {
         return body.integerType("deliveryId", 42)
                 .stringType("code", "c0de")
                 .stringType("zone", "HOAN_KIEM")
-                .stringType("pickupAddress", "1 Hàng Bài")
-                .stringType("dropoffAddress", "2 Tràng Tiền")
+                .stringType("pickupAddress", "1 Hang Bai")
+                .stringType("dropoffAddress", "2 Trang Tien")
                 .stringMatcher("placedAt", UTC, TIME);
     }
 

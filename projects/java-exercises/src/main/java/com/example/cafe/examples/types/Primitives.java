@@ -9,7 +9,7 @@ public class Primitives {
         double rating = 4.5;
         boolean open = true;
         char size = 'M';
-        System.out.println(cups + " ly cỡ " + size);
+        System.out.println(cups + " cups, size " + size);
         System.out.println(revenue + " " + rating + " " + open);
     }
     // #endregion main

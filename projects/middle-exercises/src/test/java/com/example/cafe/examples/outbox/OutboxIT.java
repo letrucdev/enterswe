@@ -30,12 +30,12 @@ class OutboxIT extends IntegrationTest {
     @Test
     void theOrderAndItsMessageShareOneFate() {
         transaction.executeWithoutResult(status -> {
-            pickups.place("q1", "Trà đào");
+            pickups.place("q1", "Peach tea");
             status.setRollbackOnly();
         });
         assertThat(relay.relay()).isZero();
 
-        pickups.place("q1", "Trà đào");
+        pickups.place("q1", "Peach tea");
         assertThat(relay.relay()).isEqualTo(1);
         assertThat(relay.relay()).isZero();
     }
@@ -49,7 +49,7 @@ class OutboxIT extends IntegrationTest {
     // #region away
     @Test
     void theMessageWaitsWhileKafkaIsAway() {
-        pickups.place("q1", "Trà đào");
+        pickups.place("q1", "Peach tea");
 
         assertThatThrownBy(() -> transaction.execute(status -> relayWithoutBroker().relay()));
 
@@ -59,7 +59,7 @@ class OutboxIT extends IntegrationTest {
 
     @Test
     void onlyOneServerSendsAtATime() {
-        pickups.place("q1", "Trà đào");
+        pickups.place("q1", "Peach tea");
 
         transaction.executeWithoutResult(status -> {
             assertThat(relay.relay()).isEqualTo(1);

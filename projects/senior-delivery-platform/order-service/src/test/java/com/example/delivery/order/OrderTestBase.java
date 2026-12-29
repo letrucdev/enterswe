@@ -72,7 +72,7 @@ public abstract class OrderTestBase {
 
     protected MvcTestResult place(String customer, UUID key) {
         return api.post("/api/v1/deliveries", issuer.token(customer), """
-                {"zone": "HOAN_KIEM", "pickupAddress": "1 Hàng Bài", "dropoffAddress": "2 Tràng Tiền"}
+                {"zone": "HOAN_KIEM", "pickupAddress": "1 Hang Bai", "dropoffAddress": "2 Trang Tien"}
                 """, "Idempotency-Key", key.toString());
     }
 

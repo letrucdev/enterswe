@@ -1,12 +1,12 @@
 # Auction API (NestJS)
 
-Dự án thực hành level Middle của mảng Node.js: API đấu giá trực tuyến với đặt cọc, giá cập nhật ngay cho người đang xem, và việc hẹn giờ. Chạy được nhiều server cùng lúc.
+The Middle practice project of the Node.js track: an online auction API with deposits, prices that update at once for everybody watching, and timed work. It can run on several servers at once.
 
-## Yêu cầu
+## Requirements
 
-Node.js 26 trở lên, Docker.
+Node.js 26 or newer, Docker.
 
-## Chạy
+## Run
 
 ```bash
 docker compose up -d --wait
@@ -15,55 +15,55 @@ cp .env.example .env
 npm start
 ```
 
-Trước khi chạy `npm start`, mở `.env` và điền `AUCTION_WEBHOOK_SECRET`, tạo bằng `node -e "console.log(crypto.randomBytes(32).toString('hex'))"`.
+Before `npm start`, open `.env` and fill in `AUCTION_WEBHOOK_SECRET`, made with `node -e "console.log(crypto.randomBytes(32).toString('hex'))"`.
 
-Keycloak cần khoảng nửa phút để khởi động. Ứng dụng tự chạy migration và tạo topic Kafka.
+Keycloak needs about half a minute to start. The application runs the migrations and creates the Kafka topics itself.
 
-Mở http://localhost:8080 để thử trên trang HTML. Bốn tài khoản có sẵn, mật khẩu giống tên: `ban` để tạo phiên, `lan` và `minh` để trả giá, `quantri` có vai trò `ADMIN`. Dùng hai trình duyệt để thấy giá đổi ở cả hai bên. Các tài khoản này chỉ dành cho máy của bạn.
+Open http://localhost:8080 to try it on the HTML page. There are four accounts, each with a password equal to its name: `seller` to create auctions, `lan` and `minh` to bid, `admin` with the `ADMIN` role. Use two browsers to see the price change on both sides. These accounts are only for your machine.
 
-Trong `.env` có sẵn `AUCTION_FAKE_PAYMENTS=true`: một cổng thanh toán giả nhận mọi khoản tiền, chỉ cần bấm "Trả tiền".
+`.env` already has `AUCTION_FAKE_PAYMENTS=true`: a fake payment gateway accepts every payment, you only press "Pay".
 
-Khi đang viết code, mở hai terminal: `npm run build:watch` và `npm run dev`.
+While writing code, open two terminals: `npm run build:watch` and `npm run dev`.
 
-Nếu cổng 8080 đã có chương trình khác dùng, đổi `PORT` trong `.env` và địa chỉ của client `auction-web` trong `docker/keycloak/realm.json`, rồi chạy `docker compose up -d --force-recreate keycloak`.
+If another program already uses port 8080, change `PORT` in `.env` and the address of the `auction-web` client in `docker/keycloak/realm.json`, then run `docker compose up -d --force-recreate keycloak`.
 
-## Xem trace và metric
+## Traces and metrics
 
 ```bash
 docker compose --profile observability up -d
 ```
 
-Bỏ dấu `#` trước `OTEL_EXPORTER_OTLP_ENDPOINT` trong `.env` rồi chạy lại ứng dụng. Grafana ở http://localhost:3000, tài khoản `admin`, mật khẩu `admin`. Lấy `trace_id` trong log để tìm trace trong Tempo.
+Remove the `#` before `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env` and start the application again. Grafana is at http://localhost:3000, account `admin`, password `admin`. Take a `trace_id` from the log to find the trace in Tempo.
 
-## Kiểm thử
+## Tests
 
 ```bash
-npm test                    # unit test, không cần Docker
-npm run test:integration    # Testcontainers tự tạo PostgreSQL, Redis và Kafka
-npm run verify              # lint, kiểm tra kiểu, mọi test và build
+npm test                    # unit tests, no Docker needed
+npm run test:integration    # Testcontainers creates PostgreSQL, Redis and Kafka
+npm run verify              # lint, type check, all tests and build
 ```
 
-Một file test dừng hẳn Redis và Kafka rồi bật lại, nên cả bộ mất vài phút.
+One test file really stops Redis and Kafka and starts them again, so the whole suite takes a few minutes.
 
-## Đo tải
+## Load test
 
-Cần [k6](https://k6.io). Kịch bản tự tạo token, nên ứng dụng phải tin issuer của nó thay cho Keycloak. Chạy theo thứ tự, lệnh đầu và lệnh thứ hai để nguyên trong terminal của chúng:
+You need [k6](https://k6.io). The script makes its own tokens, so the application has to trust its issuer instead of Keycloak. Run in this order, and leave the first and the second command running in their terminals:
 
 ```bash
 OIDC_ISSUER=http://localhost:9100/realms/auction npm start
-node --env-file=.env load/seed.mjs      # đợi dòng "Ready", để nguyên
-k6 run load/bidding.js                  # 200 request đọc và 50 lượt trả giá mỗi giây
-node load/watchers.mjs                  # 1.000 người cùng theo dõi một phiên
+node --env-file=.env load/seed.mjs      # wait for the "Ready" line, leave it running
+k6 run load/bidding.js                  # 200 read requests and 50 bids per second
+node load/watchers.mjs                  # 1,000 people watching one auction
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:OIDC_ISSUER = "http://localhost:9100/realms/auction"`.
+Setting a variable in front of a command, as above, works in Git Bash, macOS and Linux. In PowerShell, set each variable first and then run the command, for example `$env:OIDC_ISSUER = "http://localhost:9100/realms/auction"`.
 
-Mỗi lần chạy `seed.mjs` là một bộ khóa mới, nên khởi động lại ứng dụng trước khi chạy lại nó.
+Each run of `seed.mjs` makes new keys, so restart the application before you run it again.
 
-## Tài liệu đặc tả
+## Specification documents
 
-- `specs/001-auctions/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu
-- `specs/001-auctions/plan.md`: công nghệ và quyết định thiết kế
-- `specs/001-auctions/tasks.md`: danh sách việc theo thứ tự
-- `specs/001-auctions/openapi.yaml`: hợp đồng API
-- `specs/001-auctions/realtime.md`: hợp đồng của kênh thời gian thực
+- `specs/001-auctions/spec.md`: requirements, business rules, acceptance criteria
+- `specs/001-auctions/plan.md`: technology and design decisions
+- `specs/001-auctions/tasks.md`: the tasks in order
+- `specs/001-auctions/openapi.yaml`: the API contract
+- `specs/001-auctions/realtime.md`: the contract of the realtime channel

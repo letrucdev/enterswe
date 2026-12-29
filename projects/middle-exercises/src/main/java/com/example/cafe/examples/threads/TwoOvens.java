@@ -23,7 +23,7 @@ class TwoOvens {
         OVENS.acquire();
         try {
             Thread.sleep(300);
-            System.out.println("Xong một bánh sau " + (System.currentTimeMillis() - START) + " ms");
+            System.out.println("One cake done after " + (System.currentTimeMillis() - START) + " ms");
         } finally {
             OVENS.release();
         }

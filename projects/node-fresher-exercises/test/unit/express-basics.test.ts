@@ -13,7 +13,7 @@ afterEach(() => {
 
 test('answers with JSON', async () => {
   const response = await request(hello).get('/api/drinks').expect(200);
-  expect(response.text).toBe('[{"id":1,"name":"Đen đá"}]');
+  expect(response.text).toBe('[{"id":1,"name":"Iced black coffee"}]');
 });
 
 test('reads the path and the query as text', async () => {
@@ -24,15 +24,15 @@ test('reads the path and the query as text', async () => {
 
 test('logs, reads the body and answers 201', async () => {
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-  const response = await request(middleware).post('/api/orders').send({ drink: 'Đen đá' }).expect(201);
+  const response = await request(middleware).post('/api/orders').send({ drink: 'Iced black coffee' }).expect(201);
   expect(response.headers.location).toBe('/api/orders/7');
-  expect(response.body).toEqual({ drink: 'Đen đá' });
+  expect(response.body).toEqual({ drink: 'Iced black coffee' });
   expect(log).toHaveBeenCalledWith('POST /api/orders');
 });
 
 test('routes below the prefix of the router', async () => {
-  expect((await request(router).get('/api/drinks')).text).toBe('mọi món');
-  expect((await request(router).get('/api/drinks/2')).text).toBe('món số 2');
+  expect((await request(router).get('/api/drinks')).text).toBe('all drinks');
+  expect((await request(router).get('/api/drinks/2')).text).toBe('drink number 2');
 });
 
 test('turns a rejected handler into a 500', async () => {
@@ -42,6 +42,6 @@ test('turns a rejected handler into a 500', async () => {
 
 test('finds one drink, and counts them on a route registered first', async () => {
   expect((await request(drinkById).get('/api/drinks/count')).body).toEqual({ count: 1 });
-  expect((await request(drinkById).get('/api/drinks/1')).body).toEqual({ id: 1, name: 'Đen đá' });
+  expect((await request(drinkById).get('/api/drinks/1')).body).toEqual({ id: 1, name: 'Iced black coffee' });
   await request(drinkById).get('/api/drinks/9').expect(404);
 });

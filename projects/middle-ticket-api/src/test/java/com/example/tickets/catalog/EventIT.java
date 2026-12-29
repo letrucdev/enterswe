@@ -29,7 +29,7 @@ class EventIT extends IntegrationTest {
 
     @Test
     void aDraftIsSeenOnlyByItsOwner() {
-        long id = draftEvent("Đêm nhạc", "Hà Nội", NOW.plus(Duration.ofDays(1)), 10);
+        long id = draftEvent("Music night", "Hanoi", NOW.plus(Duration.ofDays(1)), 10);
 
         assertThat(get("/api/v1/events/" + id, null)).hasStatus(404);
         assertThat(get("/api/v1/my-events/" + id, organizer())).hasStatusOk();
@@ -38,7 +38,7 @@ class EventIT extends IntegrationTest {
 
     @Test
     void anEventIsPublishedOnce() {
-        long id = draftEvent("Đêm nhạc", "Hà Nội", NOW.plus(Duration.ofDays(1)), 10);
+        long id = draftEvent("Music night", "Hanoi", NOW.plus(Duration.ofDays(1)), 10);
         String publish = "/api/v1/my-events/" + id + "/publish";
 
         assertThat(call(HttpMethod.POST, publish, organizer(), "")).hasStatusOk();
@@ -54,12 +54,12 @@ class EventIT extends IntegrationTest {
 
     @Test
     void searchIgnoresAccentsAndCase() {
-        publishEvent("Đêm nhạc Trịnh", "Nhà hát lớn Hà Nội", 10);
-        publishEvent("Hội chợ sách", "Đà Nẵng", 10);
+        publishEvent("Trinh music night", "Hà Nội Opera House", 10);
+        publishEvent("Book fair", "Đà Nẵng", 10);
 
-        assertThat(names("/api/v1/events?keyword=ha noi")).containsExactly("Đêm nhạc Trịnh");
-        assertThat(names("/api/v1/events?keyword=ĐÊM NHẠC")).containsExactly("Đêm nhạc Trịnh");
-        assertThat(names("/api/v1/events?keyword=da nang sach")).containsExactly("Hội chợ sách");
+        assertThat(names("/api/v1/events?keyword=ha noi")).containsExactly("Trinh music night");
+        assertThat(names("/api/v1/events?keyword=HÀ NỘI MUSIC")).containsExactly("Trinh music night");
+        assertThat(names("/api/v1/events?keyword=da nang book")).containsExactly("Book fair");
         assertThat(names("/api/v1/events?keyword=\"')")).isEmpty();
     }
 
@@ -67,7 +67,7 @@ class EventIT extends IntegrationTest {
     @Test
     void pagesNeitherRepeatNorSkipEventsAtTheSameTime() {
         for (int i = 1; i <= 5; i++) {
-            publishEvent("Buổi " + i, "Huế", 10);
+            publishEvent("Show " + i, "Hue", 10);
         }
 
         List<String> seen = new ArrayList<>();
@@ -78,42 +78,42 @@ class EventIT extends IntegrationTest {
             next = read(page, "$.next");
         } while (next != null);
 
-        assertThat(seen).containsExactly("Buổi 1", "Buổi 2", "Buổi 3", "Buổi 4", "Buổi 5");
+        assertThat(seen).containsExactly("Show 1", "Show 2", "Show 3", "Show 4", "Show 5");
     }
     // #endregion pages
 
     @Test
     void anInvalidCursorIsABadRequest() {
-        assertThat(get("/api/v1/events?after=hom-nay", null)).hasStatus(400);
+        assertThat(get("/api/v1/events?after=today", null)).hasStatus(400);
         assertThat(get("/api/v1/events?after=x_1", null)).hasStatus(400);
     }
 
     // #region evict
     @Test
     void aNewVenueIsVisibleAtOnce() {
-        publishEvent("Đêm nhạc", "Hà Nội", 10);
-        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Hà Nội");
+        publishEvent("Music night", "Hanoi", 10);
+        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Hanoi");
 
         // Proves that the page comes from the cache: a change behind its back stays invisible.
-        jdbc.sql("UPDATE event SET venue = 'Huế' WHERE id = 1").update();
-        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Hà Nội");
+        jdbc.sql("UPDATE event SET venue = 'Hue' WHERE id = 1").update();
+        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Hanoi");
 
         assertThat(call(HttpMethod.PUT, "/api/v1/my-events/1", organizer(),
-                "{\"name\": \"Đêm nhạc\", \"venue\": \"Đà Nẵng\"}")).hasStatusOk();
-        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Đà Nẵng");
+                "{\"name\": \"Music night\", \"venue\": \"Da Nang\"}")).hasStatusOk();
+        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Da Nang");
     }
     // #endregion evict
 
     /** A reader that loads any event locks the whole cache. The edit must wait for it, not leave the old entry. */
     @Test
     void anEditEndsAfterItsEntryIsGone() {
-        publishEvent("Đêm nhạc", "Hà Nội", 10);
+        publishEvent("Music night", "Hanoi", 10);
         get("/api/v1/events/1", null);
         assertThat(redis.hasKey("events::1")).isTrue();
         redis.opsForValue().set("events~lock", "", Duration.ofSeconds(1));
 
         assertThat(call(HttpMethod.PUT, "/api/v1/my-events/1", organizer(),
-                "{\"name\": \"Đêm nhạc\", \"venue\": \"Đà Nẵng\"}")).hasStatusOk();
+                "{\"name\": \"Music night\", \"venue\": \"Da Nang\"}")).hasStatusOk();
 
         assertThat(redis.hasKey("events::1")).isFalse();
     }
@@ -123,8 +123,8 @@ class EventIT extends IntegrationTest {
     }
 
     private static final String EVENT = """
-            {"name": "Đêm nhạc", "venue": "Hà Nội",
+            {"name": "Music night", "venue": "Hanoi",
              "startsAt": "2027-04-01T12:00:00Z", "salesOpenAt": "2027-01-01T00:00:00Z",
-             "ticketTypes": [{"name": "Thường", "price": 200000, "capacity": 10}]}
+             "ticketTypes": [{"name": "Standard", "price": 200000, "capacity": 10}]}
             """;
 }

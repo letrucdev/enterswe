@@ -49,26 +49,26 @@ class ToppingIT {
     // #region save
     @Test
     void savesAndFindsATopping() {
-        Long id = toppings.save(new Topping("Trân châu", 8000)).getId();
+        Long id = toppings.save(new Topping("Tapioca pearls", 8000)).getId();
 
-        assertThat(toppings.findById(id).orElseThrow().getName()).isEqualTo("Trân châu");
+        assertThat(toppings.findById(id).orElseThrow().getName()).isEqualTo("Tapioca pearls");
     }
     // #endregion save
 
     @Test
     void derivedQueryReturnsCheapToppings() {
-        toppings.save(new Topping("Trân châu", 8000));
-        toppings.save(new Topping("Kem cheese", 12000));
-        toppings.save(new Topping("Thạch dừa", 6000));
+        toppings.save(new Topping("Tapioca pearls", 8000));
+        toppings.save(new Topping("Cream cheese", 12000));
+        toppings.save(new Topping("Coconut jelly", 6000));
 
         assertThat(toppings.findByPriceLessThanOrderByName(10_000))
                 .extracting(Topping::getName)
-                .containsExactly("Thạch dừa", "Trân châu");
+                .containsExactly("Coconut jelly", "Tapioca pearls");
     }
 
     @Test
     void changingAManagedEntityUpdatesTheRow() {
-        Long id = toppings.save(new Topping("Trân châu", 8000)).getId();
+        Long id = toppings.save(new Topping("Tapioca pearls", 8000)).getId();
 
         prices.raise(id, 1000);
 
@@ -77,18 +77,18 @@ class ToppingIT {
 
     @Test
     void savingAGroupSavesItsToppingsAndRemovingDeletesTheRow() {
-        createGroup("Thạch", "Thạch dừa", "Thạch cà phê");
+        createGroup("Jelly", "Coconut jelly", "Coffee jelly");
 
         transaction.executeWithoutResult(status ->
-                groups.findByName("Thạch").getFirst().remove("Thạch dừa"));
+                groups.findByName("Jelly").getFirst().remove("Coconut jelly"));
 
-        assertThat(toppings.findAll()).extracting(Topping::getName).containsExactly("Thạch cà phê");
+        assertThat(toppings.findAll()).extracting(Topping::getName).containsExactly("Coffee jelly");
     }
 
     // #region lazy
     @Test
     void readingALazyListAfterTheTransactionFails() {
-        createGroup("Thạch", "Thạch dừa");
+        createGroup("Jelly", "Coconut jelly");
 
         List<ToppingGroup> found = groups.findAll();
 
@@ -100,9 +100,9 @@ class ToppingIT {
     // #region count
     @Test
     void lazyListsSendOneQueryForEachGroup() {
-        createGroup("Thạch", "Thạch dừa");
-        createGroup("Kem", "Kem cheese");
-        createGroup("Hạt", "Trân châu");
+        createGroup("Jelly", "Coconut jelly");
+        createGroup("Cream", "Cream cheese");
+        createGroup("Pearls", "Tapioca pearls");
 
         assertThat(countQueries(groups::findAll)).isEqualTo(4);
         assertThat(countQueries(groups::findAllWithToppings)).isEqualTo(1);

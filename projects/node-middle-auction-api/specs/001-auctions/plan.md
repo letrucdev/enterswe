@@ -1,63 +1,63 @@
-## Công nghệ
+## Technology
 
-| Phần | Lựa chọn | Lý do |
+| Part | Choice | Reason |
 |---|---|---|
-| Nền | Node.js 26, TypeScript 6, NestJS 12, Express 5 | Giữ như dự án Junior |
-| Database | PostgreSQL 17, TypeORM 1.1 | Giữ như dự án Junior |
-| Đăng nhập | Keycloak, `@nestjs/authentication` với JWKS | Không giữ mật khẩu. Thư viện kiểm tra chữ ký, issuer, audience cho cả HTTP và Socket.IO |
-| Thời gian thực | Socket.IO, Redis adapter | Có sẵn phòng, tự kết nối lại, chuyển tin giữa nhiều server |
-| Hẹn giờ | BullMQ trên Redis | Đánh thức đúng giờ, chạy được trên nhiều server |
-| Message | Kafka qua `kafkajs` | Giữ thứ tự theo phiên, đọc lại được. `kafkajs` không ra bản mới từ 2023, đổi thư viện thì chỉ sửa module `messaging` |
-| Outbox | `@nestjs/outbox` | Ghi sự kiện trong cùng transaction, có relay, inbox và dead letter |
-| Gọi cổng thanh toán | `@nestjs/http-client`, `@nestjs/resilience` | Timeout và circuit breaker |
-| Giới hạn tần suất | `@nestjs/throttler`, tự viết phần lưu | Bản lưu Redis có sẵn chưa hỗ trợ NestJS 12 |
-| Theo dõi | OpenTelemetry, Pino | Trace, metric và log có chung trace id |
-| Kiểm thử | Vitest, Testcontainers, k6 | PostgreSQL, Redis, Kafka thật trong Docker |
+| Platform | Node.js 26, TypeScript 6, NestJS 12, Express 5 | Same as the Junior project |
+| Database | PostgreSQL 17, TypeORM 1.1 | Same as the Junior project |
+| Login | Keycloak, `@nestjs/authentication` with JWKS | No passwords are stored. The library checks signature, issuer and audience for both HTTP and Socket.IO |
+| Realtime | Socket.IO, Redis adapter | Rooms and reconnection are built in, messages reach other servers |
+| Timers | BullMQ on Redis | Wakes up on time, works across servers |
+| Messages | Kafka through `kafkajs` | Keeps the order per auction, can be read again. `kafkajs` has had no release since 2023, changing libraries only touches the `messaging` module |
+| Outbox | `@nestjs/outbox` | Writes the event in the same transaction, with relay, inbox and dead letters |
+| Calling the payment gateway | `@nestjs/http-client`, `@nestjs/resilience` | Timeout and circuit breaker |
+| Rate limiting | `@nestjs/throttler`, with our own storage | The existing Redis storage does not support NestJS 12 yet |
+| Observability | OpenTelemetry, Pino | Traces, metrics and logs share the trace id |
+| Testing | Vitest, Testcontainers, k6 | Real PostgreSQL, Redis and Kafka in Docker |
 
-## Quyết định thiết kế
+## Design decisions
 
-**D-01. Một ứng dụng chia module.** Phụ thuộc đi một chiều, ESLint báo lỗi khi đi ngược. Module khác chỉ được dùng những gì có trong `index.ts`.
+**D-01. One application split into modules.** Dependencies go one way, ESLint reports an error when they go back. Other modules may only use what `index.ts` offers.
 
-| Module | Được dùng |
+| Module | May use |
 |---|---|
-| `auction`: phiên, tìm kiếm, soạn và công bố | |
-| `payment`: gọi cổng thanh toán, nhận thông báo, hoàn tiền | `auction` |
-| `deposit`: tiền cọc | `auction`, `payment` |
-| `bidding`: trả giá | `auction`, `deposit` |
-| `settlement`: đóng phiên, quyền mua, hủy phiên | `auction`, `payment`, `deposit`, `bidding` |
+| `auction`: auctions, search, drafting and publishing | |
+| `payment`: calls the payment gateway, receives notifications, refunds | `auction` |
+| `deposit`: deposits | `auction`, `payment` |
+| `bidding`: bidding | `auction`, `deposit` |
+| `settlement`: closing auctions, rights to buy, cancelling | `auction`, `payment`, `deposit`, `bidding` |
 | `live`: Socket.IO | `auction` |
-| `notice`: tin báo | `auction`, `live` |
+| `notice`: notices | `auction`, `live` |
 
-**D-02. Mọi thay đổi của một phiên đi qua `LockedAuctions.change`.** Hàm này mở transaction, khóa dòng phiên, chạy việc cần làm, rồi lưu phiên và sự kiện. Trả giá, đóng phiên, tiền về và hủy phiên vì vậy luôn lần lượt với nhau. Khóa phiên luôn lấy đầu tiên nên không có deadlock.
+**D-02. Every change to an auction goes through `LockedAuctions.change`.** This function opens a transaction, locks the auction row, runs the work, then saves the auction and the event. So bidding, closing, incoming money and cancelling always take turns. The auction lock is always taken first, so there is no deadlock.
 
-**D-03. Giá hiện tại nằm ngay trên dòng phiên.** Đây là dữ liệu lặp lại từ bảng `bid`, trái với 3NF. Đổi lại mỗi lượt trả giá và mỗi lần đọc không phải tìm mức cao nhất. Dòng phiên luôn bị khóa khi trả giá, nên hai nơi không lệch nhau.
+**D-03. The current price sits on the auction row.** This repeats data from the `bid` table, against 3NF. In return, no bid and no read has to search for the highest price. The auction row is always locked while bidding, so the two places cannot drift apart.
 
-**D-04. Giờ lấy từ PostgreSQL, sau khi đã có khóa.** Nhiều server có đồng hồ lệch nhau, database chỉ có một. Hỏi giờ trước khi có khóa thì lượt phải chờ khóa sẽ mang giờ cũ và lọt qua giờ kết thúc.
+**D-04. The time comes from PostgreSQL, after the lock is held.** Several servers have clocks that differ, there is only one database. If the time were asked before the lock, a bid that had to wait would carry an old time and slip past the end.
 
-**D-05. PostgreSQL quyết định, BullMQ chỉ đánh thức.** Trả giá không đụng tới job. Job chạy mà phiên đã được gia hạn thì tự dời tới giờ mới. Mỗi 30 giây có một lượt quét tìm việc đã quá giờ, để bù khi Redis mất dữ liệu.
+**D-05. PostgreSQL decides, BullMQ only wakes.** Bidding does not touch the job. A job that runs after the auction was extended moves itself to the new time. Every 30 seconds a sweep looks for work that is overdue, in case Redis lost data.
 
-**D-06. Tiền xử lý trong một transaction, không qua Kafka.** Thông báo thanh toán đổi tiền cọc hoặc quyền mua ngay. Nếu đi qua Kafka, Kafka ngừng năm phút là người đã trả tiền bị mất cọc. Module `payment` không biết tới `deposit` và `settlement`: hai module này tự đăng ký phần xử lý của mình.
+**D-06. Money is handled in one transaction, not through Kafka.** A payment notification changes the deposit or the right to buy at once. If it went through Kafka, five minutes of Kafka being down would make a person who had paid lose the deposit. The `payment` module does not know `deposit` and `settlement`: these two modules register their own handling.
 
-**D-07. Kafka mang những việc được phép tới sau.** Topic `auction-state` cho thời gian thực, `auction-events` cho tin báo. Khóa là mã phiên nên mỗi phiên giữ đúng thứ tự.
+**D-07. Kafka carries what may arrive later.** The topic `auction-state` is for realtime, `auction-events` for notices. The key is the auction id, so each auction keeps its order.
 
-**D-08. Tin báo dùng inbox, tin thời gian thực thì không.** Tin báo được lưu nên nhận trùng phải bỏ. Tin thời gian thực có `version`, client tự bỏ bản cũ.
+**D-08. Notices use an inbox, realtime messages do not.** Notices are stored, so a duplicate has to be dropped. Realtime messages have a `version`, and the client drops old ones itself.
 
-**D-09. Gọi cổng thanh toán ngoài transaction.** Cổng thanh toán chậm không được giữ khóa của phiên.
+**D-09. The payment gateway is called outside the transaction.** A slow payment gateway must not hold the lock of an auction.
 
-**D-10. Hoàn tiền nhận việc trước, gọi sau.** Một câu `UPDATE` tăng số lần thử và đặt giờ thử kế tiếp, sau đó mới gọi. Server chết giữa chừng thì lần sau gửi lại với cùng `Idempotency-Key`, cổng thanh toán không hoàn hai lần. Mỗi khoản thanh toán có tối đa một khoản hoàn, giữ bằng unique constraint.
+**D-10. A refund claims the work first and calls later.** One `UPDATE` raises the attempt count and sets the time of the next attempt, and only then is the call made. If the server dies in between, the next run sends the same `Idempotency-Key` again and the payment gateway does not refund twice. Each payment has at most one refund, enforced by a unique constraint.
 
-**D-11. Cache chi tiết phiên 5 giây, xóa ngay sau khi phiên thay đổi.** Một request đọc bản cũ có thể ghi lại cache ngay sau khi nó bị xóa, nên cần cả hai cách. Trả giá không bao giờ đọc cache.
+**D-11. Auction details are cached for 5 seconds and removed right after the auction changes.** A request that read the old version can write the cache again just after it was removed, so both are needed. Bidding never reads the cache.
 
-**D-12. Redis ngừng thì chậm hơn, không dừng.** Cache bỏ qua, giới hạn tần suất đếm trong bộ nhớ từng server, lệnh hẹn giờ không làm request phải đợi, lượt quét vẫn đóng phiên.
+**D-12. Without Redis it is slower, it does not stop.** The cache is skipped, rate limiting counts in the memory of each server, timer commands do not make a request wait, and the sweep still closes auctions.
 
-**D-13. Cổng thanh toán giả phải được bật rõ ràng.** Ai cũng xác nhận được một khoản tiền ở cổng giả. Thiếu cả địa chỉ cổng thật lẫn `AUCTION_FAKE_PAYMENTS=true` thì ứng dụng không khởi động, và `NODE_ENV=production` không cho dùng cổng giả.
+**D-13. The fake payment gateway has to be switched on explicitly.** Anybody can confirm a payment at the fake gateway. With neither the address of a real gateway nor `AUCTION_FAKE_PAYMENTS=true`, the application does not start, and `NODE_ENV=production` does not allow the fake gateway.
 
-## Điều chưa giải quyết
+## Open questions
 
-- Phiên vừa hết giờ mà chưa đóng không nằm trong nhóm nào của trang tìm kiếm. Bình thường dưới 1 giây, khi Redis ngừng thì tối đa khoảng 30 giây.
-- `kafkajs` in cảnh báo `TimeoutNegativeWarning` khi khởi động trên Node.js 26. Cảnh báo này không ảnh hưởng tới message.
-- Dòng phiên là điểm nóng: mọi lượt trả giá của một phiên phải lần lượt.
-- Chưa có đối soát hằng ngày với cổng thanh toán.
-- Chưa có API quản lý dead letter của outbox, phải xem trong database.
-- Server vừa khởi động mà chưa lấy được khóa công khai của Keycloak thì trả 500 cho request có token, thư viện nghỉ một lúc rồi hỏi lại. Đã có khóa thì Keycloak ngừng cũng không ảnh hưởng.
-- Người bị khóa tài khoản ở Keycloak vẫn dùng được access token cũ tới khi hết hạn.
+- An auction whose time is up but that is not closed yet is in none of the groups of the search page. Normally under 1 second, at most about 30 seconds while Redis is down.
+- `kafkajs` prints a `TimeoutNegativeWarning` when it starts on Node.js 26. This warning does not affect messages.
+- The auction row is a hot spot: all bids of one auction have to take turns.
+- There is no daily reconciliation with the payment gateway yet.
+- There is no API to manage the dead letters of the outbox yet, they have to be read in the database.
+- A server that has just started and cannot fetch the public key of Keycloak answers 500 to requests with a token, the library pauses and then asks again. Once it has the key, a stopped Keycloak has no effect.
+- A person whose account is locked in Keycloak can still use an old access token until it expires.

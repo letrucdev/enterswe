@@ -6,7 +6,7 @@ import { execute } from '../../support/start-postgres.ts';
 test('every database that a test file gets is its own', { timeout: 30_000 }, async () => {
   const first = await createDatabase();
   const second = await createDatabase();
-  const insert = "INSERT INTO menu_item (id, name, price) VALUES (999, 'Đen đá', 25000)";
+  const insert = "INSERT INTO menu_item (id, name, price) VALUES (999, 'Iced black coffee', 25000)";
 
   await execute(first, insert);
 

@@ -32,12 +32,12 @@ class OnceOnlyInterceptor implements HandlerInterceptor {
         }
         String sent = request.getHeader(HEADER);
         if (sent == null || sent.isBlank() || sent.length() > MAX_LENGTH) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thiếu header " + HEADER);
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Header " + HEADER + " is required");
         }
         // The same key for another address is another request.
         String key = request.getMethod() + " " + request.getRequestURI() + " " + sent;
         if (!keys.take(key)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Yêu cầu này đã được xử lý");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "This request has already been handled");
         }
         request.setAttribute(TAKEN, key);
         return true;

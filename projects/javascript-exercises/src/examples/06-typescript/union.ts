@@ -4,9 +4,9 @@ type Payment =
 
 function receipt(payment: Payment): string {
   if (payment.method === 'cash') {
-    return `Tiền mặt: ${payment.received}đ`;
+    return `Cash: ${payment.received} VND`;
   }
-  return `Chuyển khoản: ${payment.reference}`;
+  return `Transfer: ${payment.reference}`;
 }
 
 console.log(receipt({ method: 'cash', received: 50000 }));

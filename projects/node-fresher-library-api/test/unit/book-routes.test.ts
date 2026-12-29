@@ -31,10 +31,10 @@ test('AC-07: create returns every invalid field and does not call the service', 
   expect(response.body).toEqual({
     status: 400,
     title: 'Bad Request',
-    detail: 'Dữ liệu gửi lên không hợp lệ',
+    detail: 'The request is not valid',
     instance: '/api/books',
     code: 'VALIDATION_FAILED',
-    errors: { isbn: 'ISBN phải gồm đúng 13 chữ số', title: 'Tên sách là bắt buộc' },
+    errors: { isbn: 'ISBN must have exactly 13 digits', title: 'Title is required' },
   });
   expect(books.create).not.toHaveBeenCalled();
 });
@@ -82,7 +82,7 @@ test('requests that never reach a service still get a problem response', async (
   expect(brokenJson.type).toBe('application/problem+json');
 
   const badId = await request(app).get('/api/books/abc');
-  expect(badId.body).toMatchObject({ status: 400, errors: { id: 'Phải là số nguyên không âm' } });
+  expect(badId.body).toMatchObject({ status: 400, errors: { id: 'Must be a whole number, 0 or more' } });
 
   const unknownPath = await request(app).get('/api/nothing');
   expect(unknownPath.status).toBe(404);

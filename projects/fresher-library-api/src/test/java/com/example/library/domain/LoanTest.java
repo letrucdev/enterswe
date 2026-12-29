@@ -14,7 +14,7 @@ class LoanTest {
 
     private final Loan loan = new Loan(
             new Book("9780134685991", "Effective Java", "Joshua Bloch", 1),
-            new Member("Bạn đọc A", "a@example.com"),
+            new Member("Member A", "a@example.com"),
             BORROWED,
             PERIOD);
 

@@ -25,7 +25,7 @@ class MenuCacheIT extends IntegrationTest {
 
     @BeforeEach
     void addDrink() {
-        jdbc.sql("INSERT INTO drink (name, price) VALUES ('Bạc xỉu', 35000)").update();
+        jdbc.sql("INSERT INTO drink (name, price) VALUES ('White coffee', 35000)").update();
     }
 
     // #region stampede
@@ -37,7 +37,7 @@ class MenuCacheIT extends IntegrationTest {
         }).when(drinks).find(anyLong());
         Callable<Drink> read = () -> menu.get(1L);
 
-        assertThat(together(Collections.nCopies(50, read))).containsOnly(new Drink(1L, "Bạc xỉu", 35_000));
+        assertThat(together(Collections.nCopies(50, read))).containsOnly(new Drink(1L, "White coffee", 35_000));
 
         verify(drinks, times(1)).find(1L);
     }

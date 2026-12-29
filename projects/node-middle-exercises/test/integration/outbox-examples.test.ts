@@ -35,22 +35,22 @@ beforeEach(async () => {
 test('a message waits in the table until it can be sent', async () => {
   let online = false;
   const send = (id: number, text: string) => {
-    console.log(online ? `gửi ${id}: ${text}` : 'mất mạng');
+    console.log(online ? `send ${id}: ${text}` : 'no network');
     return online ? Promise.resolve() : Promise.reject(new Error('offline'));
   };
-  await finishDrink(cafe.dataSource, 'Đen đá');
+  await finishDrink(cafe.dataSource, 'Iced black coffee');
   await expect(relay(cafe.dataSource, send)).rejects.toThrow('offline');
   online = true;
   await relay(cafe.dataSource, send);
   await relay(cafe.dataSource, send);
-  expect(lines()).toEqual(['mất mạng', 'gửi 1: Đen đá đã xong']);
+  expect(lines()).toEqual(['no network', 'send 1: Iced black coffee is ready']);
 });
 
 test('a relay that stops between sending and deleting sends again, and the inbox lets one through', async () => {
-  await finishDrink(cafe.dataSource, 'Đen đá');
+  await finishDrink(cafe.dataSource, 'Iced black coffee');
   const screen = async (id: number, text: string) => {
-    console.log(`nhận ${id}`);
-    await receiveOnce(cafe.dataSource, id, () => Promise.resolve(console.log(`hiện: ${text}`)));
+    console.log(`receive ${id}`);
+    await receiveOnce(cafe.dataSource, id, () => Promise.resolve(console.log(`show: ${text}`)));
   };
   const stopped = relay(cafe.dataSource, async (id, text) => {
     await screen(id, text);
@@ -58,7 +58,7 @@ test('a relay that stops between sending and deleting sends again, and the inbox
   });
   await expect(stopped).rejects.toThrow('stopped');
   await relay(cafe.dataSource, screen);
-  expect(lines()).toEqual(['nhận 1', 'hiện: Đen đá đã xong', 'nhận 1']);
+  expect(lines()).toEqual(['receive 1', 'show: Iced black coffee is ready', 'receive 1']);
 });
 
 test('a drink that is not saved leaves no message', async () => {
@@ -69,5 +69,5 @@ test('a drink that is not saved leaves no message', async () => {
 test('the library delivers the message to its handler', async () => {
   const id = await placeOrder(cafe.dataSource);
   await cafe.app.get(Till).pay(id);
-  await expect.poll(lines, { timeout: 5_000 }).toEqual([`In nhãn cho đơn ${id}`]);
+  await expect.poll(lines, { timeout: 5_000 }).toEqual([`Printing the label of order ${id}`]);
 });

@@ -23,8 +23,8 @@ public class PricesByHand {
     // #region main
     public static void main(String[] args) {
         PricesByHand prices = new PricesByHand();
-        System.out.println(prices.of("Bạc xỉu"));
-        System.out.println(prices.of("Bạc xỉu"));
+        System.out.println(prices.of("White coffee"));
+        System.out.println(prices.of("White coffee"));
     }
     // #endregion main
 }

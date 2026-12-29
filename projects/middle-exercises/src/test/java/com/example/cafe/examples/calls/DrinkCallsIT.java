@@ -19,23 +19,24 @@ class DrinkCallsIT extends IntegrationTest {
 
     @Test
     void bothGroupsGetEveryCall(CapturedOutput output) {
-        caller.call("q1", "Bạc xỉu");
-        caller.call("q1", "Trà đào");
+        caller.call("q1", "White coffee");
+        caller.call("q1", "Peach tea");
         caller.call("q2", "Cold brew");
 
         await().untilAsserted(() -> assertThat(output)
-                .contains("Pha Bạc xỉu cho q1", "Pha Trà đào cho q1", "Pha Cold brew cho q2")
-                .contains("Màn hình hiện Bạc xỉu", "Màn hình hiện Trà đào", "Màn hình hiện Cold brew"));
+                .contains("Making White coffee for q1", "Making Peach tea for q1", "Making Cold brew for q2")
+                .contains("The screen shows White coffee", "The screen shows Peach tea", "The screen shows Cold brew"));
         // One branch, one partition: the order stays.
-        assertThat(output.toString().indexOf("Pha Bạc xỉu")).isLessThan(output.toString().indexOf("Pha Trà đào"));
+        assertThat(output.toString().indexOf("Making White coffee"))
+                .isLessThan(output.toString().indexOf("Making Peach tea"));
     }
 
     @Test
     void aCallWithoutADrinkMovesAside(CapturedOutput output) {
         caller.call("q1", " ");
-        caller.call("q1", "Đen đá");
+        caller.call("q1", "Iced black coffee");
 
         await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> assertThat(output)
-                .contains("Cần người xem message của q1", "Pha Đen đá cho q1"));
+                .contains("Someone must check the message of q1", "Making Iced black coffee for q1"));
     }
 }

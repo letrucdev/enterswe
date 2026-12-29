@@ -8,7 +8,7 @@ export class Clock {
     return new Date();
   }
 
-  /** The calendar day at the café, whatever the time zone of the server. */
+  /** The calendar day at the cafe, whatever the time zone of the server. */
   today(): Temporal.PlainDate {
     return Temporal.Instant.fromEpochMilliseconds(this.now().getTime()).toZonedDateTimeISO(CAFE_TIME_ZONE).toPlainDate();
   }

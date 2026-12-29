@@ -14,7 +14,7 @@ public class BestSellers {
 
     void sell(String drink) {
         if (drink.isBlank()) {
-            throw new IllegalArgumentException("Thiếu tên món");
+            throw new IllegalArgumentException("Drink name is required");
         }
         sales.add(drink);
         soldByDrink.merge(drink, 1, Integer::sum);
@@ -29,7 +29,7 @@ public class BestSellers {
     public static void main(String[] args) {
         BestSellers cafe = new BestSellers();
         cafe.sell("Latte");
-        cafe.sell("Trà đào");
+        cafe.sell("Peach tea");
         cafe.sell("Latte");
 
         System.out.println(cafe.sold("Latte"));

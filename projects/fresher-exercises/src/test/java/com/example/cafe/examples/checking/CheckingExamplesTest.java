@@ -23,7 +23,8 @@ class CheckingExamplesTest {
     @Test
     void validatorReportsEveryViolation(CapturedOutput output) {
         ValidateDemo.main(new String[0]);
-        assertThat(output.getOut().lines()).contains("drink: Cần tên món", "cups: Cần ít nhất 1 ly", "0");
+        assertThat(output.getOut().lines()).contains(
+                "drink: Drink name is required", "cups: At least 1 cup is needed", "0");
     }
 
     @Test
@@ -33,16 +34,16 @@ class CheckingExamplesTest {
 
     @Test
     void validOrderIsAccepted() {
-        assertThat(order("{\"drink\": \"Đen đá\", \"cups\": 1}")).hasStatusOk();
+        assertThat(order("{\"drink\": \"Iced black coffee\", \"cups\": 1}")).hasStatusOk();
     }
 
     @Test
     void soldOutDrinkIs409() {
-        assertThat(order("{\"drink\": \"Bạc xỉu\", \"cups\": 1}"))
+        assertThat(order("{\"drink\": \"White coffee\", \"cups\": 1}"))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .extractingPath("$.detail")
-                .isEqualTo("Bạc xỉu đã hết");
+                .isEqualTo("White coffee is sold out");
     }
 
     private MvcTestResult order(String body) {

@@ -1,11 +1,11 @@
-# Nhân viên tự tắt món đã hết
+# Staff switch off sold-out drinks themselves
 
-Ngày: 2026-03-02. Trạng thái: chấp nhận.
+Date: 2026-03-02. Status: accepted.
 
-**Bối cảnh.** Mỗi ngày có một hai món hết giữa buổi. Khách vẫn đặt được, nên nhân viên phải gọi lại xin lỗi.
+**Context.** Every day one or two drinks run out in the middle of a shift. Customers can still order them, so staff have to call back and apologize.
 
-**Quyết định.** Trang thực đơn có nút "Hết món". Nhân viên tự bấm.
+**Decision.** The menu page gets a "Sold out" button. Staff press it themselves.
 
-**Đã cân nhắc.** Tự tính từ kho. Phải nhập công thức của 40 món trước, mất ba tuần.
+**Options considered.** Compute it from the stock. That needs the recipes of 40 drinks to be entered first, three weeks of work.
 
-**Hệ quả.** Làm xong trong một ngày. Đổi lại, nhân viên quên bấm thì khách vẫn đặt được món đã hết.
+**Consequences.** Done in one day. In exchange, when staff forget the button, customers can still order a sold-out drink.

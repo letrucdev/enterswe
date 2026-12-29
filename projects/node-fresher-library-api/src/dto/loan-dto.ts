@@ -4,15 +4,15 @@ import { numberParam } from './fields.ts';
 import { PageQuery } from './page.ts';
 
 export const LoanRequest = z.object({
-  memberId: z.int('Mã bạn đọc là bắt buộc'),
-  bookId: z.int('Mã sách là bắt buộc'),
+  memberId: z.int('Member id is required'),
+  bookId: z.int('Book id is required'),
 });
 export type LoanRequest = z.infer<typeof LoanRequest>;
 
 export const LoanQuery = PageQuery.extend({
   memberId: numberParam.optional(),
   overdue: z
-    .enum(['true', 'false'], 'Phải là true hoặc false')
+    .enum(['true', 'false'], 'Must be true or false')
     .default('false')
     .transform((value) => value === 'true'),
 });

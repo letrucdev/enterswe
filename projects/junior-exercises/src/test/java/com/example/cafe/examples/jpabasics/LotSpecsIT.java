@@ -15,10 +15,10 @@ class LotSpecsIT extends IntegrationTest {
 
     @Test
     void conditionsCombine() {
-        lots.saveAll(List.of(new BeanLot("Cầu Đất", 1000), new BeanLot("Cầu Đất", 200), new BeanLot("Buôn Hồ", 900)));
+        lots.saveAll(List.of(new BeanLot("Cau Dat", 1000), new BeanLot("Cau Dat", 200), new BeanLot("Buon Ho", 900)));
 
         // #region use
-        var found = lots.findAll(LotSpecs.from("Cầu Đất").and(LotSpecs.atLeast(500)));
+        var found = lots.findAll(LotSpecs.from("Cau Dat").and(LotSpecs.atLeast(500)));
         // #endregion use
 
         assertThat(found).extracting(BeanLot::getGrams).containsExactly(1000);

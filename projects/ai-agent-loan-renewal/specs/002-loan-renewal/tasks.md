@@ -1,9 +1,9 @@
-Làm theo thứ tự. Mỗi task kết thúc bằng một lần chạy test và một commit.
+Work in order. Every task ends with a test run and a commit.
 
-- [ ] **T-15** Migration thêm số lần gia hạn vào bảng `loan`, và trường tương ứng trong `Loan`. (BR-14, AC-13)
-- [ ] **T-16** `LoanTest`: hạn mới và số lần gia hạn. (BR-15)
-- [ ] **T-17** `LoanServiceTest` cho từng quy tắc, viết trước khi có code và nhìn nó thất bại. (BR-11 đến BR-14)
-- [ ] **T-18** `LoanService.renew` cho đến khi T-17 đạt. (UC-07)
-- [ ] **T-19** `POST /api/loans/{id}/renew`, thêm `renewalCount` vào response, cập nhật `openapi.yaml`. (UC-07)
-- [ ] **T-20** `LibraryFlowIT`: gia hạn với PostgreSQL thật, gồm trường hợp hai request song song. (AC-09, AC-10, AC-12)
-- [ ] **T-21** Điền bảng nghiệm thu AC-09 đến AC-13.
+- [ ] **T-15** A migration that adds the number of renewals to the `loan` table, and the matching field in `Loan`. (BR-14, AC-13)
+- [ ] **T-16** `LoanTest`: the new due time and the number of renewals. (BR-15)
+- [ ] **T-17** `LoanServiceTest` for every rule, written before the code and seen to fail. (BR-11 to BR-14)
+- [ ] **T-18** `LoanService.renew` until T-17 passes. (UC-07)
+- [ ] **T-19** `POST /api/loans/{id}/renew`, add `renewalCount` to the response, update `openapi.yaml`. (UC-07)
+- [ ] **T-20** `LibraryFlowIT`: renewal with a real PostgreSQL, including two requests in parallel. (AC-09, AC-10, AC-12)
+- [ ] **T-21** Fill in the acceptance table for AC-09 to AC-13.

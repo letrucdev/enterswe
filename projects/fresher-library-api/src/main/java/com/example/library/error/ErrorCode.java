@@ -3,22 +3,22 @@ package com.example.library.error;
 import org.springframework.http.HttpStatus;
 
 public enum ErrorCode {
-    BOOK_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy sách"),
-    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy bạn đọc"),
-    LOAN_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy phiếu mượn"),
+    BOOK_NOT_FOUND(HttpStatus.NOT_FOUND, "Book not found"),
+    MEMBER_NOT_FOUND(HttpStatus.NOT_FOUND, "Member not found"),
+    LOAN_NOT_FOUND(HttpStatus.NOT_FOUND, "Loan not found"),
 
-    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "Dữ liệu gửi lên không hợp lệ"),
+    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "The request is not valid"),
 
-    ISBN_EXISTS(HttpStatus.CONFLICT, "ISBN đã tồn tại"),
-    EMAIL_EXISTS(HttpStatus.CONFLICT, "Email đã được đăng ký"),
-    COPIES_BELOW_BORROWED(HttpStatus.CONFLICT, "Tổng số bản không được nhỏ hơn số bản đang cho mượn"),
-    MEMBER_LOCKED(HttpStatus.CONFLICT, "Bạn đọc đang bị khóa"),
-    MEMBER_HAS_OVERDUE(HttpStatus.CONFLICT, "Bạn đọc còn sách quá hạn chưa trả"),
-    LOAN_LIMIT_REACHED(HttpStatus.CONFLICT, "Bạn đọc đã mượn đủ số sách cho phép"),
-    BOOK_ALREADY_BORROWED(HttpStatus.CONFLICT, "Bạn đọc đang mượn cuốn sách này"),
-    BOOK_UNAVAILABLE(HttpStatus.CONFLICT, "Sách đã được mượn hết"),
-    LOAN_ALREADY_RETURNED(HttpStatus.CONFLICT, "Phiếu mượn đã được trả"),
-    DATA_CONFLICT(HttpStatus.CONFLICT, "Dữ liệu vừa bị thay đổi, hãy thử lại");
+    ISBN_EXISTS(HttpStatus.CONFLICT, "ISBN already exists"),
+    EMAIL_EXISTS(HttpStatus.CONFLICT, "Email is already registered"),
+    COPIES_BELOW_BORROWED(HttpStatus.CONFLICT, "Total copies cannot be fewer than the copies on loan"),
+    MEMBER_LOCKED(HttpStatus.CONFLICT, "The member is locked"),
+    MEMBER_HAS_OVERDUE(HttpStatus.CONFLICT, "The member has overdue books"),
+    LOAN_LIMIT_REACHED(HttpStatus.CONFLICT, "The member has reached the loan limit"),
+    BOOK_ALREADY_BORROWED(HttpStatus.CONFLICT, "The member is already borrowing this book"),
+    BOOK_UNAVAILABLE(HttpStatus.CONFLICT, "All copies of this book are on loan"),
+    LOAN_ALREADY_RETURNED(HttpStatus.CONFLICT, "The loan has already been returned"),
+    DATA_CONFLICT(HttpStatus.CONFLICT, "The data has just changed, try again");
 
     private final HttpStatus status;
     private final String detail;

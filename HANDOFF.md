@@ -90,6 +90,26 @@ Các điều cần biết khi viết hoặc sửa bài:
 
 Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch chỉ mở được sau khi merge và push.
 
+### Đa ngôn ngữ (chốt ngày 2026-12-29)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Mục tiêu | Người học ở các nước đang phát triển tìm thấy site qua Google và trợ lý AI |
+| Ngôn ngữ | Việt, Anh, rồi lần lượt Bồ Đào Nha (Brazil), Tây Ban Nha (Mỹ Latin), Indonesia, Pháp. Xong ngôn ngữ nào mở ngôn ngữ đó, không chờ số liệu |
+| Đường dẫn | Tiếng Anh ở gốc, còn lại ở `/vi`, `/pt-br`, `/es`, `/id`, `/fr`. Có gợi ý đổi ngôn ngữ, không tự chuyển hướng |
+| Chuyển gốc | Một lần, khi mọi bài tiếng Anh đã duyệt. Link cũ mở bản Anh, có dải gợi ý sang bản Việt |
+| Phạm vi dịch | Tất cả, kể cả blog và tin tức |
+| Nguồn dịch | Viết tiếng Việt trước, dịch sang Anh, bốn ngôn ngữ kia dịch từ bản Anh đã duyệt |
+| Model | Sonnet dịch, Opus rà soát. Chủ dự án duyệt bản Anh: hai bài mẫu trước, phần còn lại một lần |
+| Thuật ngữ | Mỗi ngôn ngữ một bảng ở `i18n/glossary` |
+| Code mẫu | Chuỗi, README và đặc tả là tiếng Anh, dùng chung cho mọi ngôn ngữ, giữ bối cảnh và con số. Làm trước, merge riêng. Đặc tả hiện trong trang dự án thì viết thẳng trong trang, theo ngôn ngữ của trang |
+| Bài chưa dịch | Ẩn khỏi menu, sitemap và hreflang |
+| Đồng bộ | Đánh dấu bản dịch đã cũ, dịch lại theo đợt |
+| Tin tức | Một PR đủ các ngôn ngữ đã mở. Duyệt bản Việt và Anh, bản khác ghi rõ là AI dịch, script so link và số liệu |
+| Tìm kiếm | Mỗi ngôn ngữ một chỉ mục tĩnh |
+| Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
+| Mảng mới | Tạm dừng tới khi bản Anh lên production, chỉ sửa lỗi |
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
@@ -118,6 +138,8 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 - **`middle-idp`** có thêm audience `delivery`, tài xế, nhân viên vận hành và client `tracking-service` cho level Senior.
 - **Tải source:** `scripts/archive.mjs` đóng gói các dự án mẫu (danh sách `PROJECTS` trong file đó) vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
+- **Code mẫu tiếng Anh:** chủ dự án duyệt và cho merge ngày 2026-12-29. Mọi chuỗi, test, README và đặc tả trong `projects/` đã sang tiếng Anh, bài học tiếng Việt trích đúng chuỗi mới. Đặc tả, kế hoạch, danh sách việc và kênh realtime của các dự án nay viết thẳng trong trang, nên sửa đặc tả thì sửa cả trang và file trong dự án. Số đo của mảng Agent Skills lấy từ lúc câu mẫu còn là tiếng Việt, chưa đo lại.
+
 ## 4. Mức độ kiểm chứng
 
 | Phần | Đã kiểm tra | Chưa kiểm tra |
@@ -127,6 +149,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 46 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ . Đã chạy hệ thống Senior theo README cùng `middle-idp`: nạp ví, đặt đơn, lấy hàng, giao, theo dõi | Chạy bộ test bằng JDK 21 (các image thì đã biên dịch và khởi động bằng JDK 21) |
 | Testcontainers, Docker | Ngày 2026-12-28, Docker Desktop 4.103: `mvn verify` không đặt profile đạt đủ 457 test của chín dự án, với PostgreSQL, Kafka và Redis thật. `docker build` đạt cho ba dự án có một image và năm module của `senior-delivery-platform`. Cả tám image khởi động được; image của Senior chạy với hệ thống file chỉ đọc, UID 10001, bỏ mọi capability và 768 MB. Trace và metric của `middle-ticket-api` và trace của gateway Senior tới Grafana | Image chạy cùng nhau trong một cluster |
 | Bài tập sau khi viết lại | Ngày 2026-12-29, trên branch đã gộp: 34 test ở `java-exercises`, 75 ở `javascript-exercises`, 79 ở `fresher-exercises`, 90 ở `junior-exercises`, 94 ở `middle-exercises`, 87 ở `senior-exercises`, 81 ở `node-fresher-exercises`, 64 ở `node-junior-exercises`, 99 ở `node-middle-exercises`. Các số này thay cho số test của bộ bài tập ở dòng trên và ở mục 5. 169 trang của bốn mảng không tràn ở bề ngang 1280px và 375px | Workflow CI trong bài Docker và CI chưa chạy trên GitHub. Gatling và `k6 run` không qua Docker chưa chạy lại |
+| Code mẫu tiếng Anh | Ngày 2026-12-29: mọi bộ test của các dự án Java và Node.js đạt với PostgreSQL, Redis và Kafka thật. `solution/renewal.patch` áp được và đạt 33 test. Opus đã đọc lại toàn bộ thay đổi | Docker image, trang HTML của `middle-idp` và `node-middle-auction-api`, Gatling chưa chạy lại |
 | Kubernetes, cảnh báo | `kubectl apply --dry-run=server --validate=strict` đạt với `senior-delivery-platform/k8s` và hai file trong `senior-exercises/k8s`, trên Kubernetes 1.36.1. `promtool check rules` đạt với hai file `ops/alerts.yaml`; tên metric trong file của Senior có thật trên service đang chạy. `promtool test rules` với dữ liệu giả: `OrdersFailFast`, `ServiceMissing`, `RefundsStuck`, `MessagesGivenUp`, `TrackingSlow`, `TrackingStale` kêu đúng (file test không lưu trong repo) | Deploy thật lên cluster; các cảnh báo `OrdersFailSlowly`, `TrackingFailsFast`, `TrackingFailsSlowly` và cảnh báo của `senior-exercises` mới kiểm tra cú pháp |
 | CI | | Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp. `docker compose up -d` đạt cho cả tám `compose.yaml`; hai dự án Fresher đạt đủ test với database đó, năm dự án còn lại chạy được ứng dụng, `senior-exercises` chỉ kiểm tra database vì không có ứng dụng để chạy | |

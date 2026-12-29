@@ -5,8 +5,8 @@ public class TextBlockMenu {
     // #region main
     public static void main(String[] args) {
         String template = """
-                Món: %s
-                Giá: %d đồng""";
+                Drink: %s
+                Price: %d VND""";
         System.out.println(template.formatted("latte", 30_000));
     }
     // #endregion main

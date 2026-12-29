@@ -9,7 +9,7 @@ public class MenuItem {
     }
 
     public String describe() {
-        return "Món " + name;
+        return "Item " + name;
     }
 }
 // #endregion item

@@ -13,7 +13,7 @@ public class SupplierTranslator {
         return switch (theirCode) {
             case "A1" -> BeanStock.IN_STOCK;
             case "X9" -> BeanStock.SOLD_OUT;
-            default -> throw new IllegalArgumentException("Mã lạ của nhà cung cấp: " + theirCode);
+            default -> throw new IllegalArgumentException("Unknown supplier code: " + theirCode);
         };
     }
 

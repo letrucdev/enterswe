@@ -26,16 +26,16 @@ docker compose exec postgres psql -U cafe -d cafe -f /tmp/examples.sql
 
 ### Quan hệ nhiều nhiều
 
-Một món có nhiều nhãn ("lạnh", "ít đường"), và một nhãn gắn cho nhiều món. Đó là quan hệ **many-to-many**. Một cột foreign key (cột trỏ tới dòng của bảng khác) chỉ trỏ được tới một dòng, nên database cần thêm **bảng nối**: mỗi dòng là một cặp (món, nhãn).
+Một món có nhiều nhãn ("cold" là lạnh, "less sugar" là ít đường), và một nhãn gắn cho nhiều món. Đó là quan hệ **many-to-many**. Một cột foreign key (cột trỏ tới dòng của bảng khác) chỉ trỏ được tới một dòng, nên database cần thêm **bảng nối**: mỗi dòng là một cặp (món, nhãn).
 
 <include cwd lang="sql">projects/junior-exercises/sql/report/examples.sql#join-table</include>
 
 ```text title="Kết quả"
-   drink   |   tag
------------+----------
- Trà đào   | lạnh
- Trà đào   | ít đường
- Cà phê đá | lạnh
+    drink    |    tag
+-------------+------------
+ Peach tea   | cold
+ Peach tea   | less sugar
+ Iced coffee | cold
 ```
 
 `drink_tag` là bảng nối. Hai lần `JOIN` đi từ món qua bảng nối tới nhãn.
@@ -56,23 +56,23 @@ Bạn đã dùng repository với các method có sẵn. Khi cần một câu h�
 - `:tag` là tham số, nhận giá trị của biến `tag` trong method.
 - `Repository<Drink, Long>` là interface gốc, không có method sẵn.
 
-Với dữ liệu trên, `withTag("lạnh")` trả về `[Cà phê đá, Trà đào]`.
+Với dữ liệu trên, `withTag("cold")` trả về `[Iced coffee, Peach tea]`.
 
 Đọc kỹ hơn: [Spring Data JPA: Using @Query](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.at-query)
 
 ### Đủ mọi điều kiện: GROUP BY và HAVING
 
-Khách muốn món vừa "lạnh" vừa "ít đường". `WHERE t.name IN (...)` giữ cả món chỉ có một trong hai. Cách làm: lọc, gom theo món, rồi giữ nhóm có đủ số nhãn.
+Khách muốn món vừa "cold" vừa "less sugar". `WHERE t.name IN (...)` giữ cả món chỉ có một trong hai. Cách làm: lọc, gom theo món, rồi giữ nhóm có đủ số nhãn.
 
 <include cwd lang="sql">projects/junior-exercises/sql/report/examples.sql#all-tags</include>
 
 ```text title="Kết quả"
-  name   | matched
----------+---------
- Trà đào |       2
+   name    | matched
+-----------+---------
+ Peach tea |       2
 ```
 
-Cà phê đá chỉ khớp một nhãn nên bị `HAVING` loại.
+`Iced coffee` chỉ khớp một nhãn nên bị `HAVING` loại.
 
 Đọc kỹ hơn: [PostgreSQL: The GROUP BY and HAVING Clauses](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-GROUP)
 
@@ -87,7 +87,7 @@ Cà phê đá chỉ khớp một nhãn nên bị `HAVING` loại.
 - `query(TagCount.class)` đổi mỗi dòng thành một record `TagCount(String tag, long drinks)`, khớp theo tên cột.
 - `list` chạy câu lệnh và trả về danh sách.
 
-Với cùng dữ liệu, `atLeast(2)` trả về `[TagCount[tag=lạnh, drinks=2]]`.
+Với cùng dữ liệu, `atLeast(2)` trả về `[TagCount[tag=cold, drinks=2]]`.
 
 Đọc kỹ hơn: [Spring Framework: JdbcClient](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html#jdbc-JdbcClient)
 
@@ -183,7 +183,7 @@ repo -> jdbc : sql, param("minimum", 2)
 jdbc -> pg : SELECT ... HAVING count(*) >= 2
 note pg : lập kế hoạch rồi chạy
 pg --> jdbc : 1 dòng
-jdbc --> app : [TagCount lạnh, 2]
+jdbc --> app : [TagCount cold, 2]
 `} />
 
 ## Giải thích code
@@ -219,16 +219,16 @@ Bean `Clock` của project mang múi giờ của quán (`cafe.time-zone: Asia/Ho
 <Exercise title="Khởi động: thêm một món">
 Chạy `sql/report/examples.sql` như ở đầu phần Lý thuyết.
 
-1. Ngay trước dòng `SELECT` đầu tiên, thêm món `(903, 'Sữa tươi')` có cả hai nhãn 901 và 902. Đoán kết quả của câu `HAVING` rồi chạy.
+1. Ngay trước dòng `SELECT` đầu tiên, thêm món `(903, 'Fresh milk')` (sữa tươi) có cả hai nhãn 901 và 902. Đoán kết quả của câu `HAVING` rồi chạy.
 2. Đổi `LEFT JOIN sold` thành `JOIN sold`. Ngày nào biến mất?
 
 <Solution>
 ```sql
-INSERT INTO drink (id, name) VALUES (903, 'Sữa tươi');
+INSERT INTO drink (id, name) VALUES (903, 'Fresh milk');
 INSERT INTO drink_tag (drink_id, tag_id) VALUES (903, 901), (903, 902);
 ```
 
-Câu `HAVING` giờ trả hai món, Trà đào và Sữa tươi. Đổi thành `JOIN` thì ngày 02/02 biến mất, vì ngày đó không ghép được với lần bán nào.
+Câu `HAVING` giờ trả hai món, `Peach tea` và `Fresh milk`. Đổi thành `JOIN` thì ngày 02/02 biến mất, vì ngày đó không ghép được với lần bán nào.
 </Solution>
 </Exercise>
 

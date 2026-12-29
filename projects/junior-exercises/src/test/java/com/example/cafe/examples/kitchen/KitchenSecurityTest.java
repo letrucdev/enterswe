@@ -27,7 +27,7 @@ class KitchenSecurityTest {
     @Test
     void withoutLoginTheAnswerIs401() {
         assertThat(mvc.get().uri("/kitchen/shift")).hasStatus(HttpStatus.UNAUTHORIZED);
-        assertThat(mvc.get().uri("/kitchen/shift").with(httpBasic("barista", "sai")))
+        assertThat(mvc.get().uri("/kitchen/shift").with(httpBasic("barista", "wrong")))
                 .hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
@@ -43,6 +43,6 @@ class KitchenSecurityTest {
     @Test
     void theControllerKnowsWhoIsCalling() {
         assertThat(mvc.get().uri("/kitchen/shift").with(httpBasic("barista", "barista-pass")))
-                .hasBodyTextEqualTo("Ca làm của barista");
+                .hasBodyTextEqualTo("Shift of barista");
     }
 }

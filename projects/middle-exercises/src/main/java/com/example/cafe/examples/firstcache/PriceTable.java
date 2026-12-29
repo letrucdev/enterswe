@@ -7,10 +7,10 @@ import java.util.Map;
 /** Plays the database. It says when somebody asks. */
 public class PriceTable {
 
-    private final Map<String, Long> rows = new HashMap<>(Map.of("Bạc xỉu", 35_000L));
+    private final Map<String, Long> rows = new HashMap<>(Map.of("White coffee", 35_000L));
 
     long find(String drink) {
-        System.out.println("Hỏi database");
+        System.out.println("Asking the database");
         return rows.get(drink);
     }
 

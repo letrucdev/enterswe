@@ -10,7 +10,7 @@ public class StatusDemo {
             RestClient.create(supplier.url()).get().uri("/beans/unknown")
                     .retrieve()
                     .onStatus(status -> status.value() == 404, (request, response) -> {
-                        throw new IllegalStateException("Không có loại hạt này");
+                        throw new IllegalStateException("No such coffee bean");
                     })
                     .body(String.class);
         } catch (IllegalStateException ex) {

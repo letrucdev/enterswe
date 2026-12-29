@@ -1,26 +1,26 @@
-# 2. Gợi ý món là một service riêng
+# 2. Drink suggestions are a service of their own
 
-Ngày: 2026-11-16. Trạng thái: chấp nhận.
+Date: 2026-11-16. Status: accepted.
 
-## Bối cảnh
+## Context
 
-Đội dữ liệu viết phần gợi ý món bằng Python và thay mô hình mỗi ngày. Ứng dụng bán hàng viết bằng Java, deploy hai tuần một lần. Thiếu gợi ý thì khách vẫn mua được.
+The data team writes the drink suggestions in Python and changes the model every day. The sales application is written in Java and is deployed every two weeks. Customers can still buy when there are no suggestions.
 
-## Quyết định
+## Decision
 
-Gợi ý món là một service của đội dữ liệu, có REST API. Ứng dụng bán hàng gọi nó với deadline 150 ms. Quá hạn hoặc lỗi thì hiện năm món bán chạy, lấy từ bảng của chính ứng dụng.
+Drink suggestions are a service of the data team, with a REST API. The sales application calls it with a deadline of 150 ms. When the deadline passes or the call fails, it shows the five best sellers, taken from the application's own table.
 
-## Đã cân nhắc
+## Options considered
 
-- **Viết lại bằng Java trong ứng dụng.** Đội dữ liệu phải chờ lịch deploy của đội khác, đúng điều đang làm họ chậm.
-- **Tính trước mỗi đêm và ghi vào một bảng.** Đơn giản hơn nhiều, và đủ tốt nếu gợi ý không cần biết giỏ hàng hiện tại. Yêu cầu là phải biết.
+- **Rewrite it in Java inside the application.** The data team would have to wait for another team's deploy schedule, which is exactly what slows them down now.
+- **Compute every night and write into a table.** Much simpler, and good enough if the suggestions did not need to know the current cart. The requirement is that they do.
 
-## Hệ quả
+## Consequences
 
-- Hai đội deploy độc lập.
-- Có thêm một lời gọi qua mạng trên trang bán hàng, nên phải có deadline, circuit breaker và câu trả lời thay thế.
-- Giỏ hàng đi sang service khác. Chỉ gửi mã món, không gửi mã khách.
+- The two teams deploy independently.
+- The sales page makes one more call over the network, so it needs a deadline, a circuit breaker and a fallback answer.
+- The cart travels to another service. Only drink codes are sent, no customer codes.
 
-## Khi nào xem lại
+## When to look again
 
-Số liệu sau ba tháng cho thấy gợi ý theo giỏ hàng không bán được nhiều hơn danh sách bán chạy.
+Numbers after three months show that suggestions based on the cart sell no more than the list of best sellers.

@@ -1,6 +1,6 @@
 const menu = [
-  { name: 'Đen đá', price: 25000 },
-  { name: 'Trà đào', price: 35000 },
+  { name: 'Iced black coffee', price: 25000 },
+  { name: 'Peach tea', price: 35000 },
   { name: 'Cold brew', price: 55000 },
 ];
 

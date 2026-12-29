@@ -6,7 +6,7 @@ await db.connect();
 await db.query(`
   CREATE TEMP TABLE drink (id INTEGER PRIMARY KEY, name TEXT);
   CREATE TEMP TABLE sale (drink_id INTEGER, quantity INTEGER);
-  INSERT INTO drink VALUES (1, 'Đen đá'), (2, 'Bạc xỉu');
+  INSERT INTO drink VALUES (1, 'Iced black coffee'), (2, 'White coffee');
   INSERT INTO sale VALUES (1, 2), (1, 1)`);
 // #region join
 const select = 'SELECT d.name, s.quantity FROM drink d LEFT JOIN sale s ON s.drink_id = d.id';

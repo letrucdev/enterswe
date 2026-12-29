@@ -11,13 +11,13 @@ class CollectionsExamplesTest {
     @Test
     void printsValues() {
         assertThat(of(() -> BoxDemo.main(null))).containsExactly("LATTE", "4");
-        assertThat(of(() -> ListBasics.main(null))).containsExactly("[latte, trà, latte]", "trà, 3");
+        assertThat(of(() -> ListBasics.main(null))).containsExactly("[latte, tea, latte]", "tea, 3");
         assertThat(of(() -> SetBasics.main(null)))
-                .containsExactly("true", "true", "false", "[latte, trà] true");
-        assertThat(of(() -> MapBasics.main(null))).containsExactly("{latte=4, trà=8}", "null", "0");
+                .containsExactly("true", "true", "false", "[latte, tea] true");
+        assertThat(of(() -> MapBasics.main(null))).containsExactly("{latte=4, tea=8}", "null", "0");
         assertThat(of(() -> HashKeys.main(null))).containsExactly("null", "latte");
-        assertThat(of(() -> Iterating.main(null))).containsExactly("Pha latte", "Pha mocha", "latte còn 5");
-        assertThat(of(() -> StaffSchedule.main(null))).containsExactly("[An, Bình] []");
+        assertThat(of(() -> Iterating.main(null))).containsExactly("Making latte", "Making mocha", "latte: 5 left");
+        assertThat(of(() -> StaffSchedule.main(null))).containsExactly("[An, Binh] []");
     }
 
     @Test

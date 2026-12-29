@@ -8,20 +8,20 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record BookRequest(
-        @NotNull(message = "ISBN là bắt buộc")
-        @Pattern(regexp = "\\d{13}", message = "ISBN phải gồm đúng 13 chữ số")
+        @NotNull(message = "ISBN is required")
+        @Pattern(regexp = "\\d{13}", message = "ISBN must have exactly 13 digits")
         String isbn,
 
-        @NotBlank(message = "Tên sách là bắt buộc")
-        @Size(max = 200, message = "Tên sách tối đa 200 ký tự")
+        @NotBlank(message = "Title is required")
+        @Size(max = 200, message = "Title can have at most 200 characters")
         String title,
 
-        @NotBlank(message = "Tác giả là bắt buộc")
-        @Size(max = 120, message = "Tác giả tối đa 120 ký tự")
+        @NotBlank(message = "Author is required")
+        @Size(max = 120, message = "Author can have at most 120 characters")
         String author,
 
-        @NotNull(message = "Số bản là bắt buộc")
-        @Min(value = 1, message = "Số bản tối thiểu là 1")
-        @Max(value = 1000, message = "Số bản tối đa là 1000")
+        @NotNull(message = "Number of copies is required")
+        @Min(value = 1, message = "At least 1 copy")
+        @Max(value = 1000, message = "At most 1000 copies")
         Integer totalCopies) {
 }

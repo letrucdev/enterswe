@@ -28,7 +28,7 @@ describe('drafts', () => {
     const { body } = await house
       .call('post', '/my-auctions', house.user())
       .send({
-        title: 'Tem',
+        title: 'Stamp',
         description: '',
         startingPrice: 10_000,
         bidStep: 11_000,
@@ -53,10 +53,10 @@ describe('drafts', () => {
   test('BR-04: is edited until it is published, and only by its seller', async () => {
     const seller = house.user();
     const { id, startsAt, endsAt } = await house.draft(seller);
-    const change = { title: 'Đèn dầu', description: '', startingPrice: 200_000, bidStep: 5_000, startsAt, endsAt };
+    const change = { title: 'Oil lamp', description: '', startingPrice: 200_000, bidStep: 5_000, startsAt, endsAt };
     const { body } = await house.call('put', `/my-auctions/${id}`, seller).send(change).expect(200);
-    expect(body).toMatchObject({ title: 'Đèn dầu', depositAmount: 20_000 });
-    expect((await house.call('get', `/my-auctions/${id}`, seller)).body.title).toBe('Đèn dầu');
+    expect(body).toMatchObject({ title: 'Oil lamp', depositAmount: 20_000 });
+    expect((await house.call('get', `/my-auctions/${id}`, seller)).body.title).toBe('Oil lamp');
 
     await house.call('put', `/my-auctions/${id}`, house.user()).send(change).expect(404);
     await house.call('post', `/my-auctions/${id}/publish`, seller).expect(200);
@@ -93,11 +93,11 @@ describe('search', () => {
     (await house.call('get', '/auctions').query(query).expect(200)).body as { items: { id: number }[]; next: string };
   const ids = (page: { items: { id: number }[] }) => page.items.map(({ id }) => id);
 
-  test('AC-31: finds Vietnamese titles without the accents', async () => {
-    const { id } = await house.publish(house.user(), { title: 'Đồng hồ Liên Xô' });
-    expect(ids(await find({ keyword: 'dong ho lien xo', phase: 'UPCOMING' }))).toContain(id);
-    expect(ids(await find({ keyword: 'đồng hồ liên xô', phase: 'UPCOMING' }))).toContain(id);
-    expect(ids(await find({ keyword: 'dong ho lien xo', phase: 'LIVE' }))).not.toContain(id);
+  test('AC-31: finds titles with accents when they are typed without', async () => {
+    const { id } = await house.publish(house.user(), { title: 'Café crème cup' });
+    expect(ids(await find({ keyword: 'cafe creme cup', phase: 'UPCOMING' }))).toContain(id);
+    expect(ids(await find({ keyword: 'café crème cup', phase: 'UPCOMING' }))).toContain(id);
+    expect(ids(await find({ keyword: 'cafe creme cup', phase: 'LIVE' }))).not.toContain(id);
   });
 
   test('refuses a character PostgreSQL cannot store', async () => {
@@ -109,12 +109,12 @@ describe('search', () => {
     const published: number[] = [];
     // The same times for all: only the id tells them apart.
     for (let count = 0; count < 5; count++) {
-      published.push((await house.publish(seller, { title: 'Sách phân trang' })).id);
+      published.push((await house.publish(seller, { title: 'Paging book' })).id);
     }
     const seen: number[] = [];
     let cursor: string | undefined;
     do {
-      const page = await find({ keyword: 'phan trang', phase: 'UPCOMING', size: 2, cursor });
+      const page = await find({ keyword: 'paging', phase: 'UPCOMING', size: 2, cursor });
       seen.push(...ids(page));
       cursor = page.next ?? undefined;
     } while (cursor);
@@ -125,23 +125,23 @@ describe('search', () => {
     const seller = house.user();
     const later = Date.now() + 100 * HOUR;
     const cancelled = await house.publish(seller, {
-      title: 'Bao cu xep hang',
+      title: 'Sorting old posters',
       startsAt: new Date(later).toISOString(),
       endsAt: new Date(later + HOUR).toISOString(),
     });
-    const closed = await house.publish(seller, { title: 'Bao cu xep hang' });
+    const closed = await house.publish(seller, { title: 'Sorting old posters' });
     await house.call('post', `/my-auctions/${cancelled.id}/cancel`, seller).expect(200);
     house.clock.forward(2 * HOUR);
     await house.sweep();
-    expect(ids(await find({ keyword: 'bao cu xep hang', phase: 'ENDED' }))).toEqual([closed.id, cancelled.id]);
+    expect(ids(await find({ keyword: 'sorting old posters', phase: 'ENDED' }))).toEqual([closed.id, cancelled.id]);
   });
 
   test('moves an auction through the phases', async () => {
-    const { id } = await house.publish(house.user(), { title: 'Radio ba giai doan' });
+    const { id } = await house.publish(house.user(), { title: 'Radio in three phases' });
     const phaseOf = async () => {
       const found: string[] = [];
       for (const phase of ['UPCOMING', 'LIVE', 'ENDED']) {
-        if (ids(await find({ keyword: 'radio ba giai doan', phase })).includes(id)) {
+        if (ids(await find({ keyword: 'radio in three phases', phase })).includes(id)) {
           found.push(phase);
         }
       }

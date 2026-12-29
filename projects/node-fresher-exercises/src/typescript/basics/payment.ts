@@ -3,9 +3,9 @@ type Payment = { method: 'cash'; received: number } | { method: 'card'; bank: st
 function receipt(payment: Payment): string {
   switch (payment.method) {
     case 'cash':
-      return `tiền mặt ${payment.received}`;
+      return `cash ${payment.received}`;
     case 'card':
-      return `thẻ ${payment.bank}`;
+      return `card ${payment.bank}`;
     default:
       throw new Error(`Unknown payment: ${String(payment satisfies never)}`);
   }

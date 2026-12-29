@@ -279,10 +279,10 @@ describe('cancelling', () => {
     const { id } = await house.publish(seller);
     const people = await house.bidders(id, 20);
     await house.call('post', `/admin/auctions/${id}/cancel`, admin()).send({}).expect(400);
-    await house.call('post', `/admin/auctions/${id}/cancel`, admin()).send({ reason: 'Hàng giả' }).expect(200);
+    await house.call('post', `/admin/auctions/${id}/cancel`, admin()).send({ reason: 'Fake goods' }).expect(200);
     await house.sweep();
     expect(house.gateway.refunds.size).toBe(20);
-    expect(await house.auction(id)).toMatchObject({ status: 'CANCELLED', cancelReason: 'Hàng giả' });
+    expect(await house.auction(id)).toMatchObject({ status: 'CANCELLED', cancelReason: 'Fake goods' });
     for (const person of people) {
       await expect.poll(() => house.notices(person)).toEqual(['AUCTION_CANCELLED', 'DEPOSIT_REFUNDED']);
     }
@@ -296,7 +296,7 @@ describe('cancelling', () => {
     const { id, winner, runnerUp } = await closedAuction();
     house.clock.forward(PAST_OFFER);
     await house.sweep();
-    await house.call('post', `/admin/auctions/${id}/cancel`, admin()).send({ reason: 'Hàng giả' }).expect(200);
+    await house.call('post', `/admin/auctions/${id}/cancel`, admin()).send({ reason: 'Fake goods' }).expect(200);
     await house.sweep();
     expect((await house.offerOf(runnerUp)).status).toBe('CANCELLED');
     expect(await refundsOf(runnerUp)).toEqual([RETURNED]);

@@ -25,6 +25,6 @@ public class VersionRetry {
             row.save(row.milk - 5, row.version); // read again, then take 5
         }
         // #endregion retry
-        System.out.println("Còn " + row.milk);
+        System.out.println("Left: " + row.milk);
     }
 }

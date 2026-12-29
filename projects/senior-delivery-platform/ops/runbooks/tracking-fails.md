@@ -1,9 +1,9 @@
-# Trang theo dõi trả lỗi
+# The tracking page returns errors
 
-**Ảnh hưởng:** khách không xem được trạng thái. Đặt đơn và giao hàng không bị ảnh hưởng.
+**Impact:** customers cannot see the state. Placing deliveries and making deliveries are not affected.
 
-1. Vừa có bản mới lên không? `kubectl rollout history deployment/tracking-service`. Có thì quay lui trước, tìm hiểu sau: `kubectl rollout undo deployment/tracking-service`.
-2. Lọc log theo `ERROR`, lấy một trace id, xem request chết ở đâu.
-3. Lỗi `CannotGetJdbcConnection`: xem số kết nối trong `pg_stat_activity`. Mọi service dùng chung một máy chủ PostgreSQL, giới hạn nằm trong `k8s/tracking-service.yaml`.
+1. Was a new version just released? `kubectl rollout history deployment/tracking-service`. If so, roll back first and investigate later: `kubectl rollout undo deployment/tracking-service`.
+2. Filter the logs by `ERROR`, take one trace id, see where the request dies.
+3. A `CannotGetJdbcConnection` error: look at the number of connections in `pg_stat_activity`. All services share one PostgreSQL server, the limit is in `k8s/tracking-service.yaml`.
 
-`dispatch-service` hỏng không gây lỗi ở đây. Trang chỉ thiếu vị trí tài xế.
+A broken `dispatch-service` causes no error here. The page only misses the courier's location.

@@ -2,7 +2,7 @@ function order(drink, size = 'M', ...toppings) {
   return `${drink} (${size}), ${toppings.length} topping`;
 }
 
-console.log(order('Trà sữa'));
-console.log(order('Trà sữa', 'L', 'trân châu', 'thạch'));
-console.log(order('Trà sữa', undefined, 'thạch'));
-console.log(order('Trà sữa', null));
+console.log(order('Milk tea'));
+console.log(order('Milk tea', 'L', 'tapioca pearls', 'jelly'));
+console.log(order('Milk tea', undefined, 'jelly'));
+console.log(order('Milk tea', null));

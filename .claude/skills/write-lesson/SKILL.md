@@ -62,6 +62,8 @@ drop a correct fact or warning of the old lesson without a reason: shorten it, o
   with `<include cwd lang="java">projects/...</include>`, at most 15 lines. Its label with the path is made by itself.
 - Small examples go to the exercise project of the level, in the café setting, next to the code of that lesson. They
   compile, have a test and pass the project's linter. Do not change the behaviour of existing sample code.
+- Strings, comments and test names in `projects/` are English, with the words of `i18n/glossary/en.md`. The lesson quotes them as
+  they are, and gives the meaning in Vietnamese once when a beginner may not understand it.
 - Run every example and copy its real output. Vitest hides console output from an agent: add
   `--reporter=default --silent=false`. Do the exercises as written, step by step, in a scratch copy: a step must
   not leave the reader with a project that does not compile unless the text says so.

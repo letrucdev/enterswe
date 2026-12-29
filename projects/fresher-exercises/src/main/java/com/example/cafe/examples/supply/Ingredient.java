@@ -36,7 +36,7 @@ public class Ingredient {
 
     public void receive(int quantity) {
         if (quantity <= 0) {
-            throw new IllegalArgumentException("Số lượng nhập phải lớn hơn 0");
+            throw new IllegalArgumentException("Received quantity must be greater than 0");
         }
         stock += quantity;
     }

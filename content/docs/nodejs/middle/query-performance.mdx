@@ -80,12 +80,12 @@ Mỗi index làm **mọi lần ghi** chậm thêm và chiếm chỗ. Index khôn
 
 ### Tìm tiếng Việt không dấu
 
-Khách gõ `ca phe` và muốn thấy `Cà phê muối`. `LIKE '%ca phe%'` không bỏ dấu, và không dùng được index thường. PostgreSQL có cách khác: tách câu chữ thành danh sách từ.
+Khách gõ `creme` và muốn thấy `Café crème` (tên món có dấu, được bỏ dấu y như tiếng Việt). `LIKE '%creme%'` không bỏ dấu, và không dùng được index thường. PostgreSQL có cách khác: tách câu chữ thành danh sách từ.
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/search.sql#words</include>
 
 ```text title="Kết quả"
-'ca':1 'muoi':3 'phe':2
+'brulee':2 'creme':1 'latte':3
 ```
 
 - `unaccent` là phần mở rộng đi kèm PostgreSQL để bỏ dấu, bật bằng `CREATE EXTENSION unaccent`.
@@ -94,11 +94,11 @@ Khách gõ `ca phe` và muốn thấy `Cà phê muối`. `LIKE '%ca phe%'` khôn
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/search.sql#search</include>
 
 ```text title="Kết quả"
-Cà phê muối
-Cà phê sữa đá
+Café crème
+Crème brûlée latte
 ```
 
-`plainto_tsquery` biến câu người dùng gõ thành "có mọi từ này". `@@` hỏi danh sách từ có khớp không. Nó tìm **từ trọn vẹn**: gõ `ph` thì không ra gì.
+`plainto_tsquery` biến câu người dùng gõ thành "có mọi từ này". `@@` hỏi danh sách từ có khớp không. Nó tìm **từ trọn vẹn**: gõ `cr` thì không ra gì.
 
 Một dòng có nhiều từ, nên cần loại index khác: **GIN**. Index này đi từ mỗi từ tới các dòng chứa nó. Dự án Đấu giá tạo nó trên cột `search`, chứa sẵn danh sách từ:
 
@@ -117,22 +117,22 @@ Bạn cần hai món bán gần nhất của **mỗi** chi nhánh. `LIMIT 2` ở
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/lateral.sql#lateral</include>
 
 ```text title="Kết quả"
-Quận 1 | Trà đào
-Quận 1 | Bạc xỉu
-Quận 3 | Cold brew
+District 1 | Peach tea
+District 1 | White coffee
+District 3 | Cold brew
 ```
 
-Chi nhánh Thủ Đức chưa bán gì. Câu con của nó không trả về dòng nào, và `CROSS JOIN` không có gì để ghép, nên nó biến mất. Gom các món thành một array JSON thì mỗi chi nhánh có đúng một dòng:
+`District` là quận. Chi nhánh Thu Duc (Thủ Đức) chưa bán gì. Câu con của nó không trả về dòng nào, và `CROSS JOIN` không có gì để ghép, nên nó biến mất. Gom các món thành một array JSON thì mỗi chi nhánh có đúng một dòng:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/lateral.sql#json</include>
 
 ```text title="Kết quả"
-Quận 1 | ["Trà đào", "Bạc xỉu"]
-Quận 3 | ["Cold brew"]
-Thủ Đức | []
+District 1 | ["Peach tea", "White coffee"]
+District 3 | ["Cold brew"]
+Thu Duc | []
 ```
 
-`json_agg` gom nhiều dòng thành một array. Câu gom mà không có `GROUP BY` thì **luôn** trả về đúng một dòng, kể cả khi không có gì để gom. Vì vậy Thủ Đức có mặt trở lại. Giá trị của dòng đó là `NULL`, nên `coalesce` thay bằng array rỗng.
+`json_agg` gom nhiều dòng thành một array. Câu gom mà không có `GROUP BY` thì **luôn** trả về đúng một dòng, kể cả khi không có gì để gom. Vì vậy Thu Duc có mặt trở lại. Giá trị của dòng đó là `NULL`, nên `coalesce` thay bằng array rỗng.
 
 Đọc kỹ hơn: [PostgreSQL 17: LATERAL Subqueries](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL) và [Aggregate functions](https://www.postgresql.org/docs/17/functions-aggregate.html)
 
@@ -143,12 +143,12 @@ control q "Câu query"
 db b "branch"
 db s "sale"
 q -> b : đọc các chi nhánh
-b --> q : Quận 1, Quận 3, Thủ Đức
-q -> s : 2 món mới nhất của Quận 1
-s --> q : Trà đào, Bạc xỉu
-q -> s : 2 món mới nhất của Quận 3
+b --> q : District 1, District 3, Thu Duc
+q -> s : 2 món mới nhất của District 1
+s --> q : Peach tea, White coffee
+q -> s : 2 món mới nhất của District 3
 s --> q : Cold brew
-q -> s : 2 món mới nhất của Thủ Đức
+q -> s : 2 món mới nhất của Thu Duc
 s --> q : không có
 `} />
 

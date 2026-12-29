@@ -12,14 +12,14 @@ public class EventDemo {
     public static class Cleaner {
         @EventListener
         public void clean(CupBroken event) {
-            System.out.println("Dọn " + event.table());
+            System.out.println("Cleaning " + event.table());
         }
     }
 
     public static void main(String[] args) {
         try (var context = new AnnotationConfigApplicationContext(Cleaner.class)) {
-            context.publishEvent(new CupBroken("bàn 3"));
-            System.out.println("Đã báo xong");
+            context.publishEvent(new CupBroken("table 3"));
+            System.out.println("Reported");
         }
     }
     // #endregion event

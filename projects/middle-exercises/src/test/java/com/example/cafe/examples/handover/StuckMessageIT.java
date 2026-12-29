@@ -17,7 +17,7 @@ class StuckMessageIT extends IntegrationTest {
     // #region stuck
     @Test
     void oneBadMessageKeepsTheWholeBatchWaiting() {
-        write("Trà đào");
+        write("Peach tea");
         write("x".repeat(2_000_000));
 
         assertThatThrownBy(relay::relay).hasStackTraceContaining("RecordTooLargeException");

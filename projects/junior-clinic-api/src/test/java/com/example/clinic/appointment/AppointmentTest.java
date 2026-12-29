@@ -18,10 +18,10 @@ class AppointmentTest {
     private static final Instant START = Instant.parse("2027-03-02T02:00:00Z");
     private static final Duration NOTICE = Duration.ofHours(12);
 
-    private final Account doctor = new Account("doctor@example.com", "hash", "Bác sĩ", Role.DOCTOR);
-    private final Account patient = new Account("patient@example.com", "hash", "Bệnh nhân", Role.PATIENT);
+    private final Account doctor = new Account("doctor@example.com", "hash", "Doctor", Role.DOCTOR);
+    private final Account patient = new Account("patient@example.com", "hash", "Patient", Role.PATIENT);
     private final Appointment appointment =
-            new Appointment(new TimeSlot(doctor, START, START.plusSeconds(1800)), patient, "Đau đầu");
+            new Appointment(new TimeSlot(doctor, START, START.plusSeconds(1800)), patient, "Headache");
 
     @Test
     void aPatientCancelsUntilExactly12HoursBefore() {
@@ -41,9 +41,9 @@ class AppointmentTest {
     @Test
     void aResultIsRecordedOnlyAfterTheStart() {
         assertFailsWith(
-                ErrorCode.APPOINTMENT_NOT_STARTED, () -> appointment.complete("Ổn", START.minusSeconds(1)));
+                ErrorCode.APPOINTMENT_NOT_STARTED, () -> appointment.complete("Fine", START.minusSeconds(1)));
 
-        appointment.complete("Ổn", START);
+        appointment.complete("Fine", START);
 
         assertThat(appointment.getStatus()).isEqualTo(AppointmentStatus.COMPLETED);
     }
@@ -54,7 +54,7 @@ class AppointmentTest {
 
         assertFailsWith(ErrorCode.APPOINTMENT_CLOSED, appointment::cancelByReceptionist);
         assertFailsWith(ErrorCode.APPOINTMENT_CLOSED, () -> appointment.moveTo(appointment.getSlot()));
-        assertFailsWith(ErrorCode.APPOINTMENT_CLOSED, () -> appointment.complete("Ổn", START));
+        assertFailsWith(ErrorCode.APPOINTMENT_CLOSED, () -> appointment.complete("Fine", START));
     }
 
     private static void assertFailsWith(ErrorCode expected, ThrowingCallable action) {

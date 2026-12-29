@@ -10,7 +10,7 @@ class Percentiles {
         Arrays.fill(millis, 10);
         millis[99] = 5000;
 
-        System.out.println("Trung bình: " + Arrays.stream(millis).average().orElseThrow());
+        System.out.println("Average: " + Arrays.stream(millis).average().orElseThrow());
         System.out.println("p95: " + percentile(millis, 95));
         System.out.println("p100: " + percentile(millis, 100));
     }

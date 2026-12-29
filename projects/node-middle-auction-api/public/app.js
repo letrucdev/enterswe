@@ -3,7 +3,7 @@ import Keycloak from '/vendor/keycloak.js';
 
 const RESYNC_MS = 30_000;
 const byId = (id) => document.getElementById(id);
-const money = (amount) => `${amount.toLocaleString('vi-VN')} đồng`;
+const money = (amount) => `${amount.toLocaleString('en-US')} VND`;
 const say = (text) => (byId('message').textContent = text);
 
 const keycloak = new Keycloak({ url: 'http://localhost:9000', realm: 'auction', clientId: 'auction-web' });
@@ -27,8 +27,8 @@ async function call(method, path, body, headers = {}) {
   });
   const result = await response.json();
   if (!response.ok) {
-    const lowest = result.minimumNextBid ? `. Thấp nhất: ${money(result.minimumNextBid)}` : '';
-    throw new Error((result.detail ?? 'Có lỗi') + lowest);
+    const lowest = result.minimumNextBid ? `. Lowest: ${money(result.minimumNextBid)}` : '';
+    throw new Error((result.detail ?? 'Something went wrong') + lowest);
   }
   return result;
 }
@@ -49,10 +49,10 @@ function show(auction) {
   }
   version = auction.version;
   const { currentPrice, minimumNextBid, highestBidderNo, bidCount, endsAt, status } = auction;
-  byId('price').textContent = currentPrice ? money(currentPrice) : 'Chưa ai trả giá';
+  byId('price').textContent = currentPrice ? money(currentPrice) : 'No bids yet';
   byId('facts').textContent =
-    `${status}, ${bidCount} lượt, người giữ giá: ${highestBidderNo ?? 'chưa có'}, ` +
-    `kết thúc lúc ${new Date(endsAt).toLocaleTimeString('vi-VN')}`;
+    `${status}, bids: ${bidCount}, highest bidder: ${highestBidderNo ?? 'none'}, ` +
+    `ends at ${new Date(endsAt).toLocaleTimeString('en-US')}`;
   byId('amount').min = minimumNextBid;
   byId('amount').value = minimumNextBid;
 }
@@ -99,7 +99,7 @@ async function list(socket) {
   const rows = pages.flatMap(({ items }) => items).map((auction) => {
     const button = Object.assign(document.createElement('button'), { textContent: auction.title });
     button.addEventListener('click', () => open(auction, socket).catch((error) => say(error.message)));
-    const row = item(` mở lúc ${new Date(auction.startsAt).toLocaleTimeString('vi-VN')}`);
+    const row = item(` opens at ${new Date(auction.startsAt).toLocaleTimeString('en-US')}`);
     row.prepend(button);
     return row;
   });
@@ -117,8 +117,8 @@ onClick('logout', 'click', () => keycloak.logout());
 onClick('create', 'click', async () => {
   const start = Date.now() + 30_000;
   const { id } = await call('POST', '/my-auctions', {
-    title: `Đồng hồ quả quýt ${new Date().toLocaleTimeString('vi-VN')}`,
-    description: 'Phiên để thử',
+    title: `Pocket watch ${new Date().toLocaleTimeString('en-US')}`,
+    description: 'A test auction',
     startingPrice: 100_000,
     bidStep: 5_000,
     startsAt: new Date(start).toISOString(),
@@ -134,7 +134,7 @@ onClick('deposit', 'click', async () => {
 onClick('bid', 'submit', async () => {
   const amount = byId('amount').valueAsNumber;
   await call('POST', `/auctions/${selected}/bids`, { amount }, { 'Idempotency-Key': crypto.randomUUID() });
-  say(`Đã trả ${money(amount)}`);
+  say(`You bid ${money(amount)}`);
 });
 
 setInterval(() => selected && call('GET', `/auctions/${selected}`).then(show, () => undefined), RESYNC_MS);

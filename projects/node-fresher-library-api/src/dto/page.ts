@@ -6,7 +6,7 @@ const MAX_SIZE = 50;
 
 export const PageQuery = z.object({
   page: numberParam.default(0),
-  size: numberParam.pipe(z.number().min(1, 'Tối thiểu 1').max(MAX_SIZE, `Tối đa ${MAX_SIZE}`)).default(DEFAULT_SIZE),
+  size: numberParam.pipe(z.number().min(1, 'At least 1').max(MAX_SIZE, `At most ${MAX_SIZE}`)).default(DEFAULT_SIZE),
 });
 export type PageQuery = z.infer<typeof PageQuery>;
 

@@ -8,7 +8,7 @@ public class PassByValue {
     }
     static void rename(String[] menu) {
         menu[0] = "mocha";
-        menu = new String[] {"trà"};
+        menu = new String[] {"tea"};
     }
     public static void main(String[] args) {
         int cups = 1;

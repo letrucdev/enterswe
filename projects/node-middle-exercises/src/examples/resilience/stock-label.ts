@@ -5,7 +5,7 @@ import type { ResilienceService } from '@nestjs/resilience';
 export function stockLabel(resilience: ResilienceService, ask: () => Promise<string>): Promise<string> {
   const policy = resilience.create({
     timeout: '300ms',
-    fallback: { handler: () => 'chưa rõ', handleIf: () => true },
+    fallback: { handler: () => 'unknown', handleIf: () => true },
   });
   return policy.execute(ask);
 }

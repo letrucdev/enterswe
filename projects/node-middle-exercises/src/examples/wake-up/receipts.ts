@@ -19,10 +19,10 @@ export class Receipts {
 export class ReceiptPrinter extends WorkerHost {
   process(job: Job<{ table: number }>): Promise<void> {
     if (job.attemptsMade < 2) {
-      console.log(`lần ${job.attemptsMade + 1}: máy in hết giấy`);
-      return Promise.reject(new Error('máy in hết giấy'));
+      console.log(`attempt ${job.attemptsMade + 1}: out of paper`);
+      return Promise.reject(new Error('out of paper'));
     }
-    console.log(`lần ${job.attemptsMade + 1}: đã in hóa đơn bàn ${job.data.table}`);
+    console.log(`attempt ${job.attemptsMade + 1}: printed the receipt of table ${job.data.table}`);
     return Promise.resolve();
   }
 }

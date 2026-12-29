@@ -4,7 +4,7 @@ import { Injectable } from '@nestjs/common';
 @Injectable()
 export class SpecialService {
   today(): string {
-    return 'Bạc xỉu';
+    return 'White coffee';
   }
 }
 // #endregion provider

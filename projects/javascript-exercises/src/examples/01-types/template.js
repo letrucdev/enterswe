@@ -1,7 +1,7 @@
-const drink = 'Bạc xỉu';
+const drink = 'White coffee';
 const price = 32000;
 const cups = 2;
 
-console.log(`${cups} x ${drink}: ${cups * price}đ`);
-console.log(`Cảm ơn bạn,
-hẹn gặp lại!`);
+console.log(`${cups} x ${drink}: ${cups * price} VND`);
+console.log(`Thank you,
+see you again!`);

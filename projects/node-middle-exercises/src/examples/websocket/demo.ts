@@ -9,8 +9,8 @@ const server = openBell(PORT);
 // #region clients
 const lan = io(`http://localhost:${PORT}`);
 const minh = io(`http://localhost:${PORT}`);
-lan.on('order', (text) => console.log('Lan nhận:', text));
-minh.on('order', (text) => console.log('Minh nhận:', text));
+lan.on('order', (text) => console.log('Lan received:', text));
+minh.on('order', (text) => console.log('Minh received:', text));
 
 console.log(await lan.emitWithAck('follow', 12));
 console.log(await minh.emitWithAck('follow', 13));

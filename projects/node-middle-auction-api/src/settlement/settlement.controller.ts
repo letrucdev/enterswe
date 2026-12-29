@@ -12,9 +12,9 @@ import { type OfferResponse, OfferService, type SellerCreditResponse } from './o
 
 const CancelRequest = z.object({
   reason: textField(
-    'Lý do hủy là bắt buộc',
+    'A reason to cancel is required',
     Auction.CANCEL_REASON_MAX,
-    `Lý do hủy tối đa ${Auction.CANCEL_REASON_MAX} ký tự`,
+    `The reason can have at most ${Auction.CANCEL_REASON_MAX} characters`,
   ),
 });
 

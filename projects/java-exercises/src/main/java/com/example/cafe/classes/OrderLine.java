@@ -11,7 +11,7 @@ public class OrderLine {
 
     public OrderLine(String drink, int quantity, long unitPrice) {
         if (quantity < 1) {
-            throw new IllegalArgumentException("Số lượng phải từ 1: " + quantity);
+            throw new IllegalArgumentException("Quantity must be at least 1: " + quantity);
         }
         this.drink = drink;
         this.quantity = quantity;

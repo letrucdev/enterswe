@@ -13,7 +13,7 @@ test('the client does not see the message of an unexpected error', async () => {
   const response = await request(brokenApp).get('/stock/latte');
 
   expect(response.status).toBe(500);
-  expect(response.body).toEqual({ detail: 'Hệ thống gặp lỗi' });
+  expect(response.body).toEqual({ detail: 'Something went wrong' });
   expect(log).toHaveBeenCalledOnce();
 });
 // #endregion hidden
@@ -23,5 +23,5 @@ test('a sold out drink is a 409 with its own code', async () => {
 
   expect(response.status).toBe(409);
   expect(response.type).toBe('application/problem+json');
-  expect(response.body).toEqual({ status: 409, code: 'SOLD_OUT', detail: 'Hết món latte' });
+  expect(response.body).toEqual({ status: 409, code: 'SOLD_OUT', detail: 'latte is sold out' });
 });

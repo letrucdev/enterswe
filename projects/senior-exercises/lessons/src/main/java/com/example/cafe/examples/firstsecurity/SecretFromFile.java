@@ -17,7 +17,7 @@ public class SecretFromFile {
 
         try (var context = start(folder)) {
             String password = context.getEnvironment().getProperty("cafe.partner.password");
-            System.out.println("Mật khẩu có " + password.length() + " ký tự");
+            System.out.println("The password has " + password.length() + " characters");
         }
     }
     // #endregion main

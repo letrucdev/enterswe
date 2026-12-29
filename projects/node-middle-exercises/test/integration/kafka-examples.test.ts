@@ -51,7 +51,7 @@ async function start(group: string, controller: typeof Screen | typeof BrokenScr
 }
 
 test('one table is always in one partition, until the number of partitions changes', () => {
-  const tables = ['bàn 1', 'bàn 2', 'bàn 5'];
+  const tables = ['table 1', 'table 2', 'table 5'];
   const six = tables.map((table) => partitionOf(table, 6));
   const eight = tables.map((table) => partitionOf(table, 8));
   console.log('6 partition:', six);
@@ -63,12 +63,12 @@ test('one table is always in one partition, until the number of partitions chang
 test('messages with one key keep their order, and a second group reads them all again', { timeout: 60_000 }, async () => {
   const app = await start('screen', Screen);
   const bar = app.get(Bar);
-  await bar.finished('bàn 5', 'Đen đá');
-  await bar.finished('bàn 5', 'Trà đào');
-  await bar.finished('bàn 2', 'Bạc xỉu');
+  await bar.finished('table 5', 'Iced black coffee');
+  await bar.finished('table 5', 'Peach tea');
+  await bar.finished('table 2', 'White coffee');
   await expect.poll(() => lines().length, { timeout: 20_000 }).toBe(3);
   const first = lines();
-  expect(first.filter((line) => line.includes('bàn 5')).map((line) => line.split(', ').at(-1))).toEqual(['Đen đá', 'Trà đào']);
+  expect(first.filter((line) => line.includes('table 5')).map((line) => line.split(', ').at(-1))).toEqual(['Iced black coffee', 'Peach tea']);
   log.mockClear();
   await start('statistics', Screen);
   await expect.poll(() => lines().length, { timeout: 20_000 }).toBe(3);
@@ -81,9 +81,9 @@ test('an error brings the message back, and the one behind it waits', { timeout:
   await producer.connect();
   await producer.send({
     topic: 'repairs',
-    messages: ['Đen đá', 'Trà đào'].map((drink) => ({ value: JSON.stringify({ drink }) })),
+    messages: ['Iced black coffee', 'Peach tea'].map((drink) => ({ value: JSON.stringify({ drink }) })),
   });
   await producer.disconnect();
-  await expect.poll(lines, { timeout: 40_000 }).toEqual(['Đen đá: lỗi', 'Đen đá: lỗi', 'Đen đá: đã hiện', 'Trà đào: đã hiện']);
+  await expect.poll(lines, { timeout: 40_000 }).toEqual(['Iced black coffee: error', 'Iced black coffee: error', 'Iced black coffee: shown', 'Peach tea: shown']);
   expect(app).toBeDefined();
 });

@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 const Order = z.object({
-  drink: z.string('Thiếu tên món'),
-  cups: z.int('Số ly phải là số nguyên').min(1, 'Tối thiểu 1 ly').max(10, 'Tối đa 10 ly'),
-  note: z.string().trim().max(50, 'Ghi chú quá dài').optional(),
+  drink: z.string('Drink name is required'),
+  cups: z.int('Cups must be a whole number').min(1, 'At least 1 cup').max(10, 'At most 10 cups'),
+  note: z.string().trim().max(50, 'Note is too long').optional(),
 });
 type Order = z.infer<typeof Order>; // { drink: string; cups: number; note?: string }
 

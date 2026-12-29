@@ -22,7 +22,7 @@ class UpstreamErrors {
     }
 
     private static ResponseEntity<ProblemDetail> answer(HttpStatus status, String code) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Hệ thống đang bận, hãy thử lại sau");
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "The system is busy, try again later");
         problem.setProperty("code", code);
         return ResponseEntity.status(status).header(HttpHeaders.RETRY_AFTER, "2").body(problem);
     }

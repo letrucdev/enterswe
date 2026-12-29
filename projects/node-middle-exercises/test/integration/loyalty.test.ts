@@ -27,7 +27,7 @@ test('twelve orders paid at once give one free drink and two stamps', async () =
 test('an order gives its stamp once', async () => {
   const order = await placeOrder(cafe.dataSource, 'minh');
   await pay(order);
-  await expect(pay(order)).rejects.toThrow('không còn chờ');
+  await expect(pay(order)).rejects.toThrow('no longer waiting');
   await expect(cardOf('minh')).resolves.toMatchObject({ stamps: 1 });
 });
 

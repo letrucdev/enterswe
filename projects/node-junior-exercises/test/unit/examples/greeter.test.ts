@@ -10,6 +10,6 @@ test('says good morning at 8 in Vietnam', async () => {
     .useValue({ now: () => new Date('2027-03-02T01:00:00Z') })
     .compile();
 
-  expect(testingModule.get(Greeter).greet()).toBe('Chào buổi sáng');
+  expect(testingModule.get(Greeter).greet()).toBe('Good morning');
 });
 // #endregion override

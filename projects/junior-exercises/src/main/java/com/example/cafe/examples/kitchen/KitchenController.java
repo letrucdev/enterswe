@@ -15,12 +15,12 @@ public class KitchenController {
 
     @GetMapping("/menu")
     String menu() {
-        return "Cà phê sữa";
+        return "Milk coffee";
     }
 
     @GetMapping("/shift")
     String shift(Principal user) {
-        return "Ca làm của " + user.getName();
+        return "Shift of " + user.getName();
     }
 
     @DeleteMapping("/tickets/{id}")

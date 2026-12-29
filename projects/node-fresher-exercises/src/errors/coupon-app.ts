@@ -1,9 +1,9 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
 
 const COUPON_ERRORS = {
-  COUPON_NOT_FOUND: { status: 404, detail: 'Không có mã giảm giá này' },
-  COUPON_EXPIRED: { status: 409, detail: 'Mã giảm giá đã hết hạn' },
-  COUPON_USED: { status: 409, detail: 'Mã giảm giá đã được dùng' },
+  COUPON_NOT_FOUND: { status: 404, detail: 'This coupon does not exist' },
+  COUPON_EXPIRED: { status: 409, detail: 'The coupon has expired' },
+  COUPON_USED: { status: 409, detail: 'The coupon has already been used' },
 } as const;
 
 class CouponError extends Error {
@@ -43,7 +43,7 @@ const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, next) => {
     return;
   }
   console.error(error);
-  res.status(500).json({ status: 500, detail: 'Hệ thống gặp lỗi, hãy thử lại sau' });
+  res.status(500).json({ status: 500, detail: 'Something went wrong, try again later' });
 };
 
 export function createCouponApp(findCoupon: FindCoupon, clock: () => Date): Express {

@@ -17,9 +17,9 @@ class RosterIT extends IntegrationTest {
     // #region skew
     @RepeatedTest(20)
     void twoBaristasCannotBothLeave() throws Exception {
-        jdbc.sql("INSERT INTO barista VALUES ('An', true), ('Bình', true)").update();
+        jdbc.sql("INSERT INTO barista VALUES ('An', true), ('Binh', true)").update();
 
-        List<Boolean> left = together(List.of(leaves("An"), leaves("Bình")));
+        List<Boolean> left = together(List.of(leaves("An"), leaves("Binh")));
 
         assertThat(left).containsExactlyInAnyOrder(true, false);
         assertThat(jdbc.sql("SELECT count(*) FROM barista WHERE on_duty").query(Long.class).single()).isEqualTo(1);
@@ -28,7 +28,7 @@ class RosterIT extends IntegrationTest {
 
     @RepeatedTest(1)
     void theLastOneStays() {
-        jdbc.sql("INSERT INTO barista VALUES ('An', true), ('Bình', false)").update();
+        jdbc.sql("INSERT INTO barista VALUES ('An', true), ('Binh', false)").update();
 
         assertThatIllegalStateException().isThrownBy(() -> service.leave("An"));
     }

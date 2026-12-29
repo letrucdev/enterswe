@@ -9,7 +9,7 @@ export function summarizeOrders(orders) {
   }
 
   const names = new Set(orders.map(({ customer }) => customer));
-  const customers = [...names].toSorted((a, b) => a.localeCompare(b, 'vi'));
+  const customers = [...names].toSorted((a, b) => a.localeCompare(b, 'en'));
   // Each entry of a Map is a [key, value] pair.
   const [best] = [...cups].toSorted(([, a], [, b]) => b - a);
   return { total, cups, customers, bestSeller: best?.[0] ?? null };

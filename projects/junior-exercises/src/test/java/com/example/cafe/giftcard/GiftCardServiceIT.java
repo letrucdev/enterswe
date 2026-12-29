@@ -33,11 +33,11 @@ class GiftCardServiceIT extends IntegrationTest {
         assertThat(service.list(currentUser())).extracting(GiftCard::getCode).containsExactly("AN-1");
         assertThat(service.find("AN-1", currentUser())).isPresent();
         assertThat(service.find("BINH-1", currentUser())).isEmpty();
-        assertThat(service.find("KHONG-CO", currentUser())).isEmpty();
+        assertThat(service.find("NONE", currentUser())).isEmpty();
     }
 
     @Test
-    @WithMockUser(username = "quay", roles = "CASHIER")
+    @WithMockUser(username = "cashier", roles = "CASHIER")
     void aCashierSeesEveryCard() {
         assertThat(service.list(currentUser())).hasSize(2);
         assertThat(service.find("BINH-1", currentUser())).isPresent();

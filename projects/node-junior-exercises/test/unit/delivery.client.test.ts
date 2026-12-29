@@ -38,24 +38,24 @@ afterEach(() => {
 
 test('two failures, then an answer', async () => {
   answers = [{ status: 503 }, { status: 503 }, { status: 200, body: { fee: 15_000 } }];
-  expect(await client.quote('Quận 3 & 4')).toBe(15_000);
+  expect(await client.quote('District 3 & 4')).toBe(15_000);
   expect(urls).toHaveLength(3);
-  expect(new URL(urls[0]!, 'http://x').searchParams.get('district')).toBe('Quận 3 & 4');
+  expect(new URL(urls[0]!, 'http://x').searchParams.get('district')).toBe('District 3 & 4');
 });
 
 test('gives up after three failures', async () => {
   answers = [{ status: 503 }, { status: 503 }, { status: 503 }];
-  await expect(client.quote('Quận 3')).rejects.toMatchObject({ status: 503 });
+  await expect(client.quote('District 3')).rejects.toMatchObject({ status: 503 });
   expect(urls).toHaveLength(3);
 });
 
 test('a district without delivery is not asked twice', async () => {
   answers = [{ status: 404 }];
-  await expect(client.quote('Cần Giờ')).rejects.toThrow(DistrictNotServedError);
+  await expect(client.quote('Can Gio')).rejects.toThrow(DistrictNotServedError);
   expect(urls).toHaveLength(1);
 });
 
 test('an answer without a fee is an error, not undefined', async () => {
   answers = [{ status: 200, body: { price: 15_000 } }];
-  await expect(client.quote('Quận 3')).rejects.toThrow('fee');
+  await expect(client.quote('District 3')).rejects.toThrow('fee');
 });

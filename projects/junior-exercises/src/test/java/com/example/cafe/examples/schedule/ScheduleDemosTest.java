@@ -14,7 +14,7 @@ class ScheduleDemosTest {
     void remindsThreeTimes(CapturedOutput output) throws InterruptedException {
         TickDemo.main(new String[0]);
 
-        assertThat(output.getOut().split("Nhắc ủ trà", -1)).hasSize(4);
+        assertThat(output.getOut().split("Time to brew tea", -1)).hasSize(4);
     }
 
     @Test
@@ -29,13 +29,13 @@ class ScheduleDemosTest {
     void answersBeforeTheMessageIsSent(CapturedOutput output) throws InterruptedException {
         AsyncDemo.main(new String[0]);
 
-        assertThat(output.getOut()).containsSubsequence("Trả lời khách", "Tin đã gửi");
+        assertThat(output.getOut()).containsSubsequence("Replying to the customer", "Message sent");
     }
 
     @Test
     void theListenerRunsBeforeThePublisherContinues(CapturedOutput output) {
         EventDemo.main(new String[0]);
 
-        assertThat(output.getOut()).containsSubsequence("Dọn bàn 3", "Đã báo xong");
+        assertThat(output.getOut()).containsSubsequence("Cleaning table 3", "Reported");
     }
 }

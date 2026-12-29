@@ -6,7 +6,7 @@ class OneVirtualThread {
     public static void main(String[] args) throws InterruptedException {
         System.out.println("main: " + Thread.currentThread());
         Thread barista = Thread.startVirtualThread(() ->
-                System.out.println("pha chế: " + Thread.currentThread()));
+                System.out.println("barista: " + Thread.currentThread()));
         barista.join();
     }
     // #endregion one

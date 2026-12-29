@@ -14,14 +14,14 @@ class LogDemosTest {
     void debugIsOffByDefault(CapturedOutput output) {
         LevelsDemo.main(new String[0]);
 
-        assertThat(output.getOut()).contains("Đơn 42 đã thanh toán").doesNotContain("Đang đọc đơn");
+        assertThat(output.getOut()).contains("Order 42 was paid").doesNotContain("Reading order");
     }
 
     @Test
     void theJsonLineCarriesBothFields(CapturedOutput output) {
         FieldsDemo.main(new String[] {"--logging.structured.format.console=ecs"});
 
-        assertThat(output.getOut().lines().filter(line -> line.contains("Đã nhận đơn")))
+        assertThat(output.getOut().lines().filter(line -> line.contains("Order received")))
                 .singleElement()
                 .asString()
                 .contains("\"requestId\":\"a1b2\"", "\"orderId\":42");

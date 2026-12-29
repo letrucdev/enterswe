@@ -11,7 +11,7 @@ export class Stock {
   }
 
   takeLast(item: string): void {
-    console.log(`Kho: vừa lấy ${item} cuối cùng`);
+    console.log(`Stock: the last ${item} was taken`);
     this.listeners.forEach((listener) => listener.soldOut(item));
   }
 }

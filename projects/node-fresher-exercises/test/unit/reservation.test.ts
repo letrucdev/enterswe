@@ -9,12 +9,12 @@ const valid = {
 };
 
 test('turns the text into typed values and drops unknown fields', () => {
-  expect(ReservationRequest.parse({ ...valid, note: '  gần cửa sổ ', isVip: true })).toEqual({
+  expect(ReservationRequest.parse({ ...valid, note: '  near the window ', isVip: true })).toEqual({
     phone: '0912345678',
     guests: 4,
     startsAt: new Date('2026-03-01T11:00:00Z'),
     endsAt: new Date('2026-03-01T13:00:00Z'),
-    note: 'gần cửa sổ',
+    note: 'near the window',
   });
 });
 
@@ -22,7 +22,7 @@ test.each([
   ['phone', { phone: '12345' }],
   ['guests', { guests: 0 }],
   ['guests', { guests: '4' }],
-  ['startsAt', { startsAt: 'tối mai' }],
+  ['startsAt', { startsAt: 'tomorrow evening' }],
   ['endsAt', { endsAt: valid.startsAt }],
   ['endsAt', { endsAt: '2026-03-01T21:00:01+07:00' }],
 ])('reports %s for %j', (field, change) => {

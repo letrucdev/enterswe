@@ -40,7 +40,7 @@ class DispatchEventsConsumerTest {
         return message(pact, "CourierAssigned", new PactDslJsonBody()
                 .integerType("deliveryId", 42)
                 .stringType("courierId", "courier1")
-                .stringType("courierName", "Tài xế A")
+                .stringType("courierName", "Driver A")
                 .stringMatcher("at", UTC, TIME));
     }
 
@@ -56,7 +56,7 @@ class DispatchEventsConsumerTest {
         return message(pact, "ParcelPickedUp", new PactDslJsonBody()
                 .integerType("deliveryId", 42)
                 .stringType("courierId", "courier1")
-                .stringType("courierName", "Tài xế A")
+                .stringType("courierName", "Driver A")
                 .stringMatcher("at", UTC, TIME));
     }
 

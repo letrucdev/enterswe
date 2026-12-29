@@ -16,8 +16,8 @@ public class Receipt {
 
     public static String format(String drink, int quantity, long price) {
         return """
-                Món: %s x %d
-                Tổng: %d đồng""".formatted(drink.strip(), quantity, total(price, quantity));
+                Drink: %s x %d
+                Total: %d VND""".formatted(drink.strip(), quantity, total(price, quantity));
     }
     // #endregion receipt
 }

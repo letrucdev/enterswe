@@ -18,7 +18,7 @@ export class RolesGuard implements CanActivate {
     }
     const { user } = context.switchToHttp().getRequest<{ user: Caller }>();
     if (!allowed.includes(user.role)) {
-      throw new ForbiddenException('Vai trò của bạn không được làm việc này');
+      throw new ForbiddenException('Your role may not do this');
     }
     return true;
   }

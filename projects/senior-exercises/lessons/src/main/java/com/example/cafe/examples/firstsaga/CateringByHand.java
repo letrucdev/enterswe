@@ -12,12 +12,12 @@ public class CateringByHand {
     static List<String> book(boolean vanAvailable) {
         List<String> done = new ArrayList<>();
         Deque<String> undo = new ArrayDeque<>();
-        done.add("Giữ lịch bếp");
-        undo.push("Nhả lịch bếp");
-        done.add("Thu cọc");
-        undo.push("Trả cọc");
+        done.add("Reserve kitchen");
+        undo.push("Release kitchen");
+        done.add("Take deposit");
+        undo.push("Return deposit");
         if (vanAvailable) {
-            done.add("Đặt xe");
+            done.add("Book van");
         } else {
             done.addAll(undo);
         }

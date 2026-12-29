@@ -8,7 +8,7 @@ public class IcedItem extends MenuItem {
 
     @Override
     public String describe() {
-        return super.describe() + " (đá)";
+        return super.describe() + " (iced)";
     }
 }
 // #endregion iced

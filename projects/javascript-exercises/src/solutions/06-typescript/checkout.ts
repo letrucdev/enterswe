@@ -21,10 +21,10 @@ export function sumOf<T>(list: T[], amountOf: (element: T) => number): number {
 export function checkout(items: Item[], payment: Payment): Receipt | null {
   const total = sumOf(items, ({ price, quantity = 1 }) => price * quantity);
   if (payment.method === 'transfer') {
-    return { total, change: 0, note: `Chuyển khoản ${payment.reference}` };
+    return { total, change: 0, note: `Transfer ${payment.reference}` };
   }
   if (payment.received < total) {
     return null;
   }
-  return { total, change: payment.received - total, note: 'Tiền mặt' };
+  return { total, change: payment.received - total, note: 'Cash' };
 }

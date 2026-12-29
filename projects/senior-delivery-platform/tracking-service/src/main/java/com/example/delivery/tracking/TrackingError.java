@@ -5,7 +5,7 @@ import org.springframework.http.HttpStatus;
 
 enum TrackingError implements ErrorCode {
 
-    TRACKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Không tìm thấy mã theo dõi");
+    TRACKING_NOT_FOUND(HttpStatus.NOT_FOUND, "Tracking code not found");
 
     private final HttpStatus status;
     private final String detail;

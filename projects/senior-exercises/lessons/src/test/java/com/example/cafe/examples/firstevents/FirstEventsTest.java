@@ -15,7 +15,7 @@ class FirstEventsTest {
     void theReadModelAnswersWithoutCounting() {
         BestSellers cafe = new BestSellers();
         cafe.sell("Latte");
-        cafe.sell("Trà đào");
+        cafe.sell("Peach tea");
         cafe.sell("Latte");
 
         assertThat(cafe.sold("Latte")).isEqualTo(2);

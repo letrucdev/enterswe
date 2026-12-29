@@ -43,15 +43,15 @@ app.connectMicroservice(kafkaOptions(broker, 'screen')); // bên nhận
 
 Sau đó, `await app.startAllMicroservices()` bật bên nhận.
 
-Gửi Đen đá và Trà đào cho bàn 5, rồi Bạc xỉu cho bàn 2:
+Gửi `Iced black coffee` và `Peach tea` cho bàn 5, rồi `White coffee` cho bàn 2:
 
 ```text title="Kết quả"
-partition 2, offset 0: bàn 5, Đen đá
-partition 5, offset 0: bàn 2, Bạc xỉu
-partition 2, offset 1: bàn 5, Trà đào
+partition 0, offset 0: table 5, Iced black coffee
+partition 0, offset 1: table 5, Peach tea
+partition 3, offset 0: table 2, White coffee
 ```
 
-Bạc xỉu gửi sau cùng mà hiện trước Trà đào. Máy bạn có thể khác. Phần sau giải thích.
+Trên máy bạn, `White coffee` có thể hiện sớm hơn, dù được gửi sau cùng. Phần sau giải thích.
 
 Dùng Kafka khi nhiều bên cần biết cùng một sự việc, hoặc khi cần giữ thứ tự ở lượng lớn. Chỉ có background job thì BullMQ gọn hơn nhiều.
 
@@ -63,7 +63,7 @@ NestJS dùng `kafkajs` cho Kafka. Thư viện này không có bản mới từ n
 
 ### Partition và key
 
-Một topic được chia thành nhiều phần, gọi là **partition**, để nhiều server cùng đọc. **Offset** là số thứ tự trong một partition. **Thứ tự chỉ đúng trong một partition.** Đen đá và Trà đào nằm cùng partition 2, nên luôn hiện theo thứ tự đã gửi. Bạc xỉu ở partition 5 thì tới lúc nào cũng được.
+Một topic được chia thành nhiều phần, gọi là **partition**, để nhiều server cùng đọc. **Offset** là số thứ tự trong một partition. **Thứ tự chỉ đúng trong một partition.** `Iced black coffee` và `Peach tea` nằm cùng partition 0, nên luôn hiện theo thứ tự đã gửi. `White coffee` ở partition 3 thì tới lúc nào cũng được.
 
 Message cùng `key` luôn vào cùng partition. `kafkajs` tính partition từ key và số partition, và ta gọi thẳng phép tính đó được:
 
@@ -72,11 +72,11 @@ Message cùng `key` luôn vào cùng partition. `kafkajs` tính partition từ k
 `allReady(n)` tạo danh sách `n` partition. Kết quả cho bàn 1, bàn 2 và bàn 5:
 
 ```text title="Kết quả"
-6 partition: [ 1, 5, 2 ]
-8 partition: [ 5, 1, 6 ]
+6 partition: [ 5, 3, 0 ]
+8 partition: [ 7, 3, 4 ]
 ```
 
-Bàn 5 vào partition 2, khớp với màn hình ở trên. Nhưng **tăng số partition thì key đổi chỗ**: message mới của bàn 5 vào partition 6, message cũ vẫn ở partition 2, và thứ tự giữa chúng không còn được giữ. Vì vậy hãy chọn dư số partition ngay từ đầu.
+Bàn 5 vào partition 0, khớp với màn hình trên. Nhưng **tăng số partition thì key đổi chỗ**: message mới của bàn 5 vào partition 4, message cũ vẫn ở partition 0, và thứ tự giữa chúng không còn được giữ. Vì vậy hãy chọn dư số partition ngay từ đầu.
 
 Đọc kỹ hơn: [KafkaJS: Message key](https://kafka.js.org/docs/producing#message-key) về cách chọn partition, và [Apache Kafka: Modifying topics](https://kafka.apache.org/44/operations/basic-kafka-operations/#modifying-topics) về việc tăng partition
 
@@ -97,16 +97,16 @@ Kafka nhớ mỗi group đã đọc tới offset nào. Consumer ném lỗi thì 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/kafka/broken-screen.ts#broken</include>
 
 ```text title="Kết quả"
-Đen đá: lỗi
-Đen đá: lỗi
-Đen đá: đã hiện
-Trà đào: đã hiện
+Iced black coffee: error
+Iced black coffee: error
+Iced black coffee: shown
+Peach tea: shown
 ```
 
 Kết quả này cho thấy:
 
 - Không mất message nào. Kafka giao **ít nhất một lần** (at-least-once). Nếu consumer làm xong việc rồi tắt trước khi ghi offset, message đó cũng tới lần nữa. Vì vậy consumer phải **chịu được message lặp**.
-- Trà đào phải **đợi** Đen đá. Message không bao giờ xử lý được sẽ chặn mọi message sau nó trong partition, và gọi là **poison message**.
+- `Peach tea` phải **đợi** `Iced black coffee`. Message không bao giờ xử lý được sẽ chặn mọi message sau nó trong partition, và gọi là **poison message**.
 
 Đọc kỹ hơn: [NestJS: Retriable exceptions](https://docs.nestjs.com/microservices/kafka#retriable-exceptions) và [Apache Kafka: Message Delivery Semantics](https://kafka.apache.org/44/design/design/#message-delivery-semantics)
 

@@ -1,14 +1,14 @@
-# Bài tập Node.js Fresher
+# Node.js Fresher exercises
 
-Ví dụ và lời giải của chín bài học, cùng bối cảnh một quán cà phê.
+Examples and solutions of the nine lessons, all set in a cafe.
 
 ```bash
 npm ci
-npm test                  # không cần database
+npm test                  # no database needed
 docker compose up -d --wait
-npm run verify            # lint, kiểm tra kiểu và mọi test
+npm run verify            # lint, type check and every test
 ```
 
-Ví dụ không dùng decorator chạy thẳng được, ví dụ `node src/async/race.ts`.
+Examples without decorators run directly, for example `node src/async/race.ts`.
 
-Integration test xóa và tạo lại các bảng trong database `cafe` ở cổng 5434. Đổi địa chỉ bằng biến `TEST_DATABASE_URL`.
+The integration tests drop and create the tables in the database `cafe` on port 5434. Change its address with the variable `TEST_DATABASE_URL`.

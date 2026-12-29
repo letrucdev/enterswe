@@ -27,7 +27,7 @@ describe.each([
   ['in memory', inMemory],
   ['in the database', { imports: [OrderingModule] }],
 ])('%s', (_, metadata) => {
-  test('numbers start again every day at the café', async () => {
+  test('numbers start again every day at the cafe', async () => {
     cafe = await startCafe(metadata);
     cafe.clock.set('2027-03-01T16:59:00Z'); // 23:59
     expect([await place(), await place()]).toEqual([1, 2]);
