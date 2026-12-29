@@ -2,6 +2,7 @@ package com.example.cafe.examples.menuimport;
 
 import com.example.cafe.examples.topping.Topping;
 import com.example.cafe.examples.topping.ToppingRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,6 +52,18 @@ public class ToppingImport {
         }
     }
     // #endregion swallow
+
+    // #region swallow-save
+    @Transactional
+    public void addPairThenSwallow(String first, String second) {
+        try {
+            toppings.save(new Topping(first, PRICE));
+            toppings.save(new Topping(second, PRICE));
+        } catch (DataIntegrityViolationException ex) {
+            // Too late: save() already marked the transaction rollback-only.
+        }
+    }
+    // #endregion swallow-save
 
     // #region self
     public void addPairThroughThis(String first, String second) {

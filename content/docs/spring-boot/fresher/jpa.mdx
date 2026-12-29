@@ -20,11 +20,11 @@ Database lưu **dòng**, Java làm việc với **object**. **ORM** (object-rela
 Ví dụ nằm trong package `examples.topping` của [bộ bài tập](/downloads/fresher-exercises.zip), các món thêm như ở bài 6. Chạy chúng:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn test -Dtest=ToppingIT
 ```
 
-Log in ra mọi câu SQL, nhờ `logging.level.org.hibernate.SQL=debug` khai báo trong test.
+Trong log có mọi câu SQL, nhờ dòng `logging.level.org.hibernate.SQL=debug` khai báo trong test.
 
 ### Entity
 
@@ -33,7 +33,7 @@ Log in ra mọi câu SQL, nhờ `logging.level.org.hibernate.SQL=debug` khai bá
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/Topping.java#entity</include>
 
 - `@Entity`: class này ứng với bảng `topping`, mỗi object là một dòng.
-- `@Id` đánh dấu khóa chính. `GenerationType.IDENTITY` để database cấp `id`, như `AS IDENTITY` ở bài 6.
+- `@Id` đánh dấu primary key. `GenerationType.IDENTITY` để database cấp `id`, như `AS IDENTITY` ở bài 6.
 - Constructor không tham số là yêu cầu của JPA: Hibernate dùng nó khi đọc dữ liệu. `protected` để code khác không gọi nhầm.
 - Khác record ở bài 1, entity có định danh và thay đổi theo thời gian.
 
@@ -57,7 +57,11 @@ Viết `INSERT` và `SELECT` cho từng bảng rất lặp. Bạn chỉ khai bá
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingRepository.java#repository</include>
 
-`JpaRepository<Topping, Long>` nghĩa là repository của `Topping`, khóa kiểu `Long`. Bạn có sẵn `save`, `findById` (trả `Optional`), `findAll`, `count`, `deleteById`. Test sau lưu một món rồi đọc lại:
+`JpaRepository<Topping, Long>` nghĩa là repository của `Topping`, primary key kiểu `Long`. Bạn có sẵn `save`, `findById` (trả `Optional`), `findAll`, `count`, `deleteById`. Phần đầu của class test:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/topping/ToppingIT.java#setup</include>
+
+`@SpringBootTest` chạy cả ứng dụng, `webEnvironment = NONE` là không mở server web, `@Autowired` đưa bean vào field. Một test trong đó lưu một món rồi đọc lại:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/topping/ToppingIT.java#save</include>
 
@@ -66,7 +70,7 @@ insert into topping (group_id,name,price) values (?,?,?)
 select t1_0.id,t1_0.group_id,t1_0.name,t1_0.price from topping t1_0 where t1_0.id=?
 ```
 
-`?` là tham số, `t1_0` là tên ngắn Hibernate tự đặt cho bảng. `group_id` sẽ nói ở phần Relation. `@SpringBootTest` trên class test chạy cả ứng dụng, `@Autowired` đưa bean vào field của test.
+`?` là tham số, `t1_0` là tên ngắn Hibernate tự đặt cho bảng. `group_id` được giải thích ở phần Relation.
 
 Đọc kỹ hơn: [Spring Data JPA: Core concepts](https://docs.spring.io/spring-data/jpa/reference/repositories/core-concepts.html)
 
@@ -78,7 +82,7 @@ select t1_0.id,t1_0.group_id,t1_0.name,t1_0.price from topping t1_0 where t1_0.i
 select ... from topping t1_0 where t1_0.price<? order by t1_0.name
 ```
 
-Từ khóa khác: `Containing` (chứa chuỗi), `GreaterThan` (lớn hơn).
+Keyword khác: `Containing` (chứa chuỗi), `GreaterThan` (lớn hơn).
 
 Đọc kỹ hơn: [Spring Data JPA: Query Creation](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.query-creation)
 
@@ -95,7 +99,7 @@ select ... from topping t1_0 where t1_0.id=?
 update topping set group_id=?,name=?,price=? where id=?
 ```
 
-Trong transaction, Hibernate giữ một **persistence context**: tập các entity đang theo dõi, gọi là Managed. Khi commit (xác nhận transaction), nó tự sinh `UPDATE` cho entity đã đổi. Cơ chế này là **dirty checking**.
+Trong transaction, Hibernate giữ một **persistence context**: tập các entity đang theo dõi, gọi là Managed. Khi commit (xác nhận transaction), nó so từng entity với bản lúc đọc và tự sinh `UPDATE` cho entity đã đổi. Cơ chế này là **dirty checking**.
 
 Đọc kỹ hơn: [Hibernate: Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state)
 
@@ -109,12 +113,13 @@ Phía nhóm có danh sách món:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingGroup.java#one-to-many</include>
 
-- `@ManyToOne`: nhiều món thuộc một nhóm. `@JoinColumn` chỉ cột khóa ngoại.
-- `@OneToMany(mappedBy = "group")`: đầu bên kia của cùng quan hệ, khóa ngoại nằm ở field `group`.
+- `@ManyToOne`: nhiều món thuộc một nhóm. `@JoinColumn` chỉ cột foreign key.
+- `@OneToMany(mappedBy = "group")`: đầu bên kia của cùng relation, foreign key nằm ở field `group`.
+- `add` gọi constructor nhận thêm nhóm, để gán field `group`. Thiếu bước này thì `group_id` là `NULL`.
 - `cascade = CascadeType.ALL`: lưu hay xóa nhóm thì làm luôn với các món. `orphanRemoval = true`: món bị gỡ khỏi danh sách thì bị xóa khỏi database. Chỉ dùng hai thứ này khi phần tử con thuộc hẳn về cha.
 - `FetchType.LAZY`: chưa tải nhóm khi đọc món, chỉ tải khi bạn chạm vào. `@ManyToOne` mặc định là `EAGER` (tải ngay), nên phải ghi rõ. Danh sách `@OneToMany` mặc định đã `LAZY`.
 
-Đọc kỹ hơn: [Hibernate: @ManyToOne](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-many-to-one), [@OneToMany](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-one-to-many) và [Cascading](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-cascade)
+Đọc kỹ hơn: [Hibernate: @ManyToOne](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-many-to-one), [@OneToMany](https://docs.hibernate.org/orm/7.4/userguide/html_single/#associations-one-to-many) và [Cascading](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-cascade). Giá trị mặc định: [Applying fetch strategies](https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching-strategies) và [No fetching](https://docs.hibernate.org/orm/7.4/userguide/html_single/#fetching-strategies-no-fetching)
 
 ### N+1 và fetch
 
@@ -127,7 +132,7 @@ select ... from topping t1_0 where t1_0.group_id=?
 select ... from topping t1_0 where t1_0.group_id=?
 ```
 
-Một câu cho danh sách, thêm một câu cho mỗi nhóm: lỗi **N+1**. Đổi sang `EAGER` không sửa được, `findAll` vẫn sinh thêm câu SQL. Hãy giữ `LAZY` và nói rõ ở từng query cần tải thêm gì:
+Một câu cho danh sách, thêm một câu cho mỗi nhóm: lỗi **N+1**. Đổi sang `EAGER` không sửa được, `findAll` vẫn sinh thêm câu SQL, và từ đó mọi chỗ khác đều phải tải thừa. Hãy giữ `LAZY` và nói rõ ở từng query cần tải thêm gì:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingGroupRepository.java#fetch</include>
 
@@ -159,7 +164,7 @@ end
 `} />
 
 <Callout title="LazyInitializationException">
-Chạm vào quan hệ `LAZY` sau khi transaction kết thúc sẽ ném lỗi này, với câu `Cannot lazily initialize collection ... (no session)`. Cách sửa: tải đủ dữ liệu trong transaction, rồi đổi sang DTO (object chỉ chứa dữ liệu trả về) trước khi trả ra ngoài. Dự án mẫu tắt `open-in-view`, một thiết lập giữ context mở suốt request web, để lỗi lộ ra sớm thay vì bị che bằng các câu SQL ngầm.
+Chạm vào relation `LAZY` sau khi transaction kết thúc sẽ ném lỗi này, với câu `Cannot lazily initialize collection ... (no session)`. Cách sửa: tải đủ dữ liệu trong transaction, rồi đổi sang DTO (object chỉ chứa dữ liệu trả về) trước khi trả ra ngoài. Dự án mẫu tắt `open-in-view` (giữ context mở suốt request web) để lỗi lộ ra sớm.
 
 Đọc kỹ hơn: [Spring Boot: Open EntityManager in View](https://docs.spring.io/spring-boot/reference/data/sql.html#data.sql.jpa-and-spring-data.open-entity-manager-in-view)
 </Callout>
@@ -190,7 +195,7 @@ m -> r : delete
 
 ## Giải thích code
 
-Package `examples.supply` quản lý nguyên liệu và nhà cung cấp, cùng kiểu quan hệ với món và nhóm:
+Package `examples.supply` quản lý nguyên liệu và nhà cung cấp, cùng kiểu relation với món và nhóm:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/Ingredient.java#entity</include>
 
@@ -201,11 +206,11 @@ Package `examples.supply` quản lý nguyên liệu và nhà cung cấp, cùng k
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/SupplierRepository.java</include>
 
-`distinct` để mỗi nhà cung cấp chỉ xuất hiện một lần. Test `SupplyIT` đếm số câu SQL thật bằng bộ đếm của Hibernate, với 3 nhà cung cấp:
+SQL trả hai dòng cho nhà cung cấp có hai nguyên liệu, Hibernate tự gộp thành một object, không cần `distinct` như code cũ ([Hibernate: distinct](https://docs.hibernate.org/orm/7.4/userguide/html_single/#hql-distinct)). Test `SupplyIT` đếm số câu SQL thật bằng bộ đếm của Hibernate, với 3 nhà cung cấp:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#n1</include>
 
-`countQueries` chạy việc đọc trong một transaction. `findAll` gửi 1 + 3 câu, `findAllWithIngredients` gửi đúng 1 câu.
+`findAll` gửi 1 + 3 câu, `findAllWithIngredients` gửi đúng 1 câu.
 
 ## Thực hành
 
@@ -237,14 +242,14 @@ assertThat(toppings.findByNameContainingOrderByPrice("Thạch")).hasSize(1);
 Viết entity `CafeOrder` (tên khách) và `OrderLine` (tên món, số lượng, đơn giá). Bảng `cafe_order` và `order_line` đã có trong `V1__create_cafe_tables.sql`.
 
 - `order.addLine(tên món, số lượng, đơn giá)` rồi `save(order)` lưu cả đơn và các dòng.
-- `order.total()` trả tổng tiền.
+- `order.total()` trả tổng tiền, kiểu `long`.
 - Tìm các đơn theo tên khách, theo thứ tự `id` (`findByCustomerNameOrderById`), rồi gọi `total()` **sau khi** transaction kết thúc mà không lỗi.
 - Chỉ dùng một câu `SELECT`.
 
-Xóa thư mục `src/main/java/com/example/cafe/order` (lời giải) rồi viết lại ở đó, kèm interface `CafeOrderRepository`. Trước khi bạn viết xong, không test nào chạy được, vì test của đơn hàng chưa biên dịch. Kiểm tra bằng lệnh sau, và đếm số câu `select` sau các câu `insert`:
+Xóa thư mục `src/main/java/com/example/cafe/order` (lời giải) rồi viết lại ở đó, kèm interface `CafeOrderRepository`. Annotation của entity import từ `jakarta.persistence` (không phải `org.springframework.data.annotation.Id`), còn `@EntityGraph` và `@Query` từ `org.springframework.data.jpa.repository`. Trước khi bạn viết xong, không test nào chạy được, vì test của đơn hàng chưa biên dịch. Kiểm tra bằng lệnh sau, và đếm số câu `select` sau các câu `insert`:
 
 ```bash
-mvn test -Dtest=CafeOrderRepositoryIT -Dlogging.level.org.hibernate.SQL=debug
+mvn test -Dtest=CafeOrderRepositoryIT "-Dlogging.level.org.hibernate.SQL=debug"
 ```
 
 <Hint title="Gợi ý 1: lưu kèm">`cascade` trên `@OneToMany` lan thao tác lưu từ đơn sang dòng.</Hint>
@@ -256,7 +261,7 @@ mvn test -Dtest=CafeOrderRepositoryIT -Dlogging.level.org.hibernate.SQL=debug
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/order/CafeOrderRepository.java</include>
 
-- `addLine` gán cả hai phía của quan hệ. Quên gán `order` cho dòng thì `order_id` là `NULL` và database từ chối.
+- `addLine` gán cả hai phía của relation. Quên gán `order` cho dòng thì `order_id` là `NULL` và database từ chối.
 - `orphanRemoval` hợp lý vì một dòng không tồn tại độc lập.
 - Đừng đặt `cascade` từ nguyên liệu sang nhà cung cấp: xóa một nguyên liệu không được xóa cả nhà cung cấp.
 

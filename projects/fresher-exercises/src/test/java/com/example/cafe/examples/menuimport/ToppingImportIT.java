@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.SpringBootTest.WebEnvironment;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.UnexpectedRollbackException;
 
 /** Needs PostgreSQL: run "docker compose up -d" first. */
 @SpringBootTest(webEnvironment = WebEnvironment.NONE)
@@ -60,6 +61,14 @@ class ToppingImportIT {
         menu.addThenSwallow("Pudding");
 
         assertThat(toppings.findAll()).extracting(Topping::getName).containsExactly("Pudding");
+    }
+
+    @Test
+    void swallowingAFailedSaveStillRollsBack() {
+        assertThatExceptionOfType(UnexpectedRollbackException.class)
+                .isThrownBy(() -> menu.addPairThenSwallow("Pudding", "Pudding"));
+
+        assertThat(toppings.count()).isZero();
     }
 
     @Test

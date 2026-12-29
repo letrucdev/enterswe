@@ -61,13 +61,13 @@ Test không nên phụ thuộc dữ liệu thật của `CupCounter`. **Mock** l
 - `given(...).willReturn(9)`: khi được hỏi số này, mock trả 9. `isTrue()` đòi kết quả là `true`.
 - Dặn mock một điều mà test không dùng tới thì Mockito báo `UnnecessaryStubbingException`.
 
-Mock hữu ích khi phụ thuộc chậm, có tác dụng phụ, hoặc khó tạo ra trạng thái lỗi. Với record hay entity, dùng object thật. Phụ thuộc đơn giản thì truyền lambda như `CheckoutTest` ở [bài 2](/docs/spring-boot/fresher/dependency-injection).
+Mock hữu ích khi dependency chậm, có tác dụng phụ, hoặc khó tạo ra trạng thái lỗi. Với record hay entity, dùng object thật. Dependency đơn giản thì truyền lambda như `CheckoutTest` ở [bài 2](/docs/spring-boot/fresher/dependency-injection).
 
 Đọc kỹ hơn: [Mockito: @Mock](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html#9), [@InjectMocks](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html#21), [BDDMockito](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/BDDMockito.html) và [UnnecessaryStubbingException](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/exceptions/misusing/UnnecessaryStubbingException.html)
 
 ### Web test
 
-Unit test không biết đường dẫn, JSON hay mã trạng thái có đúng không. **Web test** chỉ dựng tầng web của một controller. `CupPriceController` trả tổng tiền ở `GET`, nhận đơn ở `POST`:
+Unit test không biết đường dẫn, JSON hay status code (mã số trả lời của HTTP) có đúng không. **Web test** chỉ dựng tầng web của một controller. `CupPriceController` trả tổng tiền ở `GET`, nhận đơn ở `POST`:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/cupprice/CupPriceController.java#endpoints</include>
 
@@ -81,9 +81,11 @@ Với `POST`, ba công cụ mới:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceControllerTest.java#post</include>
 
-- `order` gửi body JSON. `"""` mở một chuỗi nhiều dòng.
+- `order` gửi request: `contentType` nói body là JSON, `content` là body, `exchange()` gửi đi và trả kết quả để kiểm. `"""` mở một chuỗi nhiều dòng.
 - `$.errors` là danh sách field sai mà `CafeExceptionHandler` ở [bài 5](/docs/spring-boot/fresher/validation) thêm vào. `asMap().containsOnlyKeys(...)` đòi đúng các field đó, không thiếu không thừa.
 - `place` trả `void` nên viết `willThrow(...).given(mock).place(any())`. `any()` là "tham số nào cũng được". `ResponseStatusException` là exception của Spring mang sẵn mã lỗi.
+
+`mvn test -Dtest=CupPriceControllerTest` chạy 3 test, không cần database.
 
 Đọc kỹ hơn: [Spring Boot: Auto-configured Spring MVC Tests](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html#testing.spring-boot-applications.spring-mvc-tests), [@MockitoBean](https://docs.spring.io/spring-framework/reference/testing/annotations/integration-spring/annotation-mockitobean.html) và [JSON assertions](https://docs.spring.io/spring-framework/reference/testing/mockmvc/assertj/assertions.html#mockmvc-tester-assertions-json)
 
@@ -93,7 +95,7 @@ Mock của repository luôn trả lời như bạn dặn, kể cả khi câu que
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/ToppingNameIT.java#integration</include>
 
-Chỉ database thật mới chứng minh được tên món không trùng. `@BeforeEach` chạy trước mỗi test, ở đây để xóa dữ liệu cũ.
+Chỉ database thật mới chứng minh được tên món không trùng. `@BeforeEach` chạy trước mỗi test, ở đây để xóa dữ liệu cũ. Bật database bằng `docker compose up -d --wait`, rồi chạy `mvn test -Dtest=ToppingNameIT`: 1 test đạt.
 
 Đọc kỹ hơn: [Spring Boot: Testing Spring Boot Applications](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)
 
@@ -119,16 +121,16 @@ Phạm vi càng rộng thì càng giống thật, và càng chậm. Viết nhi�
 
 | Loại | Bắt được lỗi gì | Tốc độ |
 |---|---|---|
-| Unit test | Sai logic, sai điều kiện biên | Mili giây |
-| Web test | Sai đường dẫn, sai mã trạng thái, sai JSON | Vài giây lần đầu |
+| Unit test | Sai logic, sai ở giá trị sát giới hạn | Mili giây |
+| Web test | Sai đường dẫn, sai status code, sai JSON | Vài giây lần đầu |
 | Integration test | Sai SQL, sai transaction, sai cấu hình | Chậm nhất |
 
 Maven chạy hai nhóm riêng: `mvn test` chạy các class `*Test` bằng plugin Surefire và không cần database. `mvn verify` chạy thêm các class `*IT` bằng Failsafe. Spring giữ lại context giữa các class test có cùng cấu hình. Mỗi tổ hợp `@MockitoBean` khác nhau tạo thêm một context, nên dùng tùy tiện sẽ làm bộ test chậm đi.
 
-Đọc kỹ hơn: [Maven Failsafe Plugin](https://maven.apache.org/surefire/maven-failsafe-plugin/) và [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
+Đọc kỹ hơn: [Surefire: Inclusions and Exclusions of Tests](https://maven.apache.org/surefire/maven-surefire-plugin/examples/inclusion-exclusion.html) và [Failsafe: Inclusions and Exclusions of Tests](https://maven.apache.org/surefire/maven-failsafe-plugin/examples/inclusion-exclusion.html) về tên class, và [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
 
 <Callout title="Dùng đúng loại database">
-Thay PostgreSQL bằng database trong bộ nhớ khiến test chạy trên một hệ thống khác với thật. Partial index, `timestamptz` và cách khóa dòng đều có thể khác nhau.
+Thay PostgreSQL bằng database trong bộ nhớ khiến test chạy trên một hệ thống khác với thật. `timestamptz` và row lock đều có thể khác nhau.
 </Callout>
 
 ## Giải thích code
@@ -137,7 +139,7 @@ Web test của API bàn ở [bài 4](/docs/spring-boot/fresher/rest-api). `Floor
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/table/TableControllerTest.java#web</include>
 
-`List.of` và `Optional.empty()` là câu trả lời giả của `FloorPlan`. `hasStatus(HttpStatus.NOT_FOUND)` đòi mã 404. Test chỉ kiểm điều client thấy: mã trạng thái và JSON.
+`List.of` và `Optional.empty()` là câu trả lời giả của `FloorPlan`. `hasStatus(HttpStatus.NOT_FOUND)` đòi status code 404. Trong `$[0].id`, `$[0]` là phần tử đầu của array JSON. Test chỉ kiểm điều client thấy: status code và JSON.
 
 ## Thực hành
 
@@ -156,9 +158,9 @@ assertThat(price.total(10, 20_000)).isEqualTo(180_000);
 </Exercise>
 
 <Exercise title="1. Unit test cho chuyển điểm">
-Viết unit test cho `LoyaltyService` ở bài 8, không dùng Spring và database. Phủ bốn trường hợp: thành công, không đủ điểm, thẻ không tồn tại, số điểm bằng 0 hoặc âm.
+Viết unit test cho `LoyaltyService` ở bài 8, không dùng Spring và database. `orElseThrow()` ném `NoSuchElementException` (package `java.util`) khi `Optional` rỗng. Phủ bốn trường hợp: thành công, không đủ điểm, thẻ không tồn tại, số điểm bằng 0 hoặc âm.
 
-Xóa `src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java` (lời giải) rồi viết lại file đó. Chạy `mvn test -Dtest=LoyaltyServiceTest`.
+Nếu còn file `src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java` (lời giải) thì xóa, rồi tự viết file đó. Các dòng `import` chép từ `FreeCupTest` và `CupPriceTest`. Chạy `mvn test -Dtest=LoyaltyServiceTest`.
 
 <Hint title="Gợi ý 1">`@Mock` cho `LoyaltyAccountRepository`, `@InjectMocks` cho service. `findById` trả `Optional.of(thẻ)` hoặc `Optional.empty()`.</Hint>
 <Hint title="Gợi ý 2">Trường hợp cuối là cùng một test với hai giá trị.</Hint>
@@ -166,14 +168,14 @@ Xóa `src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java` (lời gi�
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java</include>
 
 - Kiểm tra số điểm sau cùng của hai thẻ, không kiểm tra service đã gọi những method nào. Test như vậy vẫn đúng khi bạn đổi cách viết bên trong.
-- Trường hợp không đủ điểm chuyển 11 khi có 10, sát biên. Muốn bắt lỗi viết `>=` thay cho `>`, thêm một test chuyển đúng 10 trên 10.
+- Trường hợp không đủ điểm chuyển 11 khi có 10, sát giới hạn. Muốn bắt lỗi viết `>=` thay cho `>`, thêm một test chuyển đúng 10 trên 10.
 </Solution>
 </Exercise>
 
 <Exercise title="2. Web test cho đăng ký thành viên">
 Viết web test cho `MemberController` ở bài 5: dữ liệu sai cả ba trường phải nêu đủ ba lỗi, và số điện thoại trùng trả 409.
 
-Xóa `src/test/java/com/example/cafe/member/MemberControllerTest.java` (lời giải) rồi viết lại file đó. Chạy `mvn test -Dtest=MemberControllerTest`.
+Xóa `src/test/java/com/example/cafe/member/MemberControllerTest.java` (lời giải) rồi viết lại file đó. Các dòng `import` chép từ `CupPriceControllerTest`. Chạy `mvn test -Dtest=MemberControllerTest`.
 
 <Hint>`signUp` trả `void`, và `MemberDirectory` là phần cần mock.</Hint>
 <Solution>
