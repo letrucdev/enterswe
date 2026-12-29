@@ -46,3 +46,14 @@ export async function findHighestPrices(dataSource: DataSource) {
     .getRawMany<{ categoryId: number; highest: number }>();
 }
 // #endregion group
+
+// #region count
+export async function countDrinks(dataSource: DataSource) {
+  return dataSource
+    .getRepository(Drink)
+    .createQueryBuilder('drink')
+    .select('count(drink.id)', 'drinks')
+    .addSelect('min(drink.price)', 'cheapest')
+    .getRawOne<{ drinks: number; cheapest: number }>();
+}
+// #endregion count

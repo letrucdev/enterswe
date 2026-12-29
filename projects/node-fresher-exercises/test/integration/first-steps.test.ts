@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import type { DataSource } from 'typeorm';
 import { Category, Drink } from '../../src/typeorm/entities.ts';
 import { createDataSource } from '../../src/typeorm/data-source.ts';
-import { findCheapDrinks, findHighestPrices, readCategoryOfDrink, renameCategory } from '../../src/typeorm/first-steps.ts';
+import { countDrinks, findCheapDrinks, findHighestPrices, readCategoryOfDrink, renameCategory } from '../../src/typeorm/first-steps.ts';
 import { DATABASE_URL, openDatabase } from './database.ts';
 
 let dataSource: DataSource;
@@ -39,4 +39,8 @@ test('the query builder keeps the drinks within the price', async () => {
 
 test('grouping returns one plain row with numbers for each category', async () => {
   expect(await findHighestPrices(dataSource)).toEqual([{ categoryId: 1, highest: 55_000 }]);
+});
+
+test('count and min summarise all the drinks in one row', async () => {
+  expect(await countDrinks(dataSource)).toEqual({ drinks: 2, cheapest: 25_000 });
 });

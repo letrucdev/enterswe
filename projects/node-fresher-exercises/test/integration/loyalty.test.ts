@@ -25,13 +25,13 @@ test('moves the points', async () => {
   expect(await points()).toEqual([70, 40]);
 });
 
-// #region rollback
 test('changes no account when the points are not enough', async () => {
   // The deposit was already written when the withdrawal fails.
   await expect(transfer(dataSource, 2, 1, 50)).rejects.toThrow(NotEnoughPointsError);
   expect(await points()).toEqual([100, 10]);
 });
 
+// #region rollback
 test('work done outside the given manager is not rolled back', async () => {
   await expect(depositThenFail(dataSource, 2)).rejects.toThrow('Something failed later');
   expect(await points()).toEqual([100, 60]);
