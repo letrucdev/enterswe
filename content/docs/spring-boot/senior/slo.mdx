@@ -37,7 +37,7 @@ SLO 99,9% cũng có nghĩa là 0,1% được phép hỏng. Phần đó là **err
 | 99,9% | 40 phút |
 | 99,99% | 4 phút |
 
-Con số này quyết định thay cho cuộc cãi nhau "ra tính năng hay sửa ổn định". Còn ngân sách thì cứ triển khai. Hết ngân sách thì dừng tính năng mới và lo ổn định.
+Con số này phân xử thay cho cuộc cãi nhau "ra tính năng hay sửa ổn định". Còn ngân sách thì cứ deploy. Hết ngân sách thì dừng tính năng mới và lo ổn định.
 
 SLO 100% là mục tiêu sai. Thay đổi là nguồn gây lỗi lớn nhất, nên không được phép hỏng nghĩa là không được phép thay đổi.
 
@@ -105,7 +105,7 @@ Khi `MenuFails` kêu:
 dir TB
 action fire "Tỉ lệ lỗi vượt ngưỡng"
 action page "Gọi người trực"
-decision deploy "Vừa triển khai gì không?"
+decision deploy "Vừa deploy gì không?"
 action back "Quay lui"
 action book "Làm theo runbook"
 action ok "Hết thiệt hại"
@@ -133,17 +133,23 @@ Tỉ lệ lỗi có một điểm mù: service chết hẳn thì **không báo l
 
 `for: 2m` đợi điều kiện đúng liên tục 2 phút rồi mới kêu.
 
+Đọc kỹ hơn: [Prometheus: absent()](https://prometheus.io/docs/prometheus/latest/querying/functions/#absent) và [Defining alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/#defining-alerting-rules) về `for`
+
+<Advanced title="Bắt lỗi sai tên metric bằng test">
 Cảnh báo viết sai tên metric cũng rơi vào điểm mù đó: nó **không bao giờ kêu và cũng không báo lỗi**. Test so tên trong file với metric thật của ứng dụng đang chạy:
 
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#alerts</include>
 
-Biểu thức chính quy trong test gom mọi tên đứng trước dấu `{` trong `alerts.yaml`. Mỗi tên phải có trong kết quả của `/actuator/prometheus`.
+Regular expression trong test gom mọi tên đứng trước dấu `{` trong `alerts.yaml`. Mỗi tên phải có trong kết quả của `/actuator/prometheus`.
+</Advanced>
 
+<Advanced title="Một runbook thật">
 Runbook của hai cảnh báo đầu:
 
 <include cwd lang="md">projects/senior-delivery-platform/ops/runbooks/orders-fail.md</include>
 
-Đọc kỹ hơn: [Prometheus: absent()](https://prometheus.io/docs/prometheus/latest/querying/functions/#absent) và [Defining alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/#defining-alerting-rules) về `for`
+"Bước 4" ở dòng đầu là bước 4 trong kế hoạch tách ứng dụng của dự án, không phải mục 4 của runbook. Migration trong `db/contract` đã xóa bảng và cột mà bản cũ cần.
+</Advanced>
 
 <Advanced title="Ba mức cảnh báo">
 Lỗi nhỏ mà kéo dài không chạm mức 14,4, nhưng vẫn ăn hết ngân sách. Vì vậy cần thêm các mức thấp hơn:
@@ -164,13 +170,13 @@ Tiền hoàn bị kẹt cũng là một triệu chứng mà tỉ lệ lỗi khô
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/DeliveryMetrics.java#oldest</include>
 
-`Gauge` gọi câu truy vấn mỗi khi Prometheus hỏi, như ở [bài Observability](/docs/spring-boot/middle/observability). Kết quả là số giây mà yêu cầu hủy lâu nhất đã đợi.
+`Gauge` gọi query mỗi khi Prometheus hỏi, như ở [bài Observability](/docs/spring-boot/middle/observability). Kết quả là số giây mà yêu cầu hủy lâu nhất đã đợi.
 </Advanced>
 
 ## Thực hành
 
 <Exercise title="Quán bị sập 38 phút">
-API đặt món có SLO 99,5% trong 28 ngày.
+API đặt món là `/api/orders`, có SLO 99,5% trong 28 ngày.
 
 1. Error budget là bao nhiêu phút?
 2. Viết một cảnh báo gọi người dậy với burn rate 14,4.
@@ -180,21 +186,21 @@ API đặt món có SLO 99,5% trong 28 ngày.
 Tải [bộ bài tập](/downloads/senior-exercises.zip). Lời giải đã nằm trong đó, nên hãy xóa trước:
 
 - Câu 2: phần giữa `#region alerts` và `#endregion alerts` trong `ops/alerts.yaml`.
-- Câu 3: thân của `fires` và `burnRate` trong class `BurnAlert`, package `slo`. Tạm cho chúng `return false` và `return 0`. Mỗi `Minute` là số request và số request lỗi của một phút.
+- Câu 3: thân của `fires` và `burnRate` trong class `BurnAlert`, package `slo`. Tạm cho chúng `return false` và `return 0`. Mỗi `Minute` là số request và số request lỗi của một phút. Danh sách ngắn hơn 60 phút thì tính trên những phút đang có. Không có request nào thì burn rate là 0.
 - Câu 4: `docs/postmortem.md`.
 
-Kiểm tra câu 2 bằng `promtool` của Prometheus, có sẵn trong image Grafana của level Middle:
+Các lệnh sau chạy từ thư mục `senior-exercises`. Kiểm tra câu 2 bằng `promtool` của Prometheus, có sẵn trong image Grafana của level Middle:
 
 ```bash
 docker run --rm -v "$PWD/ops:/ops" --entrypoint /otel-lgtm/prometheus/promtool grafana/otel-lgtm:0.44.0 check rules /ops/alerts.yaml
 ```
 
-Kết quả cần thấy là `SUCCESS: 1 rules found`. Lệnh này chỉ kiểm tra cú pháp.
+Trên Windows, hãy chạy lệnh này trong PowerShell, vì Git Bash đổi đường dẫn `/otel-lgtm/...`. Cảnh báo của bạn là một rule, nên kết quả là `SUCCESS: 1 rules found`. Lệnh này chỉ kiểm tra cú pháp.
 
 Kiểm tra câu 3 bằng test có sẵn:
 
 ```bash
-mvn test -pl lessons -am -Dtest=BurnAlertTest -Dsurefire.failIfNoSpecifiedTests=false
+mvn test -pl lessons -am "-Dtest=BurnAlertTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 <Hint title="Gợi ý 1">Với SLO 99,5%, burn rate 14,4 tương ứng bao nhiêu phần trăm lỗi?</Hint>
@@ -207,7 +213,7 @@ mvn test -pl lessons -am -Dtest=BurnAlertTest -Dsurefire.failIfNoSpecifiedTests=
 
 <include cwd lang="yaml">projects/senior-exercises/ops/alerts.yaml#alerts</include>
 
-**Câu 3.** Khi sập hoàn toàn, sau 5 phút thì khoảng 1 giờ có 5/65 số phút hỏng.
+**Câu 3.** Khoảng 1 giờ luôn là 60 phút cuối. Sập hoàn toàn 4 phút thì 4/60 = 6,7% số request hỏng, chưa tới ngưỡng 7,2%. Tới phút thứ 5 thì 5/60 = 8,3%, và cảnh báo kêu. Trục trặc một phút chỉ là 1/60 = 1,7%, nên không kêu.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/slo/BurnAlert.java#fires</include>
 
