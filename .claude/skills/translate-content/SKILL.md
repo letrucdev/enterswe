@@ -22,6 +22,9 @@ Read the glossary of the language in `i18n/glossary` first, and add a row before
   and every internal link: write `/docs/java/classes`, the site adds the language.
 - An anchor after `#` in an internal link is the heading of the translated page, so it changes with that heading.
 
+The pages of a project (specification, plan, tasks, acceptance) already exist in English in `projects/<project>/specs`. Reuse
+those sentences, but follow the page when the two differ, and report the difference.
+
 ## What changes
 
 - All prose, `title`, `seoTitle`, `description`, the labels in `meta.json`, titles and captions of components, texts and

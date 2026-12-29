@@ -126,3 +126,53 @@ not here, so that every project uses the same words.
 | Trong lúc chờ bài | While the lessons are being written |
 | Câu hỏi hay gặp | Common questions |
 | Bắt đầu / Bắt đầu từ đâu | Get started / Where to start |
+
+## Texts that repeat on many pages
+
+Use exactly these, so that the same page of two projects looks the same.
+
+| Vietnamese | English |
+|---|---|
+| `Bài N: ...`, `Dự án: ...` (titles) | `Lesson N: ...`, `Project: ...` |
+| Đặc tả yêu cầu (title) | Requirements specification |
+| Kế hoạch, Task, Nghiệm thu (titles) | Plan, Tasks, Acceptance check |
+| Giải thích source mẫu (title), Source mẫu | Sample source explained, Sample source |
+| Package và class, Module và class, Service và class | Packages and classes, Modules and classes, Services and classes |
+| Ôn Java / JavaScript trước khi học | Review Java / JavaScript before you start |
+| Các mảng | Tracks |
+| Các bài | Lessons |
+| Tài liệu | References |
+| Công nghệ, Quyết định thiết kế, Điều chưa giải quyết | Technology, Design decisions, What is not solved |
+| Đặc tả use case | Use case specifications |
+| Tự hỏi sau khi so sánh | Questions to ask yourself after comparing |
+| Kiểm tra bằng tay | Check by hand |
+| Học xong làm được gì | What you can do afterwards |
+| Bạn sẽ luyện | What you will practice |
+| Cách làm, Các bước | How to do it, Steps |
+| Chất lượng | Quality |
+| Tiêu chí và bằng chứng | Criteria and evidence |
+| Quy tắc chưa nằm trong tiêu chí | Rules that no criterion covers |
+| Quyết định | Decisions |
+| Quy tắc nào được database bảo vệ | Which rules the database protects |
+| Bức tranh chung | The big picture |
+| Mã lỗi, Các đường dẫn, Cấu hình, Ví dụ | Error codes, Endpoints, Configuration, Example |
+| Cần biết trước, Cần biết gì trước | What you need to know first |
+| Cần cài, Cần những gì, Chuẩn bị | What to install, What you need, Preparation |
+| Ôn trước khi học | Review before you start |
+| Lỗi hay gặp | Common mistakes |
+| Chạy thử | Try it |
+| Cấu trúc | Structure |
+| Đặc tả dùng chung với Spring Boot | Specification shared with Spring Boot |
+| Riêng cho Node.js | Only for Node.js |
+| Giai đoạn N: ... | Phase N: ... |
+| Kết quả, rút gọn / Kết quả (bỏ bớt header) | Output, shortened / Output (some headers left out) |
+| Mã, Quy tắc, Mã lỗi khi vi phạm (table) | Code, Rule, Error code when broken |
+| Phần, Lựa chọn, Lý do (table) | Part, Choice, Reason |
+| Bài, Nội dung, Câu hỏi trả lời được (table) | Lesson, Content, Questions you can answer |
+| Phần của dự án, Bài học liên quan (table) | Part of the project, Related lesson |
+| Thuật ngữ, Tên trong code, Nghĩa (table) | Term, Name in the code, Meaning |
+| Method, Đường dẫn, Ai gọi được, Use case, Thành công (table) | Method, Path, Who can call it, Use case, Success |
+| Khi nào dùng, Ưu điểm, Nhược điểm | When to use it, Advantages, Disadvantages |
+| Đọc trang này sau khi đã tự làm. | Read this page after you have built it yourself. |
+| Đọc kỹ hơn, NestJS: | Read more, NestJS: |
+| Học xong bài này, bạn ... | After this lesson, you can ... |
