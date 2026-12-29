@@ -138,7 +138,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 - **`middle-idp`** có thêm audience `delivery`, tài xế, nhân viên vận hành và client `tracking-service` cho level Senior.
 - **Tải source:** `scripts/archive.mjs` đóng gói các dự án mẫu (danh sách `PROJECTS` trong file đó) vào `public/downloads` khi `pnpm build`. Nó lấy từ commit `HEAD`, nên phải commit trước thì file zip mới có thay đổi mới nhất.
 
-- **Code mẫu tiếng Anh:** ngày 2026-12-29, trên branch `refactor/english-sample-code`, mọi chuỗi, test, README và đặc tả trong `projects/` đã sang tiếng Anh, bài học tiếng Việt trích đúng chuỗi mới. Đặc tả, kế hoạch, danh sách việc và kênh realtime của các dự án nay viết thẳng trong trang, nên sửa đặc tả thì sửa cả trang và file trong dự án. Số đo của mảng Agent Skills lấy từ lúc câu mẫu còn là tiếng Việt, chưa đo lại.
+- **Code mẫu tiếng Anh:** chủ dự án duyệt và cho merge ngày 2026-12-29. Mọi chuỗi, test, README và đặc tả trong `projects/` đã sang tiếng Anh, bài học tiếng Việt trích đúng chuỗi mới. Đặc tả, kế hoạch, danh sách việc và kênh realtime của các dự án nay viết thẳng trong trang, nên sửa đặc tả thì sửa cả trang và file trong dự án. Số đo của mảng Agent Skills lấy từ lúc câu mẫu còn là tiếng Việt, chưa đo lại.
 
 ## 4. Mức độ kiểm chứng
 
