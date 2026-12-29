@@ -1,30 +1,30 @@
 # Library API
 
-Dự án thực hành level Fresher: REST API mượn trả sách, viết theo Spec Driven Development.
+Practice project of the Fresher level: a REST API for lending books, written with Spec Driven Development.
 
-## Yêu cầu
+## Requirements
 
-JDK 21 trở lên, Maven 3.9 trở lên, Docker.
+JDK 21 or later, Maven 3.9 or later, Docker.
 
-## Chạy
+## Run
 
 ```bash
 docker compose up -d --wait
 mvn spring-boot:run
 ```
 
-API chạy tại http://localhost:8080.
+The API runs at http://localhost:8080.
 
-## Kiểm thử
+## Tests
 
 ```bash
-mvn test      # unit test và web test, không cần database
-mvn verify    # thêm integration test, cần docker compose up -d --wait
+mvn test      # unit and web tests, no database needed
+mvn verify    # adds the integration tests, needs docker compose up -d --wait
 ```
 
-## Tài liệu đặc tả
+## Specification
 
-- `specs/001-library-loans/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu
-- `specs/001-library-loans/plan.md`: công nghệ và quyết định thiết kế
-- `specs/001-library-loans/tasks.md`: danh sách việc theo thứ tự
-- `specs/001-library-loans/openapi.yaml`: hợp đồng API
+- `specs/001-library-loans/spec.md`: requirements, business rules, acceptance criteria
+- `specs/001-library-loans/plan.md`: technology and design decisions
+- `specs/001-library-loans/tasks.md`: the task list in order
+- `specs/001-library-loans/openapi.yaml`: the API contract

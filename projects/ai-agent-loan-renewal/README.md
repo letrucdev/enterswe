@@ -1,18 +1,18 @@
-# Gia hạn phiếu mượn
+# Loan renewal
 
-Bài thực hành cuối mảng AI Agent. Đây là đặc tả của một tính năng mới cho dự án `fresher-library-api`, không phải một ứng dụng chạy riêng.
+The final practice of the AI Agent track. This is the specification of a new feature for the `fresher-library-api` project, not an application of its own.
 
-| Thư mục | Nội dung |
+| Folder | Content |
 |---|---|
-| `specs/002-loan-renewal` | Đặc tả và danh sách task, chép vào `specs/` của dự án |
-| `claude` | Cấu hình mẫu cho Claude Code, đọc rồi chép vào `.claude/` của dự án |
-| `solution/renewal.patch` | Một lời giải đã chạy test. Chỉ mở sau khi tự làm xong |
+| `specs/002-loan-renewal` | The specification and the task list, copy them into `specs/` of the project |
+| `claude` | A sample configuration for Claude Code, read it and then copy it into `.claude/` of the project |
+| `solution/renewal.patch` | A solution that passed the tests. Open it only after you have done the work yourself |
 
-Áp lời giải vào một bản sạch của `fresher-library-api`:
+Apply the solution to a clean copy of `fresher-library-api`:
 
 ```bash
-git apply --ignore-whitespace duong-dan-toi/solution/renewal.patch
+git apply --ignore-whitespace path-to/solution/renewal.patch
 mvn verify
 ```
 
-`mvn verify` cần PostgreSQL: chạy `docker compose up -d` trước.
+`mvn verify` needs PostgreSQL: run `docker compose up -d` first.

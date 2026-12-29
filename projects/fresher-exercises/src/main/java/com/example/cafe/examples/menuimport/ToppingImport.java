@@ -46,7 +46,7 @@ public class ToppingImport {
     public void addThenSwallow(String name) {
         try {
             toppings.save(new Topping(name, PRICE));
-            throw new IllegalStateException("Hết hàng");
+            throw new IllegalStateException("Out of stock");
         } catch (IllegalStateException ex) {
             // Swallowed: the proxy never sees it.
         }

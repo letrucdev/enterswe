@@ -9,7 +9,7 @@ CREATE TABLE extra (
 );
 
 INSERT INTO extra (name, price)
-VALUES ('Trân châu', 8000), ('Thạch dừa', 6000), ('Kem cheese', 12000);
+VALUES ('Tapioca pearls', 8000), ('Coconut jelly', 6000), ('Cream cheese', 12000);
 
 SELECT * FROM extra;
 -- #endregion table
@@ -27,7 +27,7 @@ LIMIT 2;
 -- #endregion select
 
 -- #region constraints
-INSERT INTO extra (name, price) VALUES ('Trân châu', 9000); -- same name
+INSERT INTO extra (name, price) VALUES ('Tapioca pearls', 9000); -- same name
 INSERT INTO extra (name, price) VALUES ('Pudding', -1000);  -- negative price
 INSERT INTO extra (name) VALUES ('Flan');                   -- no price
 -- #endregion constraints
@@ -39,11 +39,11 @@ CREATE TABLE extra_group (
 );
 ALTER TABLE extra ADD group_id BIGINT REFERENCES extra_group (id) ON DELETE RESTRICT;
 
-INSERT INTO extra_group (name) VALUES ('Thạch'), ('Kem'), ('Siro');
-UPDATE extra SET group_id = 1 WHERE name = 'Thạch dừa';
-UPDATE extra SET group_id = 2 WHERE name = 'Kem cheese';
+INSERT INTO extra_group (name) VALUES ('Jelly'), ('Cream'), ('Syrup');
+UPDATE extra SET group_id = 1 WHERE name = 'Coconut jelly';
+UPDATE extra SET group_id = 2 WHERE name = 'Cream cheese';
 
-DELETE FROM extra_group WHERE id = 1; -- rejected: 'Thạch dừa' points to it
+DELETE FROM extra_group WHERE id = 1; -- rejected: 'Coconut jelly' points to it
 -- #endregion foreign-key
 
 -- #region join

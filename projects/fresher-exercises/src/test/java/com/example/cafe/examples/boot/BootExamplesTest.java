@@ -31,25 +31,25 @@ class BootExamplesTest {
     @Test
     void greetingFallsBackToTheValueInCode(CapturedOutput output) {
         GreetingDemo.main(new String[0]);
-        assertThat(output.getOut().lines()).contains("Xin chào");
+        assertThat(output.getOut().lines()).contains("Hello");
     }
 
     @Test
     void profileFileIsReadWhenTheProfileIsActive(CapturedOutput output) {
         GreetingDemo.main(new String[] {"--spring.profiles.active=weekend"});
-        assertThat(output.getOut().lines()).contains("Chào cuối tuần");
+        assertThat(output.getOut().lines()).contains("Happy weekend");
     }
 
     @Test
     void commandLineBeatsTheProfileFile(CapturedOutput output) {
-        GreetingDemo.main(new String[] {"--spring.profiles.active=weekend", "--shop.greeting=Hello"});
-        assertThat(output.getOut().lines()).contains("Hello");
+        GreetingDemo.main(new String[] {"--spring.profiles.active=weekend", "--shop.greeting=Hi"});
+        assertThat(output.getOut().lines()).contains("Hi");
     }
 
     @Test
     void propertiesAreTyped(CapturedOutput output) {
         ShopDemo.main(new String[] {"--shop.seats=8"});
-        assertThat(output.getOut().lines()).contains("ShopProperties[name=Góc Phố, seats=8]");
+        assertThat(output.getOut().lines()).contains("ShopProperties[name=Corner Cafe, seats=8]");
     }
 
     @Test

@@ -5,12 +5,12 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record MemberRequest(
-        @NotBlank(message = "Họ tên là bắt buộc")
-        @Size(max = 120, message = "Họ tên tối đa 120 ký tự")
+        @NotBlank(message = "Full name is required")
+        @Size(max = 120, message = "Full name can have at most 120 characters")
         String fullName,
 
-        @NotBlank(message = "Email là bắt buộc")
-        @Email(message = "Email không đúng định dạng")
-        @Size(max = 254, message = "Email tối đa 254 ký tự")
+        @NotBlank(message = "Email is required")
+        @Email(message = "Email is not valid")
+        @Size(max = 254, message = "Email can have at most 254 characters")
         String email) {
 }

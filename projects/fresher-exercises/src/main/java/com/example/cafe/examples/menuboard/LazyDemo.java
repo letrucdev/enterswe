@@ -7,12 +7,12 @@ public class LazyDemo {
 
     // #region main
     public static void main(String[] args) {
-        Stream<String> chosen = Stream.of("Đen đá", "Trà đào")
+        Stream<String> chosen = Stream.of("Iced black coffee", "Peach tea")
                 .filter(drink -> {
                     System.out.println("filter " + drink);
-                    return drink.startsWith("Trà");
+                    return drink.endsWith("tea");
                 });
-        System.out.println("chưa có gì chạy");
+        System.out.println("nothing has run yet");
         List<String> result = chosen.toList();
         System.out.println(result);
     }

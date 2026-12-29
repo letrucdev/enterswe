@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 
 class CafePropertiesTest {
 
-    private final CafeProperties cafe = new CafeProperties("Quán", LocalTime.of(7, 0), LocalTime.of(22, 0));
+    private final CafeProperties cafe = new CafeProperties("Cafe", LocalTime.of(7, 0), LocalTime.of(22, 0));
 
     @Test
     void closingTimeIsExclusive() {

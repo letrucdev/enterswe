@@ -13,7 +13,7 @@ public class Barista {
     }
 
     public String serve() {
-        return "Mời bạn " + machine.brew();
+        return "Here is " + machine.brew();
     }
 }
 // #endregion bean

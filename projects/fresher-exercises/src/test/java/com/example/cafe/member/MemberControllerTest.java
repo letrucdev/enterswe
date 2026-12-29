@@ -39,7 +39,7 @@ class MemberControllerTest {
         willThrow(new PhoneTakenException()).given(directory).signUp(any());
 
         assertThat(signUp("""
-                {"fullName": "Khách A", "phone": "0900000001"}
+                {"fullName": "Customer A", "phone": "0900000001"}
                 """)).hasStatus(HttpStatus.CONFLICT);
     }
 

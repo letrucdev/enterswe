@@ -5,7 +5,7 @@ import java.util.Optional;
 
 public class OptionalDemo {
 
-    private static final List<Cup> MENU = List.of(new Cup("Đen đá", 25_000));
+    private static final List<Cup> MENU = List.of(new Cup("Iced black coffee", 25_000));
 
     // #region main
     static Optional<Cup> find(String drink) {
@@ -13,10 +13,10 @@ public class OptionalDemo {
     }
 
     public static void main(String[] args) {
-        System.out.println(find("Đen đá").map(Cup::price));
-        System.out.println(find("Sữa chua").map(Cup::price));
-        System.out.println(find("Sữa chua").map(Cup::price).orElse(0L));
-        System.out.println(find("Đen đá").orElseThrow().drink());
+        System.out.println(find("Iced black coffee").map(Cup::price));
+        System.out.println(find("Yogurt").map(Cup::price));
+        System.out.println(find("Yogurt").map(Cup::price).orElse(0L));
+        System.out.println(find("Iced black coffee").orElseThrow().drink());
     }
     // #endregion main
 }

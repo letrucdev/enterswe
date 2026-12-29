@@ -11,6 +11,6 @@ public class ScreenNotifier implements Notifier {
 
     @Override
     public void send(String message) {
-        log.info("Màn hình: {}", message);
+        log.info("Screen: {}", message);
     }
 }

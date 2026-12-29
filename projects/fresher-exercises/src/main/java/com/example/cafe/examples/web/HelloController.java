@@ -9,7 +9,7 @@ public class HelloController {
 
     @GetMapping("/api/hello")
     String hello() {
-        return "Xin chào";
+        return "Hello";
     }
 }
 // #endregion controller

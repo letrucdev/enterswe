@@ -18,12 +18,12 @@ class CafeOrderRepositoryIT {
     @Test
     void linesAreReadableAfterTheTransactionEnded() {
         orders.deleteAll();
-        CafeOrder order = new CafeOrder("Khách A");
-        order.addLine("Trà đào", 2, 45_000);
-        order.addLine("Bạc xỉu", 1, 35_000);
+        CafeOrder order = new CafeOrder("Customer A");
+        order.addLine("Peach tea", 2, 45_000);
+        order.addLine("White coffee", 1, 35_000);
         orders.save(order);
 
-        List<CafeOrder> found = orders.findByCustomerNameOrderById("Khách A");
+        List<CafeOrder> found = orders.findByCustomerNameOrderById("Customer A");
 
         assertThat(found).singleElement().extracting(CafeOrder::total).isEqualTo(125_000L);
     }

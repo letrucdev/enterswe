@@ -16,12 +16,12 @@ class MenuBoardTest {
     @Test
     void recordPrintsItsFields(CapturedOutput output) {
         RecordDemo.main(NO_ARGS);
-        assertThat(output.getOut().lines()).containsExactly("Cup[drink=Trà đào, price=45000]", "45000", "true");
+        assertThat(output.getOut().lines()).containsExactly("Cup[drink=Peach tea, price=45000]", "45000", "true");
     }
 
     @Test
     void recordRejectsAPriceOfZero() {
-        assertThatIllegalArgumentException().isThrownBy(() -> new Cup("Đen đá", 0));
+        assertThatIllegalArgumentException().isThrownBy(() -> new Cup("Iced black coffee", 0));
     }
 
     @Test
@@ -33,27 +33,28 @@ class MenuBoardTest {
     @Test
     void streamLeavesTheSourceUnchanged(CapturedOutput output) {
         StreamDemo.main(NO_ARGS);
-        assertThat(output.getOut().lines()).containsExactly("[Đen đá, Bạc xỉu]", "3");
+        assertThat(output.getOut().lines()).containsExactly("[Iced black coffee, White coffee]", "3");
     }
 
     @Test
     void nothingRunsBeforeTheTerminalOperation(CapturedOutput output) {
         LazyDemo.main(NO_ARGS);
         assertThat(output.getOut().lines())
-                .containsExactly("chưa có gì chạy", "filter Đen đá", "filter Trà đào", "[Trà đào]");
+                .containsExactly("nothing has run yet", "filter Iced black coffee", "filter Peach tea", "[Peach tea]");
     }
 
     @Test
     void sumsGroupsAndPicksTheBest(CapturedOutput output) {
         TotalsDemo.main(NO_ARGS);
-        assertThat(output.getOut().lines()).containsExactly("95000", "{Trà đào=45000, Đen đá=50000}", "Đen đá");
+        assertThat(output.getOut().lines()).containsExactly(
+                "95000", "{Iced black coffee=50000, Peach tea=45000}", "Iced black coffee");
     }
 
     @Test
     void optionalHandlesAMissingDrink(CapturedOutput output) {
         OptionalDemo.main(NO_ARGS);
         assertThat(output.getOut().lines())
-                .containsExactly("Optional[25000]", "Optional.empty", "0", "Đen đá");
+                .containsExactly("Optional[25000]", "Optional.empty", "0", "Iced black coffee");
     }
 
     @Test

@@ -21,7 +21,7 @@ class DrinkControllerTest {
     void createdDrinkCanBeReadThenRemoved() {
         var created = mvc.post().uri("/api/drinks")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"name\": \"Trà đào\", \"price\": 45000}")
+                .content("{\"name\": \"Peach tea\", \"price\": 45000}")
                 .exchange();
         assertThat(created).hasStatus(HttpStatus.CREATED);
         String location = created.getResponse().getHeader("Location");

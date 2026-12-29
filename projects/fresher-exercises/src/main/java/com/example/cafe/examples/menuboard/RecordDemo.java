@@ -4,10 +4,10 @@ public class RecordDemo {
 
     // #region main
     public static void main(String[] args) {
-        Cup cup = new Cup("Trà đào", 45_000);
+        Cup cup = new Cup("Peach tea", 45_000);
         System.out.println(cup);
         System.out.println(cup.price());
-        System.out.println(cup.equals(new Cup("Trà đào", 45_000)));
+        System.out.println(cup.equals(new Cup("Peach tea", 45_000)));
     }
     // #endregion main
 }

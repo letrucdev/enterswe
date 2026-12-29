@@ -47,7 +47,7 @@ class LoanServiceTest {
     @Mock
     private LoanRepository loans;
 
-    private final Member member = new Member("Bạn đọc A", "a@example.com");
+    private final Member member = new Member("Member A", "a@example.com");
     private final Book book = new Book("9780134685991", "Effective Java", "Joshua Bloch", 2);
 
     private LoanService service;

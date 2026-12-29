@@ -11,7 +11,7 @@ public class CupController {
 
     @GetMapping("/api/cups/{size}")
     String cup(@PathVariable String size, @RequestParam(defaultValue = "0") int sugar) {
-        return "Ly " + size + ", " + sugar + " viên đường";
+        return "Cup " + size + ", " + sugar + " sugar cubes";
     }
 }
 // #endregion controller

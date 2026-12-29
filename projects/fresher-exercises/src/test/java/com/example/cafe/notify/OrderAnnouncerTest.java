@@ -15,6 +15,6 @@ class OrderAnnouncerTest {
 
         announcer.ready(12);
 
-        assertThat(sent).containsExactly("Mời khách nhận đơn số 12", "Mời khách nhận đơn số 12");
+        assertThat(sent).containsExactly("Please collect order number 12", "Please collect order number 12");
     }
 }

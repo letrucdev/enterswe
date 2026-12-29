@@ -9,6 +9,6 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("receipt")
 public record ReceiptProperties(
-        @NotBlank @DefaultValue("Cảm ơn quý khách") String footer,
+        @NotBlank @DefaultValue("Thank you for your visit") String footer,
         @Positive @DefaultValue("32") int width) {
 }

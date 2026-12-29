@@ -45,7 +45,7 @@ public class LoyaltyAccount {
 
     private static void requirePositive(int amount) {
         if (amount <= 0) {
-            throw new IllegalArgumentException("Số điểm phải lớn hơn 0");
+            throw new IllegalArgumentException("Points must be greater than 0");
         }
     }
 }

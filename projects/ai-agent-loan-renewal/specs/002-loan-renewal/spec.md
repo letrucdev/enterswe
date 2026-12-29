@@ -1,44 +1,44 @@
-## Bối cảnh
+## Context
 
-Bạn đọc hay gọi điện xin giữ sách thêm. Thủ thư đang phải nhận trả rồi cho mượn lại, nên lịch sử mượn bị sai: một lần đọc thành hai phiếu.
+Members often call to keep a book longer. The librarian has to record a return and lend the book again, so the loan history is wrong: one reading becomes two loans.
 
-## Mục tiêu
+## Goals
 
-Thủ thư gia hạn được một phiếu đang mở, và phiếu vẫn là một.
+The librarian can renew an open loan, and it stays one loan.
 
-## Ngoài phạm vi
+## Out of scope
 
-- Bạn đọc tự gia hạn. API vẫn chỉ dành cho thủ thư.
-- Chặn gia hạn khi có người khác chờ cuốn sách, vì hệ thống chưa có đặt trước.
-- Hủy một lần gia hạn.
+- Members renewing by themselves. The API is still for the librarian only.
+- Refusing a renewal when someone else is waiting for the book, because the system has no reservations yet.
+- Undoing a renewal.
 
-## Quy tắc nghiệp vụ
+## Business rules
 
-Mã nối tiếp đặc tả 001.
+The codes continue from specification 001.
 
-| Mã | Quy tắc | Mã lỗi khi vi phạm |
+| Code | Rule | Error code when broken |
 |---|---|---|
-| BR-11 | Chỉ gia hạn được phiếu đang mở. | `LOAN_ALREADY_RETURNED` |
-| BR-12 | Bạn đọc bị khóa không được gia hạn. | `MEMBER_LOCKED` |
-| BR-13 | Phiếu đã quá hạn không được gia hạn. Đúng thời điểm `dueAt` vẫn còn hạn. | `LOAN_OVERDUE` |
-| BR-14 | Mỗi phiếu được gia hạn tối đa 1 lần. | `RENEWAL_LIMIT_REACHED` |
-| BR-15 | Hạn mới là hạn cũ cộng đúng 14 ngày (14 x 24 giờ), không tính từ lúc bấm gia hạn. | |
+| BR-11 | Only an open loan can be renewed. | `LOAN_ALREADY_RETURNED` |
+| BR-12 | A locked member cannot renew. | `MEMBER_LOCKED` |
+| BR-13 | An overdue loan cannot be renewed. Exactly at `dueAt` the loan is not overdue yet. | `LOAN_OVERDUE` |
+| BR-14 | A loan can be renewed at most once. | `RENEWAL_LIMIT_REACHED` |
+| BR-15 | The new due time is the old due time plus exactly 14 days (14 x 24 hours), not counted from the time of the renewal. | |
 
-Hệ thống kiểm tra theo thứ tự: phiếu tồn tại, BR-11, BR-12, BR-13, BR-14. Lỗi đầu tiên gặp phải là lỗi được trả về.
+The system checks in this order: the loan exists, BR-11, BR-12, BR-13, BR-14. The first error found is the one returned.
 
-## Đặc tả use case
+## Use cases
 
-### UC-07 Gia hạn phiếu mượn
+### UC-07 Renew a loan
 
-- **Tác nhân:** Thủ thư
-- **Luồng chính:** Thủ thư gửi mã phiếu. Hệ thống kiểm tra các quy tắc theo thứ tự đã nêu, đổi hạn trả theo BR-15, trả về phiếu với hạn mới và số lần đã gia hạn.
-- **Luồng lỗi:** Phiếu không tồn tại thì trả về 404. Vi phạm một quy tắc thì trả về 409, và phiếu giữ nguyên.
-- **Kết quả:** Số bản còn lại của đầu sách không đổi.
+- **Actor:** Librarian
+- **Main flow:** The librarian sends the loan id. The system checks the rules in the order above, moves the due time by BR-15 and returns the loan with the new due time and the number of renewals.
+- **Error flow:** A loan that does not exist returns 404. A broken rule returns 409, and the loan stays as it was.
+- **Result:** The available copies of the book do not change.
 
-## Tiêu chí nghiệm thu
+## Acceptance criteria
 
-- **AC-09:** Cho phiếu còn hạn, khi gia hạn, thì hạn mới muộn hơn hạn cũ đúng 14 ngày và số lần gia hạn là 1.
-- **AC-10:** Cho phiếu đã gia hạn một lần, khi gia hạn nữa, thì trả về 409 với mã `RENEWAL_LIMIT_REACHED` và hạn trả không đổi.
-- **AC-11:** Cho phiếu quá hạn, khi gia hạn, thì trả về 409 với mã `LOAN_OVERDUE`.
-- **AC-12:** Cho phiếu còn hạn, khi hai request gia hạn tới cùng lúc, thì chỉ một request thành công.
-- **AC-13:** Cho phiếu mượn đã có từ trước khi nâng cấp, khi xem phiếu, thì số lần gia hạn là 0.
+- **AC-09:** Given a loan that is not overdue, when it is renewed, then the new due time is exactly 14 days after the old one and the number of renewals is 1.
+- **AC-10:** Given a loan that was renewed once, when it is renewed again, then the answer is 409 with the code `RENEWAL_LIMIT_REACHED` and the due time does not change.
+- **AC-11:** Given an overdue loan, when it is renewed, then the answer is 409 with the code `LOAN_OVERDUE`.
+- **AC-12:** Given a loan that is not overdue, when two renewal requests arrive at the same time, then only one of them succeeds.
+- **AC-13:** Given a loan that existed before the upgrade, when it is viewed, then its number of renewals is 0.

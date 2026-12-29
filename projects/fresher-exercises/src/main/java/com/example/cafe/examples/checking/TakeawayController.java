@@ -14,10 +14,10 @@ public class TakeawayController {
     // #region order
     @PostMapping("/api/takeaway")
     String order(@Valid @RequestBody TakeawayOrder order) {
-        if (order.drink().equals("Bạc xỉu")) {
+        if (order.drink().equals("White coffee")) {
             throw new SoldOutException(order.drink());
         }
-        return "Đã nhận đơn";
+        return "Order received";
     }
     // #endregion order
 

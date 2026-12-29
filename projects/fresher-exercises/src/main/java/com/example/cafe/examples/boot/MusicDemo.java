@@ -12,7 +12,7 @@ public class MusicDemo {
     @Bean
     @ConditionalOnProperty(name = "shop.music", havingValue = "true")
     String music() {
-        return "nhạc nhẹ";
+        return "soft music";
     }
 
     public static void main(String[] args) {

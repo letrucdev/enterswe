@@ -8,7 +8,7 @@ public record Shift(String employee, Role role, LocalTime start, LocalTime end) 
 
     public Shift {
         if (!start.isBefore(end)) {
-            throw new IllegalArgumentException("Giờ bắt đầu phải trước giờ kết thúc");
+            throw new IllegalArgumentException("Start time must be before end time");
         }
     }
 
