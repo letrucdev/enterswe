@@ -32,7 +32,7 @@ export async function summarizeCategories(manager: EntityManager): Promise<Categ
     .createQueryBuilder(Category, 'category')
     .leftJoin(Drink, 'drink', 'drink.category_id = category.id')
     .select('category.name', 'name')
-    .addSelect('count(drink.id)::int', 'drinks')
+    .addSelect('count(drink.id)', 'drinks')
     .addSelect('min(drink.price)', 'cheapest')
     .groupBy('category.id')
     .orderBy('category.name')

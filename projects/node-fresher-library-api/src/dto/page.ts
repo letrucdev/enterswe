@@ -10,6 +10,7 @@ export const PageQuery = z.object({
 });
 export type PageQuery = z.infer<typeof PageQuery>;
 
+// #region page-response
 export interface PageResponse<T> {
   items: T[];
   page: number;
@@ -21,3 +22,4 @@ export interface PageResponse<T> {
 export function toPageResponse<T>(items: T[], totalItems: number, { page, size }: PageQuery): PageResponse<T> {
   return { items, page, size, totalItems, totalPages: Math.ceil(totalItems / size) };
 }
+// #endregion page-response

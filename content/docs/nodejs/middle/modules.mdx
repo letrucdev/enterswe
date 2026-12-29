@@ -1,27 +1,123 @@
 ---
-title: "Bài 2: Ranh giới module"
+title: "Bài 2: Module boundary"
 seoTitle: "Modular monolith với NestJS và ESLint"
 description: "Chia ứng dụng NestJS thành các module phụ thuộc một chiều, đảo chiều phụ thuộc bằng interface, và để ESLint chặn import sai."
 icon: Blocks
 ---
 
+Học xong bài này, bạn chia được một ứng dụng lớn thành các phần không dính vào nhau, và để máy báo lỗi khi có người import sai chỗ.
+
 ## Lý thuyết
 
-Thư mục không phải là ranh giới. Khi file nào cũng import được file nào, sau một năm mọi thứ dính vào nhau, và sửa phần tiền cọc làm hỏng phần tin báo.
+### Modular monolith
 
-**Modular monolith** là một ứng dụng, một lần triển khai, nhưng bên trong chia thành các module có ranh giới thật:
+Lúc mới viết, file nào cần gì thì import nấy. Sau một năm, phần nào cũng dùng bên trong của phần khác, và sửa tiền cọc lại làm hỏng tin báo. Chia thư mục không cứu được, vì thư mục không cấm ai import.
+
+**Monolith** là ứng dụng chạy và deploy (đưa lên server) thành một khối. **Modular monolith** vẫn là một khối như vậy, nhưng bên trong chia thành các module có **boundary** (ranh giới) thật:
 
 - Module khác chỉ dùng được những gì module này **cho phép**.
 - Phụ thuộc đi **một chiều**, không có vòng.
-- Vi phạm thì build đỏ, không đợi người review nhìn ra.
+- Vi phạm thì máy báo lỗi, không đợi người review nhìn ra.
 
-So với microservices, bạn không phải lo mạng, triển khai nhiều nơi hay transaction xuyên service. Hãy bắt đầu bằng cách này. Tách service là việc của sau này, khi có lý do rõ ràng.
+Cách khác là **microservices**: tách mỗi phần thành một ứng dụng riêng, gọi nhau qua mạng. Khi đó bạn phải lo thêm mạng, deploy nhiều nơi, và việc ghi dữ liệu ở hai nơi mà không có transaction chung. Hãy bắt đầu bằng modular monolith, và chỉ tách khi có lý do rõ ràng.
 
-`@Module` của NestJS không đủ để làm ranh giới. Nó chỉ quản lý việc inject. Bạn vẫn `import` được entity hay hàm của module khác mà Nest không hay biết.
+Đọc kỹ hơn: [Martin Fowler: MonolithFirst](https://martinfowler.com/bliki/MonolithFirst.html)
+
+### Cửa vào của module
+
+Module kho hàng (`stock`) của quán có một file `index.ts`, liệt kê những gì người ngoài được dùng:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/modules/stock/index.ts</include>
+
+Module thực đơn (`menu`) import từ file đó. Các file khác trong `stock` là chuyện nội bộ, đổi lúc nào cũng được.
+
+`@Module` của NestJS chưa đủ để làm boundary. `exports` của nó chỉ quyết định provider nào được inject. Bạn vẫn `import` được entity hay hàm của module khác mà Nest không hay biết.
+
+Tài liệu NestJS khuyên tránh file `index.ts` cho module và provider, vì nó dễ tạo ra vòng: A import B, B lại import A. Ở đây vẫn dùng được nhờ hai điều. Phụ thuộc chỉ đi một chiều, và các file **trong cùng** module import thẳng nhau, không qua `index.ts` của chính mình.
+
+Đọc kỹ hơn: [NestJS: Shared modules](https://docs.nestjs.com/modules#shared-modules) về `exports`, và [NestJS: Circular dependency](https://docs.nestjs.com/fundamentals/circular-dependency#circular-dependency) với lời cảnh báo về "barrel file", tức là file `index.ts`
+
+### ESLint canh cửa
+
+Quy ước mà không ai kiểm tra thì sớm muộn cũng bị quên. Đây là hai file cố ý viết sai. File thứ nhất đi vòng qua `index.ts`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/modules/menu/shortcut.ts</include>
+
+File thứ hai đi ngược chiều: `menu` được dùng `stock`, còn `stock` không được biết `menu`.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/modules/stock/peek.ts</include>
+
+Quy tắc `no-restricted-imports` có sẵn trong ESLint, cấm import theo mẫu. Mỗi module có một dòng cấm riêng:
+
+<include cwd lang="js">projects/node-middle-exercises/src/examples/modules/boundaries.config.js#rule</include>
+
+```text title="Kết quả"
+menu/shortcut.ts
+  2:1  error  '../stock/stock.ts' import is restricted from being used by a pattern. Import from stock/index.ts
+stock/peek.ts
+  2:1  error  '../menu/menu.ts' import is restricted from being used by a pattern. The stock must not know the menu
+```
+
+- `files`: dòng này áp dụng cho file nào. `parser` giúp ESLint đọc được TypeScript.
+- `forbid` là hàm nhỏ tự viết, tạo ra cấu hình của quy tắc. `'error'` là mức báo lỗi. `patterns` là danh sách mẫu bị cấm.
+- `regex`: đường dẫn bị cấm. `/menu/` cấm cả thư mục. `/stock/(?!index\.ts$)` chỉ cấm phần sau nó **không phải** `index.ts`, nên cửa vào vẫn dùng được.
+- `message`: câu nhắc người viết phải làm gì.
+
+Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip), sau khi `npm ci`:
+
+```bash
+npx eslint -c src/examples/modules/boundaries.config.js src/examples/modules
+```
+
+ESLint in đường dẫn đầy đủ của file, và ghi thêm tên quy tắc ở cuối dòng.
+
+Đọc kỹ hơn: [ESLint: no-restricted-imports, tùy chọn regex](https://eslint.org/docs/latest/rules/no-restricted-imports#regex)
+
+### Đảo chiều phụ thuộc
+
+Kho hết bánh thì thực đơn phải ẩn món đó. `menu` đã import `stock`. Nếu `stock` import `menu` để gọi nó, hai module phụ thuộc lẫn nhau, và không còn sửa riêng được module nào.
+
+Cách gỡ: `stock` khai báo một **interface**, nói mình sẽ báo tin gì. Ai quan tâm thì tự đăng ký.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/modules/stock/stock.ts</include>
+
+`menu` thực hiện interface đó và đăng ký chính nó:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/modules/menu/menu.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/modules/main.ts#main</include>
+
+```text title="Kết quả"
+Kho: vừa lấy bánh sừng bò cuối cùng
+Thực đơn: ẩn bánh sừng bò
+```
+
+Lúc chạy, lời gọi đi từ `stock` sang `menu`. Lúc viết code, chỉ có `menu` import `stock`. Đó là **đảo chiều phụ thuộc** (dependency inversion).
+
+Đọc kỹ hơn: [DIP in the Wild: Synopsis of the DIP](https://martinfowler.com/articles/dipInTheWild.html#SynopsisOfTheDip) về nguyên tắc này, và [You mean Dependency Inversion, Right?](https://martinfowler.com/articles/dipInTheWild.html#YouMeanDependencyInversionRight) để phân biệt nó với dependency injection
 
 ## Cơ chế hoạt động
 
-<Uml kind="package" title="Module của dự án đấu giá" caption="Mũi tên nghĩa là được dùng. Mọi module trừ notice đều dùng auction, các mũi tên đó không vẽ." code={`
+<Uml kind="sequence" title="stock báo tin mà không biết menu" caption="stock chỉ thấy một danh sách người nghe." code={`
+control app "main"
+participant menu "Menu"
+participant stock "Stock"
+app ->> stock : new Stock()
+app -> menu : new Menu(stock)
+menu -> stock : register(this)
+stock --> menu : đã ghi vào listeners
+menu --> app : xong
+app -> stock : takeLast('bánh sừng bò')
+stock -> menu : soldOut('bánh sừng bò')
+menu --> stock : đã ẩn món
+stock --> app : xong
+`} />
+
+## Giải thích code
+
+[Dự án Đấu giá](/docs/nodejs/middle/project) chia thành bảy module nghiệp vụ. Module `auction` giữ phiên đấu giá, sáu module còn lại nằm trong sơ đồ:
+
+<Uml kind="package" title="Module của dự án đấu giá" caption="Mũi tên nghĩa là được phép dùng. Cả sáu module cũng được phép dùng auction, các mũi tên đó không vẽ." code={`
 dir TB
 package settlement "settlement"
 | đóng phiên, quyền mua
@@ -43,37 +139,30 @@ deposit ..> payment
 notice ..> live
 `} />
 
-Mỗi module có một file `index.ts` liệt kê những gì người ngoài được dùng:
+Cửa vào của `auction` chỉ mở những thứ này, các file khác là chuyện nội bộ:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/auction/index.ts</include>
 
-### Khi phải gọi ngược chiều
-
-Tiền về ở `payment`, nhưng khoản đó là cọc hay tiền mua thì chỉ `deposit` và `settlement` biết phải làm gì. Nếu `payment` gọi hai module kia, ta có một vòng.
-
-Cách gỡ: `payment` khai báo một **interface**, hai module kia thực hiện nó rồi tự đăng ký. Lúc chạy, lời gọi đi từ `payment` sang `deposit`. Lúc viết code, phụ thuộc đi từ `deposit` sang `payment`.
-
-## Giải thích code
-
-### Interface nằm ở bên gọi
+Tiền về ở `payment`, nhưng khoản đó là cọc hay tiền mua thì chỉ `deposit` và `settlement` biết phải làm gì. Vì vậy `payment` khai báo interface `PaymentSubject`, giống `SoldOutListener`:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-subjects.ts#subject</include>
 
-`deposit` đăng ký trong `onModuleInit` bằng `this.subjects.register('DEPOSIT', this)`. Thêm một loại tiền mới thì không phải sửa `payment`.
+Khác với ví dụ nhỏ, mỗi loại tiền chỉ có một người nhận, nên danh sách là một `Map`. `deposit` đăng ký bằng `this.subjects.register('DEPOSIT', this)` trong `onModuleInit`, method mà Nest tự gọi lúc khởi động. Thêm một loại tiền thì không phải sửa `payment`.
 
-Vì sao không gửi một event? Vì tiền về và việc giữ cọc phải thành công **cùng nhau**. Lời gọi trực tiếp chạy trong cùng transaction. Việc nào được phép tới sau, như tin báo, thì mới đi qua message ([bài 10](/docs/nodejs/middle/kafka)).
+Vì sao không gửi một message? Vì tiền về và việc giữ cọc phải thành công **cùng nhau**. Lời gọi trực tiếp chạy trong cùng transaction. Việc được phép tới sau, như tin báo, mới đi qua message ([bài 10](/docs/nodejs/middle/kafka)).
 
-### Ranh giới do máy giữ
+Quy tắc ESLint được sinh ra từ một bản đồ:
 
 <include cwd lang="js">projects/node-middle-auction-api/eslint.config.js#boundaries</include>
 
-- `MODULES` là bản đồ phụ thuộc. Đây là chỗ duy nhất phải sửa khi muốn cho phép một chiều mới, nên người review thấy ngay.
-- Pattern thứ nhất chặn module không có trong danh sách. Pattern thứ hai chặn việc đi vòng qua `index.ts`.
-- `no-restricted-imports` có sẵn trong ESLint, không cần thư viện nào.
+- `MODULES` ghi mỗi module được dùng những module nào. Muốn thêm một chiều mới thì chỉ sửa ở đây, nên người review thấy ngay.
+- Mẫu thứ nhất chặn module không có trong danh sách. Mẫu thứ hai chặn việc đi vòng qua `index.ts`.
 
-<Callout title="Ranh giới này không thấy SQL">
+<Callout title="Boundary này không thấy SQL">
 Một câu `query('SELECT ... FROM deposit')` nằm trong module khác thì ESLint không biết. Quy ước của dự án: mỗi bảng có một module sở hữu, và migration ghi rõ tên module đó.
 </Callout>
+
+Đọc kỹ hơn: [NestJS: Lifecycle events](https://docs.nestjs.com/fundamentals/lifecycle-events#lifecycle-events-1) về `onModuleInit`
 
 ## Thực hành
 
@@ -82,11 +171,33 @@ Trả tiền một đơn thì khách được một dấu. Mười dấu đổi 
 
 - Trả tiền và đóng dấu thành công cùng nhau, hoặc không cái nào.
 - Mười hai đơn trả cùng lúc cho ra một ly miễn phí và hai dấu.
-- `import` từ `ordering` sang `loyalty` thì `npm run lint` báo lỗi.
+- `ordering` không được import gì từ `loyalty`. Vi phạm thì `npm run lint` báo lỗi có câu `Ordering must not know the stamp cards.`
+- `loyalty` chỉ được import `ordering` qua `index.ts`. Vi phạm thì lỗi có câu `Import from index.ts.`
 
-<Hint title="Gợi ý 1">Ai khai báo interface? Bên phát ra sự việc, vì nó không được biết tên bên kia.</Hint>
-<Hint title="Gợi ý 2">Muốn chạy chung transaction thì interface phải nhận `EntityManager`.</Hint>
-<Hint title="Gợi ý 3">Đọc số dấu lên, cộng một rồi ghi lại thì hai đơn cùng lúc sẽ mất một dấu. Để SQL cộng.</Hint>
+Bộ bài tập đã có lời giải. Dọn nó trước:
+
+1. Xóa hai file `src/ordering/paid-order-listeners.ts` và `src/loyalty/stamp-cards.ts`.
+2. Xóa mọi chỗ nhắc tới chúng trong `index.ts`, `ordering.module.ts`, `ordering.service.ts` của `ordering`, và trong `loyalty.module.ts`.
+3. Trong `eslint.config.js`, sửa thành `const boundaries = [];`.
+
+Chạy `npm run typecheck`: lúc này chỉ còn `loyalty.test.ts` báo lỗi. Giờ viết lại, với đúng những tên mà test dùng:
+
+- `src/ordering/index.ts` cho dùng class `PaidOrderListeners`, có method `register(listener)`. Mỗi listener có method `orderPaid(manager, order)`, trong đó `order` là `{ id, customerId }`.
+- `src/loyalty/stamp-cards.ts` chứa class đóng dấu. Bảng `stamp_card` có `customer_id`, `stamps` (từ 0 tới 9) và `free_drinks`.
+- Hai quy tắc lint nằm trong array `boundaries` của `eslint.config.js`.
+
+Kiểm tra, nhớ bật Docker trước:
+
+```bash
+npx vitest run test/integration/loyalty.test.ts test/unit/boundaries.test.ts
+```
+
+Test về boundary phải khởi động ESLint, nên có thể chạy vài giây.
+
+<Hint title="Gợi ý 1">Ai khai báo interface? Bên phát ra sự việc, vì nó không được biết tên bên kia. `StampCards` inject `PaidOrderListeners`, nên `OrderingModule` phải có class đó trong `exports`.</Hint>
+<Hint title="Gợi ý 2">`manager` là `EntityManager` của transaction đang trả tiền. Listener ghi bằng chính nó, và `pay` đợi mọi listener xong rồi mới commit.</Hint>
+<Hint title="Gợi ý 3">Đọc số dấu lên, cộng một rồi ghi lại thì hai đơn cùng lúc sẽ mất một dấu. Để SQL cộng, trong một câu `INSERT ... ON CONFLICT DO UPDATE`.</Hint>
+<Hint title="Gợi ý 4">Hai quy tắc lint giống hệt hai dòng `forbid` của ví dụ `stock` và `menu`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/ordering/paid-order-listeners.ts</include>
 
@@ -94,16 +205,14 @@ Trả tiền một đơn thì khách được một dấu. Mười dấu đổi 
 
 <include cwd lang="ts">projects/node-middle-exercises/src/loyalty/stamp-cards.ts</include>
 
+`% $2` lấy phần dư khi chia cho 10, `/ $2` lấy phần nguyên. Dấu thứ mười đưa số dấu về 0 và thêm một ly miễn phí.
+
+<include cwd lang="js">projects/node-middle-exercises/eslint.config.js#boundaries</include>
+
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/loyalty.test.ts</include>
 
-Ranh giới cũng có test. Quy tắc lint viết sai thì im lặng cho qua mọi thứ, nên hãy đưa cho nó một `import` sai và xem nó có báo không:
+Boundary cũng có test. Quy tắc lint viết sai thì im lặng cho qua mọi thứ, nên hãy đưa cho nó một `import` sai và xem nó có báo không:
 
 <include cwd lang="ts">projects/node-middle-exercises/test/unit/boundaries.test.ts</include>
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [NestJS: Modules](https://docs.nestjs.com/modules)
-- [ESLint: no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports)
-- [Martin Fowler: MonolithFirst](https://martinfowler.com/bliki/MonolithFirst.html)

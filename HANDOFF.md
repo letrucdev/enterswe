@@ -57,6 +57,39 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 
 Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme theo hệ thống và có nút đổi; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
 
+### Viết lại cho người mới học (chốt ngày 2026-12-29)
+
+Chủ dự án yêu cầu rà soát mọi bài của Spring Boot và Node.js để người mới tự học được. Quy chuẩn nằm trong skill `write-lesson`, áp dụng cho mọi mảng và level sau này.
+
+| Chủ đề | Quyết định |
+|---|---|
+| Cách chạy | Hai bài mẫu trước (Dependency Injection, TypeORM), duyệt xong thì subagent viết song song mọi level |
+| Người học ở Fresher | Đã học lập trình cơ bản, cần ôn lại |
+| Ví dụ nhỏ | Ngay sau từng khái niệm trong phần Lý thuyết. Đoạn 1-3 dòng viết trong bài, còn lại là file trong `projects/` |
+| Tài liệu gốc | Dòng "Đọc kỹ hơn" cuối mỗi khái niệm, dẫn đúng mục |
+| Nhãn ô code | Tên file, path, link GitHub. Tự sinh trong `src/lib/remark-code-source.ts`, hiển thị bằng `src/components/code-source.tsx` |
+| Thuật ngữ | Giữ tiếng Anh cả ở tên bài, lần đầu kèm một câu giải nghĩa. Đường dẫn không đổi |
+| Độ dài | Tối đa 1.200 từ nhìn thấy, phần sâu để trong `<Advanced>` |
+| Thực hành | Fresher, Junior và mảng ngôn ngữ có bài khởi động. Bài chính giữ yêu cầu cũ |
+| Mảng ngôn ngữ | Hai mảng mới, Java và JavaScript và TypeScript, mỗi mảng 6 bài, thuộc nhóm Nền tảng. Trang và menu Fresher dẫn sang. Bài Java, TypeScript và event loop đang có vẫn ở Fresher. Mảng Nền web bỏ phần ngôn ngữ |
+| Phạm vi | 79 bài và 12 bài mới. Trang dự án chỉ sửa thuật ngữ. Không sửa cách chạy của dự án mẫu |
+| Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết Middle, Senior và rà soát |
+| Đọc lại | Xong mỗi level thì một subagent mới đọc như người mới học, sửa hết chỗ vướng rồi đọc lại |
+
+Trạng thái: cả 79 bài đã viết lại và 12 bài mới đã viết xong trên branch `docs/beginner-friendly-lessons`. Mỗi nhóm bài qua ba bước: viết, một subagent Opus rà soát kỹ thuật và chạy thử bài tập, rồi đọc lại hai lần như người mới học. Chủ dự án duyệt và cho merge vào `main` ngày 2026-12-29.
+
+Các điều cần biết khi viết hoặc sửa bài:
+
+- `pnpm lessons:check` không biên dịch MDX. Tiêu đề như `### Promise<T>` qua được bước này nhưng làm hỏng `pnpm build`: đặt phần đó trong dấu backtick.
+- Bài được phép dài hơn 1.200 từ thì khai báo trong `LONGER_LESSONS` của `scripts/check-lessons.mjs`. Hiện chỉ có bài SQL của Node.js Fresher.
+- Lỗi người đọc gặp nhiều nhất là test của bài tập đòi điều mà đề không nói. Sau khi sửa đề hoặc test, so lại từng assertion với đề.
+- PowerShell cắt tham số `-D` có dấu chấm nếu không có dấu nháy. Trong bài viết `mvn test "-Dtest=XIT"`, không dùng `-Dit.test`. Biến môi trường đặt ở đầu lệnh chỉ chạy trong Git Bash, macOS và Linux.
+- Lệnh bật database là `docker compose up -d --wait`. PostgreSQL trong các `compose.yaml` của bài tập có healthcheck, thiếu `--wait` thì lệnh kế tiếp có thể lỗi.
+- Vitest ẩn `console.log` khi chạy từ agent. Muốn thấy thì thêm `--reporter=default --silent=false`.
+- Tên class của ví dụ không được trùng nhau trong cùng một ứng dụng Spring, kể cả khác package: hai bean trùng tên làm mọi test có context đều lỗi.
+
+Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch chỉ mở được sau khi merge và push.
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
@@ -72,6 +105,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
 - **Trang lộ trình:** `/docs`, `/docs/backend`, `/docs/frontend` trả lời câu hỏi của người mới (là gì, học theo chặng nào, chọn gì, dự án gì). Không ghi số tháng học vì nguồn chính thức không có, dùng mốc "làm được gì". Số liệu lấy từ khảo sát Stack Overflow 2026, cần cập nhật khi có bản mới. Bảng tối đa ba cột để đọc được trên điện thoại.
 - **Nội dung:** Lộ trình (2 trang), SDD (7 trang), và Spring Boot gồm giới thiệu, cài môi trường, Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
+- **Mảng ngôn ngữ:** Java (`content/docs/java`, ví dụ ở `projects/java-exercises`) và JavaScript và TypeScript (`content/docs/javascript`, ví dụ ở `projects/javascript-exercises`), mỗi mảng 6 bài, không cần database.
 - **Dự án Fresher** `projects/fresher-library-api`: source, test, migration, và `specs/001-library-loans`.
 - **Bài thực hành** `projects/fresher-exercises`: package `examples` là code được giải thích trong bài, các package còn lại là lời giải.
 - **Dự án Junior** `projects/junior-clinic-api`: đăng nhập JWT, phân quyền theo role và chủ sở hữu, nhắc lịch, Dockerfile, workflow CI, và `specs/001-appointments`.
@@ -92,6 +126,7 @@ Các mặc định mình đã nêu và chủ dự án không phản đối: nộ
 | Tin tức | Schema chặn đúng: quá bảy tin, thiếu nguồn, nguồn lạ hoặc giả tên miền, `http`, repo GitHub bất kỳ, tin model chỉ có nguồn báo, tên file không phải ngày. Widget hiện đủ chín mã, theo nền sáng và tối. Trang không tràn ở 320px | Lịch chạy, tạo PR bằng `gh`, và cả skill `daily-news` chạy từ đầu tới cuối: số ngày 2026-12-28 được viết tay theo các bước chọn và viết của skill |
 | Code Java | `mvn verify` đạt với JDK 25 (biên dịch cho Java 21) và PostgreSQL 17.12: 32 test ở `fresher-exercises`, 23 ở `fresher-library-api`, 52 ở `junior-exercises`, 52 ở `junior-clinic-api`, 44 ở `middle-ticket-api`, 72 ở `middle-exercises`, 3 ở `middle-idp`, 121 ở `senior-delivery-platform`, 58 ở `senior-exercises`. Đã chạy hai ứng dụng Fresher, `junior-clinic-api`, và cả luồng mua vé qua `middle-idp`. Thử tải đạt mục tiêu của đặc tả, số đo trong bài lấy từ các lần chạy này. Các test về song song của Middle đã được thử bằng cách phá code: test đều đỏ Với Senior: test chuyển đổi khi có tải đạt bốn lần liên tiếp, thử tải đạt SLO. Đã phá thử khóa bàn giao, khóa của projection, phép cộng điểm và tên một trường message: test đều đỏ . Đã chạy hệ thống Senior theo README cùng `middle-idp`: nạp ví, đặt đơn, lấy hàng, giao, theo dõi | Chạy bộ test bằng JDK 21 (các image thì đã biên dịch và khởi động bằng JDK 21) |
 | Testcontainers, Docker | Ngày 2026-12-28, Docker Desktop 4.103: `mvn verify` không đặt profile đạt đủ 457 test của chín dự án, với PostgreSQL, Kafka và Redis thật. `docker build` đạt cho ba dự án có một image và năm module của `senior-delivery-platform`. Cả tám image khởi động được; image của Senior chạy với hệ thống file chỉ đọc, UID 10001, bỏ mọi capability và 768 MB. Trace và metric của `middle-ticket-api` và trace của gateway Senior tới Grafana | Image chạy cùng nhau trong một cluster |
+| Bài tập sau khi viết lại | Ngày 2026-12-29, trên branch đã gộp: 34 test ở `java-exercises`, 75 ở `javascript-exercises`, 79 ở `fresher-exercises`, 90 ở `junior-exercises`, 94 ở `middle-exercises`, 87 ở `senior-exercises`, 81 ở `node-fresher-exercises`, 64 ở `node-junior-exercises`, 99 ở `node-middle-exercises`. Các số này thay cho số test của bộ bài tập ở dòng trên và ở mục 5. 169 trang của bốn mảng không tràn ở bề ngang 1280px và 375px | Workflow CI trong bài Docker và CI chưa chạy trên GitHub. Gatling và `k6 run` không qua Docker chưa chạy lại |
 | Kubernetes, cảnh báo | `kubectl apply --dry-run=server --validate=strict` đạt với `senior-delivery-platform/k8s` và hai file trong `senior-exercises/k8s`, trên Kubernetes 1.36.1. `promtool check rules` đạt với hai file `ops/alerts.yaml`; tên metric trong file của Senior có thật trên service đang chạy. `promtool test rules` với dữ liệu giả: `OrdersFailFast`, `ServiceMissing`, `RefundsStuck`, `MessagesGivenUp`, `TrackingSlow`, `TrackingStale` kêu đúng (file test không lưu trong repo) | Deploy thật lên cluster; các cảnh báo `OrdersFailSlowly`, `TrackingFailsFast`, `TrackingFailsSlowly` và cảnh báo của `senior-exercises` mới kiểm tra cú pháp |
 | CI | | Các workflow `ci.yml` nằm trong thư mục của từng dự án mẫu, nên GitHub không chạy chúng ở repo này: nó chỉ đọc `.github/workflows` ở gốc |
 | Database | Migration và các file `sql/` chạy trên PostgreSQL 17.12 cài trực tiếp. `docker compose up -d` đạt cho cả tám `compose.yaml`; hai dự án Fresher đạt đủ test với database đó, năm dự án còn lại chạy được ứng dụng, `senior-exercises` chỉ kiểm tra database vì không có ứng dụng để chạy | |
@@ -212,7 +247,8 @@ Tên miền của các bài thực hành là quán cà phê, còn dự án là t
 
 Những điều đã kiểm chứng bằng thử nghiệm khi làm Middle, trái với suy đoán thông thường:
 
-- `@Cacheable(sync = true)` không có tác dụng với Redis cache writer mặc định. Phải dùng `lockingRedisCacheWriter`.
+- `@Cacheable(sync = true)` không có tác dụng với Redis cache writer mặc định. Phải dùng cache writer có khóa.
+- Với Lettuce, Redis cache writer ghi bất đồng bộ: vừa ghi xong đọc lại có thể thấy bản cũ (306 trên 2.000 lần). `middle-exercises` đã thêm `immediateWrites()`. `middle-ticket-api` (`CatalogCaches.java`) vẫn dùng cách cũ, nên có thể có cùng lỗi: chưa thử, chưa sửa.
 - `management.tracing.export.enabled=false` tắt luôn việc truyền trace. Chỉ tắt `management.tracing.export.otlp.enabled`.
 - `Clock` phải cắt tới micro giây, nếu không thì câu trả lời đầu và câu trả lời khi gửi lại khác nhau.
 - Gatling cần `shareConnections()` trên Windows, nếu không thì hết cổng mạng ở khoảng 1.000 request mỗi giây.

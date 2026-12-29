@@ -5,7 +5,7 @@ Ví dụ và lời giải của chín bài học, cùng bối cảnh một quán
 ```bash
 npm ci
 npm test                  # không cần database
-docker compose up -d
+docker compose up -d --wait
 npm run verify            # lint, kiểm tra kiểu và mọi test
 ```
 

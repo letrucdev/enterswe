@@ -11,7 +11,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 Ứng dụng cần một nhà cung cấp danh tính. Chạy dự án `middle-idp` ở một cửa sổ khác, rồi:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 export PAYMENT_WEBHOOK_SECRET=$(openssl rand -hex 32)
 mvn spring-boot:run
 ```
@@ -19,7 +19,7 @@ mvn spring-boot:run
 Trên PowerShell:
 
 ```powershell
-docker compose up -d
+docker compose up -d --wait
 $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:PAYMENT_WEBHOOK_SECRET = [Convert]::ToBase64String($bytes)
@@ -33,6 +33,8 @@ Máy không có Docker nhưng có PostgreSQL thì chạy cùng một Kafka và m
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/tickets_test mvn spring-boot:test-run
 ```
+
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
 
 Cách này dùng khóa webhook `test-only-secret`.
 

@@ -1,0 +1,192 @@
+---
+title: "Bài 6: TypeScript cơ bản"
+seoTitle: "TypeScript cơ bản: type, interface, union, generics"
+description: "TypeScript cơ bản: type annotation, kiểm tra bằng tsc, interface và type, union và narrowing, generics, và kiểu biến mất lúc chạy."
+icon: FileType
+---
+
+Học xong bài này, bạn trả lời được: TypeScript bắt được lỗi gì, và kiểu còn lại gì khi chương trình chạy.
+
+## Lý thuyết
+
+### Type annotation
+
+JavaScript cho bạn truyền chuỗi vào chỗ cần số, và chỉ lộ ra khi kết quả đã sai. **TypeScript** là JavaScript có thêm kiểu. **Type annotation**, viết `: kiểu`, nói một biến hay parameter được chứa gì. File có đuôi `.ts`.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/annotations.ts</include>
+
+```text title="Kết quả"
+Trà đào 1 70000
+```
+
+`string[]` là array các chuỗi. `: number` sau `( )` là kiểu function trả về. Function không trả về gì có kiểu `void`, bản `async` của nó là `Promise<void>` (cách viết `<>` có ở mục Generics). Nhiều kiểu TypeScript tự suy ra được: viết `const cups = 2` là đủ. Parameter thì nên ghi.
+
+Callback cũng có kiểu, viết giống arrow function: `(amount: number) => number` là "nhận một số, trả về một số".
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/callback-type.ts</include>
+
+```text title="Kết quả"
+30000
+```
+
+Đọc kỹ hơn: [TypeScript: Type annotations on variables](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-annotations-on-variables), [Parameter type annotations](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#parameter-type-annotations), [void](https://www.typescriptlang.org/docs/handbook/2/functions.html#void) và [Function type expressions](https://www.typescriptlang.org/docs/handbook/2/functions.html#function-type-expressions)
+
+### Kiểm tra bằng tsc
+
+`tsc` là chương trình kiểm tra kiểu của TypeScript. Nó đọc code, không chạy code. Thêm dòng `console.log(bill('35000', 2));` vào cuối `annotations.ts` rồi chạy `npm run typecheck`:
+
+```text title="Kết quả"
+src/examples/06-typescript/annotations.ts:10:18 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+
+10 console.log(bill('35000', 2));
+                    ~~~~~~~
+
+
+Found 1 error in src/examples/06-typescript/annotations.ts:10
+```
+
+Dòng đầu cho biết file, dòng 10, cột 18, mã lỗi và lý do, dấu `~` chỉ đúng chỗ sai. Không có lỗi thì `tsc` không in gì. Xong thì xóa dòng vừa thêm. Cấu hình nằm trong `tsconfig.json`; `strict: true` bật các kiểm tra chặt, trong đó có việc bắt `null` và `undefined`.
+
+Đọc kỹ hơn: [TypeScript: tsc](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#tsc-the-typescript-compiler) và [Strictness](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#strictness)
+
+### Kiểu biến mất lúc chạy
+
+Node.js chạy thẳng được file `.ts` bằng cách **xóa** phần kiểu. Nó không kiểm tra gì. Dữ liệu từ bên ngoài vì thế có thể khác hẳn kiểu bạn khai báo.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/erased.ts</include>
+
+```text title="Kết quả"
+string
+50000
+250005000
+```
+
+`{ price: number }` là kiểu của một object có property `price`. `tsc` không báo lỗi, vì `JSON.parse` trả về `any`, kiểu tắt mọi kiểm tra. Lúc chạy `price` là chuỗi: phép nhân tự đổi nó thành số, phép cộng lại nối chuỗi. Dữ liệu từ ngoài vào phải được kiểm tra bằng code, như ở [bài Validation](/docs/nodejs/fresher/validation).
+
+Đọc kỹ hơn: [TypeScript: Erased types](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#erased-types) , [any](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#any) và [Node.js: Type stripping](https://nodejs.org/api/typescript.html#type-stripping)
+
+### interface và type
+
+Đặt tên cho hình dạng của object để dùng lại. `interface` mô tả object. `type` đặt tên cho bất kỳ kiểu nào, kể cả `'M' | 'L'` (chỉ một trong hai chuỗi này).
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/interfaces.ts</include>
+
+```text title="Kết quả"
+Đen đá L
+```
+
+Thiếu `price`, hay ghi `size: 'XL'`, là lỗi khi `tsc` chạy. Với object, hai cách gần như thay được cho nhau; khác biệt chính là có thể khai báo một `interface` thêm lần nữa để bổ sung property.
+
+Đọc kỹ hơn: [TypeScript: Literal types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types), [Interfaces](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#interfaces) và [khác nhau giữa type và interface](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces)
+
+### Optional property
+
+Dấu `?` sau tên nghĩa là property có thể vắng mặt.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/optional.ts</include>
+
+```text title="Kết quả"
+Đen đá, ít đá
+Trà đào, không ghi chú
+```
+
+Kiểu của `note` là `string | undefined`. Viết `note.toLowerCase()` thì `tsc` báo `'note' is possibly 'undefined'`, nên phải dùng `?.`.
+
+Đọc kỹ hơn: [TypeScript: Optional properties](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#optional-properties)
+
+### Union và narrowing
+
+**Union**, viết `A | B`, là một trong các kiểu. Trước khi dùng phần chỉ có ở một kiểu, bạn phải kiểm tra. Sau phép kiểm tra, TypeScript thu hẹp kiểu lại, gọi là **narrowing**.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/union.ts</include>
+
+```text title="Kết quả"
+Tiền mặt: 50000đ
+Chuyển khoản: FT123
+```
+
+`method` là một chuỗi cố định khác nhau ở mỗi kiểu, nên so sánh nó là đủ: trong `if` có `received`, sau đó chỉ còn `reference`. Với primitive, như `number | string`, dùng `typeof x === 'string'`.
+
+Đọc kỹ hơn: [TypeScript: Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions) và [typeof type guards](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#typeof-type-guards)
+
+### Generics
+
+Function lấy phần tử cuối phải dùng được cho mọi loại array, mà vẫn nhớ loại nào. **Generics** là kiểu có tham số: `T` được điền lúc gọi.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/generics.ts</include>
+
+```text title="Kết quả"
+TRÀ ĐÀO 35000
+undefined
+```
+
+Truyền array chuỗi thì `T` là `string`, nên `drink` có kiểu `string | undefined`. Array số thì `price` là `number | undefined`. Bạn cũng sẽ gặp `Promise<string>`: Promise cho ra chuỗi.
+
+Đọc kỹ hơn: [TypeScript: Hello world of generics](https://www.typescriptlang.org/docs/handbook/2/generics.html#hello-world-of-generics)
+
+## Cơ chế hoạt động
+
+Kiểm tra và chạy là hai việc riêng, nên cần cả hai lệnh.
+
+<Uml kind="flow" title="Một file .ts đi hai đường" caption="Node.js vẫn chạy được file có lỗi kiểu, nên hãy chạy tsc trước khi giao code." code={`
+dir TB
+box f "annotations.ts"
+box t "tsc đọc kiểu"
+box e "báo lỗi kiểu"
+box n "node xóa kiểu"
+box r "chạy JavaScript"
+f -> t : npm run typecheck
+t -> e
+f -> n : node
+n -> r
+`} />
+
+## Giải thích code
+
+Dự án [Mượn trả sách](/docs/nodejs/fresher/project) trả mọi danh sách theo trang bằng file này:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/dto/page.ts#page-response</include>
+
+- `PageQuery` là kiểu khai báo ở đầu file: một object có `page` (trang số mấy, tính từ 0) và `size` (mỗi trang bao nhiêu).
+- `interface PageResponse<T>`: interface có generics. Trang sách có `items` là sách, trang phiếu mượn có `items` là phiếu.
+- `toPageResponse<T>` nhận `T[]` và trả `PageResponse<T>`, nên kiểu phần tử không mất.
+- `{ page, size }: PageQuery` là destructuring ở parameter, kèm kiểu.
+- `Math.ceil` làm tròn lên: 41 cuốn, mỗi trang 20, là 3 trang.
+- Project này chạy thẳng file `.ts`, nên khi file khác import file này, lệnh `import` ghi đuôi `.ts`.
+
+## Thực hành
+
+<Exercise title="Khởi động: chạy được mà vẫn sai">
+Thêm `console.log(bill(35000, '2'));` vào cuối `src/examples/06-typescript/annotations.ts`. Đoán xem `node` và `tsc` làm gì, rồi chạy `node src/examples/06-typescript/annotations.ts` và `npm run typecheck`.
+
+<Solution>
+`node` in thêm `70000` mà không phàn nàn, vì `35000 * '2'` tự đổi chuỗi. `tsc` báo `TS2345` ở dòng 10, cột 25: chỉ nó kiểm tra kiểu. Xong thì xóa dòng vừa thêm, nếu không `npm run typecheck` và test của ví dụ này sẽ báo lỗi.
+</Solution>
+</Exercise>
+
+<Exercise title="Thanh toán có kiểu">
+Trong [bộ bài tập](/downloads/javascript-exercises.zip) (chạy `npm ci` một lần), file `src/solutions/06-typescript/checkout.ts` đang chứa lời giải. Trước khi đọc, xóa toàn bộ nội dung, rồi tự viết và export đủ các tên sau:
+
+- `Item`: `name`, `price`, và `quantity` không bắt buộc (mặc định 1).
+- `Payment`: tiền mặt `{ method: 'cash', received }` hoặc chuyển khoản `{ method: 'transfer', reference }`.
+- `Receipt`: `total` (tổng `price * quantity`), `change` (tiền thối lại), `note`.
+- `sumOf(list, amountOf)`: cộng `amountOf(phần tử)`, dùng được cho mọi loại array.
+- `checkout(items, payment)`: trả `Receipt`. Tiền mặt thiếu thì `null`, đủ thì `change` là `received - total` và `note` là `Tiền mặt`. Chuyển khoản thì `change` là 0, `note` là `Chuyển khoản FT123` (với `reference` là `FT123`).
+
+```bash
+npx vitest run test/solutions/06-typescript.test.ts
+npm run typecheck
+```
+
+Cần cả hai: Vitest không kiểm tra kiểu. Lệnh sau còn báo lỗi nếu kiểu của bạn quá lỏng.
+
+<Hint title="Gợi ý 1">`sumOf<T>(list: T[], amountOf: (element: T) => number): number`, trong đó `(element: T) => number` là kiểu của một callback.</Hint>
+<Hint title="Gợi ý 2">Xử lý `transfer` trước. Sau `if` đó, TypeScript biết `payment` là tiền mặt.</Hint>
+<Solution>
+<include cwd lang="ts">projects/javascript-exercises/src/solutions/06-typescript/checkout.ts</include>
+
+`({ price, quantity = 1 })` đặt mặc định cho property không bắt buộc. Test dùng `// @ts-expect-error` để đòi `tsc` phải từ chối hai dòng dữ liệu sai.
+</Solution>
+</Exercise>
+
+Tiếp theo: [TypeScript cho backend](/docs/nodejs/fresher/typescript).

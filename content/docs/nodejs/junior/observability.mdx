@@ -1,36 +1,92 @@
 ---
-title: "Bài 11: Log và health check"
+title: "Bài 11: Logging và health check"
 seoTitle: "Log JSON với Pino và health check trong NestJS"
 description: "Log có cấu trúc bằng Pino trong NestJS, mã theo suốt một request, không để lộ dữ liệu cá nhân, và health check bằng Terminus."
 icon: Activity
 ---
 
+Trên máy của bạn có debugger. Trên server chỉ có những gì ứng dụng để lại. Học xong bài này, bạn biết ghi log gì, lần theo một request bằng cách nào, và để máy tự biết ứng dụng còn khỏe không.
+
 ## Lý thuyết
 
-Trên máy của bạn có debugger. Trên server chỉ có những gì ứng dụng để lại:
+### Log có cấu trúc
+
+Một dòng chữ như `Don 7 cham` khó tìm khi có hàng triệu dòng. **Log có cấu trúc** là mỗi dòng một object JSON, nên máy tìm theo trường được.
+
+Hai ví dụ log và ví dụ mã request chạy bằng `node` kèm đường dẫn ghi trên khung code.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/logs/json-log.ts#json</include>
+
+```text title="Kết quả, rút gọn"
+{"level":"log","message":"Đã nhận đơn","context":"Order","params":{"orderId":7,"phone":"[REDACTED]"}}
+{"level":"warn","message":"Máy in hóa đơn chậm","context":"Order","params":{"orderId":7,"ms":900}}
+```
+
+`ConsoleLogger` là logger có sẵn của NestJS. `'Order'` thành trường `context`, `json: true` bật JSON, object thứ hai thành `params`, và `redact` che giá trị của các trường được nêu tên. Ba kiểu **tín hiệu** ứng dụng để lại:
 
 | Tín hiệu | Trả lời câu hỏi |
 |---|---|
 | Log | Chuyện gì đã xảy ra với request này? |
-| Metric | Đang xảy ra bao nhiêu lần, nhanh hay chậm? |
+| Metric (số đếm theo thời gian) | Đang xảy ra bao nhiêu lần, nhanh hay chậm? |
 | Health check | Ứng dụng có nhận được request không? |
 
-**Log có cấu trúc** là mỗi dòng một object JSON. Máy tìm theo trường được, thay vì đoán bằng biểu thức chính quy.
+Bài này làm log và health check.
 
-| Mức | Dùng khi |
-|---|---|
-| `error` | Cần người xử lý |
-| `warn` | Bất thường nhưng ứng dụng tự lo được |
-| `info` | Mốc nghiệp vụ đáng nhớ |
-| `debug` | Chi tiết khi tìm lỗi, bình thường tắt |
+Mỗi dòng log có một mức: `error` khi cần người xử lý, `warn` khi bất thường nhưng ứng dụng tự lo được, `info` (Nest gọi là `log`) cho mốc nghiệp vụ, `debug` cho chi tiết khi tìm lỗi, bình thường tắt.
 
-**Không bao giờ log** mật khẩu, token và thông tin cá nhân. Log được chép đi nhiều nơi, giữ lâu, và nhiều người đọc được. Hãy log mã số thay vì tên.
+Đọc kỹ hơn: [NestJS: Logger, JSON logging và Redacting sensitive values](https://docs.nestjs.com/application/logger)
+
+### Đừng làm lộ dữ liệu
+
+**Không bao giờ log** mật khẩu, token và thông tin cá nhân. Log được chép đi nhiều nơi, giữ lâu, và nhiều người đọc được. Hãy log mã số thay vì tên. Lỗi cũng làm lộ dữ liệu, vì object lỗi của database mang theo dòng bị trùng:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/logs/safe-log.ts#safe</include>
+
+```text title="Kết quả"
+{"detail":"Key (email)=(an@example.com) already exists."}
+{"name":"Error","message":"duplicate key \"uq_member_email\""}
+```
+
+`Object.assign` gắn thêm trường `detail` như lỗi thật của PostgreSQL. Ghi nguyên object lỗi là ghi luôn email. Chỉ chọn ra những trường cần thiết. `({ name, message })` lấy hai trường đó từ tham số.
+
+Đọc kỹ hơn: [Pino: Redaction](https://github.com/pinojs/pino/blob/main/docs/redaction.md) để che trường, và [Pino: API, mục serializers](https://github.com/pinojs/pino/blob/main/docs/api.md#serializers-object) để tự chọn trường được ghi
+
+### Mã của request
+
+Nhiều request chạy xen kẽ trên một thread, nên các dòng log của chúng lẫn vào nhau. Mỗi request cần một **mã**, và mọi dòng log của nó phải mang mã đó. Truyền mã qua từng hàm thì quá phiền. `AsyncLocalStorage` của Node.js giữ một giá trị đi theo chuỗi `await`:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/logs/request-id.ts#storage</include>
+
+```text title="Kết quả"
+A bắt đầu pha
+B bắt đầu pha
+B pha xong
+A pha xong
+```
+
+`run(giá trị, hàm)` chạy hàm, và mọi code bên trong, kể cả sau `await`, gọi `getStore()` thì nhận đúng giá trị đó. `makeDrink` không nhận mã nào mà log vẫn đúng.
+
+Đọc kỹ hơn: [Node.js: Class AsyncLocalStorage](https://nodejs.org/api/async_context.html#class-asynclocalstorage)
+
+### Health check
+
+Nền tảng chạy ứng dụng cần hỏi: "còn khỏe không?". **Health check** là một đường dẫn trả 200 khi ổn, 503 khi không. Gói `@nestjs/terminus` làm việc này (module phải `imports: [TerminusModule]`):
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/logs/fridge-health.ts#fridge</include>
+
+```text title="Kết quả, rút gọn"
+200 {"status":"ok","details":{"fridge":{"temperature":4,"status":"up"}}}
+503 {"status":"error","details":{"fridge":{"temperature":12,"status":"down"}}}
+```
+
+- `indicators.check('fridge')` tạo một **indicator**: một mục kiểm tra có tên. `up(data)` báo ổn, `down(data)` báo hỏng, kèm dữ liệu.
+- `health.check([...])` chạy các hàm kiểm tra. Một mục `down` thì cả response là 503. `@HealthCheck()` đi kèm method đó.
+
+Đọc kỹ hơn: [NestJS: Health checks, Custom health indicator](https://docs.nestjs.com/reliability/terminus)
 
 ## Cơ chế hoạt động
 
-Nhiều request chạy xen kẽ trên một luồng, nên các dòng log của chúng lẫn vào nhau. Mỗi request cần một **mã**, và mọi dòng log của nó phải mang mã đó.
-
-Truyền mã qua từng hàm thì quá phiền. Node.js có `AsyncLocalStorage`: một giá trị đi theo chuỗi `await` của request, đọc được ở bất cứ hàm nào bên trong. `nestjs-pino` dùng nó, nên `new Logger(...)` trong service tự có mã.
+Trong dự án, thư viện `nestjs-pino` làm sẵn việc mã request: nó ghi log bằng **Pino** và dùng `AsyncLocalStorage`, nên `new Logger(...)` trong service tự có mã.
 
 <Uml kind="sequence" title="Một mã theo suốt request" caption="Client nhận lại đúng mã đã ghi trong log, nên khi báo lỗi có thể gửi kèm." code={`
 actor c "Client"
@@ -50,46 +106,62 @@ p --> c : 409, X-Request-Id: K
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/config/logging.ts#options</include>
 
-`serializers` quyết định ghi gì. Mặc định `pino-http` ghi mọi header, trong đó có `Authorization`. Ở đây chỉ giữ ba trường. `url` có cả phần sau dấu `?`, nên API không bao giờ nhận email hay token trên URL.
-
-### Lỗi cũng làm lộ dữ liệu
+`pino-http` là phần của Pino ghi một dòng cho mỗi request. `genReqId` tạo mã. **Serializer** là hàm quyết định một trường được ghi ra thế nào: `req`, `res`, `err` là tên trường. Mặc định `pino-http` ghi mọi header, trong đó có `Authorization`. Ở đây request chỉ giữ ba trường. `url` có cả phần sau dấu `?`, nên API không bao giờ nhận email hay token trên URL.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/config/logging.ts#safe-error</include>
 
-Khi email bị trùng, lỗi của PostgreSQL có trường `detail` ghi `Key (email)=(an@example.com) already exists`, và `QueryFailedError` của TypeORM còn giữ mọi tham số của câu SQL. Ghi nguyên object lỗi là ghi luôn email. Test giữ điều đó:
-
-<include cwd lang="ts">projects/node-junior-clinic-api/test/unit/logging.test.ts</include>
-
-### Health check
+`QueryFailedError` của TypeORM còn giữ mọi tham số của câu SQL, nên `safeError` chỉ lấy ba trường, và có một test giữ điều đó.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/health/health.module.ts</include>
 
 | Đường dẫn | Ai dùng | Trả 503 thì |
 |---|---|---|
 | `/health/live` | Nền tảng chạy container | Khởi động lại ứng dụng |
-| `/health/ready` | Bộ cân bằng tải | Ngừng gửi request tới |
+| `/health/ready` | Bộ cân bằng tải (chia request cho các server) | Ngừng gửi request tới |
 
-Đừng đưa database vào `live`. Database chết thì khởi động lại ứng dụng không giúp gì, chỉ làm mọi server khởi động lại cùng lúc.
+`pingCheck` hỏi thử database, `withTimeout('1s')` không đợi quá 1 giây. `@Public()` cho gọi mà không cần token. Đừng đưa database vào `live`: database chết thì khởi động lại ứng dụng không giúp gì, chỉ làm mọi server khởi động lại cùng lúc.
+
+Đọc kỹ hơn: [NestJS: Health checks, Liveness and readiness](https://docs.nestjs.com/reliability/terminus)
 
 ### Dừng cho êm
 
-`app.enableShutdownHooks()` trong `main.ts` làm ứng dụng nghe `SIGTERM`: ngừng nhận request mới, làm nốt request đang chạy, rồi đóng kết nối database. Không có nó, mỗi lần triển khai là một loạt request bị cắt ngang.
+Khi **deploy** (đưa bản mới lên server), hệ điều hành gửi tín hiệu `SIGTERM` để bảo ứng dụng dừng. `app.enableShutdownHooks()` trong `main.ts` làm ứng dụng nghe tín hiệu đó: ngừng nhận request mới, làm nốt request đang chạy, rồi đóng kết nối database. Không có nó, mỗi lần deploy là một loạt request bị cắt ngang. Windows không gửi được `SIGTERM`, nên hãy thử việc này trong container Linux.
+
+Đọc kỹ hơn: [NestJS: Lifecycle events, Application shutdown](https://docs.nestjs.com/fundamentals/lifecycle-events)
 
 ## Thực hành
 
-<Exercise title="Phát hiện việc nền đã ngừng">
+<Exercise title="Khởi động: đổi ngưỡng tủ lạnh">
+Tải [bộ bài tập](/downloads/node-junior-exercises.zip), chạy `npm ci`. Trong `src/examples/logs/fridge-health.ts`, đổi ngưỡng `8` thành `2`. Đoán xem test còn đạt không, rồi chạy:
+
+```bash
+npx vitest run test/unit/examples/fridge-health.test.ts
+```
+
+<Solution>
+Không đạt. Tủ ở 4 độ đã vượt ngưỡng 2, nên request đầu trả 503 trong khi test đợi 200. Đổi lại `8`.
+</Solution>
+</Exercise>
+
+<Exercise title="Phát hiện job đã ngừng">
 Phiếu sinh nhật ở [bài 9](/docs/nodejs/junior/background-jobs) chạy mỗi ngày. Nếu nó ngừng chạy thì không có lỗi nào xuất hiện, chỉ là khách không nhận được phiếu.
 
-- `GET /health` trả 503 khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối.
+- `GET /health` trả 503 khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối trong trường `lastRunAt`, tức truyền `{ lastRunAt }` cho `up` và `down`.
 - `GET /health/ready` phải vẫn là 200, vì server này vẫn phục vụ khách bình thường.
 
-<Hint title="Gợi ý 1">`HealthIndicatorService.check(key)` của Terminus trả object có `up(data)` và `down(data)`.</Hint>
-<Hint title="Gợi ý 2">Ứng dụng vừa khởi động, việc chưa chạy lần nào thì sao?</Hint>
+Bộ bài tập đã có lời giải. Mở `src/birthday/birthday.health.ts`, thay thân hàm `check` bằng `return this.indicators.check(key).up();` rồi tự viết. `this.coupons.lastRunAt` là lần chạy cuối, do `giveToday` của bài 9 gán sau mỗi lần chạy, `this.clock.now()` là bây giờ. Kiểm tra bằng:
+
+```bash
+npx vitest run --project integration test/integration/birthday.test.ts -t stopped
+```
+
+<Hint title="Gợi ý 1">Trừ hai `getTime()` được số mili giây đã qua.</Hint>
+<Hint title="Gợi ý 2">Ứng dụng vừa khởi động, job chưa chạy lần nào thì sao? Xem constructor của `BirthdayCoupons`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/birthday/birthday.health.ts</include>
 
 - `lastRunAt` được gán bằng giờ khởi động, nên ứng dụng mới mở không bị báo động giả.
-- Con số 25 giờ cho phép việc bắt đầu trễ một chút. Đặt đúng 24 giờ thì thỉnh thoảng báo nhầm, và cảnh báo hay nhầm sẽ bị bỏ qua.
+- Con số 25 giờ cho phép job bắt đầu trễ một chút. Đặt đúng 24 giờ thì thỉnh thoảng báo nhầm, và cảnh báo hay nhầm sẽ bị bỏ qua.
 - `lastRunAt` nằm trong bộ nhớ. Có hai server thì mỗi server tự báo về việc của mình, và ứng dụng khởi động lại mỗi ngày thì không bao giờ báo động. Muốn chắc hơn thì lưu nó vào database.
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/birthday.test.ts#health</include>
@@ -99,5 +171,5 @@ Phiếu sinh nhật ở [bài 9](/docs/nodejs/junior/background-jobs) chạy m�
 ## Tài liệu
 
 - [NestJS: Health checks](https://docs.nestjs.com/reliability/terminus)
-- [Pino: Redaction](https://getpino.io/#/docs/redaction)
-- [Node.js: AsyncLocalStorage](https://nodejs.org/api/async_context.html)
+- [Pino: API, mục serializers](https://github.com/pinojs/pino/blob/main/docs/api.md#serializers-object)
+- [Node.js: Asynchronous context tracking](https://nodejs.org/api/async_context.html)

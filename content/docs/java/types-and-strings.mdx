@@ -1,0 +1,211 @@
+---
+title: "Bài 1: Kiểu dữ liệu và String"
+seoTitle: "Kiểu dữ liệu Java và String: equals khác == thế nào?"
+description: Primitive và reference type, integer overflow, tiền dùng long, String immutability, equals khác ==, text block và null trong Java.
+icon: Type
+---
+
+Học xong bài này, bạn chọn được kiểu cho một giá trị, và trả lời được vì sao so sánh hai `String` phải dùng `equals`, không dùng `==`.
+
+Trong các ví dụ, `class` là khối chứa code, `main` là nơi chương trình bắt đầu chạy, `System.out.println` in một dòng. [Bài 2](/docs/java/control-flow) và [bài 3](/docs/java/classes) giải thích kỹ. Cách chạy ví dụ nằm ở [trang đầu của mảng Java](/docs/java).
+
+## Lý thuyết
+
+### Biến và primitive type
+
+Chương trình cần nhớ số ly, doanh thu, quán còn mở hay không. Mỗi giá trị nằm trong một **biến**, và Java bắt bạn ghi **kiểu** của biến trước tên. Kiểu đơn giản nhất gọi là **primitive type** (giá trị nằm ngay trong biến).
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/Primitives.java#main</include>
+
+```text title="Kết quả"
+3 ly cỡ M
+1500000 4.5 true
+```
+
+| Kiểu | Giữ gì | Ghi chú |
+|---|---|---|
+| `int` | Số nguyên 32 bit | Khoảng -2,1 tỷ tới 2,1 tỷ |
+| `long` | Số nguyên 64 bit | Số viết ra có chữ `L` ở cuối |
+| `double` | Số có phần lẻ | Chỉ gần đúng |
+| `boolean` | `true` hoặc `false` | |
+| `char` | Một ký tự | Viết trong nháy đơn |
+
+Dấu `_` trong `1_500_000L` chỉ để dễ đọc. Khi một vế là chuỗi, dấu `+` nối hai vế thành một chuỗi mới.
+
+Đọc kỹ hơn: [dev.java: Primitive Types](https://dev.java/learn/language/constructs/basics/primitive-types/#primitive-types)
+
+### Integer overflow và tiền bằng long
+
+`int` có giới hạn. Vượt giới hạn, Java không báo lỗi mà quay vòng sang số âm. Hiện tượng này gọi là **integer overflow**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/MoneyOverflow.java#main</include>
+
+```text title="Kết quả"
+-1794967296
+2500000000
+0.30000000000000004
+```
+
+Dòng đầu là doanh thu 2,5 tỷ đồng tính bằng `int`: sai và không có cảnh báo nào. Dòng hai đúng vì có một số hạng kiểu `long`. Dòng ba cho thấy `double` không cộng chính xác 0,1 với 0,2. Vì vậy tiền đồng, không có phần lẻ, nên dùng `long`.
+
+Đọc kỹ hơn: [JLS: Integer Operations](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.2.2) về overflow, và [dev.java: Floating Point Arithmetic](https://dev.java/learn/language/constructs/basics/expressions-statements-blocks/#floating-point-arithmetic) về `double`
+
+<Advanced title="Muốn chương trình báo lỗi khi overflow">
+`Math.addExact(a, b)` và `Math.multiplyExact(a, b)` ném lỗi `ArithmeticException` thay vì quay vòng. Số tiền có phần lẻ, như đô la, thường dùng class `BigDecimal`.
+</Advanced>
+
+### Reference type
+
+Mọi kiểu không phải primitive là **reference type**: biến không chứa object, nó giữ một **reference** (địa chỉ để tìm tới object). `String`, array và mọi class đều thuộc loại này. `int[]` là **array** (dãy giá trị cùng kiểu, độ dài cố định) các số `int`, `stock[0]` là phần tử đầu tiên.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/References.java#main</include>
+
+```text title="Kết quả"
+1
+2
+```
+
+Với `int`, phép gán chép **giá trị**, nên đổi `second` không ảnh hưởng `first`. Với array, phép gán chép **reference**: `stock` và `sameStock` cùng trỏ tới một array, nên sửa qua biến này thì biến kia cũng thấy.
+
+Đọc kỹ hơn: [JLS: Objects](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.3.1)
+
+### null
+
+Biến reference có thể không trỏ tới object nào. Giá trị đó là `null`. Gọi method trên `null` thì chương trình dừng với `NullPointerException`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/NullName.java#main</include>
+
+```text title="Kết quả"
+true
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "String.length()" because "name" is null
+```
+
+**Method** là việc mà một object làm được, gọi bằng dấu chấm: `name.length()` hỏi độ dài chuỗi. Thông báo lỗi nói rõ biến nào đang là `null`. Kiểm tra bằng `name == null` thì an toàn. Primitive không bao giờ là `null`.
+
+Đọc kỹ hơn: [Java 21 API: NullPointerException](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/NullPointerException.html#class-description)
+
+### String không đổi được
+
+Object `String` đã tạo thì không sửa được, gọi là **immutability**. Method như `toUpperCase` (viết hoa) hay `strip` (bỏ khoảng trắng hai đầu) trả về một chuỗi **mới**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/StringImmutable.java#main</include>
+
+```text title="Kết quả"
+[ latte ]
+[LATTE]
+```
+
+Dòng `drink.toUpperCase()` tạo chuỗi mới rồi bỏ đi, nên `drink` vẫn như cũ. Muốn giữ kết quả, bạn phải gán nó vào một biến.
+
+Đọc kỹ hơn: [dev.java: Creating Strings](https://dev.java/learn/language/constructs/numbers-strings/strings/#creating)
+
+<Advanced title="Ghép nhiều chuỗi trong vòng lặp">
+Mỗi lần `+` tạo một chuỗi mới. Ghép nhiều lần **trong vòng lặp** thì dùng `StringBuilder`, một chuỗi sửa được: `append` thêm vào cuối, `toString` lấy kết quả. Một biểu thức `+` bình thường thì không cần.
+</Advanced>
+
+### equals khác ==
+
+Với reference type, `==` hỏi: hai biến có trỏ tới **cùng một object** không. `equals` của `String` hỏi: hai chuỗi có **cùng nội dung** không.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/StringEquals.java#main</include>
+
+```text title="Kết quả"
+false
+true
+true
+```
+
+`new` tạo một object mới ([bài 3](/docs/java/classes)). `new String("latte")` là một chuỗi mới, giống như chuỗi đến từ bàn phím hay database. Nội dung giống `menu` nhưng là object khác, nên `==` trả `false`. `equalsIgnoreCase` so nội dung, bỏ qua hoa thường.
+
+Hai chuỗi viết thẳng trong code giống hệt nhau thì dùng chung một object, nên `==` có lúc vẫn ra `true`. Đó là lý do lỗi này khó thấy. Với `String`, luôn dùng `equals`.
+
+Đọc kỹ hơn: [JLS: Reference Equality Operators](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.3)
+
+### Text block
+
+Chuỗi nhiều dòng viết bằng `"` và `\n` rất khó đọc. **Text block** mở và đóng bằng `"""`, giữ nguyên các dòng.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/TextBlockMenu.java#main</include>
+
+```text title="Kết quả"
+Món: latte
+Giá: 30000 đồng
+```
+
+Phần thụt lề chung của các dòng bị bỏ đi. `formatted` điền giá trị vào chỗ trống theo thứ tự: `%s` cho chuỗi, `%d` cho số nguyên.
+
+Đọc kỹ hơn: [JLS: Text Blocks](https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.10.6) và [Java 21 API: formatted](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html#formatted%28java.lang.Object...%29)
+
+## Cơ chế hoạt động
+
+Trong `StringEquals`, hai biến trỏ tới hai object khác nhau có cùng nội dung:
+
+<Uml kind="flow" title="== và equals" caption="== so hai mũi tên có chỉ cùng một chỗ không. equals so chữ nằm trong hai object." code={`
+dir LR
+box menu "biến menu"
+box typed "biến typed"
+box first "object String thứ nhất: latte"
+box second "object String thứ hai: latte"
+menu -> first : trỏ tới
+typed -> second : trỏ tới
+first -- second : equals trả true
+`} />
+
+## Giải thích code
+
+Quán dán nhãn lên ly: tên khách ở dòng trên, món và giá ở dòng dưới. Code này dùng lại mọi thứ ở trên, chỉ thêm một toán tử mới.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/CupLabel.java#label</include>
+
+- `String label(...)` là method nhận ba giá trị và trả về một chuỗi. `static` sẽ được giải thích ở bài 3.
+- `return` đưa kết quả cho nơi gọi và kết thúc method.
+- `điều kiện ? a : b` cho `a` nếu điều kiện đúng, ngược lại cho `b`. `||` nghĩa là "hoặc".
+- `customer == null` đứng trước `isBlank()` (chuỗi rỗng hoặc chỉ toàn khoảng trắng). Nếu `customer` là `null` thì vế sau không chạy, nên không có `NullPointerException`.
+- Giá là `long`, `%d` dùng được cho cả `int` và `long`.
+
+```text title="Kết quả của label(\" An \", \"latte\", 30_000)"
+An
+LATTE: 30000 đồng
+```
+
+Đọc kỹ hơn: [dev.java: The Conditional Operators](https://dev.java/learn/language/constructs/basics/using-operators/#conditional)
+
+## Thực hành
+
+<Exercise title="Khởi động: so tên món khách gõ">
+[Tải bộ bài tập](/downloads/java-exercises.zip), mở bằng IDE và mở file `examples/types/StringEquals.java`. Đường dẫn ngắn như vậy trong mọi bài đều tính từ `src/main/java/com/example/cafe`.
+
+1. Thêm biến `String input = "  Latte ";` vào `main`.
+2. Đoán kết quả của `input.equals(menu)`, rồi in ra để kiểm tra.
+3. Sửa biểu thức để nó in `true`, dùng `strip` và `equalsIgnoreCase`.
+
+Test của ví dụ này so đúng kết quả in ra, nên nó sẽ fail sau khi bạn sửa. Làm xong thì hoàn tác.
+
+<Solution>
+`input.equals(menu)` là `false`: có khoảng trắng và chữ `L` viết hoa. `input.strip().equalsIgnoreCase(menu)` là `true`. `strip()` trả về chuỗi mới, rồi bạn gọi tiếp `equalsIgnoreCase` trên chuỗi đó. `input` không đổi.
+</Solution>
+</Exercise>
+
+<Exercise title="Hóa đơn của quán">
+Trong class `Receipt`, viết ba method:
+
+- `total(long price, int quantity)`: thành tiền, không bị overflow khi ra 4 tỷ.
+- `sameDrink(String first, String second)`: `true` khi hai tên là cùng một món, bỏ qua hoa thường và khoảng trắng hai đầu. Có tên `null` thì trả `false`, không được lỗi.
+- `format(String drink, int quantity, long price)`: trả về hai dòng, ví dụ `Món: latte x 2` và `Tổng: 60000 đồng`, dùng text block. Bỏ khoảng trắng hai đầu của tên món. Sau dòng `Tổng` không có xuống dòng.
+
+File `src/main/java/com/example/cafe/types/Receipt.java` đang chứa lời giải. Mở file và, trước khi đọc, thay thân ba method (phần giữa `{ }`) bằng `return 0;`, `return false;` và `return "";`. Rồi tự viết lại. Kiểm tra bằng:
+
+```bash
+mvn test -Dtest=ReceiptTest
+```
+
+Lúc mới xóa thì test fail. Xong khi thấy `BUILD SUCCESS`.
+
+<Hint title="Gợi ý 1">`price * quantity` với một vế là `long` đã cho kết quả `long`.</Hint>
+<Hint title="Gợi ý 2">Kiểm tra `null` trước bằng `||`, rồi mới gọi method trên chuỗi. Dùng `điều kiện ? false : ...` như trong `CupLabel`, hoặc `if` ([bài 2](/docs/java/control-flow)).</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/types/Receipt.java#receipt</include>
+
+`if (...) { return false; }` thoát method ngay khi thiếu tên. Đóng `"""` ngay sau chữ `đồng` để chuỗi không có dòng trống ở cuối.
+</Solution>
+</Exercise>

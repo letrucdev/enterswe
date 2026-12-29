@@ -1,0 +1,165 @@
+---
+title: "Bài 4: Class và module"
+seoTitle: "Class, this và import/export trong JavaScript"
+description: "Ôn class trong JavaScript: constructor, private field, lỗi mất this, extends, import và export, và type module trong package.json."
+icon: Blocks
+---
+
+Học xong bài này, bạn trả lời được: `this` trỏ tới đâu, và `import`, `export` nối các file thế nào.
+
+## Lý thuyết
+
+### Class và constructor
+
+Cần nhiều object cùng hình dạng và cùng hành vi thì viết một **class**, tức là khuôn để tạo object.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/04-classes-and-modules/class.js</include>
+
+```text title="Kết quả"
+Trà đào: 35000đ
+true function 0
+```
+
+`new Drink(...)` tạo một object rồi chạy `constructor`. Trong đó, `this` là object đang tạo. `label` là **method**: function dùng chung cho mọi object của class. `instanceof` cho biết object có được tạo từ class này không. Bên dưới, class vẫn là một function. Method có chữ `static` phía trước, như `free`, thuộc về class chứ không thuộc từng object, nên gọi bằng tên class: `Drink.free(...)`.
+
+Đọc kỹ hơn: [MDN: Declaring a class](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#declaring_a_class) và [Static properties](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#static_properties)
+
+### Private field và getter
+
+Số dư ví không nên bị code bên ngoài sửa tùy ý. **Field** là property khai báo thẳng trong thân class. Field có tên bắt đầu bằng `#` là **private**: chỉ code trong class dùng được.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/04-classes-and-modules/private.js</include>
+
+```text title="Kết quả"
+50000 []
+```
+
+`Object.keys` liệt kê property thường, và không thấy `#balance`. Viết `wallet.#balance` ở ngoài class là `SyntaxError`. `get balance()` là **getter**: đọc như property, nhưng chạy function. `throw new Error(...)` dừng function và báo lỗi.
+
+Đọc kỹ hơn: [MDN: Private fields](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Private_elements#private_fields) và [Accessor fields](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#accessor_fields)
+
+### Cái bẫy this
+
+`this` của một method được quyết định **lúc gọi**, không phải lúc viết: nó là object đứng trước dấu chấm.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/04-classes-and-modules/this.js</include>
+
+```text title="Kết quả"
+An chào bạn
+this là undefined
+An chào bạn
+An chào bạn
+```
+
+`name = 'An'` là field thường, mỗi object có một bản. Lời gọi `greet()` cho dòng kết quả thứ hai không có gì đứng trước, nên `this` là `undefined`. Nếu method đọc thẳng `this.name` thì gặp `TypeError`. Chuyện này hay xảy ra khi truyền method làm callback. Hai cách sửa: `bind(cashier)` tạo một function mới gắn chặt `this`, hoặc bọc lời gọi trong arrow function `() => cashier.greet()`, để `cashier` vẫn đứng trước dấu chấm. Cặp `()` cuối ở hai dòng này gọi ngay function vừa tạo. Arrow function cũng không có `this` riêng: viết trong một method, nó thấy đúng `this` của method đó.
+
+Đọc kỹ hơn: [MDN: this in function context](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this#function_context), [bind](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this#the_bind_method) và [this in arrow functions](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this#this_in_arrow_functions)
+
+### extends
+
+`extends` tạo class con có sẵn mọi thứ của class cha, rồi thêm hoặc viết lại.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/04-classes-and-modules/extends.js</include>
+
+```text title="Kết quả"
+54000
+```
+
+`super(price)` chạy constructor của cha, và phải gọi trước khi dùng `this`. `super.total(cups)` gọi bản method của cha: 50.000 cộng 4.000 tiền ly.
+
+Đọc kỹ hơn: [MDN: Extends and inheritance](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#extends_and_inheritance)
+
+### import và export
+
+Chương trình lớn được chia thành nhiều file. Mỗi file là một **module**: tên khai báo trong đó là của riêng nó, trừ khi bạn `export`.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/04-classes-and-modules/menu.js</include>
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/04-classes-and-modules/main.js</include>
+
+Chạy `node src/examples/04-classes-and-modules/main.js`:
+
+```text title="Kết quả"
+Quán Gió 1 25000
+```
+
+`export` đứng trước khai báo là **named export**, import trong `{ }` và đúng tên. `export default` là giá trị chính của file, tối đa một, import không có `{ }` và đặt tên tùy ý. Đường dẫn file của bạn bắt đầu bằng `./` hoặc `../`, và ghi cả đuôi file, như `.js`.
+
+Đọc kỹ hơn: [MDN: Named exports](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules#named_exports) và [Default exports](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules#default_exports_and_imports), và về đuôi file: [Node.js: Mandatory file extensions](https://nodejs.org/api/esm.html#mandatory-file-extensions)
+
+### "type": "module"
+
+Node.js có hai hệ module: **ES module** (`import`, `export`, dùng ở đây) và **CommonJS** kiểu cũ (`require`). Dự án khai báo chọn loại nào trong file cấu hình `package.json`:
+
+```json
+"type": "module"
+```
+
+Khi đó mọi file `.js` là ES module, và gọi `require` sẽ báo `ReferenceError`. Đuôi `.mjs` luôn là ES module, `.cjs` luôn là CommonJS. Thiếu `type`, Node.js bản mới vẫn đoán được từ cú pháp, nhưng nên ghi rõ.
+
+Đọc kỹ hơn: [Node.js: Determining module system](https://nodejs.org/api/packages.html#determining-module-system)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Gọi total của class con" caption="super đi lên class cha, this vẫn là cùng một object." code={`
+control main "extends.js"
+control child "TakeawayOrder"
+control parent "Order"
+main -> child : new TakeawayOrder(25000, 2000)
+child -> parent : super(price)
+note parent : gán this.price
+main -> child : total(2)
+child -> parent : super.total(2)
+parent --> child : 50000
+child --> main : 54000
+`} />
+
+## Giải thích code
+
+Kho ly của quán, viết thành hai class trong một module:
+
+<include cwd lang="js">projects/javascript-exercises/src/cafe/stock.js</include>
+
+- `OutOfStockError extends Error`: một loại lỗi riêng. `super(...)` đặt `message`. Hai dòng sau đặt `name` và `drink`, để code khác biết lỗi gì, món nào.
+- `#cups` là `Map` private. Bên ngoài chỉ đổi được qua `add` và `take`.
+- `take` kiểm tra trước, nên bán hàng không làm số ly xuống dưới 0. `add` chưa kiểm tra `count`, nên truyền số âm vẫn làm kho sai.
+- Method gọi method khác qua `this`: `this.left(drink)`.
+
+## Thực hành
+
+<Exercise title="Khởi động: tách module">
+Tạo thư mục `src/warm-up` với hai file: `drink.js` export class `Drink` của ví dụ đầu, và `main.js` import nó rồi in `label()` của Trà đào giá 35000. Chạy `node src/warm-up/main.js`.
+
+<Solution>
+Trong `drink.js`, viết `export class Drink { ... }`. Trong `main.js`:
+
+```js
+import { Drink } from './drink.js';
+console.log(new Drink('Trà đào', 35000).label());
+```
+
+Kết quả: `Trà đào: 35000đ`. Xong thì xóa thư mục `src/warm-up`.
+</Solution>
+</Exercise>
+
+<Exercise title="Đơn hàng của khách thành viên">
+Trong [bộ bài tập](/downloads/javascript-exercises.zip) (chạy `npm ci` một lần), hai file `order.js` và `member-order.js` trong `src/solutions/04-classes-and-modules` đang chứa lời giải. Trước khi đọc, xóa mọi thứ bên trong `{ }` của hai class (giữ dòng `import` và dòng `export class`), rồi tự viết.
+
+- `Order`: `add(name, price, quantity)` thêm món, `quantity` mặc định 1, không phải số nguyên dương thì ném `Error('Số lượng phải là số nguyên dương')`.
+- `order.total` và `order.items` (mỗi món là `{ name, price, quantity }`) là getter. Sửa array nhận được không làm đổi đơn.
+- `MemberOrder` là một `Order`, tạo bằng `new MemberOrder(percent)`. `total` giảm `percent` phần trăm, làm tròn tới đồng: `new MemberOrder(10)` giảm 10%.
+
+```bash
+npx vitest run test/solutions/04-classes-and-modules.test.js
+```
+
+<Hint title="Gợi ý 1">Giữ món trong `#items`. `Number.isInteger(x)` đúng khi `x` là số nguyên.</Hint>
+<Hint title="Gợi ý 2">`items` phải trả về bản chép sâu. Trong class con, getter của cha đọc bằng `super.total`.</Hint>
+<Solution>
+<include cwd lang="js">projects/javascript-exercises/src/solutions/04-classes-and-modules/order.js</include>
+
+<include cwd lang="js">projects/javascript-exercises/src/solutions/04-classes-and-modules/member-order.js</include>
+
+`structuredClone` chặn cả hai kiểu sửa: thêm món và đổi giá. `#items` private nên class con cũng không đọc được, nó đi qua `super.total`.
+</Solution>
+</Exercise>

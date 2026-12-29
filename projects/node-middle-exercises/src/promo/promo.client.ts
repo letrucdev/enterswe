@@ -20,7 +20,14 @@ export class PromoClient {
     this.policy = resilience.create(
       {
         timeout: '300ms',
-        circuitBreaker: { minimumCalls: 5, failureRateThreshold: 50, openDuration: '5s' },
+        // All of the last five calls failed. Every error counts: the URL is fixed, so a 404 is not our caller's mistake.
+        circuitBreaker: {
+          slidingWindow: { type: 'count', size: 5 },
+          minimumCalls: 5,
+          failureRateThreshold: 100,
+          openDuration: '5s',
+          recordIf: () => true,
+        },
         fallback: { handler: () => this.lastKnown, handleIf: () => true },
       },
       'promo',

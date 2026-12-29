@@ -1,0 +1,38 @@
+# The smallest Deployment of the lesson, with one more part for each idea after it.
+# #region desired
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: cafe-menu }
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: cafe-menu }
+  template:
+    metadata:
+      labels: { app: cafe-menu }
+    spec:
+      containers:
+        - name: app
+          image: registry.example.com/cafe-menu:1.0.0
+          # #endregion desired
+          ports:
+            - { containerPort: 8080 }
+          # #region probes
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: 8080 }
+            periodSeconds: 10
+            failureThreshold: 6
+          # #endregion probes
+          # #region resources
+          resources:
+            requests: { cpu: 250m, memory: 512Mi }
+            limits: { memory: 512Mi }
+          # #endregion resources
+          # #region stop
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+      terminationGracePeriodSeconds: 40
+      # #endregion stop

@@ -1,88 +1,159 @@
 ---
-title: "Bài 4: Phân quyền"
-seoTitle: "Phân quyền trong NestJS theo vai trò và chủ sở hữu"
-description: "Phân quyền trong NestJS: guard kiểm tra vai trò, điều kiện chủ sở hữu nằm trong truy vấn, và vì sao trả 404 thay cho 403."
+title: "Bài 4: Authorization"
+seoTitle: "Authorization trong NestJS theo role và chủ sở hữu"
+description: "Authorization trong NestJS: guard kiểm tra role, điều kiện chủ sở hữu nằm trong query, và vì sao trả 404 thay cho 403."
 icon: UserCheck
 ---
 
+**Authorization** là việc quyết định người đã đăng nhập được làm gì. Học xong bài này, bạn chặn được cả hai loại truy cập sai: gọi route không dành cho mình, và đọc dữ liệu của người khác.
+
 ## Lý thuyết
+
+### Hai câu hỏi
 
 | Kiểu | Câu hỏi | Ví dụ |
 |---|---|---|
-| Theo vai trò | Người này là ai trong tổ chức? | Chỉ bác sĩ mở khung giờ |
-| Theo chủ sở hữu | Dữ liệu này có phải của họ không? | Bệnh nhân chỉ xem lịch của mình |
+| Theo role | Người này là ai trong tổ chức? | Chỉ quản lý xem doanh thu |
+| Theo chủ sở hữu | Dữ liệu này có phải của họ không? | Barista chỉ xem phiếu mình ghi |
 
-Ứng dụng thật cần cả hai. Lỗi phổ biến nhất là chỉ kiểm tra vai trò: bệnh nhân A đăng nhập đúng, rồi đổi số trong `/appointments/7` thành `/appointments/8` và đọc được bệnh của người khác. OWASP xếp nhóm lỗi này, broken access control, ở vị trí số một trong Top 10:2025.
+Ứng dụng thật cần cả hai. **401** nghĩa là chưa biết bạn là ai. **403** nghĩa là biết rồi nhưng không được phép.
+
+Đọc kỹ hơn: [RFC 9110: 401 Unauthorized](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.2) và [403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4)
+
+### Vai trò: một guard
+
+Ví dụ dùng đăng nhập của [bài 3](/docs/nodejs/junior/jwt): `an` là `BARISTA`, `binh` là `MANAGER`. Route khai báo role bằng một decorator:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/access/report.controller.ts#report</include>
+
+`@Roles(['MANAGER'])` là decorator do bạn tạo. `@UseGuards(RolesGuard)` bật guard cho controller:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/access/roles.guard.ts#guard</include>
+
+- `Reflector.createDecorator<Role[]>()` tạo decorator có kiểu. Gõ sai tên role thì không biên dịch được.
+- `reflector.get` đọc danh sách gắn trên method đang gọi (`getHandler`).
+- `user` là người gọi, do guard authentication gắn vào request. `ForbiddenException` thành 403.
+
+Gọi `GET /reports/sales`: không token nhận 401, `an` nhận 403, `binh` nhận `{"total":1250000}`.
+
+Guard toàn cục của `LoginModule` chạy trước guard của controller, nên `RolesGuard` luôn có `user`.
+
+Route không ghi `@Roles` thì ai đăng nhập cũng gọi được. Quên `@Roles` là để hở, khác với quên `@Public()` ở bài 3, nên mỗi route cần giới hạn phải có một test nhận 403.
+
+<Callout type="warn" title="Thứ tự của các guard toàn cục">
+Guard đăng ký bằng `APP_GUARD` chạy theo thứ tự Nest đọc các module, tức theo thứ tự `imports`. `RolesGuard` mà được đọc trước guard authentication thì chưa có `user`, và mọi route có `@Roles` trả 500, kể cả với quản lý. Hãy đăng ký hai guard cạnh nhau trong một module, authentication trước, như dự án. Hoặc dùng `@UseGuards` như ví dụ này.
+</Callout>
+
+Đọc kỹ hơn, NestJS: [Setting roles per handler](https://docs.nestjs.com/guards#setting-roles-per-handler), [Putting it all together](https://docs.nestjs.com/guards#putting-it-all-together) và [Binding guards](https://docs.nestjs.com/guards#binding-guards) về thứ tự. [OWASP: Validate the Permissions on Every Request](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#validate-the-permissions-on-every-request)
+
+### Chủ sở hữu: điều kiện trong query
+
+Lỗi phổ biến nhất là chỉ kiểm tra role: `an` đăng nhập đúng, đổi `/slips/7` thành `/slips/8` và đọc được phiếu của người khác. OWASP gọi là **IDOR** (đổi mã trong URL để lấy dữ liệu của người khác), thuộc nhóm broken access control đứng đầu Top 10:2025, danh sách rủi ro bảo mật web phổ biến nhất của OWASP.
+
+Cách chặn là đưa chủ sở hữu vào chính query:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/access/order-slip.controller.ts#own</include>
+
+- `findOneBy({ id, takenBy })` tìm dòng khớp **cả hai**. Phiếu của người khác thì không khớp, trả `null`.
+- `staff.name` lấy từ token, không lấy từ client. `@Param('id')` lấy phần `:id` của đường dẫn, `ParseIntPipe` đổi nó từ chuỗi sang số.
+
+Phiếu 7 của `an`, phiếu 8 của `chi`. `an` xin phiếu 7 được `{ id: 7, takenBy: 'an', drink: 'Bạc xỉu' }`, xin phiếu 8 nhận:
+
+```text title="Kết quả"
+404 { message: 'Không tìm thấy phiếu', error: 'Not Found', statusCode: 404 }
+```
+
+Đọc kỹ hơn: [OWASP: IDOR Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html) và [OWASP Top 10:2025, A01](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/)
+
+### 404 thay cho 403
+
+Trả 403 cho phiếu 8 là đã nói rằng phiếu 8 có thật. Mã là số tăng dần, nên người ta đếm được quán có bao nhiêu phiếu. Vì vậy phiếu của người khác trả lời **giống hệt** phiếu không tồn tại.
+
+Đọc kỹ hơn: [RFC 9110: 403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110#section-15.5.4)
+
+<Callout title="Không nhận mã người dùng từ client">
+Đừng thiết kế `GET /slips?takenBy=an`. Client gửi được thì cũng sửa được. Lấy người gọi từ token bằng `@CurrentUser()`.
+</Callout>
 
 ## Cơ chế hoạt động
 
-Vai trò nằm sẵn trong token, nên guard xét được ngay. Chủ sở hữu thì phải hỏi database.
+Khi `RolesGuard` chạy, role đã nằm trong `user`, nên guard xét được ngay. Chủ sở hữu thì phải hỏi database.
 
-<Uml kind="activity" title="Bệnh nhân mở lịch số 8" caption="Hai lần kiểm tra ở hai chỗ khác nhau, vì cần hai loại thông tin khác nhau." code={`
+<Uml kind="activity" title="an mở phiếu số 8" caption="Hai lần kiểm tra ở hai chỗ khác nhau, vì cần hai loại thông tin khác nhau." code={`
 dir TB
 start s
 decision token "Token hợp lệ?"
 action a401 "401"
-decision role "Vai trò được gọi route này?"
+decision role "Route đòi role mà bạn không có?"
 action a403 "403"
-action q "SELECT ... WHERE id = 8 AND patient_id = tôi"
+action q "findOneBy id = 8 và takenBy = an"
 decision row "Có dòng nào?"
 action a404 "404"
 action a200 "200"
 s -> token
 token -> a401 : không
 token -> role : có
-role -> a403 : không
-role -> q : có
+role -> a403 : đúng
+role -> q : không
 q -> row
 row -> a404 : không
 row -> a200 : có
 `} />
 
-Vì sao 404 mà không phải 403? Trả 403 là đã nói rằng lịch số 8 có thật. Mã là số tăng dần, nên người ta đếm được phòng khám có bao nhiêu lịch.
-
 ## Giải thích code
 
-### Vai trò: guard
+Dự án phòng khám có ba role. Guard giống ví dụ, chỉ khác `getAllAndOverride` xem method trước rồi mới tới class:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/auth/roles.guard.ts</include>
 
-- `Reflector.createDecorator` tạo `@Roles([...])` có kiểu. Gõ sai tên vai trò thì không biên dịch được.
-- `getAllAndOverride` xem ở method trước, rồi mới tới class.
-- Không ghi `@Roles` nghĩa là ai đăng nhập cũng gọi được. Token vẫn bắt buộc, nhờ `AuthenticationGuard`.
-
-### Chủ sở hữu: một chỗ duy nhất
+Điều kiện chủ sở hữu nằm ở **một chỗ duy nhất**, dùng [query builder](/docs/nodejs/fresher/typeorm):
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/visible-appointments.ts</include>
 
-`satisfies never` ở nhánh `default` là lời nhắc cho tương lai. Thêm vai trò thứ tư mà quên xử lý thì TypeScript báo lỗi ngay tại dòng này, thay vì âm thầm cho xem tất cả.
+Bệnh nhân thấy lịch của mình, bác sĩ thấy lịch với mình, lễ tân thấy hết. `satisfies never` ở `default` là lời nhắc: thêm role thứ tư mà quên xử lý thì TypeScript báo lỗi tại đây, không âm thầm cho xem tất cả.
 
 Mọi thao tác đọc và sửa lịch đều đi qua nó:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#visible</include>
 
-Nhiều dự án viết `if (appointment.patientId !== user.id)` trong từng method. Cách đó đúng cho tới method đầu tiên bị quên. Đặt điều kiện trong truy vấn thì không có dữ liệu nào được đọc ra để mà quên.
+Viết `if (appointment.patientId !== user.id)` trong từng method đúng cho tới method đầu tiên bị quên. Đặt điều kiện trong query thì dữ liệu của người khác không bao giờ được đọc ra, nên không còn bước kiểm tra nào để quên.
 
-Test nói rõ điều bị cấm, không chỉ điều được phép:
-
+<Advanced title="Test nói rõ điều bị cấm">
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#ownership</include>
 
-`seen.body` được so với `missing.body`: lịch của người khác phải trả lời **giống hệt** lịch không tồn tại.
-
-<Callout title="Không nhận mã người dùng từ client">
-Đừng thiết kế `GET /appointments?patientId=7`. Lấy người gọi từ token bằng `@CurrentUser()`. Tham số nào client gửi được thì họ cũng sửa được.
-</Callout>
+`seen.body` được so với `missing.body`: lịch của người khác phải giống hệt lịch không tồn tại.
+</Advanced>
 
 ## Thực hành
 
+<Exercise title="Khởi động: nới một role">
+Trong [bộ bài tập](/downloads/node-junior-exercises.zip) (chạy `npm ci`, cần Docker), mở `src/access/report.controller.ts` và đổi thành `@Roles(['MANAGER', 'BARISTA'])`. Đoán xem test nào đỏ, rồi chạy:
+
+```bash
+npx vitest run test/integration/access.test.ts
+```
+
+Sau đó sửa lại như cũ.
+
+<Solution>
+Test `only a manager reads the report` đỏ với `expected 200 to be 403`: barista giờ đọc được doanh thu. Test về phiếu vẫn xanh, vì chủ sở hữu không phụ thuộc vào `@Roles`.
+</Solution>
+</Exercise>
+
 <Exercise title="Thẻ quà tặng">
-Viết `GiftCardService` trên bảng `gift_card`, với `list(visitor)` và `get(visitor, code)`. `visitor` có tên và vai trò.
+Viết `GiftCardService` trên bảng `gift_card`, với `list(visitor)` và `get(visitor, code)`. `visitor` là `{ name, role }`, `role` là `CUSTOMER` hoặc `CASHIER`.
 
-- Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ.
-- Thu ngân (`CASHIER`) thấy mọi thẻ.
-- Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**.
+- Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ. `list` sắp theo `code`.
+- Thu ngân thấy mọi thẻ.
+- Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**: `NotFoundException`.
 
-<Hint title="Gợi ý 1">Viết một hàm đổi `visitor` thành điều kiện `where`, rồi dùng nó ở cả hai method.</Hint>
+Trong [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá `src/gift-card/gift-card.service.ts`** (giữ entity) và viết lại file đó, xuất `GiftCardService` và kiểu `Visitor`.
+
+```bash
+npm run test:integration -- gift-card
+```
+
+<Hint title="Gợi ý 1">Viết một hàm đổi `visitor` thành điều kiện `where`, rồi dùng ở cả hai method.</Hint>
 <Hint title="Gợi ý 2: kiểu của TypeORM">Điều kiện của `find` và `findOneBy` có kiểu `FindOptionsWhere<GiftCard>`. Object rỗng nghĩa là không lọc.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/gift-card/gift-card.service.ts</include>
@@ -92,8 +163,3 @@ Viết `GiftCardService` trên bảng `gift_card`, với `list(visitor)` và `ge
 Trong `get`, `...visibleTo(visitor)` đứng sau `code`. Nếu sau này điều kiện phạm vi cũng nói về `code`, nó sẽ thắng mã do client gửi.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [NestJS: Guards](https://docs.nestjs.com/guards)
-- [OWASP Top 10:2025, A01 Broken Access Control](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/)

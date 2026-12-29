@@ -5,21 +5,127 @@ description: "Đóng gói ứng dụng NestJS thành image nhiều giai đoạn,
 icon: Container
 ---
 
+Học xong bài này, bạn đóng gói được ứng dụng thành image, giải thích được vì sao build lại nhanh hay chậm, và để một máy khác tự chạy test mỗi lần bạn push.
+
 ## Lý thuyết
 
-**Image** chứa ứng dụng cùng mọi thứ nó cần: Node.js, thư viện, code đã biên dịch. **Container** là một image đang chạy. Cùng một image chạy ở máy bạn và ở server, nên không còn chuyện "máy tôi chạy được".
+### Image và container
 
-**CI** (continuous integration) là mỗi lần push, một máy sạch tải code về và chạy mọi test. Máy đó không có file bạn quên commit. Nó trả lời một câu: code trong Git có thật sự chạy được không?
+Code chạy trên máy bạn mà hỏng trên server, vì khác phiên bản Node.js hoặc thiếu file. **Image** là gói chứa ứng dụng cùng mọi thứ nó cần. **Container** là một image đang chạy. Bạn tả image trong file `Dockerfile`. Đây là server nhỏ của quán:
+
+<include cwd lang="js">projects/node-junior-exercises/examples/docker/server.mjs</include>
+
+<include cwd lang="dockerfile">projects/node-junior-exercises/examples/docker/Dockerfile</include>
+
+Chạy trong thư mục `examples/docker` của bộ bài tập:
+
+```bash
+docker build -t hello .
+docker run -d --name hello -p 127.0.0.1:18111:8080 hello
+curl.exe http://127.0.0.1:18111
+```
+
+```text title="Kết quả của curl"
+Cafe is open
+```
+
+Linux và macOS gõ `curl`.
+
+- `FROM`: image nền, ở đây đã có Node.js 26. `WORKDIR`: thư mục làm việc. `COPY`: chép file từ máy bạn vào image. `CMD`: lệnh chạy khi container khởi động.
+- `-t hello` đặt tên image. `-d` chạy nền. `-p 127.0.0.1:18111:8080` nối cổng 18111 của máy bạn vào cổng 8080 trong container.
+
+Đọc kỹ hơn: [Docker: What a container is](https://docs.docker.com/learn/content/what-is-a-container/#what-a-container-is) và [What an image is](https://docs.docker.com/learn/content/what-is-a-container/#what-an-image-is), còn các lệnh ở [Dockerfile reference](https://docs.docker.com/reference/dockerfile/#overview)
+
+### Lớp và cache
+
+Mỗi lệnh đổi file trong image, như `COPY` hay `RUN`, tạo một **lớp**. Docker dùng lại lớp cũ (**cache**) khi đầu vào của nó không đổi. Một lớp đổi thì mọi lớp sau nó phải làm lại. Sửa một chữ trong `server.mjs` rồi `docker build --progress=plain -t hello .`:
+
+```text title="Kết quả, rút gọn"
+#6 [2/3] WORKDIR /application
+#6 CACHED
+#7 [3/3] COPY server.mjs ./
+```
+
+`WORKDIR` được dùng lại, `COPY` phải chạy lại. Vì vậy lệnh chậm mà ít đổi, như cài thư viện, nên đứng trước lệnh chép code.
+
+Đọc kỹ hơn: [Docker: How the build cache works](https://docs.docker.com/build/cache/#how-the-build-cache-works)
+
+### Nhiều giai đoạn
+
+Build cần công cụ mà lúc chạy không cần. Mỗi `FROM` mở một **giai đoạn** (stage) mới, và image cuối chỉ có những gì bạn chép sang:
+
+<include cwd lang="dockerfile">projects/node-junior-exercises/examples/docker/Dockerfile.stages</include>
+
+`docker build -f Dockerfile.stages -t stages .` rồi `docker run --rm stages` in ra `menu.txt`. `notes.txt` ở lại giai đoạn `build`.
+
+`AS build` đặt tên, `COPY --from=build` chép từ đó. `RUN` chạy lệnh lúc build. `-f` chọn file, `--rm` xóa container khi xong.
+
+Đọc kỹ hơn: [Docker: Use multi-stage builds](https://docs.docker.com/build/building/multi-stage/#use-multi-stage-builds)
+
+### Không chạy bằng root, và dừng cho đúng
+
+Mặc định container chạy bằng `root`, tài khoản mọi quyền: ai chiếm được ứng dụng thì có quyền đó. `USER node` chuyển sang tài khoản thường, có sẵn trong image Node.js.
+
+`docker stop` gửi `SIGTERM`, tín hiệu "hãy dừng", cho tiến trình chính. Hết giờ mà chưa thoát thì nó bị giết bằng `SIGKILL`. Docker trên Linux mặc định chờ 10 giây, Docker Desktop có thể đặt ngắn hơn, nên ví dụ ghi rõ `-t 10`. `CMD ["node", "server.mjs"]` (**exec form**) chạy thẳng `node`. `CMD node server.mjs` (**shell form**) chạy qua `sh`. Có thêm lệnh phía sau thì `sh` ở lại làm tiến trình chính, và `node` không nhận được tín hiệu. Thử với `Dockerfile.shell`, có `CMD node server.mjs; echo stopped`:
+
+```bash
+docker build -f Dockerfile.shell -t hello-shell .
+docker run -d --name hello-shell hello-shell
+docker stop -t 10 hello-shell
+docker inspect -f '{{.State.ExitCode}}' hello-shell
+docker rm hello-shell
+```
+
+```text title="Kết quả của docker inspect"
+137
+```
+
+**Exit code** là con số một tiến trình trả về khi thoát: 0 là ổn, khác 0 là lỗi. Lệnh `stop` đợi đủ 10 giây, và 137 nghĩa là bị giết. Container `hello` dùng exec form thì dừng ngay với exit code 0.
+
+Đọc kỹ hơn: [Dockerfile: USER](https://docs.docker.com/reference/dockerfile/#user), [Shell and exec form](https://docs.docker.com/reference/dockerfile/#shell-and-exec-form), [Shell form ENTRYPOINT example](https://docs.docker.com/reference/dockerfile/#shell-form-entrypoint-example) về tín hiệu, và [docker stop](https://docs.docker.com/reference/cli/docker/container/stop/#timeout)
+
+<Advanced title="Shell form với một lệnh duy nhất">
+Với `CMD node server.mjs`, `sh` của image này nhường chỗ cho `node`, nên container vẫn dừng đúng. Exec form thì không phụ thuộc vào điều đó.
+</Advanced>
+
+### Script kiểm tra
+
+**Script** là file chứa các lệnh, chạy bằng `bash` (trên Windows mở Git Bash). Script này kiểm tra server của quán:
+
+<include cwd lang="bash">projects/node-junior-exercises/examples/docker/check.sh</include>
+
+Với container `hello` đang chạy, `bash check.sh http://127.0.0.1:18111` in `OK: http://127.0.0.1:18111`. Tắt container thì in `FAILED: no answer`, exit code 1.
+
+- `set -euo pipefail`: dừng script khi một lệnh lỗi hoặc một biến chưa được đặt. `$1` là tham số đầu tiên, `$(...)` lấy kết quả một lệnh vào biến.
+- `fail() { ...; }` là một hàm: in lỗi ra kênh lỗi (`>&2`) rồi `exit 1`.
+- `a || b`: chạy `b` khi `a` lỗi. `if [[ ... ]]; then ... fi` là câu điều kiện, `!= *Cafe*` nghĩa là "không chứa Cafe".
+- `curl --fail` lỗi khi status code từ 400 trở lên, `--retry` thử lại cho tới khi server kịp chạy, `--silent` giấu tiến độ, `--output /dev/null` bỏ nội dung.
+
+Đọc kỹ hơn: [bash(1): Shell grammar](https://man7.org/linux/man-pages/man1/bash.1.html#SHELL_GRAMMAR) (`||`, `if`), [builtin `set`](https://man7.org/linux/man-pages/man1/bash.1.html#SHELL_BUILTIN_COMMANDS) và [curl: --retry](https://curl.se/docs/manpage.html#--retry)
+
+### CI với GitHub Actions
+
+**CI** (continuous integration) là mỗi lần push, một máy sạch tải code về và chạy kiểm tra. Máy đó không có file bạn quên commit. Trên GitHub, bạn tả việc đó trong một file YAML ở `.github/workflows`:
+
+<include cwd lang="yaml">projects/node-junior-exercises/examples/ci/hello.yml</include>
+
+File này nằm ở `examples/ci` để bạn đọc. Muốn GitHub chạy nó, chép vào `.github/workflows/hello.yml` của một repo có gốc là bộ bài tập, vì lệnh `node --check` dùng đường dẫn tính từ gốc repo.
+
+- `on: push`: chạy khi có push. File này gọi là **workflow**.
+- **Job** là một nhóm bước chạy trên cùng một máy, `runs-on` chọn loại máy.
+- **Step** chạy một lệnh (`run`), hoặc dùng việc người khác viết sẵn (`uses`), như tải code (`checkout`) và cài Node.js.
+
+Bước lỗi thì job đỏ.
+
+Đọc kỹ hơn: [GitHub Actions: Understanding GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions)
 
 ## Cơ chế hoạt động
 
-Image gồm nhiều **lớp** xếp chồng. Docker dùng lại lớp cũ khi đầu vào của nó không đổi. Một lớp đổi thì mọi lớp sau nó phải làm lại.
-
-<Uml kind="flow" title="Sửa một dòng code rồi build lại" caption="Cài thư viện là bước chậm nhất nhưng ít đổi, nên phải đứng trước code của bạn." code={`
+<Uml kind="flow" title="Sửa một dòng code của dự án rồi build lại" caption="Cài thư viện là bước chậm nhất nhưng ít đổi, nên đứng trước code của bạn." code={`
 dir TB
 box base "node:26-alpine"
 | dùng lại
-box pkg "package.json, package-lock.json"
+box pkg "Chép package.json"
 | dùng lại
 box deps "npm ci"
 | dùng lại
@@ -37,43 +143,79 @@ src -> build
 
 <include cwd lang="dockerfile">projects/node-junior-clinic-api/Dockerfile</include>
 
-- **Hai giai đoạn.** Giai đoạn `build` có TypeScript và thư viện phát triển. Image cuối chỉ lấy thư viện cần khi chạy và `dist`.
+- Giai đoạn `build` có TypeScript và thư viện phát triển. `npm prune --omit=dev` bỏ chúng đi, nên image cuối chỉ có thư viện cần khi chạy và `dist`.
 - `npm ci` cài đúng phiên bản trong `package-lock.json`. `npm install` có thể đổi phiên bản, nên hai lần build cho ra hai kết quả.
-- `USER node` chuyển sang tài khoản thường, có sẵn trong image. Mặc định container chạy bằng `root`, và ai chiếm được ứng dụng thì có luôn quyền đó.
-- `CMD` gọi thẳng `node`. Đi qua `sh` hay `npm` thì `SIGTERM` có thể không tới ứng dụng, và Docker phải giết nó sau 10 giây.
+- `ENV` đặt biến môi trường. `EXPOSE` ghi chú cổng ứng dụng nghe.
+- `CMD` gọi thẳng `node`, không qua `npm` hay `sh`, để `SIGTERM` tới ứng dụng.
 
-`.dockerignore` giữ `node_modules` và `.env` của máy bạn ở ngoài. Chép nhầm `.env` vào image là lộ bí mật cho mọi người tải được image, kể cả khi lớp sau xóa file đó.
+File `.dockerignore` liệt kê những gì không được gửi vào lúc build:
 
-### Pipeline
+<include cwd lang="text">projects/node-junior-clinic-api/.dockerignore</include>
+
+Chép nhầm `.env` vào image là lộ bí mật cho mọi người tải được image, kể cả khi lớp sau xóa file đó.
+
+Đọc kỹ hơn: [Docker: .dockerignore files](https://docs.docker.com/build/concepts/context/#dockerignore-files)
+
+### Pipeline của dự án
 
 <include cwd lang="yaml">projects/node-junior-clinic-api/.github/workflows/ci.yml</include>
 
-- Không phải khai báo PostgreSQL. Testcontainers tự lo, giống hệt trên máy bạn.
-- `permissions: contents: read` giới hạn token của pipeline. Một thư viện bị cài mã độc cũng không sửa được repo.
-- `timeout-minutes` chặn test bị treo chạy hàng giờ.
+<Advanced title="Từng dòng của pipeline">
 
-GitHub chỉ đọc `.github/workflows` ở gốc repo, nên hãy đặt dự án của bạn thành một repo riêng. Sau đó bật branch protection để không ai merge được khi pipeline đỏ.
+- `pull_request`: chạy cả khi có đề nghị gộp code. `branches: [main]`: chỉ tính push vào nhánh `main`. `@v7` là phiên bản của action.
+- **Pipeline** là chuỗi bước CI này. Không phải khai báo PostgreSQL: Testcontainers tự lo, giống hệt trên máy bạn.
+- `permissions: contents: read` giới hạn quyền của token (mã mà pipeline dùng để truy cập repo). Một thư viện bị cài mã độc cũng không sửa được repo.
+- `timeout-minutes` chặn test bị treo chạy hàng giờ. `cache: npm` giữ lại gói đã tải.
+
+GitHub chỉ đọc `.github/workflows` ở gốc repo, nên hãy đặt dự án của bạn thành một repo riêng. Sau đó bật **branch protection** (luật chặn merge) để không ai merge được khi pipeline đỏ.
+
+</Advanced>
+
+Đọc kỹ hơn: [GitHub Actions: Building and testing Node.js](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs) và [permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions)
 
 ## Thực hành
+
+<Exercise title="Khởi động: phá cache">
+Tải [bộ bài tập](/downloads/node-junior-exercises.zip), vào `examples/docker` và làm phần Image và container ở trên (nếu đã có container `hello` thì `docker rm -f hello` trước). Sau đó thêm dòng `RUN echo hi > note.txt` ngay trên `COPY` trong `Dockerfile`, build lại hai lần với `--progress=plain`. Đoán xem mỗi lần lớp `COPY` có được dùng lại không.
+
+<Solution>
+Lần đầu `COPY` phải chạy lại, vì lớp đứng trước nó đã đổi. Lần hai mọi lớp đều `CACHED`. Dọn dẹp bằng `docker rm -f hello` và bỏ dòng `RUN` vừa thêm.
+</Solution>
+</Exercise>
 
 <Exercise title="Thử image trước khi tin nó">
 `docker build` thành công chưa nói lên image chạy được. Viết script nhận tên image của dự án phòng khám, chạy nó cùng một PostgreSQL, và thoát với mã khác 0 khi một điều sau đây sai:
 
 - Thiếu `CLINIC_JWT_SECRET` thì ứng dụng từ chối khởi động.
-- Đủ cấu hình thì `/health/ready` trả 200 trong vòng 30 giây.
+- Đủ cấu hình (`DATABASE_URL` và `CLINIC_JWT_SECRET`, secret ngẫu nhiên 32 byte dạng base64) thì `/health/ready` ở cổng 8080 trả 200 trong vòng 30 giây.
 - Tiến trình không chạy bằng `root`.
 - `docker stop` làm ứng dụng thoát với mã 0.
 
 Dù đạt hay không, script không để lại container nào.
 
-<Hint title="Gợi ý 1: dọn dẹp">`trap cleanup EXIT` chạy cả khi script dừng giữa chừng.</Hint>
-<Hint title="Gợi ý 2: đợi">`curl` có `--retry` và `--retry-all-errors`, không cần tự viết vòng lặp.</Hint>
+Tải [dự án phòng khám](/downloads/node-junior-clinic-api.zip) và chạy `docker build -t clinic-api .` trong thư mục đó. Trong bộ bài tập, `smoke-test.sh` là lời giải. Đừng đọc nó trước: xóa hết nội dung, dán phần dựng sẵn dưới đây (tạo network, PostgreSQL tên `$name-db`, và dọn dẹp khi script kết thúc), rồi viết bốn kiểm tra bên dưới:
+
+<include cwd lang="bash">projects/node-junior-exercises/smoke-test.sh#setup</include>
+
+App chạy trong network đó với địa chỉ database `postgres://clinic:clinic@$name-db/clinic`. Chạy trong Git Bash:
+
+```bash
+bash smoke-test.sh clinic-api
+```
+
+<Hint title="Gợi ý 1: chạy app">`docker run --detach --name "$name-app" --network "$name" --publish 127.0.0.1:18080:8080 --env DATABASE_URL=... --env CLINIC_JWT_SECRET="$(openssl rand -base64 32)" "$image"`. `--env` đặt biến môi trường, `openssl rand` sinh secret ngẫu nhiên.</Hint>
+<Hint title="Gợi ý 2: thiếu biến">`if output=$(docker run --rm "$image" 2>&1) || [[ $output != *CLINIC_JWT_SECRET* ]]; then ...`. `2>&1` lấy cả thông báo lỗi.</Hint>
+<Hint title="Gợi ý 3: hai kiểm tra cuối">`docker exec "$name-app" id -u` in số của tài khoản, 0 là `root`. Sau `docker stop --timeout 10`, đọc exit code bằng `docker inspect --format '{{.State.ExitCode}}'`.</Hint>
 <Solution>
 <include cwd lang="bash">projects/node-junior-exercises/smoke-test.sh</include>
 
-Chúng tôi thử nó với bốn image: bản đúng, bản chạy bằng `root`, bản khởi động được khi thiếu khóa, và bản không chuyển `SIGTERM` cho Node.js. Ba bản sau đều bị bắt.
+`$$` là mã tiến trình, để tên container không trùng. `trap cleanup EXIT` chạy hàm `cleanup` cả khi script dừng giữa chừng. `docker logs` in log của app khi có lỗi.
 
-Thêm vào cuối pipeline, sau bước `docker build`:
+Lần chạy đầu không có database, nên ứng dụng đằng nào cũng dừng. Vì vậy script kiểm tra cả thông báo lỗi có nhắc tới `CLINIC_JWT_SECRET`.
+
+Chúng tôi thử script với bốn image: bản đúng, bản chạy bằng `root`, bản khởi động được khi thiếu `CLINIC_JWT_SECRET`, và bản không chuyển `SIGTERM` cho Node.js. Ba bản sau đều bị bắt.
+
+Muốn pipeline chạy script, chép `smoke-test.sh` vào thư mục gốc của dự án phòng khám, rồi thêm sau bước `docker build`:
 
 ```yaml
 - run: bash smoke-test.sh clinic-api
@@ -86,4 +228,3 @@ Xong mười hai bài, bạn đã sẵn sàng cho [dự án Đặt lịch khám]
 ## Tài liệu
 
 - [Docker: Building best practices](https://docs.docker.com/build/building/best-practices/)
-- [GitHub Actions: Building and testing Node.js](https://docs.github.com/en/actions/tutorials/build-and-test-code/nodejs)

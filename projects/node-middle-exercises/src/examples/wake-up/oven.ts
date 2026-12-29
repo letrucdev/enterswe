@@ -1,0 +1,26 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Injectable } from '@nestjs/common';
+import { DelayedError, type Job } from 'bullmq';
+
+@Injectable()
+export class Oven {
+  doneAt = 0;
+}
+
+// #region oven
+@Processor('oven')
+export class OvenWorker extends WorkerHost {
+  constructor(private readonly oven: Oven) {
+    super();
+  }
+
+  async process(job: Job, token?: string): Promise<void> {
+    if (Date.now() < this.oven.doneAt) {
+      console.log('Bánh chưa chín, lát nữa quay lại');
+      await job.moveToDelayed(this.oven.doneAt, token);
+      throw new DelayedError();
+    }
+    console.log('Lấy bánh ra');
+  }
+}
+// #endregion oven

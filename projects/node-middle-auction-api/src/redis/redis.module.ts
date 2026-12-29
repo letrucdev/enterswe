@@ -26,7 +26,7 @@ export class RedisCommands extends Redis implements OnApplicationShutdown {
   }
 }
 
-/** Without a listener, the first error event would end the process. One line per outage, not one per attempt. */
+/** Without a listener, ioredis prints every failed attempt to connect. This logs one line per outage. */
 export function logOutages(redis: Redis, name: string): void {
   const logger = new Logger('Redis');
   let down = false;

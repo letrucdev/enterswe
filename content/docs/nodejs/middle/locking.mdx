@@ -1,90 +1,175 @@
 ---
-title: "Bài 8: Khóa và isolation"
+title: "Bài 8: Locking và isolation level"
 seoTitle: "Khóa dòng và isolation level với PostgreSQL, TypeORM"
 description: "Isolation level của PostgreSQL trong Node.js: vì sao FOR UPDATE vẫn đọc số cũ, giờ hỏi trước khi có khóa thì sai, và write skew."
 icon: Lock
 ---
 
+[Bài 6 Junior](/docs/nodejs/junior/concurrency) dạy bạn khóa một dòng bằng `FOR UPDATE`. Học xong bài này, bạn giải thích được vì sao đã khóa rồi mà vẫn đọc phải số cũ, và biết cách xử lý khi khóa dòng không giúp được gì.
+
+Các ví dụ nằm trong `src/examples/isolation` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, bật Docker, rồi chạy `npm ci` và `npx vitest run test/integration/isolation-examples.test.ts`.
+
 ## Lý thuyết
 
-[Bài 6 Junior](/docs/nodejs/junior/concurrency) so sánh bốn cách chống ghi đè. Bài này đi vào chỗ mà khóa rồi **vẫn sai**.
+### Mỗi câu lệnh thấy một snapshot
 
-**Isolation level** quyết định một transaction thấy gì từ các transaction khác:
+Quán còn 1.000 g hạt Robusta. Một báo cáo đọc số này hai lần trong cùng một transaction. Ở giữa, người khác lấy đi 400 g và commit:
 
-| Mức | Mỗi câu lệnh thấy | Chưa chặn |
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/isolation/read-twice.ts#read-twice</include>
+
+- `level` là isolation level của transaction, giải thích ngay dưới đây. Không ghi thì PostgreSQL dùng `READ COMMITTED`.
+- `manager` dùng kết nối của transaction. `dataSource.query` dùng một kết nối khác, nên câu `UPDATE` được commit ngay.
+
+```text title="Kết quả"
+READ COMMITTED:  [ 1000, 600 ]
+REPEATABLE READ: [ 1000, 1000 ]
+```
+
+PostgreSQL cho câu lệnh đọc từ một **snapshot**: bản chụp những gì đã commit tại một thời điểm. **Isolation level** quyết định chụp lúc nào:
+
+| Mức | Chụp lúc nào | Chưa chặn |
 |---|---|---|
-| `READ COMMITTED`, mặc định | Những gì đã commit **trước khi câu đó bắt đầu** | Đọc hai lần ra hai kết quả, write skew |
-| `REPEATABLE READ` | Những gì đã commit trước câu đầu tiên của transaction | Write skew |
-| `SERIALIZABLE` | Như trên, và kết quả phải giống như chạy lần lượt | Không còn gì, nhưng bạn phải thử lại khi bị hủy |
+| `READ COMMITTED`, mặc định | Khi **mỗi câu lệnh** bắt đầu | Đọc hai lần ra hai kết quả, write skew (xem cuối phần này) |
+| `REPEATABLE READ` | Khi câu **đầu tiên** của transaction bắt đầu | Write skew. (Cùng sửa một dòng thì đã chặn: một bên bị hủy với mã `40001`, phải thử lại) |
+| `SERIALIZABLE` | Như trên, và kết quả phải giống như các transaction chạy lần lượt | Không còn gì, nhưng bạn phải thử lại khi bị hủy |
 
-**Write skew** là khi hai transaction cùng đọc một điều kiện, rồi mỗi bên sửa một dòng **khác nhau**. Không ai đè ai, mà kết quả vẫn phạm luật.
-
-## Cơ chế hoạt động
+Đọc kỹ hơn: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) và [Repeatable Read](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-REPEATABLE-READ) về snapshot, [TypeORM: Specifying Isolation Level](https://typeorm.io/docs/transactions/#specifying-isolation-level) về cách chọn mức
 
 ### Khóa rồi mà vẫn đọc số cũ
 
-Câu này trông rất an toàn: khóa phiên và lấy giá cao nhất trong một lần.
+Máy lấy số thứ tự phải phát mỗi khách một số. Bảng `ticket` chứa các số đã phát, số cuối là 7. Bảng `branch` có một dòng cho mỗi quán, và ta khóa dòng đó để các khách phải đi lần lượt từng người:
 
-```sql
-SELECT a.id, (SELECT max(amount) FROM bid WHERE auction_id = a.id)
-FROM auction a WHERE a.id = 12 FOR UPDATE;
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/isolation/tickets.ts#ticket</include>
+
+`readLast` là hàm khóa và đọc số cuối. Cách thứ nhất làm cả hai việc trong một câu lệnh, trông gọn và an toàn:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/isolation/tickets.ts#one</include>
+
+Cách thứ hai khóa bằng một câu riêng, rồi mới đọc:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/isolation/tickets.ts#two</include>
+
+Hai khách bấm nút cùng lúc:
+
+```text title="Kết quả"
+lockAndRead:  [ 8, 8 ]
+lockThenRead: [ 8, 9 ]
 ```
 
-Chúng tôi cho 30 người cùng trả giá, mỗi người đọc giá cao nhất rồi trả thêm một bước. Đúng ra phải có 30 mức giá khác nhau. Kết quả chỉ có **4**.
-
-<Uml kind="sequence" title="Một câu lệnh, một thời điểm" caption="B được khóa sau khi A commit, nhưng câu lệnh của B đã chốt những gì nó thấy từ trước khi đợi." code={`
-control a "Lượt của A"
-control b "Lượt của B"
-db pg "PostgreSQL"
-a -> pg : FOR UPDATE, max = 500
-b -> pg : FOR UPDATE, max
-note b,pg : B đã chụp lại dữ liệu, rồi mới đợi
-a -> pg : INSERT 510, COMMIT
-pg --> b : có khóa, max = 500
-note b : số cũ
-`} />
-
-Khi có khóa, PostgreSQL chỉ đọc lại **chính dòng vừa khóa**. Bảng `bid` trong câu con vẫn theo bản chụp cũ. Tách làm hai câu, khóa trước rồi mới đọc, thì câu thứ hai có bản chụp mới, và ra đủ 30.
+Cách thứ nhất phát trùng số 8. Câu lệnh của khách sau chụp dữ liệu **trước khi** đứng đợi khóa. Đợi xong, PostgreSQL chỉ đọc lại bản mới của **chính dòng vừa khóa**, là dòng `branch`. Bảng `ticket` vẫn theo snapshot cũ.
 
 Quy tắc: **khóa bằng một câu riêng, rồi mới hỏi mọi thứ khác**.
+
+Đọc kỹ hơn: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED), đoạn về `SELECT FOR UPDATE`
+
+### Giờ cũng có thể cũ
+
+Phiên đấu giá đóng lúc 20:00:00. Một lượt trả giá tới lúc 19:59:59, đợi khóa, và tới lượt lúc 20:00:01. Để từ chối nó, bạn phải hỏi giờ sau khi có khóa, và hỏi đúng hàm. Ví dụ này xem hai hàm giờ của PostgreSQL tăng bao nhiêu giây khi transaction ngủ một giây:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/isolation/clocks.ts#clocks</include>
+
+```text title="Kết quả"
+{ now: 0, clock_timestamp: 1 }
+```
+
+`now()` là giờ **bắt đầu transaction**, đứng yên tới hết transaction. `clock_timestamp()` là giờ thật lúc hỏi. Với `now()`, lượt trả giá trên vẫn được nhận dù phiên đã hết giờ.
+
+Đọc kỹ hơn: [PostgreSQL: Current Date/Time](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)
+
+### Write skew
+
+Quán phải luôn còn ít nhất 1.000 g hạt, tính chung mọi loại. Đang có 1.000 g Robusta và 1.000 g Arabica. Hai người cùng lúc lấy 800 g, mỗi người một loại:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/isolation/take-beans.ts#take</include>
+
+```text title="Kết quả"
+REPEATABLE READ: còn 400 g, 0 người bị lỗi
+SERIALIZABLE: còn 1200 g, 1 người bị lỗi QueryFailedError: could not serialize access due to read/write dependencies among transactions
+```
+
+Ở mức `REPEATABLE READ`, cả hai cùng thấy 2.000 g và cùng kết luận là lấy được. Họ sửa hai dòng **khác nhau**, nên không ai đè ai và khóa dòng không chặn được. Kết quả vẫn phạm luật. Lỗi này gọi là **write skew**.
+
+`SERIALIZABLE` phát hiện ra hai transaction không thể cùng đúng nếu chạy lần lượt, và hủy một bên với mã lỗi `40001`. Đây không phải lỗi của người dùng: code của bạn phải chạy lại transaction từ đầu.
+
+Đọc kỹ hơn: [PostgreSQL: Serializable Isolation Level](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-SERIALIZABLE)
+
+## Cơ chế hoạt động
+
+Đây là hai khách dùng `lockAndRead`:
+
+<Uml kind="sequence" title="Một câu lệnh, một snapshot" caption="Khách B được khóa sau khi A commit, nhưng câu lệnh của B đã chụp dữ liệu từ trước khi đợi." code={`
+control a "Khách A"
+control b "Khách B"
+db pg "PostgreSQL"
+a -> pg : khóa và đọc max
+pg --> a : có khóa, max = 7
+b -> pg : khóa và đọc max
+note b,pg : đã chụp max = 7, rồi mới đợi khóa
+a -> pg : INSERT số 8, COMMIT
+pg --> b : có khóa, max = 7
+b -> pg : INSERT số 8
+note b : trùng số
+`} />
+
+Với `lockThenRead`, khách B đợi ở câu thứ nhất. Câu thứ hai bắt đầu sau khi A commit, nên có snapshot mới và thấy số 8.
+
+Chúng tôi gặp đúng lỗi này khi thử phiên đấu giá: 30 người cùng trả giá, mỗi người đọc giá cao nhất rồi trả thêm một bước. Gộp một câu thì chỉ ra **4** mức giá khác nhau. Tách hai câu thì đủ 30.
 
 ## Giải thích code
 
 ### Một cửa duy nhất
 
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), mọi thay đổi của một phiên đi qua hàm này. Phần mới so với ví dụ: hàm nhận `work`, tức việc cần làm khi đã có khóa.
+
 <include cwd lang="ts">projects/node-middle-auction-api/src/auction/locked-auctions.ts#change</include>
 
-- Trả giá, đóng phiên, tiền về và hủy phiên đều đi qua hàm này, nên chúng lần lượt với nhau.
+1. `findOne` với `pessimistic_write` là `SELECT ... FOR UPDATE`, một câu riêng ở đầu transaction.
+2. `work` chạy nghiệp vụ: trả giá, đóng phiên, tiền về hay hủy phiên. Chúng cùng khóa một dòng nên phải chạy lần lượt.
+3. `version` tăng khi phiên đổi. Chỉ khi đó hàm mới lưu phiên và ghi message về trạng thái mới bằng `outbox`, phần của [bài 11](/docs/nodejs/middle/outbox).
+4. Commit xong, hàm mới xóa cache và hẹn giờ. `wakeUpAt` chỉ ghi nhớ việc hẹn giờ, để transaction bị hủy thì không có gì được hẹn. [Bài 9](/docs/nodejs/middle/bullmq) nói về hẹn giờ.
+
+Ba điều cần giữ:
+
 - Mọi việc khóa phiên **đầu tiên**. Ai cũng lấy khóa theo cùng thứ tự thì không có deadlock.
 - Giá hiện tại nằm ngay trên dòng `auction`, nên đọc nó là đọc chính dòng vừa khóa.
-- Gọi cổng thanh toán không bao giờ nằm trong `work`. Một service ngoài chậm 3 giây sẽ giữ khóa 3 giây.
+- Không gọi cổng thanh toán trong `work`. Một service ngoài chậm 3 giây sẽ giữ khóa 3 giây.
 
-### Hỏi giờ sau khi có khóa
+Đọc kỹ hơn: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
 
-Phiên đóng lúc 20:00:00. Một lượt tới lúc 19:59:59, đợi khóa, và tới lượt lúc 20:00:01. Nhận hay không?
+### Test giờ đóng
+
+Dự án hỏi giờ bằng `clock_timestamp()`, sau khi có khóa. Mọi server hỏi cùng một database, nên không lệch giờ nhau:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/common/clock.ts#clock</include>
 
-Trong PostgreSQL, `now()` là giờ **bắt đầu transaction**, đứng yên suốt transaction. Dùng nó thì lượt trên được nhận dù phiên đã hết giờ. `clock_timestamp()` là giờ thật lúc hỏi.
-
-Test giữ khóa cho tới khi phiên hết giờ rồi mới thả:
+<Advanced title="Test dựng đúng tình huống đợi khóa">
+Test giữ khóa cho tới khi phiên hết giờ rồi mới thả. `pg_stat_activity` là bảng của PostgreSQL liệt kê các kết nối. Test hỏi nó để chắc rằng lượt trả giá đang đứng đợi khóa:
 
 <include cwd lang="ts">projects/node-middle-auction-api/test/integration/closing-time.test.ts#waited</include>
 
 Chúng tôi đã thử đổi `clock_timestamp()` thành `now()`: trong cả file test về giờ đóng, chỉ riêng test này đỏ. Bốn test còn lại, kể cả test cho lượt trả giá và việc đóng phiên chạy cùng lúc, vẫn xanh. Lỗi loại này không tự lộ ra, phải dựng đúng tình huống.
+</Advanced>
 
 ## Thực hành
 
 <Exercise title="Ai cũng muốn nghỉ">
-Mỗi ca của quán phải còn ít nhất một người. Lan và Minh cùng trong ca Chủ nhật, và cùng bấm "Xin nghỉ" một lúc. Bảng `shift_member` có khóa chính `(day, barista)`.
+Mỗi ca của quán phải còn ít nhất một người. Lan và Minh cùng trong ca Chủ nhật, và cùng bấm "Xin nghỉ" một lúc. Bảng `shift_member` có primary key `(day, barista)`.
 
 Viết `leave(day, barista)`:
 
 - Người không có trong ca nhận 404. Người cuối cùng nhận 409.
 - Khi hai người bấm cùng lúc, đúng một người được nghỉ, và người kia nhận thông báo rõ ràng, không phải lỗi 500.
 
-<Hint title="Gợi ý 1">Lan xóa dòng của Lan, Minh xóa dòng của Minh. Khóa dòng mình xóa thì có chặn được người kia không?</Hint>
-<Hint title="Gợi ý 2">Ở mức `SERIALIZABLE`, PostgreSQL hủy một bên với mã lỗi `40001`. Đó không phải lỗi của người dùng: hãy chạy lại từ đầu.</Hint>
+Bộ bài tập đã có lời giải, nên hãy xóa trước khi làm: xóa file `src/roster/serializable.ts`, rồi trong `src/roster/roster.service.ts` xóa dòng import `serializable` và phần thân của `leave`. Viết lại trong hai file đó. Người cuối cùng nhận đúng câu `Ca phải còn ít nhất một người`, vì test so câu này. Kiểm tra bằng:
+
+```bash
+npx vitest run test/integration/roster.test.ts
+```
+
+Test thử cảnh hai người cùng bấm, trong hai mươi ngày. Trường hợp 404 thì bạn tự kiểm tra.
+
+<Hint title="Gợi ý 1">Lan xóa dòng của Lan, Minh xóa dòng của Minh. Hai dòng khác nhau, nên khóa dòng mình xóa không chặn được người kia. Đây là write skew.</Hint>
+<Hint title="Gợi ý 2">Dùng `SERIALIZABLE`. Khi TypeORM báo lỗi, mã của PostgreSQL nằm ở `error.driverError.code`, với `error` là một `QueryFailedError`. Gặp `40001` thì nghỉ một chút rồi chạy lại từ đầu, lần sau nghỉ lâu hơn lần trước.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/roster/serializable.ts</include>
 
@@ -92,6 +177,8 @@ Viết `leave(day, barista)`:
 
 - Chạy lại **cả hàm**, gồm phần đọc. Lần này Minh thấy chỉ còn mình, và nhận 409.
 - `work` có thể chạy nhiều lần, nên đừng gửi email hay gọi API trong đó.
+- Phải **nghỉ** giữa các lần. Khi ổ đĩa bận, `COMMIT` của người kia có thể chậm. Chúng tôi đã thử cho `COMMIT` chậm 100 ms: nếu chạy lại ngay thì dùng hết cả 5 lần chỉ sau khoảng 60 ms, và người thứ hai nhận lỗi `40001`. Với `pauseAfter`, cả 25 ngày thử đều ra đúng 409, ở lần thứ ba hoặc thứ tư.
+- `pauseAfter` tăng gấp đôi sau mỗi lần để chờ được `COMMIT` chậm. Phần ngẫu nhiên giúp hai người cùng bị hủy không chạy lại đúng một lúc.
 - Cách khác là có một bảng `shift` và khóa dòng của ca đó. Khóa hợp khi va chạm nhiều, `SERIALIZABLE` hợp khi va chạm ít và khó chỉ ra phải khóa cái gì.
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/roster.test.ts</include>
@@ -99,10 +186,3 @@ Viết `leave(day, barista)`:
 Đổi `SERIALIZABLE` thành `REPEATABLE READ` thì test đỏ: cả hai cùng nghỉ. Một lần chạy có thể may mắn, hai mươi ngày thì khó.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [PostgreSQL 17: Transaction isolation](https://www.postgresql.org/docs/17/transaction-iso.html)
-- [PostgreSQL 17: Explicit locking](https://www.postgresql.org/docs/17/explicit-locking.html)
-- [PostgreSQL 17: Current date/time](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-CURRENT)
-- [TypeORM: Transactions](https://typeorm.io/docs/advanced-topics/transactions)

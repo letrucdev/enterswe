@@ -5,7 +5,7 @@ description: "Thiết kế database cho hệ thống đấu giá: ERD, constrain
 icon: Database
 ---
 
-<Uml kind="erd" title="Đấu giá" caption="Mọi bảng đều trỏ về phiên. Chỉ vẽ các khóa ngoại giúp đọc hình." code={`
+<Uml kind="erd" title="Đấu giá" caption="Mọi bảng đều trỏ về phiên. Chỉ vẽ các foreign key giúp đọc hình." code={`
 dir TB
 entity auction "auction"
 | PK id : bigint
@@ -68,29 +68,29 @@ Hình bỏ bớt cột, và bỏ `seller_credit`, `notice`, `payment_notificatio
 
 **Không có bảng người dùng.** Tài khoản nằm ở Keycloak. Các cột `*_id` của người là claim `sub` trong token.
 
-**Giá hiện tại nằm trên dòng phiên**, dù có thể tính từ bảng `bid`. Trả giá và xem phiên là hai việc xảy ra nhiều nhất, và cả hai đều cần nó. Dòng này luôn bị khóa khi có lượt mới, nên hai nơi không lệch nhau.
+**Giá hiện tại nằm trên dòng phiên**, dù có thể tính từ bảng `bid`. Trả giá và xem phiên là hai việc xảy ra nhiều nhất, và cả hai đều cần nó. Dòng này luôn bị lock khi có lượt mới, nên hai nơi không lệch nhau.
 
 **`original_ends_at` đứng riêng.** Thiếu nó thì không tính được giới hạn 30 phút sau vài lần gia hạn.
 
-**`payment.subject_id` không có khóa ngoại.** Nó trỏ tới `deposit` hoặc `offer` tùy `purpose`, và module `payment` không biết hai bảng đó.
+**`payment.subject_id` không có foreign key.** Nó trỏ tới `deposit` hoặc `offer` tùy `purpose`, và module `payment` không biết hai bảng đó.
 
 **`bidder_no` được chép vào `bid`.** Trang lịch sử nhờ vậy không phải nối sang bảng của module `deposit`, và số này không bao giờ đổi.
 
 ## Quy tắc nào được database bảo vệ
 
-| Quy tắc | Ràng buộc | Ứng dụng có kiểm tra không |
+| Quy tắc | Constraint | Ứng dụng có kiểm tra không |
 |---|---|---|
 | BR-01 Giá khởi điểm, bước giá | `ck_auction_starting_price`, `ck_auction_bid_step` | Có |
 | BR-06 Một người, một khoản cọc | `uq_deposit_bidder` | Có |
-| BR-12 Không có hai mức giá bằng nhau | `uq_bid_amount` | Có, trong lúc khóa phiên |
-| BR-14 Một khóa, một lượt | `uq_bid_idempotency_key` | Có, trong lúc khóa phiên |
+| BR-12 Không có hai mức giá bằng nhau | `uq_bid_amount` | Có, trong lúc lock phiên |
+| BR-14 Một key, một lượt | `uq_bid_idempotency_key` | Có, trong lúc lock phiên |
 | BR-15 Gia hạn không quá 30 phút | `ck_auction_times` | Có |
-| BR-18 Một người thắng | `uq_offer_role`, `uq_offer_open` | Có, trong lúc khóa phiên |
-| BR-25 Một thông báo, một lần | Khóa chính của `payment_notification` | Không, để khóa chính trả lời |
+| BR-18 Một người thắng | `uq_offer_role`, `uq_offer_open` | Có, trong lúc lock phiên |
+| BR-25 Một thông báo, một lần | Primary key của `payment_notification` | Không, để primary key trả lời |
 | BR-28 Một khoản tiền, hoàn một lần | `uq_refund_payment` | Không, để constraint trả lời |
 | BR-09, BR-16 | Không, vì phụ thuộc giờ hiện tại | Có |
 
-Cột bên phải có "Có" mà vẫn cần constraint, vì code viết sau này có thể quên khóa. Constraint thì không quên.
+Cột bên phải có "Có" mà vẫn cần constraint, vì code viết sau này có thể quên lock. Constraint thì không quên.
 
 ## Migration
 

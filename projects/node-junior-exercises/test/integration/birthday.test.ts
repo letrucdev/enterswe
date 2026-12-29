@@ -36,6 +36,12 @@ test('one coupon per customer and year, however often the job runs', async () =>
   cafe.clock.set('2028-03-02T01:00:00Z');
   expect(await coupons.giveToday()).toBe(2);
 });
+
+test('giving coupons records when the job last ran', async () => {
+  cafe.clock.set('2027-03-02T01:00:00Z');
+  await coupons.giveToday();
+  expect(coupons.lastRunAt).toEqual(cafe.clock.now());
+});
 // #endregion coupons
 
 // #region health

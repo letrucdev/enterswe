@@ -5,54 +5,161 @@ description: "Docker và CI cho Spring Boot: đóng gói ứng dụng thành ima
 icon: Container
 ---
 
+Học xong bài này, bạn đóng gói được ứng dụng thành một image chạy được ở mọi nơi có Docker, và để GitHub tự chạy test mỗi lần bạn push.
+
 ## Lý thuyết
 
-**Image** chứa ứng dụng cùng mọi thứ nó cần: JRE, thư viện, file jar. **Container** là một image đang chạy. Cùng một image chạy ở máy bạn, máy đồng nghiệp và server, nên không còn chuyện "máy tôi chạy được".
+"Máy tôi chạy được" nhưng server thì không, vì hai máy cài khác nhau. Các ví dụ nằm trong thư mục `docker-demo` của [bộ bài tập](/downloads/junior-exercises.zip). Chạy lệnh ở thư mục gốc của project, và cần Docker đang chạy.
 
-**CI** (continuous integration) là mỗi lần push, một máy sạch tải code về, biên dịch và chạy mọi test. Máy đó không có file bạn quên commit, không có biến môi trường riêng của bạn. Nó trả lời một câu: code trong Git có thật sự chạy được không?
+### Image, container và Dockerfile
 
-## Cơ chế hoạt động
+**Image** là một gói chứa chương trình cùng mọi thứ nó cần: hệ điều hành, Java, file của bạn. **Container** là một image đang chạy. **Dockerfile** là công thức tạo image:
 
-Image gồm nhiều **lớp** xếp chồng. Docker dùng lại lớp cũ khi đầu vào của nó không đổi, và một lớp đổi thì mọi lớp sau nó phải làm lại.
-
-<Uml kind="flow" title="Sửa một dòng code" caption="Thư viện chiếm gần hết dung lượng nhưng ít đổi, nên phải đứng trước code của bạn." code={`
-dir TB
-box base "Lớp nền: JRE"
-| dùng lại
-box deps "Lớp thư viện, hàng chục MB"
-| dùng lại
-box load "Lớp loader của Spring Boot"
-| dùng lại
-box app "Lớp code của bạn, vài trăm KB"
-| làm lại
-base -> deps
-deps -> load
-load -> app
-`} />
-
-Chép cả file jar vào một lớp thì sửa một dòng cũng phải đẩy lại hàng chục MB.
-
-## Giải thích code
-
-<include cwd lang="dockerfile">projects/junior-exercises/Dockerfile</include>
-
-- **Hai giai đoạn.** Giai đoạn `build` có Maven và JDK. Image cuối chỉ lấy kết quả, nên không chứa source, Maven hay trình biên dịch.
-- `COPY pom.xml` đứng trước `COPY src`. Chưa đổi `pom.xml` thì không phải tải lại thư viện.
-- `-Djarmode=tools ... extract --layers` là lệnh có sẵn trong jar của Spring Boot, tách jar theo mức độ hay thay đổi.
-- `USER` chuyển sang tài khoản thường. Mặc định container chạy bằng `root`, và kẻ xấu chiếm được ứng dụng thì có luôn quyền đó.
-- `ENTRYPOINT` dạng mảng để Java nhận trực tiếp tín hiệu dừng. Nhờ vậy ứng dụng làm nốt request đang dở rồi mới tắt.
-- `-DskipTests` vì test chạy ở CI trước đó. Testcontainers cũng không chạy được bên trong bước build image.
-
-Bí mật không được nằm trong image. Ai tải image về cũng đọc được mọi lớp, kể cả file đã xóa ở lớp sau. Truyền chúng lúc chạy:
+<include cwd lang="dockerfile">projects/junior-exercises/docker-demo/Dockerfile</include>
 
 ```bash
-docker build -t cafe-junior .
-docker run -p 8080:8080 -e DB_URL -e DB_USERNAME -e DB_PASSWORD cafe-junior
+docker build -t menu docker-demo
+docker run --rm menu
+```
+
+```text title="Kết quả"
+Cà phê sữa 29.000
+Trà đào 39.000
+```
+
+- `FROM`: bắt đầu từ image có sẵn Java 21 (chỉ phần chạy, gọi là JRE).
+- `WORKDIR`: thư mục làm việc bên trong image. `COPY`: chép file từ máy bạn vào.
+- `CMD`: lệnh chạy khi container khởi động.
+- `-t menu` đặt tên image. `docker-demo` là thư mục mà Docker được phép lấy file để `COPY`. `--rm` xóa container khi nó dừng.
+
+Đọc kỹ hơn: [Docker: What an image is](https://docs.docker.com/learn/content/what-is-a-container/#what-an-image-is) và [What a Dockerfile is](https://docs.docker.com/learn/content/write-your-first-dockerfile/#what-a-dockerfile-is)
+
+### Lớp và cache
+
+Mỗi lệnh trong Dockerfile tạo một **layer** (lớp). Docker dùng lại lớp cũ khi đầu vào của nó không đổi. Thêm một món vào `menu.txt` rồi build lại với `--progress=plain` (xem xong thì xóa dòng vừa thêm):
+
+```text title="Kết quả, rút gọn"
+#6 [2/3] WORKDIR /cafe
+#6 CACHED
+#7 [3/3] COPY menu.txt .
+#7 DONE 0.0s
+```
+
+`CACHED` là dùng lại, `COPY` phải làm lại vì file đổi. Một lớp làm lại thì mọi lớp sau nó cũng vậy, nên thứ ít đổi phải đứng trước.
+
+Đọc kỹ hơn: [Docker: How the build cache works](https://docs.docker.com/build/cache/#how-the-build-cache-works)
+
+### Multi-stage build
+
+Công cụ dùng để build không cần có trong image chạy thật. **Multi-stage build** dùng nhiều `FROM`, và chỉ chép kết quả sang giai đoạn cuối:
+
+<include cwd lang="dockerfile">projects/junior-exercises/docker-demo/Dockerfile.stages</include>
+
+Giai đoạn `build` đếm số dòng của menu bằng `wc -l`. `RUN` chạy một lệnh **lúc build**. `COPY --from=build` chỉ lấy file `count.txt`. Build bằng `docker build -f docker-demo/Dockerfile.stages -t stages docker-demo`, rồi:
+
+```bash
+docker run --rm -e SHOP="Quán Lá" stages
+```
+
+```text title="Kết quả"
+Quán Lá có 2 món
+Không có /work
+```
+
+Thư mục `/work` của giai đoạn build không có trong image cuối. `-e SHOP=...` đặt biến môi trường **lúc chạy**, và `$SHOP` đọc nó.
+
+Đọc kỹ hơn: [Docker: Use multi-stage builds](https://docs.docker.com/build/building/multi-stage/#use-multi-stage-builds)
+
+### Bí mật không nằm trong image
+
+Ai tải image về cũng đọc được mọi lớp, kể cả file đã xóa ở lớp sau. Đừng ghi mật khẩu trong Dockerfile. Truyền nó lúc chạy:
+
+```bash
+docker run -e DB_PASSWORD ...
 ```
 
 `-e DB_PASSWORD` không kèm giá trị sẽ lấy từ biến môi trường của máy, nên mật khẩu không nằm trong lịch sử lệnh.
 
+Đọc kỹ hơn: [Docker: Build secrets](https://docs.docker.com/build/building/secrets/) về bí mật lúc build và [Set environment variables](https://docs.docker.com/reference/cli/docker/container/run/#env)
+
+### CI và GitHub Actions
+
+**CI** (continuous integration) là mỗi lần push, một máy sạch tải code về, biên dịch và chạy mọi test. Máy đó không có file bạn quên commit, cũng không có biến môi trường riêng của bạn. Nó trả lời một câu: code trong Git có thật sự chạy được không?
+
+**GitHub Actions** là dịch vụ CI của GitHub. Bạn mô tả việc cần làm trong một file YAML, gọi là **workflow**:
+
+<include cwd lang="yaml">projects/junior-exercises/docker-demo/hello-ci.yml</include>
+
+- `on`: khi nào chạy. Ở đây là mỗi lần push.
+- `jobs`: các việc. `hello` là tên một việc, `runs-on` là loại máy.
+- `steps`: các bước chạy lần lượt. `uses` gọi một **action** viết sẵn (`checkout` tải code về), `run` chạy lệnh.
+
+Muốn chạy khi push vào `main` và ở mọi **pull request** (đề nghị gộp một branch vào branch khác, để người khác xem trước):
+
+```yaml
+on:
+  push: { branches: [main] }
+  pull_request:
+```
+
+GitHub chỉ đọc workflow trong thư mục `.github/workflows` ở gốc repo. File trên nằm ngoài đó, nên chỉ để đọc.
+
+Đọc kỹ hơn: [GitHub: About continuous integration](https://docs.github.com/en/actions/get-started/continuous-integration#about-continuous-integration) và [About workflows](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#about-workflows). Cách lọc branch: [on.push](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore)
+
+## Cơ chế hoạt động
+
+Image thật của ứng dụng xếp các lớp theo mức độ hay đổi:
+
+<Uml kind="flow" title="Sửa một dòng code" caption="Thư viện chiếm gần hết dung lượng nhưng ít đổi, nên đứng trước code của bạn." code={`
+dir TB
+box base "Lớp nền: JRE"
+| dùng lại
+box deps "Thư viện, khoảng 62 MB"
+| dùng lại
+box app "Code của bạn, khoảng 120 KB"
+| làm lại
+base -> deps
+deps -> app
+`} />
+
+Chép cả file jar vào một lớp thì sửa một dòng cũng phải gửi lại hàng chục MB mỗi lần đưa image lên **registry** (kho chứa image).
+
+## Giải thích code
+
+`Dockerfile` ở gốc project, hai giai đoạn:
+
+<include cwd lang="dockerfile">projects/junior-exercises/Dockerfile</include>
+
+- Giai đoạn `build` có Maven và JDK (bộ công cụ có trình biên dịch). Image cuối chỉ có JRE và kết quả, không chứa source hay Maven.
+- `COPY pom.xml` đứng trước `COPY src`. Chưa đổi `pom.xml` thì `dependency:go-offline` (tải sẵn thư viện) được dùng lại.
+- `-Djarmode=tools ... extract --layers` là lệnh có sẵn trong jar của Spring Boot, tách jar theo mức độ hay đổi.
+- Trong image này hai lớp `spring-boot-loader` và `snapshot-dependencies` trống.
+- `-DskipTests` vì test chạy ở CI trước đó. Testcontainers cũng không chạy được bên trong bước build image.
+- `USER` chuyển sang tài khoản thường. Mặc định container chạy bằng `root`, và kẻ xấu chiếm được ứng dụng thì có luôn quyền đó.
+- `EXPOSE` ghi chú ứng dụng nghe cổng 8080.
+- `ENTRYPOINT` dạng array (danh sách trong `[...]`) để Java nhận trực tiếp tín hiệu dừng. Nhờ vậy ứng dụng làm nốt request đang dở rồi mới tắt.
+
+Chạy image với PostgreSQL của project (cổng 5435). `-p` mở cổng 8080 của container ra máy bạn, `-e` đưa biến môi trường vào:
+
+```bash
+docker compose up -d --wait
+docker build -t cafe-junior .
+docker run --rm -p 8080:8080 -e DB_URL=jdbc:postgresql://host.docker.internal:5435/cafe cafe-junior
+```
+
+Trong container, `localhost` là chính container đó, nên Docker Desktop cho tên `host.docker.internal` để gọi về máy bạn. User và password mặc định đều là `cafe`. Nhấn Ctrl+C để dừng.
+
+Đọc kỹ hơn: [Spring Boot: Dockerfiles](https://docs.spring.io/spring-boot/reference/packaging/container-images/dockerfiles.html), [Docker: USER](https://docs.docker.com/reference/dockerfile/#user) và [ENTRYPOINT](https://docs.docker.com/reference/dockerfile/#entrypoint)
+
 ## Thực hành
+
+<Exercise title="Khởi động: nhìn cache làm việc">
+Build image `menu`. Thêm dòng `Bạc xỉu 32.000` vào `docker-demo/menu.txt`, rồi build lại bằng `docker build --progress=plain -t menu docker-demo` và chạy. Bước nào ghi `CACHED`? Build lần nữa mà không sửa gì thì sao?
+
+<Solution>
+Lần sau khi sửa: `WORKDIR` là `CACHED`, `COPY menu.txt` chạy lại, và container in ba dòng. Build lần nữa thì cả `COPY` cũng `CACHED`.
+</Solution>
+</Exercise>
 
 <Exercise title="Pipeline cho project bài tập">
 Viết một workflow GitHub Actions:
@@ -63,16 +170,21 @@ Viết một workflow GitHub Actions:
 - Lần sau chạy nhanh hơn nhờ giữ lại thư viện Maven.
 - Chỉ có quyền đọc code.
 
+Lời giải có sẵn là `.github/workflows/ci.yml` trong project. Xóa file đó rồi tự viết lại. Kiểm tra trên máy bằng `mvn -B verify` và `docker build -t cafe-junior .`. Sau đó đưa project thành một repo GitHub riêng: chạy `git init -b main` (branch phải tên là `main`, đúng với workflow), commit, tạo một repo trống trên GitHub, làm theo lệnh push mà GitHub hiện ra, rồi xem tab Actions có dấu xanh.
+
 <Hint title="Gợi ý 1: database">Máy `ubuntu-latest` có sẵn Docker. Integration test của bạn cần gì thêm không?</Hint>
-<Hint title="Gợi ý 2: cache">`actions/setup-java` có tham số `cache`.</Hint>
+<Hint title="Gợi ý 2: Java và cache">Action `actions/setup-java@v6` cài Java. Dưới `with:` ghi `distribution: temurin` (bản JDK Temurin), `java-version: 21` và `cache: maven` (giữ lại thư viện Maven).</Hint>
+<Hint title="Gợi ý 3: quyền">Khóa `permissions` đặt ở ngoài cùng của file, ngang hàng với `jobs`. Bên dưới nó, `contents: read` nghĩa là chỉ được đọc code.</Hint>
 <Solution>
 <include cwd lang="yaml">projects/junior-exercises/.github/workflows/ci.yml</include>
 
 - Không phải khai báo PostgreSQL trong workflow. Testcontainers tự lo, giống hệt trên máy bạn.
-- `mvn verify` chứ không phải `mvn test`. Dùng `test` thì mọi class `*IT` bị bỏ qua mà pipeline vẫn xanh.
+- `mvn verify` chứ không phải `mvn test`. Dùng `test` thì mọi class `*IT` bị bỏ qua mà pipeline vẫn xanh. `-B` là chế độ không hỏi, hợp cho máy tự động.
 - `permissions: contents: read` giới hạn token của pipeline. Một thư viện bị cài mã độc cũng không sửa được repo.
 - `timeout-minutes` chặn test bị treo chạy hàng giờ.
 
-GitHub chỉ đọc `.github/workflows` ở gốc repo, nên hãy đặt project này thành một repo riêng khi thử. Sau đó bật branch protection để không ai merge được khi pipeline đỏ.
+Sau đó bật **branch protection** (quy tắc GitHub đặt cho một branch) để không ai merge được khi pipeline đỏ. Cách bật: [GitHub: About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging).
+
+Đọc kỹ hơn: [GitHub: Workflow syntax, permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions) và [Caching dependencies](https://docs.github.com/en/actions/tutorials/build-and-test-code/java-with-maven#caching-dependencies)
 </Solution>
 </Exercise>

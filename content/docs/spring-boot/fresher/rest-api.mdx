@@ -1,13 +1,113 @@
 ---
 title: "Bài 4: REST API"
 seoTitle: Viết REST API với Spring Boot
-description: "Viết REST API với Spring Boot: đường đi của một request trong Spring MVC, và cách chọn đường dẫn, method, mã trạng thái."
+description: "Viết REST API với Spring Boot: đường đi của một request trong Spring MVC, và cách chọn đường dẫn, method, status code."
 icon: Globe
 ---
 
+Học xong bài này, bạn viết được API để chương trình khác đọc và ghi dữ liệu, và biết một request đi qua những đâu.
+
 ## Lý thuyết
 
-REST API xoay quanh **tài nguyên**. URL gọi tên tài nguyên bằng danh từ, HTTP method nói việc cần làm.
+### Controller
+
+Ứng dụng khác, gọi là **client**, nói chuyện với ứng dụng của bạn bằng **HTTP**: client gửi **request** (method, đường dẫn, header, body), server trả **response** (status code, header, body). **Status code** là con số cho biết kết quả. Method `GET` nghĩa là "cho tôi đọc". **Controller** là class nhận request:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/HelloController.java#controller</include>
+
+- `@RestController`: Spring tạo bean này, và giá trị method trả về chính là body của response.
+- `@GetMapping("/api/hello")`: method này xử lý `GET /api/hello`.
+
+Mở terminal trong bộ bài tập, chạy `docker compose up -d --wait` (bật database ứng dụng cần) rồi `mvn spring-boot:run`. Ở terminal khác:
+
+```bash
+curl -i http://localhost:8080/api/hello
+```
+
+```text title="Kết quả (bỏ bớt header)"
+HTTP/1.1 200
+Content-Type: text/plain;charset=UTF-8
+
+Xin chào
+```
+
+`curl` là client dòng lệnh, `-i` in cả status code và header. `200` nghĩa là thành công. Trên Windows, hãy chạy các lệnh `curl` của bài trong Git Bash (cài cùng Git) hoặc dùng HTTP client trong editor. Trong Windows PowerShell, `curl` là tên khác của `Invoke-WebRequest`, không phải chương trình `curl`.
+
+Đọc kỹ hơn: [Spring Framework: Annotated Controllers](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller.html) và [@ResponseBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responsebody.html)
+
+### Lấy giá trị từ URL
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/CupController.java#controller</include>
+
+- `{size}` là một chỗ trống trong đường dẫn, `@PathVariable` lấy giá trị ở đó. Dùng để chỉ đúng một thứ.
+- `@RequestParam` lấy từ **query string**, phần sau dấu `?`. Dùng để lọc hay tùy chọn. `defaultValue` dùng khi client không gửi.
+
+| Request | Response |
+|---|---|
+| `GET /api/cups/M?sugar=2` | `Ly M, 2 viên đường` |
+| `GET /api/cups/M` | `Ly M, 0 viên đường` |
+| `GET /api/cups/M?sugar=abc` | Status code `400`: `abc` không đổi được sang `int` |
+
+Đọc kỹ hơn: [Spring Framework: URI patterns](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-uri-templates) và [@RequestParam](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestparam.html)
+
+### JSON và tạo mới
+
+Dữ liệu có cấu trúc được gửi bằng **JSON**, như `{"text": "Mua sữa"}`. Thư viện Jackson tự đổi JSON thành record Java và ngược lại. Ở đây có hai record: `NoteRequest(String text)` cho dữ liệu gửi lên, `Note(long id, String text)` cho dữ liệu trả về. Method `POST` nghĩa là "tạo mới":
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#create</include>
+
+- Class này có thêm `@RequestMapping("/api/notes")`: đường dẫn chung cho mọi method bên trong.
+- `@RequestBody`: đọc body JSON thành `NoteRequest`.
+- `ResponseEntity` cho bạn chọn status code và header. `created` trả `201` kèm header `Location` chứa địa chỉ của thứ vừa tạo.
+- `URI.create` đổi chuỗi thành địa chỉ.
+- `notes` và `nextId` là hai field của class. `notes` giữ ghi chú trong bộ nhớ, còn `nextId` đếm `id` từ 1: `getAndIncrement()` trả số hiện tại rồi tăng lên 1.
+
+```java
+private final Map<Long, Note> notes = new ConcurrentHashMap<>();
+private final AtomicLong nextId = new AtomicLong(1);
+```
+
+```bash
+curl -i -X POST http://localhost:8080/api/notes -H "Content-Type: application/json" -d '{"text":"Mua sua"}'
+```
+
+```text title="Kết quả (bỏ bớt header)"
+HTTP/1.1 201
+Location: /api/notes/1
+Content-Type: application/json
+
+{"id":1,"text":"Mua sua"}
+```
+
+`-X` chọn method, `-H` thêm header, `-d` là body.
+
+Đọc kỹ hơn: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) và [ResponseEntity](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html)
+
+### Đọc, xóa và status code
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#read</include>
+
+- `@DeleteMapping` xử lý method `DELETE`.
+- `ResponseEntity.of(optional)` trả `200` khi có giá trị, `404` khi rỗng. `Optional.ofNullable` biến `null` thành `Optional` rỗng.
+- `noContent` là `204`: xong, không có body. `notFound` là `404`. `ResponseEntity<Void>` là response không có body.
+
+Sau khi tạo ghi chú 1: `GET /api/notes/1` trả `200`, `DELETE` trả `204`, `GET` lần nữa trả `404`.
+
+| Status code | Khi nào |
+|---|---|
+| 200 | Thành công, có nội dung |
+| 201 | Đã tạo, kèm header `Location` |
+| 204 | Thành công, không có nội dung |
+| 400 | Client gửi dữ liệu sai |
+| 404 | Không có thứ này |
+| 409 | Dữ liệu đúng nhưng xung đột với trạng thái hiện tại |
+| 500 | Lỗi của server |
+
+Đọc kỹ hơn: [RFC 9110: Status Codes](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
+
+### Thiết kế REST API
+
+**REST API** xoay quanh **resource** (tài nguyên, thứ mà API quản lý). URL gọi tên nó bằng danh từ, HTTP method nói việc cần làm: `/api/notes`, không phải `/api/createNote`.
 
 | Method | Dùng để | Gọi lại nhiều lần có đổi thêm gì không |
 |---|---|---|
@@ -18,48 +118,41 @@ REST API xoay quanh **tài nguyên**. URL gọi tên tài nguyên bằng danh t�
 
 Tính chất "gọi lại không đổi thêm" gọi là **idempotent**. Nó quan trọng khi mạng chập chờn: client gửi lại `PUT` thì an toàn, gửi lại `POST` thì có thể tạo trùng.
 
-| Mã | Khi nào |
-|---|---|
-| 200 | Thành công, có nội dung |
-| 201 | Đã tạo, kèm header `Location` |
-| 204 | Thành công, không có nội dung |
-| 400 | Client gửi dữ liệu sai |
-| 404 | Không có tài nguyên này |
-| 409 | Dữ liệu đúng nhưng xung đột với trạng thái hiện tại |
-| 500 | Lỗi của server |
+Đọc kỹ hơn: [RFC 9110: Safe Methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-safe-methods) và [Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-idempotent-methods)
 
 ## Cơ chế hoạt động
 
-<Uml kind="sequence" title="PUT /api/tables/2/occupancy" caption="DispatcherServlet nhận mọi request, tìm method phù hợp, rồi nhờ converter đổi JSON sang Java và ngược lại." code={`
+<Uml kind="sequence" title="POST /api/notes" caption="DispatcherServlet nhận mọi request, tìm method phù hợp, rồi nhờ converter đổi JSON sang Java và ngược lại." code={`
 actor client "Client"
 boundary ds "DispatcherServlet"
 control map "HandlerMapping"
 control conv "Jackson converter"
-control ctl "TableController"
-client -> ds : PUT kèm JSON
+control ctl "NoteController"
+client -> ds : POST kèm JSON
 ds -> map : ai xử lý đường dẫn này?
-map --> ds : setOccupancy
+map --> ds : add
 ds -> conv : đọc body
-conv --> ds : OccupancyRequest
-ds -> ctl : setOccupancy(2, request)
+conv --> ds : NoteRequest
+ds -> ctl : add(request)
 ctl --> ds : ResponseEntity
-ds -> conv : ghi CafeTable
+ds -> conv : ghi Note
 conv --> ds : JSON
-ds --> client : 200 OK
+ds --> client : 201 Created
 `} />
 
-Tomcat giao mỗi request cho một thread. Controller là singleton nên nhiều thread cùng chạy trong một object. Đó là lý do dữ liệu dùng chung trong ví dụ phải nằm trong một map an toàn với nhiều thread.
+Đọc kỹ hơn: [Spring Framework: DispatcherServlet](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html)
+
+Tomcat giao mỗi request cho một thread. Controller là singleton (một object duy nhất, xem [bài 2](/docs/spring-boot/fresher/dependency-injection)), nên nhiều thread cùng chạy trong nó. Vì vậy dữ liệu dùng chung phải an toàn với nhiều thread: `ConcurrentHashMap` là map như thế, `AtomicLong` là bộ đếm không cấp trùng số.
+
+Đọc kỹ hơn: [Apache Tomcat: The HTTP Connector](https://tomcat.apache.org/tomcat-11.0-doc/config/http.html)
 
 ## Giải thích code
 
+API xem và đánh dấu bàn của quán. `FloorPlan` là bean giữ ba bàn trong bộ nhớ, `CafeTable` là record `(id, seats, occupied)`:
+
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/table/TableController.java#controller</include>
 
-- `@RestController` nghĩa là giá trị trả về chính là nội dung response, không phải tên trang HTML.
-- `@PathVariable` lấy từ đường dẫn và dùng để chỉ đúng một tài nguyên. `@RequestParam` lấy từ query string và dùng để lọc.
-- `ResponseEntity.of(optional)` trả 200 khi có giá trị và 404 khi rỗng.
-- Controller không chứa quy tắc nghiệp vụ. Nó dịch HTTP sang lời gọi method, và dịch kết quả sang HTTP.
-
-Chạy ứng dụng rồi thử:
+Mới so với ví dụ nhỏ: `@PutMapping` xử lý `PUT`, và controller nhận `FloorPlan` qua constructor. Controller không chứa quy tắc nghiệp vụ: nó dịch HTTP sang lời gọi method, và dịch kết quả sang HTTP.
 
 ```bash
 curl "http://localhost:8080/api/tables?guests=4"
@@ -67,9 +160,20 @@ curl -i -X PUT http://localhost:8080/api/tables/2/occupancy -H "Content-Type: ap
 curl -i http://localhost:8080/api/tables/9
 ```
 
-Lệnh đầu trả về bàn số 2. Lệnh cuối trả về 404. Trên PowerShell, dùng `curl.exe` hoặc một HTTP client trong editor.
+Lệnh đầu trả về bàn số 2, lệnh giữa trả về bàn đó với `"occupied":true`, lệnh cuối trả `404`.
 
 ## Thực hành
+
+<Exercise title="Khởi động: chào theo tên">
+Trong `HelloController` của [bộ bài tập](/downloads/fresher-exercises.zip), thêm method để `GET /api/hello/Lan` trả về `Xin chào Lan`. Tắt ứng dụng đang chạy bằng `Ctrl+C`, chạy lại (`docker compose up -d --wait`, `mvn spring-boot:run`) rồi mở địa chỉ đó trong trình duyệt. IDE sẽ gợi ý dòng `import` cho annotation mới.
+
+<Solution>
+```java
+@GetMapping("/api/hello/{name}")
+String helloTo(@PathVariable String name) { return "Xin chào " + name; }
+```
+</Solution>
+</Exercise>
 
 <Exercise title="API thực đơn">
 Viết API cho đồ uống, giữ dữ liệu trong bộ nhớ.
@@ -77,14 +181,17 @@ Viết API cho đồ uống, giữ dữ liệu trong bộ nhớ.
 | Yêu cầu | Kết quả |
 |---|---|
 | `POST /api/drinks` với `name`, `price` | 201, header `Location`, trả về món có `id` |
-| `GET /api/drinks?maxPrice=50000` | 200, các món có giá không quá mức này, theo thứ tự `id` |
+| `GET /api/drinks?maxPrice=50000` | 200, các món có giá không quá mức này, theo thứ tự `id`. Không gửi `maxPrice` thì mức là 1.000.000 |
 | `GET /api/drinks/{id}` | 200 hoặc 404 |
 | `DELETE /api/drinks/{id}` | 204, hoặc 404 khi không có |
 
 Client không được tự chọn `id`.
 
+Package `com.example.cafe.menu` là lời giải: xóa bốn file trong đó rồi tự viết `Drink`, `DrinkRequest`, `DrinkCatalog` (bean giữ dữ liệu, có `@Component`) và `DrinkController`. Test dùng `DrinkCatalog` và `DrinkController`, nên hãy giữ đúng hai tên này. Kiểm tra bằng `mvn test -Dtest=DrinkControllerTest`. Test không thử `maxPrice`, hãy tự thử bằng `curl`.
+
 <Hint title="Gợi ý 1: id">Dùng hai record: một cho dữ liệu gửi lên không có `id`, một cho dữ liệu trả về.</Hint>
-<Hint title="Gợi ý 2: nhiều request cùng lúc">`HashMap` và `long id++` không an toàn khi nhiều thread cùng ghi. Tìm trong `java.util.concurrent`.</Hint>
+<Hint title="Gợi ý 2: nhiều request cùng lúc">`HashMap` và `long id++` không an toàn khi nhiều thread cùng ghi.</Hint>
+<Hint title="Gợi ý 3: thứ tự">Trên stream, `.sorted(Comparator.comparingLong(Drink::id))` xếp các phần tử theo `id`.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/menu/DrinkController.java</include>
 
@@ -93,8 +200,9 @@ Client không được tự chọn `id`.
 - `DrinkRequest` không có `id`, nên client có gửi cũng không có tác dụng.
 - `AtomicLong` bảo đảm hai request song song không nhận cùng một `id`.
 - `Map.remove` trả về giá trị cũ, đủ để biết món có tồn tại không mà không phải tra trước rồi mới xóa.
+- `điều_kiện ? a : b` trả `a` khi đúng, `b` khi sai.
 
-Test đi hết vòng đời của một món:
+Test đi hết vòng đời của một món. Nó gọi controller mà không mở cổng mạng, [bài 9](/docs/spring-boot/fresher/testing) giải thích cách viết:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/menu/DrinkControllerTest.java</include>
 </Solution>

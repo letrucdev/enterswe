@@ -36,6 +36,15 @@ class BirthdayCouponsIT extends IntegrationTest {
     }
 
     @Test
+    void remembersWhenItLastRan() {
+        clock.advance(Duration.ofDays(1));
+
+        coupons.giveToday();
+
+        assertThat(coupons.lastRun()).isEqualTo(clock.instant());
+    }
+
+    @Test
     void theHealthCheckNoticesAJobThatStopped() {
         coupons.giveToday();
         clock.advance(Duration.ofHours(25));

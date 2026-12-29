@@ -1,6 +1,6 @@
 import request from 'supertest';
 import { afterEach, describe, expect, test } from 'vitest';
-import { InMemoryOrderNumbers, OrderNumbers } from '../../src/ordering/order-numbers.ts';
+import { DatabaseOrderNumbers, InMemoryOrderNumbers, OrderNumbers } from '../../src/ordering/order-numbers.ts';
 import { OrderController } from '../../src/ordering/order.controller.ts';
 import { OrderingModule } from '../../src/ordering/ordering.module.ts';
 import { ClockModule } from '../../src/common/clock.ts';
@@ -38,6 +38,7 @@ describe.each([
 
 test('parallel orders get different numbers', async () => {
   cafe = await startCafe({ imports: [OrderingModule] });
+  expect(cafe.app.get(OrderNumbers)).toBeInstanceOf(DatabaseOrderNumbers);
   const numbers = await Promise.all(Array.from({ length: 10 }, place));
   expect(numbers.sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });

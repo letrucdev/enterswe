@@ -1,4 +1,5 @@
-import { Exercise, Hint, LinkCell, LinkGrid, Solution } from '@/components/lesson';
+import { CodeWithSource } from '@/components/code-source';
+import { Advanced, Exercise, Hint, LinkCell, LinkGrid, Solution } from '@/components/lesson';
 import { Level, Levels } from '@/components/levels';
 import { Roadmap } from '@/components/roadmap';
 import { Skill, Skills } from '@/components/skills';
@@ -12,7 +13,8 @@ import type { MDXComponents } from 'mdx/types';
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
-    Exercise, Hint, Solution, LinkGrid, LinkCell, Level, Levels, Roadmap, Skill, Skills, Uml,
+    pre: CodeWithSource,
+    Advanced, Exercise, Hint, Solution, LinkGrid, LinkCell, Level, Levels, Roadmap, Skill, Skills, Uml,
     File, Files, Folder, Step, Steps, Tab, Tabs,
     ...components,
   } satisfies MDXComponents;

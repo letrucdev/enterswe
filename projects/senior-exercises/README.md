@@ -4,18 +4,18 @@ Code của level Senior. Package `examples` là code được giải thích tron
 
 | Bài học | Code trong bài | Lời giải |
 |---|---|---|
-| Kiến trúc và đánh đổi | `docs/adr/0001`, `examples/report` | `docs/adr/0002` |
-| Ranh giới service | `examples/till` | `partner` |
-| Dữ liệu phân tán | `examples/catering` | `workshop` |
-| CQRS và event sourcing | `examples/giftcard` | `cardreport` |
-| Hợp đồng giữa các service | `senior-delivery-platform` | `pricefeed` |
-| Bảo mật hệ thống | `senior-delivery-platform` | `signing` |
-| Kubernetes | `senior-delivery-platform` | `k8s` |
-| Triển khai không gián đoạn | `senior-delivery-platform` | `hours`, `db/hours` |
-| SLO và vận hành | `senior-delivery-platform` | `slo`, `docs/postmortem.md` |
-| JVM và hiệu năng | `examples/profiling` | `stocktake` |
-| Mở rộng Spring | `request-log-spring-boot-starter` | `once-only-spring-boot-starter` |
-| Dẫn dắt kỹ thuật | `examples/points` | `points`, `docs/review-points.md` |
+| Architecture và trade-off | `docs/examples`, `docs/adr/0001`, `examples/onerule`, `examples/report` | `docs/adr/0002` |
+| Service boundary | `examples/threeorders`, `examples/supplier`, `examples/till` | `partner` |
+| Distributed data và saga | `examples/firstsaga`, `examples/catering` | `workshop` |
+| CQRS và event sourcing | `examples/firstevents`, `examples/giftcard` | `cardreport` |
+| Contract giữa các service | `examples/firstcontract`, `senior-delivery-platform` | `pricefeed` |
+| System security | `examples/firstsecurity`, `senior-delivery-platform` | `signing` |
+| Kubernetes | `k8s/menu`, `senior-delivery-platform` | `k8s/after.yaml` |
+| Zero-downtime deployment | `sql/zero-downtime`, `senior-delivery-platform` | `hours`, `db/hours` |
+| SLO và vận hành | `examples/budget`, `ops/menu`, `senior-delivery-platform` | `slo`, `ops/alerts.yaml`, `docs/postmortem.md` |
+| JVM và performance | `examples/memory`, `examples/profiling` | `stocktake` |
+| Mở rộng Spring bằng starter | `com.example.welcome`, `examples/table`, `request-log-spring-boot-starter` | `once-only-spring-boot-starter` |
+| Technical leadership | `docs/examples`, `examples/points` | `points`, `docs/review-points.md` |
 
 ```bash
 mvn test      # không cần database
@@ -27,6 +27,8 @@ Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `cafe_se
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe_senior_test mvn verify
 ```
+
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
 
 ## Bảng của once-only-spring-boot-starter
 

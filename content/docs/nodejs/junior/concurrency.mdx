@@ -1,61 +1,125 @@
 ---
-title: "Bài 6: Ghi song song"
+title: "Bài 6: Concurrency"
 seoTitle: "Optimistic lock và constraint với TypeORM"
 description: "Chống ghi đè khi nhiều người cùng sửa một dòng với TypeORM: optimistic lock, unique index, và cái bẫy của VersionColumn khi gọi save."
 icon: GitMerge
 ---
 
+**Concurrency** là nhiều việc xảy ra cùng lúc trên cùng một dữ liệu. Học xong bài này, bạn trả lời được: hai người cùng sửa một dòng thì ai thắng, và làm sao người thua biết.
+
 ## Lý thuyết
 
-[Bài 8 Fresher](/docs/nodejs/fresher/transaction) dùng `FOR UPDATE` để bắt người sau đợi. Đó là một trong bốn cách:
+### Lost update
 
-| Cách | Ý tưởng | Hợp khi |
-|---|---|---|
-| Khóa dòng (pessimistic) | Khóa ngay lúc đọc, người khác đợi | Phải đọc nhiều dòng rồi mới quyết định |
-| Constraint | Database từ chối dòng phạm luật | Luật diễn tả được bằng `UNIQUE`, `CHECK`, `EXCLUDE` |
-| `UPDATE` có điều kiện | `SET stock = stock - 1 WHERE stock > 0` | Phép tính viết được trong SQL |
-| Phiên bản (optimistic) | Lúc ghi mới xem dòng đã bị đổi chưa | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
+Quán còn 10 ly trà đào. Hai người bán cùng đọc số 10, mỗi người trừ 1 rồi ghi 9:
 
-Khi constraint làm được thì chọn constraint. Nó đúng cả với đoạn code được viết sau này.
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#lost</include>
 
-**Lost update** là khi hai người cùng đọc một dòng, cùng sửa, rồi người ghi sau đè mất phần của người ghi trước mà không ai hay biết.
+`stocks` là repository của bảng `stock (id, cups, version)`. Bán hai ly mà còn:
+
+```text title="Kết quả"
+9
+```
+
+Đó là **lost update**: người ghi sau đè mất phần của người ghi trước mà không ai hay.
+
+Đọc kỹ hơn: [RFC 9110: If-Match](https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1), phần nói về "lost update"
+
+### UPDATE có điều kiện
+
+Để database tự trừ, và chỉ trừ khi còn hàng:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#conditional</include>
+
+`decrement` gửi `UPDATE ... SET cups = cups - 1 WHERE id = ... AND cups > 0`. Câu thật còn tăng cột `version`, phần sau nói tới. `MoreThan(0)` là điều kiện "lớn hơn 0". `affected` là số dòng đã đổi. Hai lần bán cùng lúc khi còn 1 ly trả `true` và `false`, còn 0 ly. Người thứ hai phải đợi người đầu xong, rồi database xét lại `WHERE` trên dòng mới.
+
+Đọc kỹ hơn: [TypeORM: Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) về `decrement`, và [PostgreSQL 17: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) về việc xét lại `WHERE`
+
+### Optimistic lock bằng số phiên bản
+
+Khi người dùng xem màn hình lâu rồi mới bấm lưu, không thể giữ lock. Thay vào đó mỗi dòng mang một **số phiên bản**, tăng sau mỗi lần sửa. Với cột `@VersionColumn`, `update` tự cộng số này. Câu ghi đòi đúng số đã đọc:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#version</include>
+
+Đọc phiên bản 1, rồi ghi `cups = 3` và `cups = 7`, cả hai đều đòi phiên bản 1:
+
+```text title="Kết quả"
+true false Stock { id: 1, cups: 3, version: 2 }
+```
+
+Người thứ hai đổi 0 dòng, nên biết là đã có người sửa. Cách này gọi là **optimistic lock**: cứ làm, lúc ghi mới kiểm tra.
+
+Đọc kỹ hơn: [TypeORM: Special columns](https://typeorm.io/docs/entity/entities/#special-columns) về `@VersionColumn`
+
+### Cái bẫy của save()
+
+Đọc tên `@VersionColumn` thì tưởng TypeORM tự so phiên bản. Không. Đọc một dòng hai lần, sửa cả hai bản, rồi `save()` hai lần:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#save</include>
+
+```text title="Kết quả"
+Stock { id: 1, cups: 7, version: 1 }
+```
+
+Cả hai lần đều thành công. Người sau đè `cups`, còn ghi luôn số phiên bản cũ của họ, nên phiên bản lùi từ 2 về 1. Muốn so phiên bản thì tự đặt điều kiện như `setCups`.
+
+Đọc kỹ hơn: [TypeORM: Special columns](https://typeorm.io/docs/entity/entities/#special-columns): `@VersionColumn` chỉ được mô tả là số được đặt mỗi lần `save`. Việc ghi đè là điều ví dụ trên cho thấy.
+
+### Constraint
+
+Luật "mỗi bàn chỉ có một order đang mở" không cần code kiểm tra. Một **unique index có điều kiện** diễn tả được:
+
+<include cwd lang="sql">projects/node-junior-exercises/src/race/one-open-order.sql#index</include>
+
+`WHERE` làm index chỉ tính các order `OPEN`. Mở order thứ hai cho bàn 4 thì database từ chối:
+
+```text title="Kết quả"
+duplicate key value violates unique constraint "uq_open_order"
+```
+
+Trả xong (`status = 'PAID'`) thì mở order mới được. Index đúng cả với đoạn code được viết sau này.
+
+Đọc kỹ hơn: [PostgreSQL 17: Partial unique index](https://www.postgresql.org/docs/17/indexes-partial.html#INDEXES-PARTIAL-EX3)
+
+### Chọn cách nào
+
+| Cách | Hợp khi |
+|---|---|
+| Row lock, `FOR UPDATE` ([Fresher bài 8](/docs/nodejs/fresher/transaction)) | Phải đọc nhiều dòng rồi mới quyết định |
+| Constraint | Luật viết được bằng `UNIQUE`, `CHECK`, `EXCLUDE` |
+| `UPDATE` có điều kiện | Phép tính viết được trong SQL |
+| Phiên bản | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
+
+Constraint là luật do database tự giữ. `EXCLUDE` cấm hai dòng đụng nhau, ví dụ hai khung giờ chồng lên nhau. Constraint làm được thì chọn constraint. **Row lock** là lock trên từng dòng, còn gọi là **pessimistic lock**: khóa ngay lúc đọc, người khác đợi.
+
+Đọc kỹ hơn: [PostgreSQL 17: Row-Level Locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
 
 ## Cơ chế hoạt động
 
-Mỗi dòng mang một số phiên bản. Câu `UPDATE` ghi kèm số đã đọc:
-
-<Uml kind="sequence" title="Optimistic lock" caption="Người ghi sau không tìm thấy phiên bản mình đã đọc, nên biết là có người đã sửa." code={`
-control a "Bệnh nhân hủy"
-control b "Lễ tân chuyển"
-db pg "appointment"
-a -> pg : SELECT, version = 3
-pg --> a : BOOKED
-b -> pg : SELECT, version = 3
-pg --> b : BOOKED
-a -> pg : UPDATE ... WHERE version = 3
-pg --> a : 1 dòng, version = 4
-b -> pg : UPDATE ... WHERE version = 3
+<Uml kind="sequence" title="Optimistic lock với setCups" caption="Người ghi sau không tìm thấy phiên bản mình đã đọc, nên biết là có người đã sửa." code={`
+control a "Người bán A"
+control b "Người bán B"
+db pg "stock"
+a -> pg : SELECT, version = 1
+b -> pg : SELECT, version = 1
+a -> pg : UPDATE ... WHERE version = 1
+pg --> a : 1 dòng, version = 2
+b -> pg : UPDATE ... WHERE version = 1
 pg --> b : 0 dòng
-b ->> b : 409 DATA_CONFLICT
+b ->> b : báo xung đột
 `} />
 
-Không ai giữ khóa trong lúc người dùng đang xem màn hình. Đổi lại, bên thua phải làm lại.
+Không ai giữ lock trong lúc người dùng đang xem màn hình. Đổi lại, bên thua phải làm lại.
 
 ## Giải thích code
 
-### Cái bẫy của `@VersionColumn`
-
-Đọc tên thì tưởng TypeORM tự so phiên bản. Chúng tôi đã thử: đọc một dòng hai lần, sửa cả hai bản, rồi gọi `save()` hai lần. Cả hai đều thành công, và bản sau đè bản trước. `@VersionColumn` chỉ **tăng** số, không so số cũ.
-
-Vì vậy dự án tự ghi điều kiện:
+Dự án phòng khám: bệnh nhân hủy lịch trong lúc lễ tân chuyển lịch. Dự án đòi phiên bản cũ khi ghi:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#version</include>
 
-`affected` là số dòng đã đổi. Bằng 0 nghĩa là phiên bản không còn khớp.
+`affected !== 1` là phiên bản không còn khớp, thành 409 `DATA_CONFLICT`.
 
-### Để constraint trả lời
-
-Đặt lịch có luật "mỗi khung giờ tối đa một lịch còn hiệu lực". Một unique index có điều kiện diễn tả được trọn vẹn:
+Đặt lịch có luật "mỗi khung giờ tối đa một lịch còn hiệu lực", cùng kiểu index:
 
 ```sql
 CREATE UNIQUE INDEX uq_appointment_active_slot
@@ -64,36 +128,52 @@ CREATE UNIQUE INDEX uq_appointment_active_slot
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#book</include>
 
-Bước kiểm tra trong service chỉ để trả lời rõ ràng trong trường hợp thường gặp. Người thua trong cuộc đua bị index chặn, và tên constraint được đổi thành mã lỗi:
+`existsBy` hỏi có dòng nào khớp không, `Not('CANCELLED')` là "khác CANCELLED". Bước kiểm tra trong service chỉ để trả lời rõ trong trường hợp thường gặp. Hai yêu cầu song song cùng qua được nó, và người thua bị index chặn. `ProblemFilter` đổi tên constraint thành mã lỗi:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/error/problem.filter.ts#constraints</include>
 
-Test chứng minh index làm việc, chứ không phải bước kiểm tra. Nó chèn một lịch chưa commit, gửi request, rồi mới commit:
+<Advanced title="Test chứng minh chính index chặn, không phải bước kiểm tra trong service">
+Test chèn một lịch chưa commit, gửi request, rồi mới commit, nên bước kiểm tra trong service không thấy lịch đó:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#index</include>
 
 `requestDuring` được giải thích ở [bài 10](/docs/nodejs/junior/testing).
+</Advanced>
 
 ## Thực hành
+
+<Exercise title="Khởi động: bán đến ly cuối">
+Trong [bộ bài tập](/downloads/node-junior-exercises.zip) (chạy `npm ci`, cần Docker), mở `src/race/sell.ts` và bỏ `cups: MoreThan(0)` khỏi `sellOne` (giữ `id`). Đoán: còn 1 ly, hai người bán cùng lúc thì test thấy gì? Rồi chạy và sửa lại như cũ:
+
+```bash
+npx vitest run test/integration/race.test.ts
+```
+
+<Solution>
+Test `subtracting in the database counts both, and stops at zero` đỏ: cả hai đều nhận `true`, số ly thành -1. Phép trừ vẫn không mất lượt nào, nhưng không còn gì chặn bán quá.
+</Solution>
+</Exercise>
 
 <Exercise title="Sửa giá trong menu">
 Hai quản lý cùng mở màn hình sửa giá. Người thứ nhất lưu 49.000. Năm phút sau người thứ hai lưu 39.000 mà không biết giá đã đổi.
 
-Viết `changePrice(id, price, seenVersion)` để người thứ hai bị từ chối, và thông báo cho họ giá mới. Món không tồn tại thì trả 404.
+Trong [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá `src/menu/menu.service.ts`** (giữ entity) và viết lại `MenuService` có `changePrice(id, price, seenVersion)`, trả món sau khi sửa:
 
-<Hint title="Gợi ý 1: phiên bản nào?">Đọc lại phiên bản từ database lúc lưu thì luôn khớp, và kiểm tra thành vô nghĩa. Phiên bản cần so là phiên bản **trên màn hình** của họ, nên client phải gửi kèm.</Hint>
+- Người thứ hai bị từ chối bằng `ConflictException`, nội dung `Giá đã được người khác đổi thành 49000`.
+- Món không tồn tại thì `NotFoundException`.
+
+```bash
+npm run test:integration -- menu
+```
+
+<Hint title="Gợi ý 1: phiên bản nào?">Đọc lại phiên bản từ database lúc lưu thì luôn khớp, kiểm tra thành vô nghĩa. Số cần so là số **trên màn hình** của họ, nên client phải gửi kèm (`seenVersion`).</Hint>
 <Hint title="Gợi ý 2: 404 hay 409?">`affected` bằng 0 cho cả hai trường hợp. Đọc lại dòng đó để phân biệt.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/menu/menu.service.ts</include>
 
 - Ở đây **không** tự thử lại. Máy không biết 39.000 có còn đúng ý người dùng không, nên phải hỏi lại họ.
-- Ngược lại, "trừ 1 ly trong kho" thì thử lại được, vì phép tính vẫn đúng trên số mới. Nhưng khi đó một câu `UPDATE` có điều kiện còn gọn hơn.
+- Ngược lại, "trừ 1 ly trong kho" thì thử lại được, vì phép tính vẫn đúng trên số mới. Khi đó `UPDATE` có điều kiện còn gọn hơn.
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/menu.test.ts</include>
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [TypeORM: Special columns](https://typeorm.io/docs/entity/entities#special-columns)
-- [PostgreSQL 17: Partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html)

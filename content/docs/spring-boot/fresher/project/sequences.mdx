@@ -6,7 +6,7 @@ icon: ArrowRightLeft
 
 ## UC-04 Mượn sách
 
-<Uml kind="sequence" title="UC-04 Mượn sách" caption="Service khóa bạn đọc và đầu sách trước khi kiểm tra, rồi mới tạo phiếu." code={`
+<Uml kind="sequence" title="UC-04 Mượn sách" caption="Service lock bạn đọc và đầu sách trước khi kiểm tra, rồi mới tạo phiếu." code={`
 actor lib "Thủ thư"
 boundary web "LoanController"
 control svc "LoanService"
@@ -33,31 +33,31 @@ Diagram rút gọn: các câu đếm phiếu nằm trong bước kiểm tra, và
 
 ## Hai người cùng mượn cuốn cuối
 
-Không có khóa, cả hai transaction cùng đếm thấy còn một bản, rồi cùng thêm phiếu. `FOR UPDATE` buộc transaction thứ hai phải đợi.
+Không có lock, cả hai transaction cùng đếm thấy còn một bản, rồi cùng thêm phiếu. `FOR UPDATE` buộc transaction thứ hai phải đợi.
 
 <Uml kind="sequence" title="AC-06 Hai request song song" caption="B đợi cho tới khi A commit, nên lúc B đếm thì phiếu của A đã có mặt." code={`
 control a "Transaction A"
 control b "Transaction B"
 db pg "Dòng book"
 a -> pg : SELECT ... FOR UPDATE
-pg --> a : được khóa
+pg --> a : được lock
 b -> pg : SELECT ... FOR UPDATE
 note b,pg : B chờ
 a -> pg : đếm: còn 1 bản
 pg --> a : hợp lệ
 a -> pg : INSERT loan, COMMIT
-pg --> a : nhả khóa
-pg --> b : được khóa
+pg --> a : nhả lock
+pg --> b : được lock
 b -> pg : đếm: còn 0 bản
 pg --> b : hết
 b ->> b : BOOK_UNAVAILABLE, ROLLBACK
 `} />
 
-Mọi luồng đều khóa bạn đọc trước, sách sau. Nếu có luồng làm ngược lại, hai transaction có thể mỗi bên giữ một khóa và chờ nhau mãi, gọi là deadlock.
+Mọi flow đều lock bạn đọc trước, sách sau. Nếu có flow làm ngược lại, hai transaction có thể mỗi bên giữ một lock và chờ nhau mãi, gọi là deadlock.
 
 ## UC-05 Trả sách
 
-<Uml kind="sequence" title="UC-05 Trả sách" caption="Khóa phiếu mượn để hai lệnh trả song song không cùng thành công." code={`
+<Uml kind="sequence" title="UC-05 Trả sách" caption="Lock phiếu mượn để hai lệnh trả song song không cùng thành công." code={`
 actor lib "Thủ thư"
 boundary web "LoanController"
 control svc "LoanService"

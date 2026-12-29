@@ -12,6 +12,8 @@ export default defineConfig({
           include: ['test/integration/**/*.test.ts'],
           globalSetup: 'test/support/start-postgres.ts',
           hookTimeout: 60_000,
+          // A busy machine needs more than the default five seconds.
+          testTimeout: 30_000,
         },
       },
     ],

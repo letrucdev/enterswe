@@ -12,7 +12,7 @@ control b "Đơn của B"
 db pg "ticket_stock"
 a -> pg : UPDATE bớt 1 nếu available >= 1
 b -> pg : UPDATE bớt 1 nếu available >= 1
-note b,pg : B chờ khóa dòng của A
+note b,pg : B chờ row lock của A
 a -> pg : COMMIT, còn 0
 pg --> a : đổi 1 dòng
 pg --> b : đổi 0 dòng
@@ -66,7 +66,7 @@ Lần thứ hai vẫn trả 204. Trả lỗi thì cổng thanh toán sẽ gửi 
 
 ## AC-07 Tiền về khi đơn đã hết hạn
 
-<Uml kind="sequence" title="AC-07 Hoàn tiền" caption="Tiền nằm ngoài database, nên không transaction nào bao được cả hai bên. Khóa idempotency lo phần còn lại." code={`
+<Uml kind="sequence" title="AC-07 Hoàn tiền" caption="Tiền nằm ngoài database, nên không transaction nào bao được cả hai bên. Idempotency key lo phần còn lại." code={`
 control o "ordering"
 participant k "Kafka"
 control p "payment"
@@ -75,7 +75,7 @@ k ->> o : PaymentSucceeded
 o ->> o : đơn EXPIRED thành REFUND_DUE
 o ->> k : OrderRefundDue
 k ->> p : OrderRefundDue
-p -> g : hoàn tiền, khóa theo mã đơn
+p -> g : hoàn tiền, key theo mã đơn
 g --> p : đã hoàn
 p ->> p : khoản thanh toán thành REFUNDED
 p ->> k : PaymentRefunded
@@ -83,4 +83,4 @@ k ->> o : PaymentRefunded
 o ->> o : đơn thành REFUNDED
 `} />
 
-Ứng dụng tắt sau khi hoàn tiền nhưng trước khi ghi `REFUNDED`? Message chưa được báo là xong nên sẽ tới lại, và lệnh hoàn được gửi lần hai **với cùng khóa**. Cổng thanh toán nhận ra khóa cũ và không hoàn thêm.
+Ứng dụng tắt sau khi hoàn tiền nhưng trước khi ghi `REFUNDED`? Message chưa được báo là xong nên sẽ tới lại, và lệnh hoàn được gửi lần hai **với cùng key**. Cổng thanh toán nhận ra key cũ và không hoàn thêm.

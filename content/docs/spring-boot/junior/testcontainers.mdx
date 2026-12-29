@@ -1,27 +1,97 @@
 ---
-title: "Bài 9: Kiểm thử với Testcontainers"
+title: "Bài 9: Testing với Testcontainers"
 seoTitle: Testcontainers là gì? Test với database thật
 description: "Testcontainers trong Spring Boot: test tự tạo database thật rồi tự dọn, nên chạy được trên mọi máy có Docker."
 icon: FlaskConical
 ---
 
+Học xong bài này, bạn cho test tự tạo một PostgreSQL thật rồi tự xóa, và viết được test chỉ nạp phần database của ứng dụng.
+
 ## Lý thuyết
 
-Integration test của level Fresher cần bạn chạy `docker compose up -d` trước. Người mới quên bước đó thì test đỏ, và dữ liệu cũ còn sót lại có thể làm test lúc đạt lúc không.
+Integration test của level Fresher cần bạn chạy `docker compose up -d --wait` trước. Người mới quên bước đó thì test đỏ, và dữ liệu cũ còn sót lại có thể làm test lúc đạt lúc không.
 
-**Testcontainers** khởi động container ngay trong lúc chạy test và xóa nó khi xong.
+Bạn cần Docker đang chạy. Các ví dụ nằm trong `src/test/java/com/example/cafe/examples/containers` của [bộ bài tập](/downloads/junior-exercises.zip).
+
+### Testcontainers
+
+**Testcontainers** là thư viện khởi động một **container** (một chương trình chạy tách biệt trong Docker) ngay trong lúc chạy test, rồi xóa nó khi xong:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/FirstContainerIT.java#first</include>
+
+```text title="Kết quả, một dòng in ra"
+jdbc:postgresql://localhost:62570/test?loggerLevel=OFF
+```
+
+- `postgres` là object đại diện cho container chạy image `postgres:17-alpine`. **Image** là gói cài sẵn của một chương trình.
+- `start()` chạy container và chờ database sẵn sàng. Ra khỏi `try` thì container bị xóa.
+- `getJdbcUrl`, `getUsername`, `getPassword` cho địa chỉ và tài khoản.
+- `DriverManager` và `Connection` là cách Java thuần mở kết nối JDBC.
+
+Cổng `62570` được chọn ngẫu nhiên, máy bạn sẽ ra số khác. Nhờ vậy nó không đụng PostgreSQL bạn đang chạy.
+
+Chạy bằng `mvn test -Dtest=FirstContainerIT`, hoặc bấm Run trong IDE. Lần đầu lâu vì phải tải image.
 
 | Cách | Ưu điểm | Nhược điểm |
 |---|---|---|
-| Database trong bộ nhớ như H2 | Nhanh | Không phải PostgreSQL: thiếu partial index, `ON CONFLICT` khác, test đạt mà chạy thật lỗi |
+| Database trong bộ nhớ như H2 | Nhanh | Không phải PostgreSQL: thiếu partial index (index chỉ chứa một phần số dòng), `ON CONFLICT` khác, test đạt mà chạy thật lỗi |
 | `docker compose` chạy sẵn | Database thật | Phải nhớ chạy, dữ liệu dùng chung |
-| Testcontainers | Database thật, sạch, tự động | Cần Docker, lần đầu phải tải image |
+| Testcontainers | Database thật, sạch, tự động | Cần Docker |
 
-**Slice test** chỉ nạp một lát của ứng dụng. Bạn đã dùng `@WebMvcTest` cho web. `@DataJpaTest` là lát dành cho repository.
+Đọc kỹ hơn: [Testcontainers: Manually starting and stopping containers](https://java.testcontainers.org/test_framework_integration/manual_lifecycle_control/#manually-startingstopping-containers) và [cổng ngẫu nhiên](https://java.testcontainers.org/features/networking/#exposing-container-ports-to-the-host)
+
+### @ServiceConnection: nối container vào Spring
+
+Ứng dụng Spring lấy địa chỉ database từ cấu hình, mà cổng thì ngẫu nhiên. Hãy khai báo container là một bean và gắn `@ServiceConnection`:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
+
+- `@TestConfiguration` là `@Configuration` dành riêng cho test.
+- `@ServiceConnection` đọc địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Bạn không ghi chúng vào file nào.
+- Ghi rõ phiên bản image, cùng phiên bản với môi trường thật. Ghi `latest` thì hôm nay đạt, mai có thể đỏ dù code không đổi.
+- `@Profile("!local-db")`: **profile** là tên một bộ cấu hình. Máy không có Docker thì bật profile `local-db`, bean này không được tạo và Spring dùng địa chỉ trong `application-local-db.yml`.
+
+Test dùng nó bằng `@Import`:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/ServiceConnectionIT.java#connection</include>
+
+```text title="Kết quả, một dòng in ra"
+Database: test
+```
+
+`@SpringBootTest` khởi động cả ứng dụng. `test` là tên database trong container, không phải `cafe` hay `cafe_test` của máy bạn. Flyway đã tạo bảng trong đó khi ứng dụng khởi động.
+
+Đọc kỹ hơn: [Spring Boot: Service Connections](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html#testing.testcontainers.service-connections) và [container là bean](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html#testing.testcontainers.spring-beans)
+
+### Slice test với @DataJpaTest
+
+Test repository không cần controller hay security. **Slice test** chỉ nạp một lát của ứng dụng. Bạn đã dùng `@WebMvcTest` cho web, còn `@DataJpaTest` là lát cho database: entity, repository, Flyway.
+
+Class `RollbackIT` mang `@DataJpaTest` và `@Import(TestcontainersConfiguration.class)`. Hai test của nó lưu cùng một nhãn qua `tags`, một `TagRepository` được Spring đưa vào:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/RollbackIT.java#rollback</include>
+
+Cả hai đều đạt. Mỗi test của `@DataJpaTest` nằm trong một transaction và bị **rollback** ở cuối, nên test sau thấy bảng trống. Bạn không cần dọn bảng.
+
+Cấu hình test của project có `spring.test.database.replace: none`, để Spring không thay database của bạn bằng database trong bộ nhớ.
+
+<Callout title="Khi rollback che mất lỗi">
+Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra lúc commit không được kiểm tra: `@TransactionalEventListener`, constraint (quy tắc database bắt buộc) kiểu `DEFERRED`, tức kiểm tra lúc commit, và hai transaction chạy song song. Với các trường hợp đó hãy dùng `@SpringBootTest` không có `@Transactional`, và tự dọn bảng.
+</Callout>
+
+Đọc kỹ hơn: [Spring Boot: Auto-configured Data JPA Tests](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html#testing.spring-boot-applications.autoconfigured-spring-data-jpa)
+
+### Dùng lại context và container
+
+Khởi động container mất vài giây. Spring giữ lại context giữa các class test có **cùng cấu hình**, và container là bean nên sống theo context. `ServiceConnectionIT` (`@SpringBootTest`) và `RollbackIT` (`@DataJpaTest`) khác cấu hình, nên chạy chung sẽ thấy hai container.
+
+Vì vậy, class test nào thêm một `@MockitoBean` hay một property khác thì Spring phải tạo thêm một context, kèm một container. Gom cấu hình vào một class cha, như `IntegrationTest` của project, thì cả bộ test dùng chung.
+
+Đọc kỹ hơn: [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
 
 ## Cơ chế hoạt động
 
-<Uml kind="sequence" title="Từ container tới DataSource" caption="Cổng được chọn ngẫu nhiên, nên không file cấu hình nào phải ghi địa chỉ database." code={`
+<Uml kind="sequence" title="ServiceConnectionIT khởi động" caption="Cổng được chọn ngẫu nhiên, nên không file cấu hình nào phải ghi địa chỉ database." code={`
 actor junit "JUnit"
 control ctx "Spring context"
 participant tc "Testcontainers"
@@ -37,38 +107,43 @@ pg --> ctx : xong
 ctx --> junit : chạy test
 `} />
 
-Spring giữ lại context giữa các class test có **cùng cấu hình**, và container sống theo context. Mỗi class test thêm một `@MockitoBean` hoặc một property khác là thêm một context, tức thêm một container. Gom cấu hình vào một class cha giúp cả bộ test dùng chung một container.
-
 ## Giải thích code
 
-<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
-
-- `@ServiceConnection` đọc địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Không cần `@DynamicPropertySource`.
-- Ghi rõ phiên bản image, cùng phiên bản với môi trường thật. Ghi `latest` thì hôm nay đạt, mai có thể đỏ dù code không đổi.
-- Profile `local-db` là lối đi cho máy không có Docker. Khi bật, bean này không được tạo và Spring dùng địa chỉ trong `application-local-db.yml`.
-
-Slice test cho repository:
+`DrinkRepositoryIT` là slice test cho câu query "đủ mọi nhãn" ở bài 6:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/tag/DrinkRepositoryIT.java#slice</include>
 
-- `@DataJpaTest` không nạp controller, service hay bảo mật.
-- Mỗi test nằm trong một transaction và bị rollback, nên không cần dọn bảng.
-- `spring.test.database.replace: none` trong cấu hình test giữ lại PostgreSQL. Mặc định Spring Boot sẽ tìm một database trong bộ nhớ để thay vào.
-
-<Callout title="Khi rollback che mất lỗi">
-Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra lúc commit không được kiểm tra: `@TransactionalEventListener`, constraint kiểu `DEFERRED`, và hai transaction chạy song song. Với các trường hợp đó hãy dùng `@SpringBootTest` không có `@Transactional`, và tự dọn bảng.
-</Callout>
+- `@BeforeEach` tạo dữ liệu trước mỗi test, và rollback xóa nó sau đó.
+- `flush()` bắt Hibernate gửi các câu `INSERT` xuống database ngay.
 
 ## Thực hành
+
+<Exercise title="Khởi động: tắt rollback">
+Chạy `mvn test -Dtest=RollbackIT`. Sau đó thêm dòng này lên trên class rồi chạy lại:
+
+```java
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+```
+
+Import `org.springframework.transaction.annotation.Transactional` và `Propagation`. Test nào đỏ, vì sao? Xóa dòng đó sau khi thử.
+
+<Solution>
+Một trong hai test đỏ, là test chạy sau. `NOT_SUPPORTED` nghĩa là chạy không có transaction, nên nhãn "nóng" của test trước được commit và còn đó. Lần lưu thứ hai vi phạm constraint `uq_tag_name` (tên nhãn không được trùng).
+</Solution>
+</Exercise>
 
 <Exercise title="Chạy ứng dụng với database dùng một lần">
 Bạn muốn mở ứng dụng để thử tay mà không cần `docker compose`. Viết class chạy ứng dụng kèm container, dùng lại đúng cấu hình của test. Code trong `src/main` không được biết gì về Testcontainers.
 
-<Hint title="Gợi ý 1">Class này nằm trong `src/test`, vì Testcontainers chỉ có ở đó.</Hint>
-<Hint title="Gợi ý 2">`SpringApplication.from(...)` nhận method `main` có sẵn và cho gắn thêm cấu hình.</Hint>
+Lời giải có sẵn là `src/test/java/com/example/cafe/TestCafeApplication.java`. Xóa file đó rồi tự viết lại cùng tên. Kiểm tra: chạy `mvn spring-boot:test-run`, mở `http://localhost:8080/actuator/health` và thấy `"status":"UP"`. Nhấn Ctrl+C để tắt.
+
+<Hint title="Gợi ý 1">Class này nằm trong `src/test`, vì Testcontainers chỉ có ở đó. Nó có method `main`.</Hint>
+<Hint title="Gợi ý 2">`SpringApplication.from(CafeApplication::main)` chạy `main` có sẵn, và `.with(...)` gắn thêm cấu hình. `.run(args)` để bắt đầu. File nằm trong package `com.example.cafe`, import `org.springframework.boot.SpringApplication`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestCafeApplication.java</include>
 
-Chạy bằng `mvn spring-boot:test-run`, hoặc bấm Run trên class này trong IDE. Tắt ứng dụng là database biến mất, nên mỗi lần mở là dữ liệu trống.
+Chạy bằng `mvn spring-boot:test-run`, hoặc bấm Run trên class này trong IDE. Tắt ứng dụng là container biến mất, nên mỗi lần mở là database trống.
+
+Đọc kỹ hơn: [Spring Boot: Using Testcontainers at Development Time](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.testcontainers.at-development-time)
 </Solution>
 </Exercise>

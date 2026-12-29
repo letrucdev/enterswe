@@ -1,19 +1,35 @@
 ---
-title: "Bài 7: Truy vấn và index"
-seoTitle: "Đọc EXPLAIN và phân trang keyset với PostgreSQL"
-description: "Đọc EXPLAIN ANALYZE để biết index có được dùng không, lọc theo ngày đúng múi giờ, và phân trang keyset thay cho OFFSET trong Node.js."
+title: "Bài 7: Query và index"
+seoTitle: "Đọc EXPLAIN và keyset pagination với PostgreSQL"
+description: "Đọc EXPLAIN ANALYZE để biết index có được dùng không, lọc theo ngày đúng múi giờ, và keyset pagination thay cho OFFSET trong Node.js."
 icon: ChartColumn
 ---
 
+Học xong bài này, bạn đọc được kế hoạch chạy của một câu SQL, biết vì sao có index mà vẫn chậm, và làm **pagination** (chia trang) cho một danh sách dài.
+
 ## Lý thuyết
 
-**Index** là một bản sao đã sắp xếp của vài cột, kèm chỗ trỏ về dòng gốc. Tìm trong danh sách đã sắp xếp thì nhanh. Đổi lại, mỗi lần ghi phải cập nhật thêm index, nên đừng tạo index "cho chắc".
+### Index và EXPLAIN
 
-Index trên `(a, b)` phục vụ được điều kiện trên `a`, hoặc trên `a` và `b`. Điều kiện chỉ có `b` thì gần như không được lợi.
+Tìm một hóa đơn trong 100.000 hóa đơn chưa sắp xếp thì phải xem từng cái. **Index** là một cấu trúc đã sắp xếp theo vài cột, kèm chỗ trỏ về dòng gốc, để tìm nhanh.
 
-## Cơ chế hoạt động
+`EXPLAIN` in **kế hoạch chạy**: các bước database định làm. `EXPLAIN ANALYZE` chạy thật câu lệnh rồi in kèm số đo.
 
-Trước khi chạy, PostgreSQL lập một **kế hoạch** dựa trên thống kê về bảng. `EXPLAIN` cho xem kế hoạch, `EXPLAIN ANALYZE` chạy thật rồi báo số đo.
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/index.sql#index</include>
+
+```text title="Kết quả, rút gọn"
+Seq Scan on receipt (actual rows=1 loops=1)
+  Filter: (id = 7)
+  Rows Removed by Filter: 99999
+
+Index Scan using ix_receipt_id on receipt (actual rows=1 loops=1)
+  Index Cond: (id = 7)
+```
+
+- `TEMP TABLE`: bảng tạm, tự mất khi đóng kết nối. `generate_series(1, 100000)` sinh các số từ 1 tới 100000.
+- `ANALYZE receipt`: cập nhật thống kê của bảng. PostgreSQL dựa vào đó để chọn kế hoạch.
+- `COSTS OFF`: giấu các con số ước lượng.
+- `loops`: số lần bước đó chạy. `actual rows`: số dòng trung bình của **mỗi** lần chạy.
 
 | Dòng trong kế hoạch | Nghĩa |
 |---|---|
@@ -23,11 +39,31 @@ Trước khi chạy, PostgreSQL lập một **kế hoạch** dựa trên thống
 | `Filter` | Điều kiện kiểm tra trên từng dòng đã đọc |
 | `Rows Removed by Filter` | Số dòng đọc lên rồi bỏ đi |
 
-`Rows Removed by Filter` lớn là dấu hiệu đáng xem nhất: database đang đọc nhiều hơn mức cần.
+`Rows Removed by Filter` lớn nghĩa là database đang đọc nhiều hơn mức cần. Nhưng mỗi lần ghi phải cập nhật thêm index, nên đừng tạo index "cho chắc".
 
-### Cùng một câu hỏi, hai cách viết
+Đọc kỹ hơn: [PostgreSQL 17: Indexes, Introduction](https://www.postgresql.org/docs/17/indexes-intro.html) và [EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
 
-Bảng `sale` có 200.000 dòng và một index trên `(sold_at, id)`. Câu hỏi là doanh thu ngày 15/12/2026.
+### Index nhiều cột
+
+Danh bạ xếp theo họ rồi mới tới tên. Biết họ thì tìm nhanh, chỉ biết tên thì phải lật hết. Index trên `(table_no, id)` cũng vậy:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/composite-index.sql#composite</include>
+
+```text title="Kết quả"
+Index Scan using ix_receipt_table_id on receipt
+  Index Cond: ((table_no = 7) AND (id = 7))
+
+Seq Scan on receipt
+  Filter: (id = 7)
+```
+
+`n % 100` là phần dư, nên có 100 bàn. Index trên `(a, b)` phục vụ tốt điều kiện trên `a`, hoặc trên `a` và `b`. Điều kiện chỉ có `b` thì gần như không được lợi.
+
+Đọc kỹ hơn: [PostgreSQL 17: Multicolumn Indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html)
+
+### Bọc cột trong hàm
+
+Bảng `sale` của quán có 200.000 dòng, cột `sold_at` là giờ bán, và một index trên `(sold_at, id)`. Bạn cần doanh thu ngày 15/12/2026. Cách viết đầu tiên đổi `sold_at` ra ngày ở Việt Nam rồi so sánh:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#wrapped</include>
 
@@ -38,6 +74,8 @@ Parallel Seq Scan on sale (actual rows=276 loops=2)
 Execution Time: 27.697 ms
 ```
 
+`AT TIME ZONE` đổi thời điểm thành giờ địa phương, `::date` lấy phần ngày. `Parallel` nghĩa là hai tiến trình chia nhau đọc bảng, nên `loops=2`, và 276 là trung bình của mỗi tiến trình: cả hai đọc được khoảng 551 dòng. Cách viết thứ hai để nguyên cột:
+
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#range</include>
 
 ```text title="Kết quả, rút gọn"
@@ -46,11 +84,13 @@ Index Scan using ix_sale_sold_at on sale (actual rows=551 loops=1)
 Execution Time: 0.090 ms
 ```
 
-Index lưu giá trị của `sold_at`, không lưu kết quả của biểu thức bọc quanh nó. Bọc cột trong hàm là index mất tác dụng. Hãy biến đổi **giá trị so sánh**, để nguyên cột.
+Index lưu giá trị của `sold_at`, không lưu kết quả của biểu thức bọc quanh nó. Bọc cột trong hàm là index thường mất tác dụng. Hãy biến đổi **giá trị so sánh**, để nguyên cột.
 
-### Trang thứ 7.501
+Đọc kỹ hơn: [PostgreSQL 17: Indexes on Expressions](https://www.postgresql.org/docs/17/indexes-expressional.html)
 
-`OFFSET 150000` không nhảy tới dòng 150.001. Nó đọc hết 150.000 dòng rồi bỏ đi:
+### OFFSET
+
+Danh sách dài được chia trang: `LIMIT 20` lấy 20 dòng, `OFFSET` bỏ qua các dòng đứng trước. Nhưng `OFFSET 150000` không nhảy tới dòng 150.001:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#offset</include>
 
@@ -59,7 +99,13 @@ Index Scan Backward using ix_sale_sold_at on sale (actual rows=150020 loops=1)
 Execution Time: 14.848 ms
 ```
 
-**Phân trang keyset** nhớ dòng cuối của trang trước, rồi hỏi "20 dòng tiếp theo sau dòng đó":
+Nó đọc rồi bỏ 150.000 dòng, nên trang càng sâu càng chậm. `Backward` là đọc index từ cuối lên, vì `DESC` cần mới nhất trước.
+
+Đọc kỹ hơn: [PostgreSQL 17: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html)
+
+### Keyset pagination
+
+**Keyset pagination** nhớ dòng cuối của trang trước, rồi hỏi "20 dòng tiếp theo sau dòng đó". PostgreSQL so được cả một cặp giá trị: `(sold_at, id) < (x, y)` so `sold_at` trước, bằng nhau mới so tới `id`.
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#keyset</include>
 
@@ -69,33 +115,133 @@ Index Scan Backward using ix_sale_sold_at on sale (actual rows=20 loops=1)
 Execution Time: 0.078 ms
 ```
 
+Dòng cuối trang trước có `id = 50001`. `InitPlan 1` là câu con lấy `sold_at` của dòng đó, chạy một lần trước câu chính. Chỉ đọc đúng 20 dòng.
+
 | | `OFFSET` | Keyset |
 |---|---|---|
 | Trang sâu | Chậm dần | Nhanh như trang đầu |
 | Có dòng mới chen vào giữa lúc xem | Lặp dòng ở trang sau | Không lặp |
 | Nhảy tới trang 57 | Được | Không |
 
-Bảng quản trị có số trang thì dùng `OFFSET`. Danh sách cuộn mãi và API đồng bộ dữ liệu thì dùng keyset.
+Bảng quản trị có số trang dùng `OFFSET`. Danh sách cuộn mãi, và API để hệ thống khác đồng bộ dữ liệu, dùng keyset.
 
-Con số trên máy bạn sẽ khác, hình dạng kế hoạch thì giống. Chạy thử với file `sql/explain.sql` trong bộ bài tập, trên một database đã có bảng.
+Đọc kỹ hơn: [PostgreSQL 17: Row Constructor Comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON)
+
+### Một ngày ở quán
+
+Lọc theo ngày cần biết "ngày 15/12 ở Việt Nam" bắt đầu lúc nào. Cần tách hai thứ: ngày trên lịch (`Temporal.PlainDate`, có từ Node.js 26) và thời điểm (`Date`).
+
+Chạy bằng `node src/examples/queries/clinic-day.ts` trong bộ bài tập:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/clinic-day.ts#day</include>
+
+```text title="Kết quả"
+2026-12-15T00:00:00+07:00[Asia/Ho_Chi_Minh]
+2026-12-14T17:00:00.000Z
+2026-12-16
+```
+
+`toZonedDateTime` cho ra 0 giờ ngày đó tại múi giờ đó. `epochMilliseconds` là thời điểm ấy tính bằng mili giây, dùng để tạo `Date`. Chữ `Z` là giờ UTC. `add` trả về một ngày mới, ngày cũ giữ nguyên.
+
+Đọc kỹ hơn: [MDN: Temporal.PlainDate.prototype.toZonedDateTime](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal/PlainDate/toZonedDateTime)
+
+### Pagination bằng query builder
+
+Điều kiện client không gửi thì không thêm vào câu SQL. Với [query builder](/docs/nodejs/fresher/typeorm) bạn đã học:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/paid-sales.ts#page</include>
+
+Với ba hóa đơn đã trả 30.000, 55.000 và 45.000, gọi không có `min` trả về `{ totals: [30000, 55000], count: 3 }`.
+
+- `andWhere` thêm một điều kiện, nối bằng `AND`.
+- `offset` và `limit` là `OFFSET` và `LIMIT`. TypeORM còn có `skip` và `take`, dùng khi câu có nối bảng.
+- `getManyAndCount` trả về các entity của trang và tổng số dòng khớp.
+
+Đọc kỹ hơn: [TypeORM: WHERE](https://typeorm.io/docs/query-builder/select-query-builder/#adding-where-expression) và [pagination](https://typeorm.io/docs/query-builder/select-query-builder/#using-pagination)
+
+## Cơ chế hoạt động
+
+PostgreSQL lập kế hoạch trước khi chạy, dựa trên thống kê về bảng.
+
+<Uml kind="flow" title="Câu SELECT trên bảng receipt" caption="Cùng một câu lệnh, có hay không có ix_receipt_id thì kế hoạch khác nhau." code={`
+dir TB
+start s
+action sql "WHERE id = 7"
+decision plan "Có index dùng được?"
+action seq "Seq Scan trên receipt"
+action idx "Index Scan bằng ix_receipt_id"
+end e
+s -> sql
+sql -> plan
+plan -> seq : không
+plan -> idx : có
+seq -> e
+idx -> e
+`} />
+
+<Advanced title="Khi nào có index mà không dùng">
+Bảng rất nhỏ, hoặc điều kiện khớp phần lớn bảng, thì đọc cả bảng rẻ hơn. Vì vậy hãy thử với dữ liệu giống thật. Thời gian đo trên máy bạn sẽ khác trong bài, còn các bước của kế hoạch thì giống.
+</Advanced>
 
 ## Giải thích code
 
-Danh sách lịch khám có bộ lọc tùy chọn:
+Danh sách lịch khám của [dự án](/docs/nodejs/junior/project) có bộ lọc tùy chọn. Mới so với ví dụ nhỏ: `visibleAppointments` trả về một query builder đã nối sẵn khung giờ, bác sĩ, bệnh nhân, và chỉ thấy lịch mà người gọi được xem.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#search</include>
 
-- `startOf(day)` đổi "ngày ở phòng khám" thành một thời điểm. Điều kiện là nửa khoảng: từ đầu ngày này tới **trước** đầu ngày sau. So với `23:59:59` thì sót giây cuối.
-- `offset` và `limit` đếm theo dòng của câu SQL. Ở đây đúng vì mọi phép nối đều là tới một dòng. Nối tới nhiều dòng thì phải dùng `skip` và `take`, TypeORM sẽ chạy thêm một câu để lấy đúng số bản ghi.
+- `calendar.startOf(day)` đổi "ngày ở phòng khám" thành `Date`, như ví dụ Temporal. Điều kiện là nửa khoảng: từ đầu ngày này tới **trước** đầu ngày sau. So với `23:59:59` thì sót giây cuối.
+- `orderBy` rồi `addOrderBy` sắp theo giờ, trùng giờ thì theo `id`, nên thứ tự không đổi giữa các trang.
+- `offset` và `limit` đếm theo dòng của câu SQL. Ở đây đúng vì mọi phép nối đều tới một dòng. Nối tới nhiều dòng thì phải dùng `skip` và `take`, TypeORM sẽ chạy thêm một câu để lấy đúng số bản ghi.
 - Quan hệ được nối sẵn trong một câu, nên không có N+1.
 
-`startOf` dựa vào `Temporal`, có sẵn từ Node.js 26:
+`startOf` nằm ở đây:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/common/clinic-calendar.ts</include>
 
-Kiểu dữ liệu nói rõ ý nghĩa: `Temporal.PlainDate` là một ngày trên lịch, `Date` là một thời điểm. Lẫn hai thứ này là nguồn gốc của hầu hết lỗi múi giờ.
+`at` làm chiều ngược lại: đổi `Date` thành giờ tại phòng khám, qua `Temporal.Instant` (một thời điểm). Lẫn "ngày" với "thời điểm" là nguồn gốc của hầu hết lỗi múi giờ.
 
 ## Thực hành
+
+<Exercise title="Khởi động: đoán kế hoạch">
+Tải [bộ bài tập](/downloads/node-junior-exercises.zip), bật Docker. Trong `sql/examples/composite-index.sql`, thêm dòng này ngay trên `-- #endregion`:
+
+```sql
+EXPLAIN (COSTS OFF) SELECT * FROM receipt WHERE table_no = 7;
+```
+
+Đoán xem kế hoạch có dùng index không, rồi chạy trong thư mục bộ bài tập. Sau lệnh đầu, đợi vài giây cho PostgreSQL khởi động.
+
+```bash
+docker run --name lesson-pg -e POSTGRES_PASSWORD=cafe -d postgres:17-alpine
+docker cp sql/examples/composite-index.sql lesson-pg:/
+docker exec lesson-pg psql -U postgres -f composite-index.sql
+```
+
+<Advanced title="Chạy lại số đo của bài">
+
+```bash
+docker cp sql/schema.sql lesson-pg:/
+docker cp sql/explain.sql lesson-pg:/
+docker exec lesson-pg psql -U postgres -f schema.sql
+docker exec lesson-pg psql -U postgres -f explain.sql
+```
+
+</Advanced>
+
+Xong thì `docker rm -f lesson-pg`.
+
+<Solution>
+Có dùng, vì `table_no` là cột đầu của index:
+
+```text title="Kết quả"
+Bitmap Heap Scan on receipt
+  Recheck Cond: (table_no = 7)
+  ->  Bitmap Index Scan on ix_receipt_table_id
+```
+
+Đây là một kiểu dùng index khác: khi khớp nhiều dòng (ở đây 1.000), PostgreSQL gom vị trí của chúng từ index trước, rồi đọc bảng một lượt.
+</Solution>
+</Exercise>
 
 <Exercise title="Lịch sử bán hàng cuộn mãi">
 Viết `SaleHistory.read(size, after)` trả các lần bán mới nhất trước, kèm mã để đọc trang tiếp theo, hoặc `null` khi hết.
@@ -104,13 +250,23 @@ Viết `SaleHistory.read(size, after)` trả các lần bán mới nhất trư�
 - Nhiều lần bán có thể trùng giờ. Không dòng nào bị lặp hay bị sót.
 - Có lần bán mới trong lúc đang xem thì trang sau không bị lặp dòng.
 
+Bộ bài tập đã có lời giải. Mở `src/sale/sale-history.ts`, thay toàn bộ thân hàm `read` bằng `throw new Error('TODO');` rồi tự viết. Gửi SQL bằng `this.dataSource.query(sql, params)`: `$1`, `$2` trong `sql` lấy giá trị theo thứ tự từ mảng `params`. Kiểm tra bằng:
+
+```bash
+npm ci
+npx vitest run --project integration test/integration/sale.test.ts
+```
+
 <Hint title="Gợi ý 1: còn trang sau không?">Lấy dư một dòng. Có dòng dư nghĩa là còn.</Hint>
 <Hint title="Gợi ý 2: đừng gửi giờ cho client">PostgreSQL lưu tới micro giây, `Date` của JavaScript chỉ tới mili giây. Đọc `sold_at` ra rồi gửi lại thì nó đã bị cắt bớt, và so sánh sẽ sót dòng.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/sale/sale-history.ts</include>
 
+- `AS "soldAt"` đặt tên cột kết quả trùng tên thuộc tính. Trang đầu không có `after`, nên không có `WHERE`.
 - Client chỉ giữ `id`. `sold_at` được đọc lại trong database, nên còn nguyên micro giây.
 - Cách này cần dòng mốc còn tồn tại. Bảng này không xóa dòng nên ổn. Bảng có xóa thì gửi cho client cả `sold_at` dưới dạng chuỗi do PostgreSQL trả về.
+
+Test chèn hai lần bán trùng giờ, và một lần bán mới giữa hai lần đọc:
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/sale.test.ts#history</include>
 </Solution>

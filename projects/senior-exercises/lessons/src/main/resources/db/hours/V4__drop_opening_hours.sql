@@ -1,4 +1,6 @@
 -- #region contract
+SET LOCAL lock_timeout = '3s';
+
 DROP TRIGGER branch_hours ON branch;
 DROP FUNCTION sync_branch_hours();
 

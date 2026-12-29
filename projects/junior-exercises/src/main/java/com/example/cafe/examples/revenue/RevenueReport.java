@@ -42,7 +42,9 @@ public class RevenueReport {
     }
     // #endregion daily
 
+    // #region start-of
     private OffsetDateTime startOf(LocalDate day) {
         return day.atStartOfDay(clock.getZone()).toOffsetDateTime();
     }
+    // #endregion start-of
 }

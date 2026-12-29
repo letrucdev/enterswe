@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import { createMetadata } from '@/lib/metadata';
 import { blogAuthor, blogRoute, getPostImageUrl } from '@/lib/shared';
 import { blogPosts, blogSource } from '@/lib/source';
+import ExternalLink from 'fumadocs-core/link';
 import { InlineTOC } from 'fumadocs-ui/components/inline-toc';
 import { TOCProvider, TOCScrollArea } from 'fumadocs-ui/components/toc';
 import { TOCItem, TOCItems } from 'fumadocs-ui/components/toc/default';
@@ -45,7 +46,7 @@ export default async function PostPage({ params }: PageProps<'/blog/[slug]'>) {
             <h1 className="text-3xl leading-tight font-semibold tracking-tight text-balance md:text-4xl">{post.title}</h1>
             <p className="text-lg text-pretty text-fd-muted-foreground">{post.description}</p>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-              <a href={blogAuthor.url} className="font-medium underline-offset-4 hover:underline">{blogAuthor.name}</a>
+              <ExternalLink href={blogAuthor.url} className="font-medium underline-offset-4 hover:underline">{blogAuthor.name}</ExternalLink>
               <PostDate date={post.date} className="text-fd-muted-foreground" />
               {post.draft && <DraftMark />}
             </div>

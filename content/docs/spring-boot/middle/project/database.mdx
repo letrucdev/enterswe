@@ -52,7 +52,7 @@ ord ||--o| pay : trả bằng
 ord ||--o{ ticket : phát ra
 `} />
 
-Ba bảng không có khóa ngoại nào nên không vẽ: `outbox_message`, `processed_message`, `payment_notification`. Chúng phục vụ việc gửi, nhận và chống trùng. `ticket_order` còn trỏ tới `event`, cũng được bỏ khỏi hình cho gọn.
+Ba bảng không có foreign key nào nên không vẽ: `outbox_message`, `processed_message`, `payment_notification`. Chúng phục vụ việc gửi, nhận và chống trùng. `ticket_order` còn trỏ tới `event`, cũng được bỏ khỏi hình cho gọn.
 
 ## Quyết định
 
@@ -62,17 +62,17 @@ Ba bảng không có khóa ngoại nào nên không vẽ: `outbox_message`, `pro
 
 **`event_id` trong `ticket_order` là cột suy ra được**, vì loại vé đã biết sự kiện của nó. Nó được giữ lại để đếm BR-06 mà không phải nối sang bảng của module `catalog`. Loại vé không bao giờ chuyển sang sự kiện khác, nên hai cột không thể lệch nhau.
 
-**Module dùng chung database nhưng không đọc bảng của nhau.** Mỗi bảng có một module sở hữu, ghi trong comment của migration. Khóa ngoại giữa hai module vẫn có, vì chúng nằm chung một lần triển khai. Tách service thì phải bỏ những khóa ngoại đó trước.
+**Module dùng chung database nhưng không đọc bảng của nhau.** Mỗi bảng có một module sở hữu, ghi trong comment của migration. Foreign key giữa hai module vẫn có, vì chúng nằm chung một lần deploy. Tách service thì phải bỏ những foreign key đó trước.
 
 ## Quy tắc nào được database bảo vệ
 
-| Quy tắc | Ràng buộc | Ứng dụng có kiểm tra không |
+| Quy tắc | Constraint | Ứng dụng có kiểm tra không |
 |---|---|---|
 | BR-05 Không bán quá | `ck_ticket_stock_available` | Có, trong `WHERE` của câu `UPDATE` |
-| BR-08 Một khóa, một đơn | `uq_ticket_order_key` | Có, trong lúc giữ advisory lock |
-| BR-10 Một thông báo, một lần | Khóa chính của `payment_notification` | Không, để khóa chính trả lời |
+| BR-08 Một key, một đơn | `uq_ticket_order_key` | Có, trong lúc giữ advisory lock |
+| BR-10 Một thông báo, một lần | Primary key của `payment_notification` | Không, để primary key trả lời |
 | BR-12 Đúng số vé | `uq_ticket_order_seat` | Có, nhờ `processed_message` |
-| Một message, một lần mỗi consumer | Khóa chính của `processed_message` | Không, để khóa chính trả lời |
+| Một message, một lần mỗi consumer | Primary key của `processed_message` | Không, để primary key trả lời |
 | BR-06 Tối đa 4 vé | Không, vì phải đếm nhiều dòng | Có, trong lúc giữ advisory lock |
 | BR-04, BR-07 | Không, vì phụ thuộc giờ hiện tại | Có |
 
@@ -80,7 +80,7 @@ Cột bên phải có "Có" mà vẫn cần constraint, vì code viết sau này
 
 ## Index chỉ chứa phần cần tìm
 
-Ba index có `WHERE`: đơn đang `PENDING`, message chưa gửi, sự kiện đã công bố. Bảng đơn hàng lớn lên mãi, còn số đơn đang đợi trả tiền thì không. Việc nền chạy 5 giây một lần chỉ nhìn vào phần nhỏ đó.
+Ba index có `WHERE`: đơn đang `PENDING`, message chưa gửi, sự kiện đã công bố. Bảng đơn hàng lớn lên mãi, còn số đơn đang đợi trả tiền thì không. Background job chạy 5 giây một lần chỉ nhìn vào phần nhỏ đó.
 
 ## Migration
 

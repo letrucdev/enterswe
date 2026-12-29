@@ -1,13 +1,74 @@
 ---
-title: "Bài 5: Xử lý lỗi"
+title: "Bài 5: Error handling"
 seoTitle: "Xử lý lỗi trong Express 5: error handler tập trung"
 description: "Xử lý lỗi trong Express 5 ở một chỗ: lỗi nghiệp vụ, lỗi dữ liệu, lỗi bất ngờ, định dạng Problem Details và điều không được lộ."
 icon: CircleX
 ---
 
+Sau bài này bạn viết được một chỗ duy nhất đổi mọi lỗi thành response, và biết điều gì không được gửi cho client. **Status code** là số trong response cho biết kết quả, như 404 hay 500.
+
 ## Lý thuyết
 
-Chia lỗi theo câu hỏi: **client làm gì được với nó?**
+Ví dụ nằm ở `src/errors/tour/` trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Trong thư mục dự án, chạy `npm ci` một lần, rồi chạy test của ví dụ:
+
+```bash
+npx vitest run test/unit/errors-tour.test.ts
+```
+
+### Error handler
+
+Server nào cũng có lúc lỗi. Nếu mỗi route tự viết `try/catch`, các câu trả lời sẽ mỗi nơi một kiểu và sẽ có chỗ bị quên. **Error handler** là một middleware chuyên nhận lỗi, đặt ở cuối ứng dụng.
+
+Route sau luôn lỗi, và thông báo lỗi chứa địa chỉ một server nội bộ:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/first-handler.ts</include>
+
+- `app.use(hideDetails)` đứng sau mọi route. Route ném lỗi thì Express chuyển lỗi tới đây. Dấu `_` ở đầu `_req` báo rằng tham số này không được dùng.
+- Express nhận ra error handler nhờ **đủ bốn tham số**. Bỏ `next` đi thì nó thành middleware thường và không nhận được lỗi.
+- `ErrorRequestHandler` là kiểu có sẵn của Express cho hàm đó.
+- `error` có kiểu `unknown`, vì JavaScript cho ném bất cứ thứ gì.
+- `res.headersSent` là `true` khi response đã gửi một phần. Lúc đó không đổi status code được nữa, nên `next(error)` giao lại cho Express đóng kết nối.
+
+Test gọi route này bằng Supertest, thư viện gửi request vào app mà bạn không phải tự mở cổng:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/errors-tour.test.ts#hidden</include>
+
+`vi.spyOn(console, 'error')` theo dõi hàm `console.error`, còn `mockImplementation` thay nó bằng hàm rỗng để màn hình không đầy log. `toHaveBeenCalledOnce` kiểm tra hàm đó được gọi đúng một lần. Kết quả client nhận được:
+
+```text title="Kết quả"
+500 {"detail":"Hệ thống gặp lỗi"}
+```
+
+Địa chỉ `10.0.0.5` chỉ nằm trong log của server.
+
+Đọc kỹ hơn: [Express: Writing error handlers](https://expressjs.com/en/guide/error-handling.html#writing-error-handlers), [headersSent](https://expressjs.com/en/guide/error-handling.html#the-default-error-handler) và [Vitest: vi.spyOn](https://vitest.dev/api/vi#vi-spyon)
+
+### Error class riêng
+
+"Hết món" không phải sự cố. Client cần biết đúng chuyện đó. Để error handler nhận ra, bạn tạo một loại lỗi riêng:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/order-app.ts#class</include>
+
+- `extends Error`: `SoldOutError` là một loại `Error`.
+- `constructor` chạy khi bạn viết `new SoldOutError('latte')`.
+- `super(...)` gọi constructor của `Error`, và đặt `message` của lỗi.
+- `readonly drink`: thuộc tính chỉ gán một lần, để nơi bắt lỗi biết món nào.
+
+Error handler kiểm tra bằng `instanceof`, tức "lỗi này có thuộc loại đó không":
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/order-app.ts#handler</include>
+
+Route là `POST /orders/:drink` và chỉ làm một việc: `throw new SoldOutError(req.params.drink)`. Gọi `POST /orders/latte`:
+
+```text title="Kết quả"
+409 {"status":409,"code":"SOLD_OUT","detail":"Hết món latte"}
+```
+
+Đọc kỹ hơn: [MDN: Custom error types](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error#custom_error_types)
+
+### Ba loại lỗi
+
+Với mỗi lỗi, hãy hỏi: **client làm gì được với nó?**
 
 | Loại | Ví dụ | Trả lời |
 |---|---|---|
@@ -15,13 +76,65 @@ Chia lỗi theo câu hỏi: **client làm gì được với nó?**
 | Trái quy tắc nghiệp vụ | Sách đã hết | 404 hoặc 409, kèm mã lỗi |
 | Bất ngờ | Mất kết nối database, lỗi code | 500, chi tiết chỉ ghi vào log |
 
-Loại thứ ba không được kèm thông báo gốc. Nó có thể chứa địa chỉ server, câu SQL hoặc mật khẩu.
+**Quy tắc nghiệp vụ** là luật của công việc, ví dụ mỗi người mượn tối đa 3 cuốn. Loại thứ ba không được kèm thông báo gốc, vì nó có thể chứa địa chỉ server, câu SQL hoặc mật khẩu.
 
-**Problem Details** (RFC 9457) là định dạng lỗi chung: `status`, `title`, `detail`, `instance`, và các trường bạn thêm. Client dựa vào `code`, không dựa vào câu chữ trong `detail`, vì câu chữ có thể đổi.
+Đọc kỹ hơn: [RFC 9457: Security considerations](https://www.rfc-editor.org/rfc/rfc9457#name-security-considerations)
+
+### Problem Details
+
+Nếu mỗi API trả lỗi một hình dạng, client phải viết code riêng cho từng nơi. **Problem Details** (RFC 9457) là định dạng lỗi chung, có kiểu nội dung `application/problem+json`, như handler ở trên đã đặt bằng `res.type(...)`.
+
+| Trường | Nội dung |
+|---|---|
+| `type` | URI (một địa chỉ dùng làm tên) định danh loại lỗi. Không có thì hiểu là `about:blank` |
+| `status` | Status code, giống của response |
+| `title` | Tên ngắn của loại lỗi |
+| `detail` | Câu giải thích cho lần lỗi này |
+| `instance` | URI chỉ lần lỗi này |
+
+Các ví dụ ở đây không gửi `type` mà phân biệt lỗi bằng trường riêng `code`. Dự án mẫu dùng đường dẫn của request làm `instance`. Không trường nào bắt buộc, và bạn được thêm trường riêng như `code`. Client nên dựa vào `code`, không dựa vào câu chữ trong `detail`, vì câu chữ có thể đổi.
+
+Đọc kỹ hơn: [RFC 9457: Members of a problem details object](https://www.rfc-editor.org/rfc/rfc9457#name-members-of-a-problem-detail) và [Extension members](https://www.rfc-editor.org/rfc/rfc9457#name-extension-members)
 
 ## Cơ chế hoạt động
 
-Service chỉ ném lỗi nghiệp vụ, không biết gì về HTTP. Một hàm duy nhất ở cuối ứng dụng đổi mọi lỗi thành response.
+Đây là điều xảy ra với `POST /orders/latte`. Route chỉ ném lỗi, còn việc đổi lỗi thành HTTP nằm ở một chỗ.
+
+<Uml kind="sequence" title="Một lỗi đi tới toResponse" caption="Route không tự trả lời lỗi. Lỗi không nhận ra được thì luôn là 500." code={`
+actor client "Client"
+boundary route "POST /orders/:drink"
+control handler "toResponse"
+client -> route : POST /orders/latte
+route -> handler : ném SoldOutError
+alt error instanceof SoldOutError
+handler --> client : 409, code SOLD_OUT
+else lỗi khác
+handler ->> handler : console.error
+handler --> client : 500, không kèm chi tiết
+end
+`} />
+
+Route `async` cũng vậy: từ Express 5, lỗi trong đó tự đi tới error handler, như bạn đã thấy ở [bài 3](/docs/nodejs/fresher/express).
+
+## Giải thích code
+
+Đây là phần xử lý lỗi của [dự án Mượn trả sách](/docs/nodejs/fresher/project). Cái mới so với ví dụ: chỉ có **một** class cho mọi lỗi nghiệp vụ, phân biệt nhau bằng `code`.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/error/business-error.ts</include>
+
+`ERROR_CODES` là bảng mã lỗi bạn đã thấy ở [bài 1](/docs/nodejs/fresher/typescript): mỗi mã có `status` và `detail`. Service chỉ ném `new BusinessError('BOOK_NOT_FOUND')`, không biết gì về request hay response.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/web/error-handler.ts</include>
+
+Đọc từ trên xuống:
+
+1. `notFoundHandler` trả 404 khi không route nào khớp.
+2. `errorHandler` gọi `toProblem` để đổi lỗi thành object, rồi `sendProblem` gửi đi.
+3. `toProblem` thử từng loại, theo thứ tự trong diagram dưới.
+4. `firstErrorPerField` lấy lỗi đầu tiên của mỗi trường từ `ZodError` của [bài 4](/docs/nodejs/fresher/validation). `??=` chỉ gán khi chỗ đó chưa có giá trị. `Record<string, string>` là kiểu của object có key và giá trị đều là chuỗi.
+5. `isIntegrityViolation`: `QueryFailedError` là lỗi TypeORM ([bài 7](/docs/nodejs/fresher/typeorm)) ném khi PostgreSQL từ chối câu lệnh. Mã bắt đầu bằng `23` là vi phạm **constraint**, tức luật của bảng trong database, ví dụ không được trùng giá trị. `error is QueryFailedError` báo TypeScript: hàm trả `true` thì `error` có kiểu đó.
+6. `clientErrorStatus` giữ mã 4xx mà Express đặt sẵn, ví dụ khi JSON hỏng.
+7. `sendProblem` thêm `title` lấy từ `STATUS_CODES` của Node.js, và `instance` là đường dẫn đã bỏ phần sau `?`.
 
 <Uml kind="activity" title="errorHandler quyết định thế nào" caption="Lỗi không nhận ra được thì luôn là 500, và được ghi vào log." code={`
 dir TB
@@ -30,7 +143,7 @@ decision biz "BusinessError?"
 action a1 "404 hoặc 409 kèm code"
 decision zod "ZodError?"
 action a2 "400 kèm lỗi từng trường"
-decision db "Vi phạm ràng buộc?"
+decision db "Vi phạm constraint?"
 action a3 "409 DATA_CONFLICT"
 decision http "Lỗi 4xx của Express?"
 action a4 "Giữ mã đó"
@@ -46,22 +159,32 @@ http -> a4 : đúng
 http -> a5 : không
 `} />
 
-## Giải thích code
-
-<include cwd lang="ts">projects/node-fresher-library-api/src/error/business-error.ts</include>
-
-<include cwd lang="ts">projects/node-fresher-library-api/src/web/error-handler.ts</include>
-
-- Express nhận ra error handler nhờ **đủ bốn tham số**. Bỏ `next` đi thì nó thành middleware thường và không bao giờ được gọi khi có lỗi.
-- `res.headersSent` đúng khi response đã gửi một phần. Lúc đó không đổi mã trạng thái được nữa, nên giao lại cho Express đóng kết nối.
-- `error` có kiểu `unknown`, vì JavaScript cho ném bất cứ thứ gì. Mỗi nhánh kiểm tra rồi mới dùng.
-- Mã `23` là nhóm lỗi vi phạm ràng buộc của PostgreSQL. [Bài 8](/docs/nodejs/fresher/transaction) nói vì sao nó xảy ra dù service đã kiểm tra trước.
+Vì sao vẫn có vi phạm constraint khi service đã kiểm tra trước? Hai request có thể cùng qua bước kiểm tra rồi cùng ghi. [Bài 8](/docs/nodejs/fresher/transaction) giải thích.
 
 <Callout title="Đừng bắt lỗi rồi bỏ qua">
-`catch {}` rỗng biến một lỗi rõ ràng thành dữ liệu sai âm thầm. Chỉ bắt khi bạn có việc cụ thể để làm, còn lại để nó đi tới `errorHandler`.
+`catch {}` rỗng biến một lỗi rõ ràng thành dữ liệu sai âm thầm. Chỉ bắt khi bạn có việc cụ thể để làm, còn lại để nó đi tới error handler.
 </Callout>
 
 ## Thực hành
+
+<Exercise title="Khởi động: để lộ thông báo lỗi">
+Trong `src/errors/tour/first-handler.ts`, sửa để response 500 chứa `message` của lỗi. Đoán xem test nào đỏ (không đạt), rồi chạy:
+
+```bash
+npx vitest run test/unit/errors-tour.test.ts
+```
+
+<Solution>
+Thay dòng `res.status(500)...` bằng:
+
+```ts
+const detail = error instanceof Error ? error.message : 'unknown';
+res.status(500).json({ detail });
+```
+
+`error` là `unknown`, nên phải kiểm tra trước khi đọc `message`. Test đầu đỏ, vì `detail` giờ là `Cannot read latte from server 10.0.0.5`: địa chỉ nội bộ đã tới client. Xong thì sửa lại như cũ.
+</Solution>
+</Exercise>
 
 <Exercise title="Dùng mã giảm giá">
 Viết `POST /api/coupons/:code/redeem`:
@@ -71,23 +194,34 @@ Viết `POST /api/coupons/:code/redeem`:
 | Mã hợp lệ | 200 kèm `percent`, và mã thành đã dùng |
 | Không có mã | 404 `COUPON_NOT_FOUND` |
 | Đã dùng | 409 `COUPON_USED` |
-| Hết hạn | 409 `COUPON_EXPIRED` |
+| Hết hạn, tính từ đúng thời điểm `expiresAt` | 409 `COUPON_EXPIRED` |
 | Hàm tìm mã bị lỗi | 500, không lộ thông báo gốc, có ghi log |
 
-`createCouponApp(findCoupon, clock)` nhận hàm tìm mã và đồng hồ từ ngoài.
+Body khi thành công chỉ có `percent`. Body của lỗi 404 và 409 có `status` và `code`. Lỗi 500 được ghi bằng `console.error`.
+
+Mở [bộ bài tập](/downloads/node-fresher-exercises.zip). File `src/errors/coupon-app.ts` đang chứa lời giải. Trước khi đọc nó, xóa hết, **trừ** dòng `import`, `interface Coupon` và `type FindCoupon`. Viết vào đó hàm `createCouponApp(findCoupon, clock)` trả về một app Express. Nó nhận từ ngoài hai thứ, để test tự chọn được:
+
+- `findCoupon(code)`: hàm `async` trả về mã giảm giá, hoặc `undefined`. Đánh dấu đã dùng bằng cách gán `coupon.used = true` trên chính object mà nó trả về.
+- `clock()`: hàm trả về thời điểm hiện tại.
+
+Kiểm tra bằng test có sẵn:
+
+```bash
+npx vitest run test/unit/coupon-app.test.ts
+```
 
 <Hint title="Gợi ý 1">Hàm xử lý mã giảm giá không nhận `req` hay `res`. Nó trả về phần trăm, hoặc ném lỗi.</Hint>
 <Hint title="Gợi ý 2: test lỗi 500">Truyền một `findCoupon` luôn lỗi, với thông báo có địa chỉ server giả, rồi kiểm tra response không chứa địa chỉ đó.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/errors/coupon-app.ts</include>
 
+- `COUPON_ERRORS` và `keyof typeof` giống bảng mã lỗi ở bài 1. `...COUPON_ERRORS[error.code]` chép `status` và `detail` vào body.
+- `redeem` kiểm tra đã dùng trước, hết hạn sau.
+
+Test dùng `Promise.resolve(x)` và `Promise.reject(e)` để tạo `findCoupon` thành công hoặc lỗi ngay. `toMatchObject` chỉ so các trường được nêu.
+
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/coupon-app.test.ts</include>
 
 Lời giải này giữ mã trong bộ nhớ. Khi mã nằm trong database, hai người gửi cùng lúc có thể cùng dùng được một mã. Hãy quay lại nghĩ về nó sau bài 8.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [Express: Error handling](https://expressjs.com/en/guide/error-handling.html)
-- [RFC 9457: Problem Details for HTTP APIs](https://www.rfc-editor.org/rfc/rfc9457)

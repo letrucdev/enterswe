@@ -5,31 +5,135 @@ description: "Cache-aside với Redis trong Node.js: hạn dùng, xóa khi dữ 
 icon: Zap
 ---
 
+Học xong bài này, bạn giảm được số lần hỏi database, và trả lời được: dữ liệu nào được phép cũ, cũ bao lâu, và Redis ngừng thì sao.
+
 ## Lý thuyết
 
-**Cache** giữ lại một câu trả lời để khỏi tính lại. Cái giá: bản lưu có thể **cũ**. Vì vậy câu hỏi đầu tiên không phải "cache bằng gì" mà là "cũ bao lâu thì được".
+### Bản lưu có thể cũ
+
+Mỗi khách mở trang chủ, ứng dụng lại hỏi database menu hôm nay, trong khi cả ngày menu không đổi. **Cache** giữ lại câu trả lời để khỏi hỏi lại. Cái giá: bản lưu có thể **cũ**. Câu hỏi đầu tiên vì vậy là "cũ bao lâu thì được".
 
 | Dữ liệu | Cũ được bao lâu |
 |---|---|
 | Giờ mở cửa của quán | Mười phút |
 | Trang chi tiết phiên đấu giá | Vài giây |
-| Mức giá để **quyết định** lượt trả giá có được nhận không | Không được cũ |
+| Mức giá để **quyết định** có nhận lượt trả giá không | Không được cũ |
 
-Dòng cuối là quy tắc của cả dự án: cache để **hiện**, database để **quyết định**.
+Quy tắc nên nhớ: cache để **hiện**, database để **quyết định**.
 
-Đừng thêm cache khi chưa đo. Tìm một dòng theo khóa chính vốn đã rất nhanh. Cache đáng giá khi câu truy vấn nặng, hoặc khi rất nhiều người cùng đọc một thứ.
+Đừng thêm cache khi chưa đo. Tìm một dòng theo primary key vốn đã rất nhanh. Cache đáng giá khi câu query nặng, hoặc khi rất nhiều người cùng đọc một thứ.
+
+Đọc kỹ hơn: [Azure: Decide when to cache data](https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching#decide-when-to-cache-data)
+
+### Hạn dùng trong Redis
+
+Mọi server của ứng dụng nên dùng chung một cache. Redis, đã gặp ở [bài 5](/docs/nodejs/middle/realtime-scaling), hợp với việc này. Nó giữ các cặp key và giá trị, và tự xóa một key khi hết hạn:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/cache/expiry.ts#main</include>
+
+```text title="Kết quả"
+Cà phê muối
+60
+null
+```
+
+- `'EX', 60`: key sống 60 giây. Thời gian sống này gọi là **TTL** (time to live). Lệnh `ttl` cho biết còn bao nhiêu giây.
+- `del` xóa ngay. `get` trả về `null` khi không có key.
+
+Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): bật Redis bằng `docker run --rm -p 6379:6379 redis:8-alpine`, rồi ở cửa sổ khác `node src/examples/cache/expiry.ts`.
+
+Đọc kỹ hơn: [Redis: Key expiration](https://redis.io/docs/latest/develop/using-commands/keyspace/#key-expiration)
+
+### Cache-aside
+
+Cách dùng cache phổ biến nhất là **cache-aside**: ứng dụng hỏi cache trước, thiếu thì hỏi database rồi ghi vào cache.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/cache/daily-menu.ts#read</include>
+
+Gọi `readMenu` hai lần. `askDatabase` in một dòng mỗi khi được gọi:
+
+```text title="Kết quả"
+Hỏi database
+Cà phê muối
+Cà phê muối
+```
+
+Lần thứ hai không hỏi database nữa.
+
+Đọc kỹ hơn: [Azure: Cache-Aside pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside#solution)
+
+### Khi dữ liệu đổi
+
+Quán đổi menu thì **xóa** bản lưu, đừng ghi đè. Hai lần sửa cùng lúc có thể ghi vào cache ngược thứ tự, và bản cũ nằm lại. Xóa hai lần thì vẫn là xóa.
+
+Xóa **sau khi** transaction đã commit. Xóa trước thì một request chen vào giữa sẽ đọc dòng chưa đổi, rồi lưu nó lại.
+
+Xóa đúng lúc vẫn chưa kín hoàn toàn:
+
+1. Request A đọc menu cũ từ database.
+2. Quán sửa menu, và xóa bản lưu.
+3. Request A ghi menu cũ vào cache.
+
+Trường hợp này hiếm, và hạn dùng giới hạn nó: bản cũ chỉ sống tới khi hết hạn. Vì vậy bản lưu nào cũng nên có hạn.
+
+Đọc kỹ hơn: [Azure: Keep the cache consistent on writes](https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching#keep-the-cache-consistent-on-writes) về việc xóa sau khi ghi, và cách khác là ghi vào cả hai nơi. [Manage concurrency in a cache](https://learn.microsoft.com/en-us/azure/architecture/best-practices/caching#manage-concurrency-in-a-cache) nói về hai bên ghi đè nhau
+
+### Cache stampede
+
+Bản lưu vừa hết hạn đúng lúc 100 người mở trang. Cả 100 request đều thấy cache trống và cùng hỏi database đúng một câu. Đó là **cache stampede**.
+
+Cách chống: request đầu tiên đi hỏi, các request sau đợi chung câu trả lời đó.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/cache/stampede.ts#together</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/cache/stampede.ts#main</include>
+
+```text title="Kết quả"
+Hỏi riêng: 100
+Đợi chung: 1
+```
+
+- `running` giữ Promise của lần hỏi đang chạy. `??=` chỉ gán khi biến chưa có giá trị.
+- `finally` dọn biến đó khi hỏi xong, dù thành công hay lỗi.
+- Node.js chạy code của bạn trên một thread, nên không request nào chen vào giữa lúc kiểm tra và lúc gán. Không cần lock.
+
+Cách này chỉ gộp trong **một** server. Mười server thì tối đa mười câu hỏi, như vậy là đủ.
+
+Đọc kỹ hơn: [Amazon Builders' Library: Caching challenges and strategies](https://aws.amazon.com/builders-library/caching-challenges-and-strategies/), phần Other considerations, về "thundering herd" và request coalescing
+
+### Redis ngừng
+
+Cache chỉ để nhanh hơn, nên Redis ngừng thì ứng dụng phải chậm đi, không được hỏng.
+
+Mặc định, `ioredis` cất lệnh vào một queue (hàng đợi) và đợi Redis trở lại. Chúng tôi đã đo: một lệnh `get` lúc Redis tắt phải hơn một phút mới báo lỗi, và request của người dùng treo theo. Hãy cho lệnh thất bại **ngay**:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/cache/outage.ts#main</include>
+
+```text title="Kết quả"
+Hỏi database thay cho Redis
+```
+
+| Tùy chọn | Ý nghĩa |
+|---|---|
+| `enableOfflineQueue: false` | Chưa có kết nối thì báo lỗi, không cất lệnh vào queue |
+| `maxRetriesPerRequest: 0` | Kết nối đứt khi lệnh đang chạy thì không gửi lại |
+| `commandTimeout: 200` | Quá 200 mili giây chưa có trả lời thì coi như lỗi |
+
+`on('error', ...)` nhận các lỗi kết nối. Không có nó, `ioredis` in ra mỗi lần thử kết nối không thành. Dòng `await new Promise(...)` đợi tới lỗi đầu tiên, để chắc rằng Redis đã được thử và không trả lời.
+
+Lệnh gửi **trước khi** kết nối xong cũng thất bại, kể cả khi Redis đang chạy. Vì vậy vài request đầu sau khi khởi động sẽ hỏi database.
+
+Đọc kỹ hơn: [ioredis: Offline Queue](https://github.com/redis/ioredis#offline-queue) và [Auto-reconnect](https://github.com/redis/ioredis#auto-reconnect)
 
 ## Cơ chế hoạt động
 
-Cách phổ biến nhất là **cache-aside**: ứng dụng tự hỏi cache, thiếu thì hỏi database rồi ghi vào cache.
-
-<Uml kind="activity" title="Đọc qua cache" caption="Nhánh Redis lỗi đi thẳng tới database. Ứng dụng chậm hơn, không hỏng." code={`
+<Uml kind="activity" title="readMenu, có tính cả lúc Redis lỗi" caption="Nhánh Redis lỗi đi thẳng tới database. Ứng dụng chậm hơn, không hỏng." code={`
 dir TB
 start s
-action get "GET auction:12"
+action get "GET menu:today"
 decision hit "Redis trả lời?"
-action db "Đọc PostgreSQL"
-action set "SET, hạn 5 giây"
+action db "askDatabase()"
+action set "SET, hạn 60 giây"
 end e
 s -> get
 get -> hit
@@ -39,33 +143,27 @@ db -> set
 set -> e
 `} />
 
-Khi dữ liệu đổi, **xóa** bản lưu, đừng ghi đè. Hai lần sửa cùng lúc có thể ghi đè ngược thứ tự, còn xóa hai lần thì vẫn là xóa.
-
-Xóa vẫn chưa đủ. Một request đọc dòng cũ, đang trên đường ghi vào cache thì dòng bị sửa và cache bị xóa, sau đó nó mới ghi bản cũ vào. Hạn dùng ngắn giới hạn việc này: bản cũ chỉ sống thêm 5 giây.
-
-**Cache stampede** là khi một bản lưu được đọc nhiều vừa hết hạn, và hàng trăm request cùng lao vào database để tính lại đúng một thứ.
-
 ## Giải thích code
 
-### Đọc
+Trang chi tiết phiên của [dự án Đấu giá](/docs/nodejs/middle/project) ghép ba ý trên lại: cache-aside, đợi chung, và sống khi Redis ngừng.
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction-cache.ts#get</include>
 
-- `loading` là chỗ chống dồn. Request đầu tiên đặt vào đó một `Promise`, những request sau đợi chung `Promise` đó. Node.js chạy một luồng nên không cần khóa: giữa `get` và `set` của `Map` không ai chen vào được.
-- Cách này gộp trong **một** server. Mười server thì tối đa mười câu truy vấn, như vậy là đủ.
-- `orElse` bắt lỗi của Redis và trả về giá trị thay thế.
+- `loading` là `running` của ví dụ, nhưng là một `Map`, vì mỗi phiên có một lần hỏi riêng.
+- `load` là hàm đọc database, do nơi gọi đưa vào.
+- Redis chỉ giữ chuỗi, nên object phải đi qua `JSON.stringify` và `JSON.parse`.
+- `orElse` chạy lệnh Redis, lỗi thì trả về giá trị thay thế.
+- `TTL_SECONDS` là 5. Bản cũ lọt vào cache cũng chỉ sống 5 giây.
 
-### Redis ngừng
+Kết nối tới Redis dùng đúng ba tùy chọn ở trên, và ghi một dòng log cho mỗi lần Redis ngừng:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/redis/redis.module.ts#clients</include>
 
-Mặc định `ioredis` giữ lệnh trong hàng đợi và đợi Redis trở lại. Với cache, đó là điều tệ nhất: request của người dùng treo theo. Ba tùy chọn trên làm cho lệnh thất bại **ngay**.
+Khi giá đổi, `LockedAuctions.change` gọi `cache.drop(id)` **sau** transaction để xóa bản lưu.
 
-`on('error')` không phải để trang trí. Trong Node.js, một `EventEmitter` phát `error` mà không ai nghe thì dừng cả tiến trình.
+NestJS cũng có sẵn `CacheModule`. Dự án gọi `ioredis` trực tiếp để tự quyết định việc đợi chung và cách xử lý khi Redis ngừng.
 
-### Xóa sau khi commit
-
-`LockedAuctions.change` gọi `cache.drop(id)` **sau** transaction. Xóa trước khi commit thì một request chen vào giữa sẽ đọc dòng chưa đổi và ghi nó lại vào cache.
+Đọc kỹ hơn: [NestJS: Caching](https://docs.nestjs.com/data/caching) về `CacheModule`
 
 ## Thực hành
 
@@ -74,11 +172,24 @@ Trang chủ của chuỗi quán hỏi giờ mở cửa của chi nhánh ở mỗ
 
 - `find(branchId)` trả về giờ mở cửa, hoặc `null` nếu không có chi nhánh đó. Nhớ trong 10 phút.
 - Có robot dò các mã chi nhánh không tồn tại. Những câu hỏi đó cũng không được tới database mỗi lần, nhưng chi nhánh mới mở thì phải hiện ra trong vòng 30 giây.
-- `change(branchId, hours)` có hiệu lực ngay.
+- `change(branchId, hours)` đổi giờ mở cửa, có hiệu lực ngay. Chi nhánh chưa có giờ thì `change` tạo dòng mới.
 - Redis ngừng thì vẫn trả lời được.
 
-<Hint title="Gợi ý 1">Redis trả về `null` khi không có khóa. Làm sao phân biệt "chưa hỏi bao giờ" với "đã hỏi, và không có"?</Hint>
+Mở `src/opening-hours/opening-hours.ts` trong bộ bài tập, thay phần thân của `find` và `change` bằng `throw new Error('TODO');` rồi tự viết lại.
+
+- Bảng `branch_hours` có `branch_id` là primary key, `opens` và `closes`. Gọi SQL bằng `this.dataSource.query(sql, [tham số])`. Giờ đọc lên có dạng `07:00:00`.
+- Key trong Redis lấy từ hàm `keyOf` có sẵn, vì test tìm đúng key đó.
+- `this.redis` đã có ba tùy chọn của bài.
+
+Kiểm tra, nhớ bật Docker trước:
+
+```bash
+npx vitest run test/integration/opening-hours.test.ts
+```
+
+<Hint title="Gợi ý 1">Redis trả về `null` khi không có key. Làm sao phân biệt "chưa hỏi bao giờ" với "đã hỏi, và không có"?</Hint>
 <Hint title="Gợi ý 2">Lưu câu trả lời dưới dạng JSON. Chuỗi `"null"` khác với giá trị `null`.</Hint>
+<Hint title="Gợi ý 3">`INSERT ... ON CONFLICT (branch_id) DO UPDATE SET opens = excluded.opens` vừa thêm vừa sửa được. `excluded` là dòng bạn định thêm.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/opening-hours/opening-hours.ts</include>
 
@@ -89,10 +200,3 @@ Nhớ cả câu trả lời "không có" gọi là **negative caching**. Hạn c
 Test đếm số lần gọi database, không đo thời gian. Đo thời gian thì lúc xanh lúc đỏ tùy máy.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [Redis: Key expiration](https://redis.io/docs/latest/develop/using-commands/keyspace/)
-- [ioredis](https://github.com/redis/ioredis#readme)
-- [NestJS: Caching](https://docs.nestjs.com/data/caching)
-- [Node.js: Error events](https://nodejs.org/api/events.html#error-events)

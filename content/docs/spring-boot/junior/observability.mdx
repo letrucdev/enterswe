@@ -1,9 +1,11 @@
 ---
-title: "Bài 10: Log và Actuator"
+title: "Bài 10: Logging và Actuator"
 seoTitle: Log và Actuator trong Spring Boot
 description: "Log có cấu trúc, MDC và Actuator trong Spring Boot: tìm đúng request khi có người báo lỗi, và biết ứng dụng còn khỏe không."
 icon: Activity
 ---
+
+Học xong bài này, khi có người báo lỗi bạn tìm được đúng các dòng log của request đó, và cho hệ thống bên ngoài biết ứng dụng còn khỏe không.
 
 ## Lý thuyết
 
@@ -12,10 +14,28 @@ Trên máy của bạn có debugger. Trên server chỉ có những gì ứng d�
 | Tín hiệu | Trả lời câu hỏi | Ví dụ |
 |---|---|---|
 | Log | Chuyện gì đã xảy ra với request này? | "Ticket printed", `orderId=42` |
-| Metric | Đang xảy ra bao nhiêu lần, nhanh hay chậm? | 120 phiếu mỗi phút |
-| Health | Ứng dụng có nhận được request không? | `UP` hoặc `DOWN` |
+| Metric (con số đo theo thời gian) | Đang xảy ra bao nhiêu lần, nhanh hay chậm? | 120 phiếu mỗi phút |
+| Health | Ứng dụng có đang khỏe không? | `UP` hoặc `DOWN` |
 
-**Log có cấu trúc** là mỗi dòng một object JSON. Máy tìm theo trường được, thay vì đoán bằng biểu thức chính quy.
+Các ví dụ nằm trong package `examples.logs` của [bộ bài tập](/downloads/junior-exercises.zip). Bấm nút Run cạnh `main` để chạy.
+
+### Log và mức log
+
+`System.out.println` không cho biết dòng nào quan trọng, ra lúc nào. **Logger** thêm thời gian, mức và tên class vào mỗi dòng:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/logs/LevelsDemo.java#levels</include>
+
+```text title="Kết quả, rút gọn"
+INFO  ... c.example.cafe.examples.logs.LevelsDemo  : Đơn 42 đã thanh toán
+WARN  ... c.example.cafe.examples.logs.LevelsDemo  : Máy in trả lời chậm
+ERROR ... c.example.cafe.examples.logs.LevelsDemo  : Không in được đơn 42
+```
+
+- `log` được tạo bằng `LoggerFactory.getLogger(LevelsDemo.class)`.
+- `{}` là chỗ điền giá trị. Đừng ghép chuỗi bằng `+`.
+- Các dòng đầu của `main` khởi động một ứng dụng Spring Boot không có web, để log theo đúng cách của Spring Boot.
+
+Dòng `debug` không hiện, vì mặc định chỉ in từ `INFO` trở lên.
 
 | Mức | Dùng khi |
 |---|---|
@@ -26,69 +46,151 @@ Trên máy của bạn có debugger. Trên server chỉ có những gì ứng d�
 
 **Không bao giờ log** mật khẩu, token, số thẻ, và thông tin cá nhân như email hay số điện thoại. Log được chép đi nhiều nơi, giữ lâu, và nhiều người đọc được. Hãy log mã số thay vì tên.
 
+Đọc kỹ hơn: [Spring Boot: Console Output](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.console-output) và [SLF4J: các chỗ điền `{}`](https://www.slf4j.org/manual.html#typical_usage)
+
+### MDC: một mã cho cả request
+
+Nhiều request chạy cùng lúc nên các dòng log xen kẽ nhau. **MDC** là một bảng nhỏ gắn với thread hiện tại. Đặt mã request vào đó thì mọi dòng log trên thread ấy đều mang mã, kể cả log của thư viện.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/logs/FieldsDemo.java#mdc</include>
+
+```text title="Kết quả, rút gọn"
+INFO ... [a1b2] c.example.cafe.examples.logs.FieldsDemo  : Đã nhận đơn
+INFO ... [a1b2] c.example.cafe.examples.logs.FieldsDemo  : Đã in phiếu
+INFO ... [] c.example.cafe.examples.logs.FieldsDemo  : Rảnh tay
+```
+
+`putCloseable` đặt cặp `requestId` và `a1b2` vào MDC. `atInfo()...log(...)` là cách viết log từng phần, mục sau nói rõ. `putCloseable` trong `try` tự gỡ mã khi ra khỏi khối, kể cả khi có exception. Ô `[...]` xuất hiện nhờ `logging.pattern.correlation` trong `application.yml` của project.
+
+Phải gỡ mã khi xong. Thread được dùng lại cho request khác, và mã cũ còn sót sẽ đánh lừa bạn. Việc chạy ở thread khác, như `@Async`, **không** tự có mã này.
+
+Đọc kỹ hơn: [SLF4J: MDC](https://www.slf4j.org/manual.html#mdc), [thread được dùng lại](https://logback.qos.ch/manual/mdc.html#autoMDC) và [thread khác không được chép mã](https://logback.qos.ch/manual/mdc.html#managedThreads)
+
+### Log có cấu trúc
+
+Tìm trong hàng triệu dòng chữ tự do rất khó. **Structured log** ghi mỗi dòng là một object JSON, máy tìm theo trường được. Dòng `addKeyValue("orderId", 42)` ở ví dụ trên thêm một trường riêng. Chạy lại `FieldsDemo` với tham số chương trình `--logging.structured.format.console=ecs`:
+
+```text title="Kết quả, dòng đầu, rút gọn"
+{"@timestamp":"2026-12-29T12:06:46.921964100Z","log":{"level":"INFO",...},"message":"Đã nhận đơn","requestId":"a1b2","orderId":42,"ecs":{"version":"8.11"}}
+```
+
+`ecs` là tên một định dạng JSON phổ biến (Elastic Common Schema). `requestId` từ MDC và `orderId` đều thành trường.
+
+Đọc kỹ hơn: [Spring Boot: Structured Logging](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured) và [SLF4J: Fluent Logging API](https://www.slf4j.org/manual.html#fluent) cho `atInfo().addKeyValue`
+
+### Metric: đếm
+
+Đếm phiếu đã in bằng cách đọc log thì chậm. **Counter** là một số chỉ tăng:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/logs/CounterDemo.java#counter</include>
+
+```text title="Kết quả"
+2.0
+```
+
+`SimpleMeterRegistry` là sổ giữ các metric trong bộ nhớ. Trong ứng dụng, Spring Boot đưa cho bạn một `MeterRegistry` có sẵn. Thư viện này tên là Micrometer.
+
+Đọc kỹ hơn: [Spring Boot: Registering Custom Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html#actuator.metrics.registering-custom)
+
+### Health
+
+Ai đó phải biết tủ lạnh, database, hay một background job nào đó còn ổn không. `HealthIndicator` là interface có một method `health()` trả lời câu đó. Vì chỉ có một method nên ví dụ viết nó bằng lambda:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/logs/HealthDemo.java#health</include>
+
+```text title="Kết quả"
+UP {degrees=3}
+DOWN {degrees=12}
+```
+
+`Health.up()` và `Health.down()` là trạng thái, `withDetail` kèm số liệu cho người đọc.
+
+Đọc kỹ hơn: [Spring Boot: Writing Custom HealthIndicators](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.health.writing-custom-health-indicators)
+
+### Actuator
+
+**Actuator** mở sẵn các địa chỉ HTTP để hỏi ứng dụng. Thêm `spring-boot-starter-actuator` là có `/actuator/health`. Các địa chỉ khác phải khai báo mới mở, và nên giữ như vậy: `/actuator/env` hay `/actuator/heapdump` có thể lộ bí mật. Project này mở `health` và `metrics`:
+
+```yaml title="application.yml"
+management.endpoints.web.exposure.include: health,metrics
+```
+
+Ứng dụng đang chạy trả:
+
+```text title="GET /actuator/health/readiness"
+{"status":"UP"}
+```
+
+| Đường dẫn | Ai dùng | Trả `DOWN` thì |
+|---|---|---|
+| `/actuator/health/liveness` | Nền tảng chạy container | Khởi động lại ứng dụng |
+| `/actuator/health/readiness` | Bộ cân bằng tải (chia request cho các server) | Ngừng gửi request tới |
+| `/actuator/health` | Người trực, hệ thống giám sát | Gửi cảnh báo |
+
+Đừng đưa database hay service ngoài vào *liveness*. Database chết thì khởi động lại ứng dụng không giúp gì, chỉ làm mọi server khởi động lại cùng lúc.
+
+Đọc kỹ hơn: [Spring Boot: Exposing Endpoints](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.exposing) và [Checking External State With Kubernetes Probes](https://docs.spring.io/spring-boot/reference/actuator/endpoints.html#actuator.endpoints.kubernetes-probes.external-state)
+
 ## Cơ chế hoạt động
 
-Nhiều request chạy cùng lúc nên các dòng log xen kẽ nhau. **MDC** là một bảng nhỏ gắn với thread hiện tại. Đặt mã request vào đó thì mọi dòng log của request ấy đều mang mã, kể cả log của thư viện.
+Trong ứng dụng web, một filter đặt mã vào MDC cho mỗi request:
 
 <Uml kind="sequence" title="Một mã theo suốt request" caption="Client nhận lại đúng mã đã ghi trong log, nên khi báo lỗi có thể gửi kèm." code={`
 actor c "Client"
 boundary f "RequestIdFilter"
-control ctl "Controller"
+control ctl "TicketController"
 participant log "Log"
 c -> f : POST /tickets/42/print
 f ->> f : tạo mã, đặt vào MDC
 f -> ctl : request
-ctl ->> log : Ticket printed, kèm requestId
+ctl ->> log : Ticket printed, kèm mã
 ctl --> f : 202
 f ->> f : gỡ mã khỏi MDC
 f --> c : 202, X-Request-Id
 `} />
 
-Phải gỡ mã khi xong. Thread được dùng lại cho request khác, và mã cũ còn sót sẽ đánh lừa bạn. `@Async` chạy ở thread khác nên **không** tự có mã này.
-
 ## Giải thích code
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/trace/RequestIdFilter.java#filter</include>
 
-`putCloseable` trong `try` tự gỡ mã, kể cả khi có exception.
+`OncePerRequestFilter` là class cha cho một filter chạy đúng một lần mỗi request. `chain.doFilter` chuyển request đi tiếp. `UUID.randomUUID()` tạo mã ngẫu nhiên. `@Order(Ordered.HIGHEST_PRECEDENCE)` trên class cho filter này chạy trước các filter khác.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/trace/TicketController.java#log</include>
 
-- `addKeyValue` ghi `orderId` thành một trường riêng, không lẫn vào câu chữ.
-- Khi viết log kiểu thường, dùng `log.info("Order {}", id)`. Đừng ghép chuỗi bằng `+`.
+`printed` là counter tên `cafe.tickets.printed`. Sau một lần gọi, `/actuator/metrics/cafe.tickets.printed` có `"value":1.0`.
 
-Bật JSON chỉ cần một dòng cấu hình, thường đặt trong profile của môi trường thật:
+Bật JSON cho cả ứng dụng chỉ cần cấu hình, thường đặt trong profile của môi trường thật:
 
 <include cwd lang="yaml">projects/junior-exercises/src/main/resources/application-json-log.yml</include>
 
-### Actuator
-
-Thêm `spring-boot-starter-actuator` là có `/actuator/health`. Các endpoint khác phải khai báo mới mở, và nên giữ như vậy: `/actuator/env` hay `/actuator/heapdump` có thể lộ bí mật.
-
-| Đường dẫn | Ai dùng | Trả `DOWN` thì |
-|---|---|---|
-| `/actuator/health/liveness` | Nền tảng chạy container | Khởi động lại ứng dụng |
-| `/actuator/health/readiness` | Bộ cân bằng tải | Ngừng gửi request tới |
-| `/actuator/health` | Người trực, hệ thống giám sát | Gửi cảnh báo |
-
-Đừng đưa database hay service ngoài vào *liveness*. Database chết thì khởi động lại ứng dụng không giúp gì, chỉ làm mọi server khởi động lại cùng lúc.
-
 ## Thực hành
 
-<Exercise title="Phát hiện việc nền đã ngừng">
+<Exercise title="Khởi động: bật DEBUG">
+Chạy `LevelsDemo` với tham số chương trình `--logging.level.com.example.cafe=debug` (trong IDE: ô Program arguments của cấu hình chạy). Dòng nào xuất hiện thêm?
+
+<Solution>
+Dòng `DEBUG ... Đang đọc đơn 42`. `logging.level.<package>` đặt mức riêng cho một package, nên log của thư viện không bị mở theo.
+
+Đọc kỹ hơn: [Spring Boot: Log Levels](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.log-levels)
+</Solution>
+</Exercise>
+
+<Exercise title="Phát hiện background job đã ngừng">
 Phiếu sinh nhật ở bài 8 chạy mỗi ngày. Nếu nó ngừng chạy thì không có lỗi nào xuất hiện, chỉ là khách không nhận được phiếu.
 
-- Thêm một mục vào `/actuator/health` báo `DOWN` khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối.
+- Thêm một mục `birthdayCoupons` vào `/actuator/health` báo `DOWN` khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối (`BirthdayCoupons.lastRun()`).
 - `/actuator/health/readiness` phải vẫn là `UP`, vì server này vẫn phục vụ khách bình thường.
 
-<Hint title="Gợi ý 1">Bean nào hiện thực `HealthIndicator` thì tự có mặt trong `/actuator/health`. Tên lấy từ tên bean, bỏ đuôi `HealthIndicator`.</Hint>
-<Hint title="Gợi ý 2">Ứng dụng vừa khởi động, việc chưa chạy lần nào thì sao?</Hint>
+Lời giải có sẵn là `src/main/java/com/example/cafe/birthday/BirthdayCouponsHealthIndicator.java`. Xóa file đó rồi tự viết lại. Kiểm tra bằng `mvn test -Dtest=BirthdayCouponsIT` (cần Docker đang chạy).
+
+<Hint title="Gợi ý 1">Bean nào hiện thực `HealthIndicator` thì tự có mặt trong `/actuator/health`. Tên mục lấy từ tên bean, bỏ đuôi `HealthIndicator`.</Hint>
+<Hint title="Gợi ý 2">Lấy "bây giờ" từ bean `Clock`, để test chỉnh được giờ. Class cần `@Component`, nằm trong package `com.example.cafe.birthday`, và import `Health`, `HealthIndicator` từ `org.springframework.boot.health.contributor`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/birthday/BirthdayCouponsHealthIndicator.java</include>
 
 - `lastRun` được gán bằng giờ khởi động, nên ứng dụng mới mở không bị báo động giả.
 - Con số 25 giờ cho phép việc bắt đầu trễ một chút. Đặt đúng 24 giờ thì thỉnh thoảng báo nhầm, và cảnh báo hay nhầm sẽ bị bỏ qua.
-- Readiness mặc định chỉ xét trạng thái của chính ứng dụng, nên không bị ảnh hưởng. Test cuối trong [bài 8](/docs/spring-boot/junior/background-jobs) kiểm tra cả hai.
+- Readiness mặc định chỉ xét trạng thái của chính ứng dụng, nên không bị ảnh hưởng. Test `theHealthCheckNoticesAJobThatStopped` trong `BirthdayCouponsIT` kiểm tra cả hai. `DOWN` được trả về với HTTP 503.
 - `lastRun` nằm trong bộ nhớ. Có hai server thì mỗi server tự báo về việc của mình.
 </Solution>
 </Exercise>

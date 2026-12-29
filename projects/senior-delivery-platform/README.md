@@ -24,7 +24,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 Các service cần một nhà cung cấp danh tính. Chạy dự án `middle-idp` ở một cửa sổ khác, rồi:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn package -DskipTests
 ```
 
@@ -68,6 +68,8 @@ Máy không có Docker thì dùng PostgreSQL cài sẵn, với tài khoản `del
 ```bash
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_HOST=localhost:5432 mvn verify
 ```
+
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
 
 ## Đưa lên Kubernetes
 

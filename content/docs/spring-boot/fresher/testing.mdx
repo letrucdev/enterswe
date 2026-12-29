@@ -1,85 +1,187 @@
 ---
-title: "Bài 9: Kiểm thử"
+title: "Bài 9: Testing"
 seoTitle: Unit test và integration test trong Spring Boot
 description: "Viết test trong Spring Boot: khi nào dùng unit test, web test hay integration test, và khi nào không cần mock."
 icon: FlaskConical
 ---
 
+Học xong bài này, bạn viết được ba loại test và chọn đúng loại cho từng việc.
+
 ## Lý thuyết
 
-| Loại | Chạy gì | Bắt được lỗi gì | Tốc độ |
-|---|---|---|---|
-| Unit test | Một class, phụ thuộc là mock hoặc object giả | Sai logic, sai điều kiện biên | Mili giây |
-| Web test (`@WebMvcTest`) | Controller, JSON, validation, xử lý lỗi | Sai đường dẫn, sai mã trạng thái | Vài giây lần đầu |
-| Integration test (`@SpringBootTest`) | Cả ứng dụng và database thật | Sai SQL, sai transaction, sai cấu hình | Chậm nhất |
+Chạy thử bằng tay thì phải làm lại sau mỗi lần sửa. **Test** là code gọi code của bạn và tự so kết quả. Ví dụ nằm trong package `examples.cupprice` của [bộ bài tập](/downloads/fresher-exercises.zip): tính tiền theo số ly, mua từ 5 ly giảm 10%.
 
-Viết nhiều unit test cho quy tắc, một số web test cho mỗi controller, và ít integration test cho những gì chỉ database thật mới chứng minh được.
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/cupprice/CupPrice.java#price</include>
 
-Một test có ba phần: chuẩn bị, hành động, kiểm tra. Tên test nói lên quy tắc, như `failsWhenPointsAreNotEnough`, không phải `testTransfer2`.
+### Unit test
+
+**Unit test** kiểm một class, không cần Spring hay database, nên chạy rất nhanh. Một test có ba phần: chuẩn bị, hành động, kiểm tra.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceTest.java#first</include>
+
+```bash
+mvn test -Dtest=CupPriceTest
+```
+
+- `@Test` (của JUnit) đánh dấu một test. Tên method nói lên quy tắc được kiểm, như `failsWhenPointsAreNotEnough`, không phải `testTransfer2`.
+- `assertThat(total).isEqualTo(135_000)` (của AssertJ) so kết quả với giá trị mong đợi.
+
+Test đạt thì in `BUILD SUCCESS`. Giả sử bạn ghi mong đợi là 150.000, Maven in:
+
+```text title="Kết quả"
+expected: 150000L
+ but was: 135000L
+```
+
+`expected` là giá trị bạn ghi, `but was` là giá trị code trả về.
+
+Đọc kỹ hơn: [JUnit: Writing Tests](https://docs.junit.org/6.1.3/writing-tests/intro.html) và [AssertJ](https://docs.assertj.dev/assertj-core/3.27/)
+
+### Kiểm exception và nhiều giá trị
+
+Số ly 0 phải bị từ chối. `-1` cũng vậy, và chép test hai lần là thừa:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceTest.java#parameterized</include>
+
+`@ParameterizedTest` chạy method nhiều lần, mỗi lần nhận một số trong `@ValueSource`. `assertThatExceptionOfType(...).isThrownBy(...)` đã gặp ở [bài 8](/docs/spring-boot/fresher/transaction).
+
+Đọc kỹ hơn: [JUnit: @ValueSource](https://docs.junit.org/6.1.3/writing-tests/parameterized-classes-and-tests.html#sources-ValueSource) và [AssertJ: Exception assertions](https://docs.assertj.dev/assertj-core/3.27/assertions-guide/exception-assertions/)
+
+### Mock
+
+Quán tặng ly thứ 10. `FreeCup` hỏi `CupCounter` khách đã mua mấy ly:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/cupprice/FreeCup.java#free</include>
+
+Test không nên phụ thuộc dữ liệu thật của `CupCounter`. **Mock** là object giả bạn điều khiển được, do thư viện Mockito tạo:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/FreeCupTest.java#mock</include>
+
+- `@ExtendWith(MockitoExtension.class)` bật Mockito. `@Mock` tạo object giả, `@InjectMocks` tạo `FreeCup` thật và đưa mock vào constructor.
+- `given(...).willReturn(9)`: khi được hỏi số này, mock trả 9. `isTrue()` đòi kết quả là `true`.
+- Dặn mock một điều mà test không dùng tới thì Mockito báo `UnnecessaryStubbingException`.
+
+Mock hữu ích khi dependency chậm, có tác dụng phụ, hoặc khó tạo ra trạng thái lỗi. Với record hay entity, dùng object thật. Dependency đơn giản thì truyền lambda như `CheckoutTest` ở [bài 2](/docs/spring-boot/fresher/dependency-injection).
+
+Đọc kỹ hơn: [Mockito: @Mock](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html#9), [@InjectMocks](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/Mockito.html#21), [BDDMockito](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/BDDMockito.html) và [UnnecessaryStubbingException](https://javadoc.io/static/org.mockito/mockito-core/5.24.0/org.mockito/org/mockito/exceptions/misusing/UnnecessaryStubbingException.html)
+
+### Web test
+
+Unit test không biết đường dẫn, JSON hay status code (mã số trả lời của HTTP) có đúng không. **Web test** chỉ dựng tầng web của một controller. `CupPriceController` trả tổng tiền ở `GET`, nhận đơn ở `POST`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/cupprice/CupPriceController.java#endpoints</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceControllerTest.java#get</include>
+
+- `@WebMvcTest(CupPriceController.class)` chỉ nạp phần web: controller, JSON, validation, xử lý lỗi.
+- `@MockitoBean` đặt mock vào container thay cho bean thật.
+- `MockMvcTester` gửi request giả vào Spring MVC, không mở cổng thật. `bodyJson().extractingPath("$.total")` đọc field `total` của JSON.
+
+Với `POST`, ba công cụ mới:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceControllerTest.java#post</include>
+
+- `order` gửi request: `contentType` nói body là JSON, `content` là body, `exchange()` gửi đi và trả kết quả để kiểm. `"""` mở một chuỗi nhiều dòng.
+- `$.errors` là danh sách field sai mà `CafeExceptionHandler` ở [bài 5](/docs/spring-boot/fresher/validation) thêm vào. `asMap().containsOnlyKeys(...)` đòi đúng các field đó, không thiếu không thừa.
+- `place` trả `void` nên viết `willThrow(...).given(mock).place(any())`. `any()` là "tham số nào cũng được". `ResponseStatusException` là exception của Spring mang sẵn mã lỗi.
+
+`mvn test -Dtest=CupPriceControllerTest` chạy 3 test, không cần database.
+
+Đọc kỹ hơn: [Spring Boot: Auto-configured Spring MVC Tests](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html#testing.spring-boot-applications.spring-mvc-tests), [@MockitoBean](https://docs.spring.io/spring-framework/reference/testing/annotations/integration-spring/annotation-mockitobean.html) và [JSON assertions](https://docs.spring.io/spring-framework/reference/testing/mockmvc/assertj/assertions.html#mockmvc-tester-assertions-json)
+
+### Integration test
+
+Mock của repository luôn trả lời như bạn dặn, kể cả khi câu query thật bị sai. **Integration test** chạy cả ứng dụng với database thật, như các test `IT` ở bài 7 và 8:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/ToppingNameIT.java#integration</include>
+
+Chỉ database thật mới chứng minh được tên món không trùng. `@BeforeEach` chạy trước mỗi test, ở đây để xóa dữ liệu cũ. Bật database bằng `docker compose up -d --wait`, rồi chạy `mvn test -Dtest=ToppingNameIT`: 1 test đạt.
+
+Đọc kỹ hơn: [Spring Boot: Testing Spring Boot Applications](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)
 
 ## Cơ chế hoạt động
 
-<Uml kind="component" title="Phạm vi của từng loại test" caption="Phạm vi càng rộng thì càng giống thật, và càng chậm." code={`
-dir TB
-group it "SpringBootTest"
-group web "WebMvcTest" @it
-group unit "Unit test" @it
-component mvc "Spring MVC, Jackson, Validator" @web
-component ctl "Controller" @web
-component svc "Service" @unit
-component repo "Repository" @it
-db pg "PostgreSQL" @it
-mvc -> ctl
-ctl -> svc
-svc -> repo
-repo -> pg
+Một request trong `CupPriceControllerTest` đi như sau:
+
+<Uml kind="sequence" title="returnsTheTotalAsJson" caption="Controller thật, CupPrice là mock." code={`
+control test "CupPriceControllerTest"
+boundary mvc "MockMvcTester"
+control ctl "CupPriceController"
+control price "CupPrice (mock)"
+test -> price : dặn trả 60000
+test -> mvc : GET /api/cup-price
+mvc -> ctl : price(2, 30000)
+ctl -> price : total(2, 30000)
+price --> ctl : 60000
+ctl --> mvc : Map
+mvc --> test : 200 và JSON
 `} />
 
-Maven chạy hai nhóm riêng. `mvn test` chạy các class `*Test` bằng Surefire và không cần database. `mvn verify` chạy thêm các class `*IT` bằng Failsafe.
+Phạm vi càng rộng thì càng giống thật, và càng chậm. Viết nhiều unit test cho quy tắc, một số web test cho mỗi controller, ít integration test cho những gì cần database.
 
-Spring giữ lại context giữa các class test có cùng cấu hình. Mỗi tổ hợp `@MockitoBean` khác nhau tạo thêm một context, nên dùng tùy tiện sẽ làm bộ test chậm đi.
+| Loại | Bắt được lỗi gì | Tốc độ |
+|---|---|---|
+| Unit test | Sai logic, sai ở giá trị sát giới hạn | Mili giây |
+| Web test | Sai đường dẫn, sai status code, sai JSON | Vài giây lần đầu |
+| Integration test | Sai SQL, sai transaction, sai cấu hình | Chậm nhất |
+
+Maven chạy hai nhóm riêng: `mvn test` chạy các class `*Test` bằng plugin Surefire và không cần database. `mvn verify` chạy thêm các class `*IT` bằng Failsafe. Spring giữ lại context giữa các class test có cùng cấu hình. Mỗi tổ hợp `@MockitoBean` khác nhau tạo thêm một context, nên dùng tùy tiện sẽ làm bộ test chậm đi.
+
+Đọc kỹ hơn: [Surefire: Inclusions and Exclusions of Tests](https://maven.apache.org/surefire/maven-surefire-plugin/examples/inclusion-exclusion.html) và [Failsafe: Inclusions and Exclusions of Tests](https://maven.apache.org/surefire/maven-failsafe-plugin/examples/inclusion-exclusion.html) về tên class, và [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
+
+<Callout title="Dùng đúng loại database">
+Thay PostgreSQL bằng database trong bộ nhớ khiến test chạy trên một hệ thống khác với thật. `timestamptz` và row lock đều có thể khác nhau.
+</Callout>
 
 ## Giải thích code
 
-**Web test** chỉ dựng tầng web. `FloorPlan` được thay bằng mock:
+Web test của API bàn ở [bài 4](/docs/spring-boot/fresher/rest-api). `FloorPlan` được thay bằng mock:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/table/TableControllerTest.java#web</include>
 
-- `MockMvcTester` gửi request giả vào Spring MVC, không mở cổng thật.
-- `given(...).willReturn(...)` quy định mock trả lời gì.
-- Test kiểm tra điều client thấy: mã trạng thái và JSON.
-
-**Khi nào không cần mock.** `CheckoutTest` ở bài 2 truyền thẳng lambda. Mock hữu ích khi phụ thuộc chậm, có tác dụng phụ, hoặc khó tạo ra trạng thái lỗi. Với record hay entity, dùng object thật.
-
-**Integration test** dành cho điều mock không nói được. Mock của repository luôn trả lời như bạn dặn, kể cả khi câu JPQL thật bị sai. `SupplyIT` ở bài 7 và 8 là ví dụ.
-
-<Callout title="Dùng đúng loại database">
-Thay PostgreSQL bằng database trong bộ nhớ khiến test chạy trên một hệ thống khác với thật. Partial index, `timestamptz` và cách khóa dòng đều có thể khác nhau.
-</Callout>
+`List.of` và `Optional.empty()` là câu trả lời giả của `FloorPlan`. `hasStatus(HttpStatus.NOT_FOUND)` đòi status code 404. Trong `$[0].id`, `$[0]` là phần tử đầu của array JSON. Test chỉ kiểm điều client thấy: status code và JSON.
 
 ## Thực hành
 
-<Exercise title="1. Unit test cho chuyển điểm">
-Viết unit test cho `LoyaltyService` ở bài 8, không dùng Spring và database. Phủ bốn trường hợp: thành công, không đủ điểm, thẻ không tồn tại, số điểm bằng 0 hoặc âm.
+<Exercise title="Khởi động: đúng mức giảm giá">
+Thêm vào `CupPriceTest` một test cho đúng 10 ly giá 20000, rồi thêm số `-100` vào `@ValueSource`. Chạy `mvn test -Dtest=CupPriceTest`.
 
-<Hint title="Gợi ý 1">`@ExtendWith(MockitoExtension.class)`, `@Mock` cho repository và `@InjectMocks` cho service.</Hint>
-<Hint title="Gợi ý 2">Trường hợp cuối là cùng một test với hai giá trị. Tìm `@ParameterizedTest`.</Hint>
+<Solution>
+Trong method mới có `@Test`:
+
+```java
+assertThat(price.total(10, 20_000)).isEqualTo(180_000);
+```
+
+`@ValueSource(ints = {0, -1, -100})`. Maven báo số test chạy tăng từ 4 lên 6.
+</Solution>
+</Exercise>
+
+<Exercise title="1. Unit test cho chuyển điểm">
+Viết unit test cho `LoyaltyService` ở bài 8, không dùng Spring và database. `orElseThrow()` ném `NoSuchElementException` (package `java.util`) khi `Optional` rỗng. Phủ bốn trường hợp: thành công, không đủ điểm, thẻ không tồn tại, số điểm bằng 0 hoặc âm.
+
+Nếu còn file `src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java` (lời giải) thì xóa, rồi tự viết file đó. Các dòng `import` chép từ `FreeCupTest` và `CupPriceTest`. Chạy `mvn test -Dtest=LoyaltyServiceTest`.
+
+<Hint title="Gợi ý 1">`@Mock` cho `LoyaltyAccountRepository`, `@InjectMocks` cho service. `findById` trả `Optional.of(thẻ)` hoặc `Optional.empty()`.</Hint>
+<Hint title="Gợi ý 2">Trường hợp cuối là cùng một test với hai giá trị.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java</include>
 
 - Kiểm tra số điểm sau cùng của hai thẻ, không kiểm tra service đã gọi những method nào. Test như vậy vẫn đúng khi bạn đổi cách viết bên trong.
-- Trường hợp không đủ điểm dùng 11 trên 10, ngay sát biên. Dùng 1000 thì không phát hiện được lỗi viết nhầm `>` thành `>=` hay ngược lại. Muốn chắc hơn, thêm một test chuyển đúng 10 trên 10.
+- Trường hợp không đủ điểm chuyển 11 khi có 10, sát giới hạn. Muốn bắt lỗi viết `>=` thay cho `>`, thêm một test chuyển đúng 10 trên 10.
 </Solution>
 </Exercise>
 
 <Exercise title="2. Web test cho đăng ký thành viên">
 Viết web test cho `MemberController` ở bài 5: dữ liệu sai cả ba trường phải nêu đủ ba lỗi, và số điện thoại trùng trả 409.
 
-<Hint>`signUp` trả về `void`, nên dùng `willThrow(...).given(directory).signUp(any())`.</Hint>
+Xóa `src/test/java/com/example/cafe/member/MemberControllerTest.java` (lời giải) rồi viết lại file đó. Các dòng `import` chép từ `CupPriceControllerTest`. Chạy `mvn test -Dtest=MemberControllerTest`.
+
+<Hint>`signUp` trả `void`, và `MemberDirectory` là phần cần mock.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/member/MemberControllerTest.java</include>
 
-`containsOnlyKeys` kiểm tra đủ và không thừa. Nếu chỉ kiểm tra mã 400, test vẫn đạt khi JSON sai cú pháp, và bạn sẽ không biết validation có chạy hay không.
+Nếu chỉ kiểm tra mã 400, test vẫn đạt khi JSON sai cú pháp, và bạn sẽ không biết validation có chạy hay không. Vì vậy phải kiểm cả `errors`.
 </Solution>
 </Exercise>
 

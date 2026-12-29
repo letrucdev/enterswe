@@ -1,5 +1,5 @@
 import {
-  AppWindow, Atom, Bot, Boxes, BrainCircuit, CodeXml, Cog, Container, Database, GitBranch, Hexagon, Layers, Leaf,
+  AppWindow, Atom, Bot, Boxes, Braces, BrainCircuit, CodeXml, Coffee, Cog, Container, Database, GitBranch, Hexagon, Layers, Leaf,
   ListChecks, Network, PanelsTopLeft, Puzzle, Route, Server, Shapes, Terminal, WholeWord, Workflow,
   type LucideIcon,
 } from 'lucide-react';
@@ -32,8 +32,24 @@ export const trackGroups: TrackGroup[] = [
     title: 'Nền tảng',
     href: '/docs/foundations',
     icon: Layers,
-    summary: 'Dùng ở mọi ngôn ngữ và mọi framework.',
+    summary: 'Ngôn ngữ lập trình và công cụ mà framework nào cũng cần.',
     tracks: [
+      {
+        id: 'java',
+        title: 'Java',
+        icon: Coffee,
+        summary: 'Sáu bài ôn lại Java căn bản trước khi học Spring Boot.',
+        href: '/docs/java',
+        stack: 'Java 21',
+      },
+      {
+        id: 'javascript',
+        title: 'JavaScript và TypeScript',
+        icon: Braces,
+        summary: 'Sáu bài ôn lại ngôn ngữ dùng cho Node.js và frontend.',
+        href: '/docs/javascript',
+        stack: 'Node.js 26, TypeScript 6',
+      },
       { id: 'linux', title: 'Linux', icon: Terminal, summary: 'Dòng lệnh, tiến trình, quyền, systemd và cách tìm lỗi trên server.' },
       { id: 'network', title: 'Network', icon: Network, summary: 'DNS, TCP, TLS, HTTP và cách lần theo một kết nối hỏng.' },
       { id: 'git', title: 'Git', icon: GitBranch, summary: 'Commit, branch, rebase, review và cách lấy lại thứ đã mất.' },
@@ -70,7 +86,7 @@ export const trackGroups: TrackGroup[] = [
     icon: AppWindow,
     summary: 'Nền web và thư viện UI dùng lại được ở mọi framework.',
     tracks: [
-      { id: 'web', title: 'Nền web', icon: CodeXml, summary: 'HTML, CSS, JavaScript, TypeScript và cách trình duyệt dựng trang.' },
+      { id: 'web', title: 'Nền web', icon: CodeXml, summary: 'HTML, CSS, DOM và cách trình duyệt dựng trang.' },
       { id: 'ui-libraries', title: 'Thư viện UI', icon: PanelsTopLeft, summary: 'Tailwind CSS, thư viện component, theme và khả năng truy cập.' },
       { id: 'react', title: 'React và Next.js', icon: Atom, summary: 'Component, state, server component và ứng dụng Next.js.' },
       { id: 'angular', title: 'Angular', icon: Shapes, summary: 'Component, signal, dependency injection và form.' },

@@ -1,53 +1,167 @@
 ---
-title: "Bài 9: Kiểm thử"
-seoTitle: "Kiểm thử API Node.js với Vitest và Supertest"
-description: "Kiểm thử backend Node.js với Vitest và Supertest: unit, web, integration test, cố định thời gian, và test race condition cho chắc."
+title: "Bài 9: Testing"
+seoTitle: "Testing API Node.js với Vitest và Supertest"
+description: "Testing backend Node.js với Vitest và Supertest: unit, web, integration test, cố định thời gian, và test race condition cho chắc."
 icon: FlaskConical
 ---
 
+Sau bài này bạn viết được unit test, web test và integration test, và biết một test xanh có thật sự bảo vệ code không.
+
 ## Lý thuyết
+
+Bạn đã chạy nhiều test ở các bài trước. Giờ tự viết. Ví dụ nằm trong [bộ bài tập](/downloads/node-fresher-exercises.zip), công cụ chạy test là **Vitest**.
 
 Chọn loại test rẻ nhất mà vẫn bắt được lỗi bạn lo.
 
 | Loại | Chạy thật | Bắt được |
 |---|---|---|
 | Unit | Một hàm hoặc class | Sai phép tính, sai trường hợp biên |
-| Web | Express và Zod, service giả | Sai mã trạng thái, sai kiểm tra dữ liệu |
-| Integration | Tất cả, với PostgreSQL thật | Sai SQL, ràng buộc, transaction, khóa |
+| Web | Express và Zod, service giả | Sai status code, sai kiểm tra dữ liệu |
+| Integration | Tất cả, với PostgreSQL thật | Sai SQL, constraint, transaction, lock |
 
-Đừng thay PostgreSQL bằng object giả để kiểm tra truy vấn. Test sẽ đạt vì object giả làm đúng điều bạn tưởng tượng.
+### Test và expect
 
-## Cơ chế hoạt động
+Sửa code xong, bạn không muốn thử lại mọi trường hợp bằng tay. **Test** là code gọi code của bạn rồi so kết quả với điều bạn mong đợi. Hàm cần thử, trong `src/testing/tour/bill.ts`:
 
-Test dễ viết khi code nhận những thứ khó điều khiển từ ngoài. Thời gian là ví dụ rõ nhất: `Loan.isOverdue(now)` nhận `now`, nên test không phải đợi 14 ngày.
+<include cwd lang="ts">projects/node-fresher-exercises/src/testing/tour/bill.ts</include>
 
-<include cwd lang="ts">projects/node-fresher-library-api/test/unit/loan.test.ts</include>
+Test của nó, trong `test/unit/bill.test.ts`. Đầu file là dòng lấy công cụ của Vitest, rồi tới hàm cần thử:
 
-Test thứ hai kiểm đúng hai bên của ranh giới: tại hạn thì chưa quá hạn, thêm 1 ms thì quá. Lỗi `<` và `<=` chỉ lộ ra ở đó.
+```ts
+import { expect, test } from 'vitest';
+import { deliveryFee, isExpired } from '../../src/testing/tour/bill.ts';
+```
 
-## Giải thích code
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/bill.test.ts#fee</include>
+
+- `test(tên, hàm)` khai báo một test. Hàm chạy hết mà không lỗi là đạt.
+- `test.each(bảng)` chạy cùng một test cho từng dòng. `%i` trong tên được thay bằng số.
+- `expect(x).toBe(y)`: `x` phải đúng là `y`. Với object và mảng, dùng `toEqual` để so nội dung.
+- `toThrow(RangeError)`: hàm phải ném lỗi loại đó. Vì vậy bạn đưa vào một hàm `() => ...`, không gọi sẵn.
+
+```bash
+npm ci
+npx vitest run test/unit/bill.test.ts
+```
+
+```text title="Kết quả"
+Test Files  1 passed (1)
+     Tests  4 passed (4)
+```
+
+Có 4 test: hai dòng của `test.each`, test lỗi, và test thời gian ở phần sau.
+
+Đọc kỹ hơn: [Vitest: Writing tests](https://vitest.dev/guide/#writing-tests), [test.each](https://vitest.dev/api/test#test-each), [toBe](https://vitest.dev/api/expect#tobe), [toEqual](https://vitest.dev/api/expect#toequal) và [toThrow](https://vitest.dev/api/expect#tothrow)
+
+### Biên và thời gian
+
+Lỗi hay nằm ở **biên**: chỗ kết quả đổi, như đúng 100.000. Vì vậy bảng ở trên có cả 99.999 lẫn 100.000.
+
+Với thời gian, đừng gọi `new Date()` bên trong hàm: kết quả đổi theo giờ chạy test. Hãy nhận `now` làm tham số, như `isExpired`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/bill.test.ts#time</include>
+
+Tại đúng thời điểm thì chưa hết hạn, thêm 1 ms thì hết. Viết nhầm `>` thành `>=` chỉ lộ ra ở đó. Với code đã gọi `new Date()` bên trong mà bạn chưa sửa được, Vitest cho đặt giờ giả bằng `vi.setSystemTime`.
+
+Đọc kỹ hơn: [Vitest: Mock the current date](https://vitest.dev/guide/mocking#mock-the-current-date)
 
 ### Web test
 
-Route chạy thật, chỉ service là giả:
+Bạn muốn kiểm tra route trả đúng status code mà không cần database. Vậy đưa vào một hàm giả. Route này nhận `findPrice` từ ngoài:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/testing/tour/price-app.ts</include>
+
+`res.sendStatus(404)` gửi mã 404 và kết thúc response. Test của nó:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/price-app.test.ts#web</include>
+
+- `vi.fn()` tạo hàm giả, ghi lại mọi lần được gọi.
+- `mockResolvedValue(25_000)`: hàm giả trả Promise có giá trị đó.
+- `toHaveBeenCalledWith('latte')`: hàm giả đã được gọi với tham số này.
+- `request(app)` của **Supertest** gửi request vào app mà bạn không phải mở cổng. Vì vậy `createApp` ở [bài 3](/docs/nodejs/fresher/express) không gọi `listen`.
+
+Chạy `npx vitest run test/unit/price-app.test.ts`, cả hai test đạt: route trả 200 kèm giá, và 404 khi không có món.
+
+Đọc kỹ hơn: [Supertest: Example](https://github.com/forwardemail/supertest#example), [vi.fn](https://vitest.dev/api/vi#vi-fn) và [mockResolvedValue](https://vitest.dev/api/mock#mockresolvedvalue)
+
+### Integration test
+
+Hàm giả không biết `UNIQUE` hay SQL sai. Đừng thay PostgreSQL bằng object giả để kiểm tra query: test sẽ đạt vì object giả làm đúng điều bạn tưởng tượng. **Integration test** chạy với database thật:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/real-database.test.ts#real</include>
+
+- `beforeAll` chạy một lần trước mọi test, `beforeEach` trước từng test, `afterAll` sau cùng.
+- `TRUNCATE` xóa hết dòng, để test sau không thấy dữ liệu của test trước.
+- `await expect(promise).rejects.toThrow(...)`: Promise phải lỗi, với thông báo chứa chữ đó. `menu_pkey` là tên PostgreSQL đặt cho primary key.
+
+```bash
+docker compose up -d --wait
+npx vitest run test/integration/real-database.test.ts
+```
+
+```text title="Kết quả"
+Test Files  1 passed (1)
+     Tests  1 passed (1)
+```
+
+Đọc kỹ hơn: [Vitest: Hooks](https://vitest.dev/api/hooks#beforeeach) và [rejects](https://vitest.dev/api/expect#rejects)
+
+## Cơ chế hoạt động
+
+Đây là web test ở trên khi chạy:
+
+<Uml kind="sequence" title="Một web test" caption="Route chạy thật, chỉ findPrice là giả, nên test biết nó được hỏi món nào." code={`
+control test "test"
+boundary app "createPriceApp"
+control fake "findPrice (vi.fn)"
+test -> app : GET /prices/latte
+app -> fake : 'latte'
+fake --> app : 25000
+app --> test : 200, price 25000
+test -> fake : đã được gọi với 'latte'?
+`} />
+
+## Giải thích code
+
+Đây là test của [dự án Mượn trả sách](/docs/nodejs/fresher/project), đủ ba loại.
+
+### Unit test
+
+<include cwd lang="ts">projects/node-fresher-library-api/test/unit/loan.test.ts</include>
+
+`Loan.isOverdue(now)` nhận `now`, nên test không phải đợi 14 ngày. Test thứ hai kiểm đúng hai bên của biên.
+
+### Web test
 
 <include cwd lang="ts">projects/node-fresher-library-api/test/unit/book-routes.test.ts</include>
 
-Supertest gọi thẳng vào `app` mà không cần bạn mở cổng. Đây là lý do `createApp` ở [bài 3](/docs/nodejs/fresher/express) không gọi `listen`.
+Route chạy thật, ba service là giả. Những chỗ mới:
+
+- `as unknown as Services` ép TypeScript nhận object giả thiếu nhiều method.
+- `vi.resetAllMocks()` xóa giá trị và lịch sử của mọi hàm giả trước mỗi test.
+- `$totalCopies` trong tên test được thay bằng giá trị của trường đó. `AC-07`, `BR-02` là mã yêu cầu trong đặc tả của dự án.
+- `mockRejectedValue` làm hàm giả trả Promise lỗi. `.send(...)` gửi body, `.expect(200)` kiểm tra mã, `toMatchObject` chỉ so các trường được nêu.
 
 ### Test hai request cùng lúc
 
 Cách đầu tiên ai cũng nghĩ tới là `Promise.all` với hai lời gọi mượn, rồi kiểm tra chỉ một người được. Chúng tôi viết đúng như vậy cho dự án mẫu. Test đạt.
 
-Rồi chúng tôi **xóa khóa** khỏi service để thử. Test vẫn đạt, vì hai request tình cờ chạy nối nhau. Test đó không bảo vệ được gì.
+Rồi chúng tôi **xóa lock** khỏi service để thử. Test vẫn đạt, vì hai request tình cờ chạy nối nhau. Test đó không bảo vệ được gì.
 
-Bản sau tự quyết định thứ tự. Nó giữ khóa, thêm phiếu nhưng chưa commit, gửi request, đợi tới khi PostgreSQL cho thấy request đó đang chờ, rồi mới commit:
+Bản sau tự quyết định thứ tự. Nó giữ lock, thêm phiếu nhưng chưa commit, gửi request, đợi tới khi PostgreSQL cho thấy request đó đang chờ, rồi mới commit:
 
 <include cwd lang="ts">projects/node-fresher-library-api/test/integration/library-flow.test.ts#waiting</include>
 
+- `createQueryRunner` lấy riêng một kết nối, để test tự `startTransaction` và `commitTransaction`.
+- `send().then(...)` gửi request ngay mà chưa đợi trả lời.
+- `vi.waitFor` chạy lại phép kiểm tra tới khi đạt, tối đa 3 giây.
+- `countWaitingQueries` đếm trong `pg_stat_activity` xem có bao nhiêu kết nối đang chờ lock. Đây là một view (bảng ảo) của PostgreSQL, mỗi dòng là một tiến trình phục vụ, thường ứng với một kết nối.
+
 <include cwd lang="ts">projects/node-fresher-library-api/test/integration/library-flow.test.ts#ac06</include>
 
-Giờ bỏ khóa thì test đỏ mỗi lần chạy.
+Giờ bỏ lock thì test đỏ mỗi lần chạy.
+
+Đọc kỹ hơn: [Vitest: vi.waitFor](https://vitest.dev/api/vi#vi-waitfor) và [PostgreSQL: pg_stat_activity](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-ACTIVITY-VIEW)
 
 <Callout title="Làm hỏng code để thử test">
 Test xanh chỉ có giá trị khi nó biết đỏ. Với mỗi quy tắc quan trọng, hãy cố ý sửa sai một dòng rồi chạy lại. Vẫn xanh nghĩa là test còn thiếu.
@@ -55,25 +169,44 @@ Test xanh chỉ có giá trị khi nó biết đỏ. Với mỗi quy tắc quan 
 
 ## Thực hành
 
+<Exercise title="Khởi động: làm test đỏ">
+Trong `src/testing/tour/bill.ts`, làm lần lượt hai việc, đoán trước test nào đỏ, rồi chạy `npx vitest run test/unit/bill.test.ts`. Sửa lại như cũ sau mỗi việc.
+
+1. Đổi `>=` thành `>`.
+2. Đổi `now > expiresAt` thành `now >= expiresAt`.
+
+<Solution>
+1. Đỏ: `an order of 100000 pays 0 for delivery`. Chỉ dòng đúng ở biên phát hiện.
+2. Đỏ: `a cake expires right after its time, not at it`.
+</Solution>
+</Exercise>
+
 <Exercise title="Giờ vàng">
 Từ 14 giờ tới trước 16 giờ, theo giờ Việt Nam, mọi món giảm 20%. Viết hàm `priceAt(price, now)` cùng test cho nó.
 
+Số tiền sau giảm được làm tròn tới đồng bằng `Math.round`.
+
 Trước khi viết hàm, liệt kê các thời điểm cần thử. Sau khi xong, sửa `<` thành `<=` rồi chạy lại: test có đỏ không?
 
-<Hint title="Gợi ý 1: thời điểm">Ranh giới có hai đầu, mỗi đầu cần một giá trị bên trong và một bên ngoài.</Hint>
-<Hint title="Gợi ý 2: múi giờ">Test chạy đúng trên máy bạn mà sai trên CI, vì CI thường dùng UTC. `getHours()` phụ thuộc múi giờ của máy.</Hint>
+Mở [bộ bài tập](/downloads/node-fresher-exercises.zip). Hai file `src/testing/happy-hour.ts` và `test/unit/happy-hour.test.ts` đang chứa lời giải. Chưa mở chúng ra: đổi tên file test thành `happy-hour-answer.test.ts` để dành, rồi xóa hết nội dung `happy-hour.ts`. Viết code vào đó, và viết test của bạn vào file mới `test/unit/happy-hour.test.ts`. Hàm cần `export`, và test `import` nó từ `'../../src/testing/happy-hour.ts'`. Chạy:
+
+```bash
+npx vitest run test/unit/happy-hour.test.ts
+```
+
+Xong thì chạy test để dành: `npx vitest run test/unit/happy-hour-answer.test.ts`.
+
+<Hint title="Gợi ý 1: thời điểm">Ranh giới có hai đầu, mỗi đầu cần một giá trị bên trong và một bên ngoài. Viết thời điểm kèm múi giờ: `new Date('2026-03-01T14:00:00+07:00')`.</Hint>
+<Hint title="Gợi ý 2: múi giờ">Test chạy đúng trên máy bạn mà sai trên CI (máy chủ tự chạy test), vì CI thường dùng UTC. `getHours()` phụ thuộc múi giờ của máy, còn `getUTCHours()` thì không.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/testing/happy-hour.ts</include>
 
+Giờ Việt Nam bằng giờ UTC cộng 7, và `% 24` đưa kết quả về trong một ngày. `%s` trong tên test giống `%i`, nhưng cho chuỗi.
+
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/happy-hour.test.ts</include>
 
-Việt Nam không đổi giờ theo mùa nên cộng 7 là đủ. Với nơi có đổi giờ, dùng `Intl.DateTimeFormat` với tên múi giờ.
+Sửa `<` thành `<=` thì dòng `16:00:00` đỏ. Việt Nam không đổi giờ theo mùa nên cộng 7 là đủ. Với nơi có đổi giờ, dùng `Intl.DateTimeFormat` với tên múi giờ.
 </Solution>
 </Exercise>
 
 Xong chín bài, bạn đã sẵn sàng cho [dự án Mượn trả sách](/docs/nodejs/fresher/project).
-
-## Tài liệu
-
-- [Vitest: Getting started](https://vitest.dev/guide/)
-- [Vitest: Mocking](https://vitest.dev/guide/mocking)

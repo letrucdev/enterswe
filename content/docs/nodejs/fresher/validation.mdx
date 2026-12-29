@@ -1,52 +1,128 @@
 ---
-title: "Bài 4: Kiểm tra dữ liệu với Zod"
+title: "Bài 4: Validation với Zod"
 seoTitle: Validation trong Express với Zod và TypeScript
 description: "Kiểm tra dữ liệu gửi lên API Express bằng Zod: một khai báo cho cả kiểu và quy tắc, thông báo lỗi theo trường, quy tắc nhiều trường."
 icon: ShieldCheck
 ---
 
+Học xong bài này, bạn trả lời được: chặn dữ liệu sai ở đâu, và viết quy tắc đó thế nào để TypeScript cũng biết kiểu.
+
+Mọi thứ từ client đều có thể sai: thiếu trường, sai kiểu, quá dài, hoặc cố ý phá. [Bài 1](/docs/nodejs/fresher/typescript) cho thấy `as` không kiểm tra gì lúc chạy. **Validation** (kiểm tra dữ liệu) làm việc đó, **một lần ở cửa vào**. Ví dụ chạy bằng `node`, như `node src/validation/basics/first-schema.ts` trong [bộ bài tập](/downloads/node-fresher-exercises.zip).
+
 ## Lý thuyết
 
-Mọi thứ từ client đều có thể sai: thiếu trường, sai kiểu, quá dài, hoặc cố ý phá. Kiểm tra **một lần ở cửa vào**, rồi phần bên trong dùng dữ liệu đã có kiểu chắc chắn.
+### Schema và parse
 
-Có hai loại quy tắc, đặt ở hai nơi:
+**Zod** là thư viện validation. Bạn mô tả dữ liệu đúng bằng một **schema**, rồi đưa dữ liệu lạ qua nó.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/first-schema.ts</include>
+
+```text title="Kết quả"
+{ drink: 'Đen đá', cups: 2 }
+```
+
+- `z.object` là object, `z.string()` là chuỗi, `z.int()` là số nguyên. Các trường đều bắt buộc.
+- `parse` trả về dữ liệu nếu đúng, sai thì ném `ZodError`.
+- Trường không khai báo (`isVip`) bị bỏ đi. Client gửi thêm `id` hay `isAdmin` cũng không lọt vào trong.
+
+Đọc kỹ hơn: [Zod: Parsing data](https://zod.dev/basics#parsing-data), [Objects](https://zod.dev/api#objects) và [Integers](https://zod.dev/api#integers)
+
+### Quy tắc, thông báo lỗi và safeParse
+
+Bạn cần thêm giới hạn, và báo cho client biết sai ở trường nào.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/safe-parse.ts</include>
+
+```text title="Kết quả"
+[ [ 'drink', 'Thiếu tên món' ], [ 'cups', 'Tối thiểu 1 ly' ] ]
+```
+
+- Chuỗi trong `z.string(...)` hay `min(1, ...)` là thông báo khi sai.
+- `min`, `max` giới hạn số hoặc độ dài. `trim()` cắt khoảng trắng hai đầu. `optional()` cho phép thiếu.
+- `safeParse` không ném lỗi: nó trả `{ success: true, data }` hoặc `{ success: false, error }`.
+- `error.issues` là danh sách lỗi, `path` cho biết trường nào.
+
+`z.infer<typeof Order>` lấy kiểu TypeScript từ schema, nên bạn không viết `interface` thứ hai (kiểu và schema được trùng tên), và kiểu không lệch với quy tắc.
+
+Đọc kỹ hơn: [Zod: Strings](https://zod.dev/api#strings) và [Optionals](https://zod.dev/api#optionals) cho các quy tắc, [Handling errors](https://zod.dev/basics#handling-errors), [Inferring types](https://zod.dev/basics#inferring-types) và [The error param](https://zod.dev/error-customization#the-error-param)
+
+### Đổi chuỗi thành số, thành ngày
+
+Trên URL mọi thứ đều là chuỗi, và JSON không có kiểu ngày. Schema có thể vừa kiểm tra vừa đổi.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/convert.ts</include>
+
+```text title="Kết quả"
+13
+2026-03-01T11:00:00.000Z
+false
+```
+
+- `regex` yêu cầu chuỗi khớp một **regular expression** (mẫu mô tả chuỗi). `^` là đầu chuỗi, `$` là cuối chuỗi, `\d` là một chữ số, `+` là một hoặc nhiều lần. Vậy `^\d+$` là chuỗi chỉ gồm chữ số.
+- `{n}` là đúng `n` lần, và một ký tự viết thẳng phải xuất hiện y như vậy: `^A\d{3}$` là chữ `A` rồi đúng 3 chữ số.
+- `transform(Number)` đổi chuỗi thành số, nên `+ 1` là phép cộng.
+- `z.iso.datetime` nhận chuỗi ngày giờ theo chuẩn ISO 8601. `offset: true` cho phép ghi múi giờ như `+07:00`, nếu không chỉ nhận giờ UTC (giờ chuẩn quốc tế, chậm hơn giờ Việt Nam 7 giờ) kết thúc bằng `Z`. Chuỗi thiếu ngày hoặc múi giờ như `18:00` bị từ chối.
+- `pipe` đưa kết quả sang schema tiếp theo. `z.coerce.date()` đổi nó thành `Date`, in ra theo giờ UTC, nên 18:00 ở `+07:00` thành 11:00.
+
+Đọc kỹ hơn: [Zod: Strings](https://zod.dev/api#strings), [Transforms](https://zod.dev/api#transforms), [Pipes](https://zod.dev/api#pipes), [ISO datetimes](https://zod.dev/api#iso-datetimes) và [Coercion](https://zod.dev/api#coercion)
+
+### Quy tắc trên nhiều trường
+
+"Giờ đóng phải sau giờ mở" cần nhìn cả hai trường. Dùng `refine` trên cả object.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/refine.ts</include>
+
+```text title="Kết quả"
+true
+Đóng cửa phải sau mở cửa
+```
+
+Hàm trong `refine` trả `false` thì có lỗi. `path: ['close']` gắn lỗi vào trường `close`. `?.` đọc tiếp chỉ khi phía trước không phải `undefined`.
+
+Đọc kỹ hơn: [Zod: refine](https://zod.dev/api#refine)
+
+### Hai loại quy tắc
 
 | Loại | Ví dụ | Nơi kiểm tra |
 |---|---|---|
-| Hình dạng dữ liệu | ISBN gồm 13 chữ số | Route, trả 400 |
+| Hình dạng dữ liệu | ISBN (mã số sách) gồm 13 chữ số | Route, trả 400 |
 | Cần biết trạng thái hệ thống | ISBN chưa có ai dùng | Service, trả 409 |
 
 ## Cơ chế hoạt động
 
-Với Zod, bạn viết một **schema**. Từ đó có cả bước kiểm tra lúc chạy lẫn kiểu TypeScript, nên hai thứ không lệch nhau.
+Đặt schema ở cửa vào của route:
 
-<Uml kind="sequence" title="POST /api/books với dữ liệu sai" caption="Service không được gọi khi dữ liệu sai, nên bên trong không phải kiểm tra lại." code={`
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/order-app.ts</include>
+
+File này không mở port. Test `test/unit/validation-basics.test.ts` gọi nó, chạy bằng `npx vitest run test/unit/validation-basics.test.ts`. Gửi `{"drink":"Đen đá","cups":0}` thì nhận 400 kèm `{"errors":["Tối thiểu 1 ly"]}`. Gửi `"cups":2` thì nhận 201.
+
+<Uml kind="sequence" title="POST /api/orders với dữ liệu sai" caption="Code tạo đơn không được chạy khi dữ liệu sai, nên bên trong không phải kiểm tra lại." code={`
 actor client "Client"
 boundary route "Route"
-control schema "BookRequest"
-control err "errorHandler"
+control schema "Order"
 client -> route : POST kèm JSON
-route -> schema : parse(req.body)
-schema --> route : ném ZodError
-route -> err : ZodError
-err --> client : 400, lỗi của từng trường
+route -> schema : safeParse(req.body)
+schema --> route : success = false, issues
+route --> client : 400 kèm thông báo
 `} />
 
-`parse` ném lỗi khi dữ liệu sai. `safeParse` trả về kết quả hoặc lỗi để bạn tự xử lý.
+Dự án mẫu dùng `parse` thay cho `safeParse`: Express 5 chuyển `ZodError` tới error handler, và [bài 5](/docs/nodejs/fresher/errors) đổi nó thành 400 ở một chỗ cho mọi route.
 
 ## Giải thích code
 
+Schema cho một cuốn sách trong [dự án mẫu](/docs/nodejs/fresher/project):
+
 <include cwd lang="ts">projects/node-fresher-library-api/src/dto/book-dto.ts</include>
 
-- `z.infer` lấy kiểu từ schema. Không có `interface BookRequest` viết tay thứ hai.
-- Trường lạ bị bỏ đi. Client gửi thêm `id` hay `isAdmin` cũng không lọt vào trong.
-- `BookResponse` viết riêng, không trả thẳng entity. Thêm cột vào bảng không làm lộ cột đó ra API.
+- `dto` là viết tắt của **Data Transfer Object**: object dùng để nhận và trả dữ liệu qua API. `z.number().int()` cũng là số nguyên như `z.int()`.
+- `PageQuery.extend({...})` thêm trường vào một schema có sẵn. `default('')` điền giá trị khi client không gửi.
+- `BookResponse` viết riêng, không trả thẳng object lấy từ database. Thêm cột vào bảng không làm lộ cột đó ra API.
 
-Tham số trên URL luôn là chuỗi, nên cần đổi sang số:
+`requiredText` và `numberParam` dùng lại ở nhiều schema:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/dto/fields.ts</include>
 
-`Number('')` là `0` và `Number('1e3')` là `1000`. Biểu thức chính quy chặn những chuỗi như vậy trước khi đổi.
+`requiredText` là hàm trả về một schema, từ chối cả chuỗi toàn dấu cách. `numberParam` kiểm tra bằng regular expression trước khi đổi, vì `Number('')` là `0` và `Number('1e3')` là `1000`.
 
 <Callout title="Kích thước cũng là đầu vào">
 `express.json()` từ chối body lớn hơn 100 kB. Danh sách có `size` tối đa 50. Không có hai giới hạn này, một request có thể chiếm hết bộ nhớ.
@@ -54,28 +130,51 @@ Tham số trên URL luôn là chuỗi, nên cần đổi sang số:
 
 ## Thực hành
 
+<Exercise title="Khởi động: thêm số điện thoại">
+Trong `src/validation/basics/safe-parse.ts`:
+
+1. Thêm trường `phone`: chuỗi gồm 10 chữ số, bắt đầu bằng 0, thông báo `Số điện thoại chưa đúng`. Chạy lại.
+2. Sửa object đưa vào `safeParse` để chương trình in ra dữ liệu thay vì lỗi.
+
+Xong thì trả file về như cũ, vì test của bộ bài tập kiểm tra kết quả ban đầu.
+
+<Solution>
+```ts
+phone: z.string().regex(/^0\d{9}$/, 'Số điện thoại chưa đúng'),
+```
+
+Lần đầu có 3 lỗi. Với `phone`, thông báo là câu mặc định của Zod về kiểu, vì bạn không gửi trường đó, còn câu của bạn chỉ dành cho chuỗi không khớp `regex`. Object đúng, ví dụ `{ drink: 'Đen đá', cups: 2, phone: '0912345678' }`, in ra chính nó. `note` được phép thiếu.
+</Solution>
+</Exercise>
+
 <Exercise title="Đặt bàn">
 Viết schema `ReservationRequest`:
 
 - `phone`: 10 chữ số, bắt đầu bằng 0.
-- `guests`: số nguyên từ 1 tới 20.
+- `guests`: số nguyên từ 1 tới 20 (chuỗi `"4"` là sai).
 - `startsAt`, `endsAt`: chuỗi ISO 8601 có múi giờ, sau khi kiểm tra thì thành `Date`.
-- `note`: không bắt buộc, tối đa 200 ký tự.
-- Giờ kết thúc phải sau giờ bắt đầu, và mỗi lần đặt tối đa 3 giờ. Lỗi gắn vào `endsAt`.
+- `note`: không bắt buộc, cắt khoảng trắng hai đầu, tối đa 200 ký tự.
+- Giờ kết thúc phải sau giờ bắt đầu (bằng nhau là sai), và mỗi lần đặt tối đa 3 giờ. Lỗi gắn vào `endsAt`.
+- Trường lạ bị bỏ đi. Một trường sai thì chỉ báo lỗi cho trường đó.
 
-<Hint title="Gợi ý 1: quy tắc nhiều trường">Dùng `.refine()` trên cả object, với `path: ['endsAt']`.</Hint>
-<Hint title="Gợi ý 2: getTime is not a function">Zod có thể chạy `.refine()` của object dù một trường đã sai định dạng. Tìm tùy chọn `abort`.</Hint>
+File `src/validation/reservation.ts` đang chứa lời giải. Mở file, bấm `Ctrl+A` rồi `Delete` trước khi đọc, sau đó viết và export cả schema lẫn kiểu cùng tên. Kiểm tra:
+
+```bash
+npx vitest run test/unit/reservation.test.ts
+```
+
+<Hint title="Gợi ý 1: quy tắc nhiều trường">Dùng `.refine()` trên cả object, với `path: ['endsAt']`. `date.getTime()` trả số mili giây để trừ hai giờ.</Hint>
+<Hint title="Gợi ý 2: getTime is not a function">Zod có thể chạy `.refine()` của object dù một trường đã sai định dạng. Thêm tùy chọn [`abort: true`](https://zod.dev/api#abort) vào `z.iso.datetime({ ... })` của từng trường giờ, không phải vào `.refine()`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/validation/reservation.ts</include>
 
-- `offset: true` bắt buộc có múi giờ. "18:00" không nói rõ là ở đâu.
+- `error` là thông báo, `offset: true` cho phép múi giờ. "18:00" không cho biết ngày nào, múi giờ nào.
 - `abort: true` dừng ngay khi giờ sai định dạng. Thiếu nó, `refine` nhận chuỗi thay vì `Date` và ném lỗi, client nhận 500 thay vì 400. Chúng tôi đã mắc đúng lỗi này khi viết lời giải, và test tìm ra.
 
+Test dùng `test.each`: chạy cùng một test với nhiều bộ dữ liệu.
+
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/reservation.test.ts</include>
+
+Đọc kỹ hơn: [Zod: abort](https://zod.dev/api#abort)
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [Zod: Defining schemas](https://zod.dev/api)
-- [Zod: Customizing errors](https://zod.dev/error-customization)

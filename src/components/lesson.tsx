@@ -1,4 +1,4 @@
-import { ChevronDown, CircleCheck, Lightbulb, PencilLine } from 'lucide-react';
+import { ChevronDown, CircleCheck, Lightbulb, PencilLine, Telescope } from 'lucide-react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -21,6 +21,11 @@ export function Hint({ title = 'Gợi ý', children }: { title?: string; childre
 
 export function Solution({ title = 'Lời giải và giải thích', children }: { title?: string; children: ReactNode }) {
   return <Reveal icon={<CircleCheck aria-hidden />} title={title}>{children}</Reveal>;
+}
+
+/** Depth that a first reading can skip. */
+export function Advanced({ title, children }: { title: string; children: ReactNode }) {
+  return <Reveal icon={<Telescope aria-hidden />} title={`Nâng cao: ${title}`}>{children}</Reveal>;
 }
 
 export function Exercise({ title, children }: { title: string; children: ReactNode }) {

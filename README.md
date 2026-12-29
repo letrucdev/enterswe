@@ -41,6 +41,16 @@ seoTitle: JWT là gì? Đăng nhập bằng JWT với Spring Boot  # không bắ
 description: Một câu có từ khóa người học hay tìm, 90 đến 160 ký tự, không trùng trang khác.
 ```
 
+## Viết bài học
+
+Cách viết nằm trong `.claude/skills/write-lesson/SKILL.md`. Kiểm tra một bài hoặc cả thư mục, `--links` thử thêm mọi link ra ngoài:
+
+```bash
+pnpm lessons:check --links content/docs/spring-boot/fresher
+```
+
+Nhãn tên file và path trên ô code tự sinh từ `<include>`, không cần viết `title`.
+
 ## Tin tức
 
 Mỗi ngày một file `content/news/<YYYY-MM-DD>.yaml`, tối đa bảy tin. Schema ở `src/lib/news.ts`, danh sách nguồn cho phép ở `src/lib/news-sources.ts`: sai một trong hai thì build báo lỗi. Cách chọn và viết tin nằm trong `.claude/skills/daily-news/SKILL.md`, lịch chạy hằng ngày cũng đọc file đó.

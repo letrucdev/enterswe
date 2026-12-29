@@ -5,83 +5,196 @@ description: "NestJS là gì, module, controller và provider làm việc gì, d
 icon: Blocks
 ---
 
+Ở dự án Fresher, `main.ts` tự tạo từng service rồi truyền cho nhau. Với ba mươi service, file đó thành nơi ai cũng phải sửa. Học xong bài này, bạn trả lời được: trong NestJS, ai gọi `new` cho service.
+
 ## Lý thuyết
 
-Ở dự án Fresher, `main.ts` tự tạo từng service rồi truyền cho nhau. Với ba service thì ổn. Với ba mươi, file đó thành nơi ai cũng phải sửa.
+### NestJS và controller
 
-**NestJS** làm việc ráp nối thay bạn. Bên dưới nó vẫn là Express, nên mọi điều bạn biết về request và response vẫn đúng.
+**NestJS** là framework lo việc ráp nối đó thay bạn. Mặc định, bên dưới nó vẫn là Express, nên điều bạn biết về request và response vẫn đúng. **Controller** là class nhận request và trả dữ liệu:
 
-| Khái niệm | Việc của nó |
-|---|---|
-| Controller | Nhận request, gọi service, trả dữ liệu |
-| Provider | Class được Nest tạo và đưa cho nơi cần, thường là service |
-| Module | Gom controller và provider của một chức năng, nói rõ cho ai dùng chung cái gì |
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.controller.ts#controller</include>
 
-**Dependency injection** (DI) nghĩa là một class nhận thứ nó cần qua constructor, không tự tạo. Bạn đã làm vậy ở Fresher. NestJS chỉ thêm phần tự động.
+- Dòng bắt đầu bằng `@` là **decorator**, nhãn mà Nest đọc.
+- `@Controller('specials')` và `@Get('today')` ghép thành route `GET /specials/today`.
+- Giá trị `return` được đổi thành JSON, không cần `res.json`. `@Post()` khai báo route `POST` cũng theo cách đó, mã trả về mặc định là 201.
+- `constructor` xin một `SpecialService`. Khái niệm sau nói ai đưa nó vào.
+- `private readonly` trước tham số của constructor là cách viết tắt của TypeScript: nó tạo thuộc tính `specials` và gán tham số vào đó, không gán lại được. Vì vậy method bên dưới gọi được `this.specials`.
+
+Đọc kỹ hơn: [NestJS: Controllers, Routing](https://docs.nestjs.com/controllers#routing)
+
+### Provider và dependency injection
+
+**Provider** là class được Nest tạo và đưa cho nơi cần, thường là service:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.service.ts#provider</include>
+
+`@Injectable()` đánh dấu class này để Nest quản lý. **Dependency injection** (DI) nghĩa là class nhận thứ nó cần qua constructor, không tự `new`. Bạn đã làm vậy ở Fresher, NestJS thêm phần tự động.
+
+Đọc kỹ hơn: [NestJS: Providers, Dependency injection](https://docs.nestjs.com/providers#dependency-injection)
+
+### Module
+
+**Module** là class gom controller và provider của một chức năng:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.module.ts#module</include>
+
+- `controllers`: các class nhận request.
+- `providers`: các class Nest phải tạo.
+- `exports`: provider cho module khác dùng. Module kia phải ghi `imports: [SpecialModule]`.
+
+Hai dòng khởi động ứng dụng từ module này:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/main.ts#main</include>
+
+Muốn chạy thử, tải [bộ bài tập](/downloads/node-junior-exercises.zip), mở thư mục đó rồi gõ:
+
+```bash
+npm ci
+npx tsc --noEmit false --outDir dist
+node dist/src/nest-intro/main.js
+```
+
+Lệnh giữa biên dịch TypeScript sang JavaScript trong `dist`. Mở `http://localhost:3000/specials/today`:
+
+```text title="Kết quả"
+{"drink":"Bạc xỉu"}
+```
+
+Đọc kỹ hơn: [NestJS: Modules](https://docs.nestjs.com/modules#modules) về ba khoá của module, và [Shared modules](https://docs.nestjs.com/modules#shared-modules) về `exports`
+
+### Một object dùng chung
+
+Mặc định, mỗi provider chỉ được tạo **một lần**, mọi nơi cần nó nhận cùng một object.
+
+<Callout title="Đừng lưu dữ liệu của request vào service">
+Thuộc tính của service dùng chung cho mọi request. Lưu "người dùng hiện tại" vào đó thì request khác sẽ đọc phải.
+</Callout>
+
+Đọc kỹ hơn: [NestJS: Injection scopes, Provider scope](https://docs.nestjs.com/fundamentals/injection-scopes#provider-scope)
+
+### Đổi bản cài đặt ở một chỗ
+
+Trong giờ khuyến mãi, quán bán giá khác, và controller không cần biết điều đó. Bạn khai báo một `abstract class`: class chỉ liệt kê method, không `new` được. Class con `extends` nó và viết phần thân:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price-list.ts#price-list</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price.module.ts#price-controller</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price.module.ts#price-module</include>
+
+`{ provide: PriceList, useClass: HappyHourPriceList }` nghĩa là: ai xin `PriceList` thì đưa cho một `HappyHourPriceList`. Controller chỉ xin `PriceList`, và `GET /prices/coffee` trả `{ "price": 20000 }`. Ví dụ này chạy trong test `test/integration/nest-intro.test.ts` (cần Docker). Class con có constructor riêng thì dòng đầu trong đó phải là `super()`.
+
+Đừng dùng `interface` thay cho `abstract class`: interface không tồn tại lúc chạy nên Nest không có gì để tra.
+
+Đọc kỹ hơn: [NestJS: useClass](https://docs.nestjs.com/fundamentals/custom-providers#class-providers-useclass) và [Interfaces and abstract classes](https://docs.nestjs.com/fundamentals/custom-providers#interfaces-and-abstract-classes)
+
+### Repository của TypeORM
+
+`TypeOrmModule` nối [TypeORM](/docs/nodejs/fresher/typeorm) vào DI. Module gốc gọi `TypeOrmModule.forRoot({ type: 'postgres', url, autoLoadEntities: true })` một lần để tạo `DataSource`. `autoLoadEntities` tự nạp mọi entity đã khai báo bằng `forFeature`. Module chức năng khai báo entity nó dùng bằng `forFeature`:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/drink-count.ts#repository</include>
+
+`MenuItem` là entity của bảng `menu_item` (tên, giá), có sẵn trong `src/menu/menu-item.entity.ts`. `@InjectRepository(MenuItem)` xin đúng repository của entity `MenuItem`. Với hai món trong bảng, `count()` trả `2`. `DataSource` thì xin thẳng trong constructor, không cần decorator nào thêm.
+
+Đọc kỹ hơn: [NestJS: TypeORM, Repository pattern](https://docs.nestjs.com/data/typeorm#repository-pattern) và [Auto-load entities](https://docs.nestjs.com/data/typeorm#auto-load-entities)
+
+### Cộng và đọc trong một câu SQL
+
+Bài tập cần phát số 1, 2, 3 cho mỗi ngày. Một câu làm được cả việc tạo dòng đầu tiên lẫn việc cộng thêm:
+
+```sql
+INSERT INTO daily_order_number (day, last_number) VALUES ($1, 1)
+ON CONFLICT (day) DO UPDATE SET last_number = daily_order_number.last_number + 1 RETURNING last_number;
+```
+
+Ngày chưa có dòng thì thêm với số 1. Đã có (`ON CONFLICT`) thì cộng thêm. `RETURNING` trả số vừa ghi, nên lần đầu nhận `1`, lần sau nhận `2`. Gửi bằng `dataSource.query(sql, [day])`, kết quả là mảng các dòng.
+
+Đọc kỹ hơn: [PostgreSQL 17: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
 ## Cơ chế hoạt động
 
-Lúc khởi động, Nest đọc mọi module, xem constructor của từng class cần gì, rồi tạo theo đúng thứ tự.
+Lúc khởi động, Nest đọc module, xem constructor của từng class cần gì, rồi tạo theo đúng thứ tự:
 
-<Uml kind="sequence" title="Nest tạo AccountController" caption="Mỗi provider chỉ được tạo một lần, mọi nơi cần nó dùng chung." code={`
+<Uml kind="sequence" title="Nest khởi động SpecialModule" caption="Service được tạo trước vì controller cần nó." code={`
 control nest "Nest"
-participant repo "Repository"
-participant svc "AccountService"
-boundary ctl "AccountController"
-nest ->> nest : đọc constructor của từng class
-nest -> repo : tạo từ kết nối database
-nest -> svc : new, truyền repository
-nest -> ctl : new, truyền service
+participant svc "SpecialService"
+boundary ctl "SpecialController"
+nest ->> nest : đọc SpecialModule và các constructor
+nest -> svc : new SpecialService()
+nest -> ctl : new SpecialController(service)
 note nest,ctl : thiếu một thứ thì dừng ngay lúc khởi động
 `} />
 
-Nest biết constructor cần gì nhờ TypeScript ghi kiểu của tham số vào file `.js`. Việc này cần hai tùy chọn trong `tsconfig.json`: `experimentalDecorators` và `emitDecoratorMetadata`. Từ đó có hai hệ quả:
+Nếu xoá `SpecialService` khỏi cả `providers` và `exports`, ứng dụng không khởi động được:
 
-- **`import type` làm hỏng DI.** Import kiểu đó bị xóa khi biên dịch, nên Nest chỉ thấy `Object` và báo không tìm được dependency.
-- **Interface không inject được**, vì nó không tồn tại lúc chạy. Dùng `abstract class` thay thế.
+```text title="Kết quả"
+Nest can't resolve dependencies of the SpecialController (?). Please make sure that the argument SpecialService at index [0] is available in the SpecialModule module.
+```
 
-<Callout title="Provider dùng chung cho mọi request">
-Mặc định cả ứng dụng chỉ có một bản của mỗi provider. Đừng lưu dữ liệu của request hiện tại vào thuộc tính của service: request khác sẽ đọc phải.
-</Callout>
+Dấu `?` là tham số Nest không tìm được, `index [0]` là vị trí của nó.
+
+Nest biết constructor cần gì nhờ TypeScript ghi kiểu của tham số vào file `.js`, khi `tsconfig.json` bật `experimentalDecorators` và `emitDecoratorMetadata`. Vì vậy **`import type` làm hỏng DI**: import đó bị xoá khi biên dịch. Đổi dòng import của controller thành `import type` thì lỗi trên xuất hiện, với chữ `Function` thay cho tên service.
+
+Đọc kỹ hơn: [NestJS: Providers, Dependency injection](https://docs.nestjs.com/providers#dependency-injection), phần về kiểu của tham số và `import type`
 
 ## Giải thích code
 
-Một module của phòng khám:
+Dự án phòng khám dùng đúng các ý trên. Module của chức năng tài khoản:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/account/account.module.ts</include>
 
-`exports` là phần module cho nơi khác dùng. `FirstReceptionist` không có trong đó, nên ngoài module này không ai inject được nó.
-
-Controller chỉ khai báo đường dẫn và chuyển việc cho service:
+`AccountService` được `exports` để module đăng nhập dùng. `FirstReceptionist` thì không, nên ngoài module này không ai inject được nó.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/account/account.controller.ts</include>
 
-- `createStaff` không có `try/catch`, không đụng tới `res`. Giá trị trả về thành JSON, `POST` mặc định trả 201.
-- `@Roles` và `schema` là chuyện của [bài 2](/docs/nodejs/junior/request-lifecycle).
+- `createStaff` không có `try/catch`, không đụng tới `res`. `POST` mặc định trả 201.
+- `@Roles` thuộc về [bài 4](/docs/nodejs/junior/authorization), `schema` thuộc về [bài 2](/docs/nodejs/junior/request-lifecycle).
 
-### Chọn bản cài đặt ở một chỗ
+Đồng hồ được chọn ở một chỗ, giống `PriceList`:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/common/clock.ts</include>
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/common/common.module.ts</include>
 
-Service xin `Clock`. Module quyết định đó là `SystemClock`. Test thay bằng một đồng hồ chỉnh được, và không service nào phải sửa.
+Test thay `SystemClock` bằng đồng hồ chỉnh được, không service nào phải sửa. `ClinicCalendar` đổi thời điểm thành ngày và giờ tại phòng khám.
 
-`@Global()` cho mọi module dùng mà không cần import. Chỉ dành nó cho vài thứ thật sự có mặt khắp nơi. Lạm dụng thì không còn nhìn ra module nào phụ thuộc vào module nào.
+`@Global()` cho mọi module dùng mà không cần `imports`. Chỉ dành nó cho vài thứ có mặt khắp nơi, lạm dụng thì không còn thấy module nào phụ thuộc module nào.
 
 ## Thực hành
+
+<Exercise title="Khởi động: thêm món của ngày mai">
+Trong `src/nest-intro`, thêm `GET /specials/tomorrow` trả `{ "drink": "Cà phê muối" }`. Dừng server cũ bằng `Ctrl+C`, biên dịch và chạy lại như ở phần Module, rồi mở địa chỉ mới.
+
+<Solution>
+Thêm vào `SpecialService` method `tomorrow()` trả `'Cà phê muối'`. Thêm vào `SpecialController`:
+
+```ts
+@Get('tomorrow')
+tomorrow(): { drink: string } { return { drink: this.specials.tomorrow() }; }
+```
+
+Không phải sửa module: nó đã biết cả hai class. Nếu trình duyệt báo 404, bạn quên biên dịch lại trước khi chạy.
+</Solution>
+</Exercise>
 
 <Exercise title="Số thứ tự gọi món">
 Quán phát số cho mỗi đơn: 1, 2, 3... và bắt đầu lại từ 1 mỗi ngày, theo giờ của quán.
 
-1. Viết `POST /orders` trả `{ "number": 1 }`. Controller nhận một `OrderNumbers`, không biết số được giữ ở đâu.
-2. Viết `InMemoryOrderNumbers` giữ số trong bộ nhớ.
-3. Quán mở thêm server thứ hai, và hai server phát trùng số. Viết `DatabaseOrderNumbers` rồi đổi sang nó mà **không sửa controller**.
+Mở [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá thư mục `src/ordering`** (đó là lời giải) rồi viết lại ba file:
 
-Bảng `daily_order_number (day, last_number)` đã có sẵn trong `sql/schema.sql`.
+1. `order.controller.ts`: `OrderController` trả `{ "number": 1 }` cho `POST /orders`. Nó nhận một `OrderNumbers` và không biết số được giữ ở đâu.
+2. `order-numbers.ts`: `OrderNumbers` và `InMemoryOrderNumbers` giữ số trong bộ nhớ.
+3. Quán mở thêm server thứ hai, hai server phát trùng số. Viết `DatabaseOrderNumbers` rồi đổi sang nó trong `ordering.module.ts` (`OrderingModule`) mà **không sửa controller**. Cả hai bản lấy ngày từ `Clock`, nên module phải `imports: [ClockModule]`. Test kiểm tra cả việc module đã dùng bản database.
 
-<Hint title="Gợi ý 1">`OrderNumbers` là `abstract class` có một method. Module nối bằng `{ provide, useClass }`.</Hint>
-<Hint title="Gợi ý 2: hai đơn cùng lúc">Đọc số rồi cộng một thì hai đơn cùng nhận một số. Làm trong một câu: `INSERT ... ON CONFLICT DO UPDATE ... RETURNING`.</Hint>
+Đã có sẵn: bảng `daily_order_number (day, last_number)` trong `sql/schema.sql`, và `Clock` trong `src/common/clock.ts` (`clock.today().toString()` cho ngày của quán). Kiểm tra bằng lệnh sau, cần Docker:
+
+```bash
+npm run test:integration -- ordering
+```
+
+<Hint title="Gợi ý 1">`OrderNumbers` là `abstract class` có method `next(): Promise<number>`. Module nối bằng `{ provide, useClass }` và `imports: [ClockModule]`.</Hint>
+<Hint title="Gợi ý 2: hai đơn cùng lúc">Đọc số rồi cộng một thì hai đơn cùng nhận một số. Dùng câu `INSERT ... ON CONFLICT` ở phần lý thuyết.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#contract</include>
 
@@ -98,8 +211,3 @@ Cùng một test chạy cho cả hai bản, vì controller không phân biệt �
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/ordering.test.ts</include>
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [NestJS: Modules](https://docs.nestjs.com/modules)
-- [NestJS: Dependency injection](https://docs.nestjs.com/fundamentals/custom-providers)

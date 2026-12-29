@@ -11,7 +11,7 @@ Node.js 26 trở lên, Docker.
 Ứng dụng cần một khóa ký token và không có khóa mặc định.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 npm ci
 cp .env.example .env
 npm start
@@ -39,6 +39,8 @@ Muốn dùng PostgreSQL có sẵn thì đặt `TEST_DATABASE_URL`. Test xóa s�
 ```bash
 TEST_DATABASE_URL=postgres://clinic:clinic@localhost:5434/clinic_test npm run test:integration
 ```
+
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:TEST_DATABASE_URL = "postgres://clinic:clinic@localhost:5434/clinic_test"`.
 
 Sửa `tsconfig.json` mà test vẫn báo lỗi cũ thì chạy `npx vitest --clearCache`.
 

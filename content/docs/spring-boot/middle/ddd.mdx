@@ -5,22 +5,110 @@ description: "DDD cơ bản: value object, aggregate, và cách đặt luật ng
 icon: Shapes
 ---
 
+Học xong bài này, bạn biết đặt mỗi luật nghiệp vụ vào đúng object, để phần code còn lại không thể làm sai luật.
+
 ## Lý thuyết
 
-**Domain-Driven Design (DDD)** là cách viết code theo lời của người làm nghiệp vụ. Người ta nói "đóng hóa đơn" thì code có method `close()`, không phải `setStatus(2)`.
+### Code nói theo lời của quán
 
-Bài này dùng bốn khái niệm:
+Người ở quán nói "đóng hóa đơn". Nếu code viết `setStatus(2)`, người đọc phải đoán 2 là gì, và ai cũng đặt được số khác. Nếu code có method `close()`, hai bên nói cùng một thứ tiếng.
 
-| Khái niệm | Nghĩa | Ví dụ |
-|---|---|---|
-| Entity | Có danh tính, thay đổi theo thời gian | Hóa đơn của bàn 7 |
-| Value object | Không có danh tính, không đổi. Giống giá trị là giống nhau | 35.000 đồng, khoảng giờ 9:00–10:00 |
-| Aggregate | Nhóm đối tượng phải luôn đúng cùng nhau. Bên ngoài chỉ chạm vào **gốc** của nhóm | Hóa đơn và các dòng của nó |
-| Domain event | Việc đã xảy ra, đặt tên ở thì quá khứ | `TabClosed` |
+**Domain** là lĩnh vực mà phần mềm phục vụ, ở đây là việc bán cà phê. **Domain-Driven Design (DDD)** là cách viết code xoay quanh domain đó: dùng đúng từ của người làm nghiệp vụ, và để luật của họ nằm trong object.
 
 DDD có ích khi nghiệp vụ có nhiều luật. Với màn hình chỉ thêm, sửa, xóa thì CRUD đơn giản tốt hơn.
 
+Đọc kỹ hơn: Martin Fowler về [Domain Driven Design](https://martinfowler.com/bliki/DomainDrivenDesign.html) và [dùng chung ngôn ngữ với người làm nghiệp vụ](https://martinfowler.com/bliki/UbiquitousLanguage.html)
+
+### Value object
+
+Hai ly bạc xỉu 350 ml là như nhau. Không ai hỏi "ly nào là ly số 1". Thứ chỉ được nhận ra bằng giá trị của nó gọi là **value object**. Tiền và khoảng giờ cũng vậy.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tray/Cup.java#cup</include>
+
+`record` rất hợp với value object: hai record cùng giá trị thì `equals` trả về `true`, và không sửa được sau khi tạo.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tray/TrayDemo.java#equal</include>
+
+```text title="Kết quả"
+true
+```
+
+Đoạn `public Cup { ... }` là compact constructor, chạy mỗi khi tạo một `Cup`. Nhờ nó, không tồn tại ly nào có cỡ bằng 0 hay âm. Nơi khác nhận một `Cup` thì không cần kiểm tra lại.
+
+Đọc kỹ hơn: [Martin Fowler: Value Object](https://martinfowler.com/bliki/ValueObject.html)
+
+### Entity
+
+Khay số 7 và khay số 8 có thể chứa những ly y hệt nhau, nhưng vẫn là hai khay của hai khách. Thêm một ly vào khay số 7 thì nó vẫn là khay số 7. Thứ có danh tính riêng và thay đổi theo thời gian gọi là **entity**. Danh tính thường là một `id`.
+
+Entity của JPA là một cách lưu ý tưởng này xuống bảng: primary key là danh tính.
+
+Đọc kỹ hơn: [Martin Fowler: Evans Classification](https://martinfowler.com/bliki/EvansClassification.html)
+
+### Aggregate
+
+Luật của quán: một khay chứa tối đa 4 ly. Một `Cup` không thể tự giữ luật này, vì nó không biết trong khay còn những ly nào. Khay thì biết.
+
+**Aggregate** là một nhóm object phải luôn đúng cùng nhau. Bên ngoài chỉ chạm vào một object, gọi là **aggregate root** (gốc). Ở đây nhóm là khay và các ly, gốc là `Tray`:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tray/Tray.java#tray</include>
+
+Danh sách `cups` là `private`, và không có method nào trả nó ra ngoài. Muốn thêm ly thì phải đi qua `add`. Khay `tray` số 7 đã được thêm 2 ly, và đoạn này thêm 3 ly nữa:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tray/TrayDemo.java#rules</include>
+
+```text title="Kết quả"
+Exception in thread "main" java.lang.IllegalStateException: A tray holds at most 4 cups
+```
+
+Hai ly đầu vào được, ly thứ ba bị từ chối. Luật được viết một lần, và không ai đi vòng qua được.
+
+Khi chia aggregate, hãy theo ba quy tắc:
+
+1. Một transaction chỉ sửa **một** aggregate. Việc ở aggregate khác thì làm sau khi commit, nhờ event. `@EventListener` chạy trong cùng transaction nên không đủ. Hãy dùng `@TransactionalEventListener` ở [bài background job](/docs/spring-boot/junior/background-jobs) (ghi database trong đó thì thêm `@Transactional(propagation = Propagation.REQUIRES_NEW)`), hoặc outbox ở [bài 8](/docs/spring-boot/middle/outbox).
+2. Trỏ tới aggregate khác bằng **id**, không bằng object. Như vậy không ai sửa nhầm nó.
+3. Giữ aggregate nhỏ. Nó được tải và lock (khóa) cả nhóm, nên nhóm lớn thì chậm, và nhiều người dễ cùng sửa một nhóm.
+
+Đọc kỹ hơn: Martin Fowler về [aggregate và gốc](https://martinfowler.com/bliki/DDD_Aggregate.html), Microsoft về [ba quy tắc](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/tactical-ddd#aggregates)
+
+### Domain event
+
+Giao khay cho khách xong, nơi khác có thể cần biết: màn hình gọi số, thẻ tích điểm. **Domain event** là object nói rằng một việc trong domain đã xảy ra, đặt tên ở thì quá khứ. Nó giống `DrinkReady` ở [bài 2](/docs/spring-boot/middle/modules).
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tray/Tray.java#hand-over</include>
+
+Với khay số 7 có 2 ly, `System.out.println(tray.handOver())` in ra:
+
+```text title="Kết quả"
+TrayHandedOver[trayId=7, cups=2]
+```
+
+Chỉ aggregate mới biết việc đó có hợp lệ không, nên chính nó tạo ra event.
+
+Đọc kỹ hơn: [Martin Fowler: Domain Event](https://martinfowler.com/eaaDev/DomainEvent.html)
+
 ## Cơ chế hoạt động
+
+Mọi yêu cầu đi qua gốc, nên gốc kiểm tra được trước khi thay đổi:
+
+<Uml kind="sequence" title="Thêm ly vào khay số 7" caption="Cup tự kiểm tra giá trị của nó. Tray kiểm tra luật của cả nhóm." code={`
+actor app "main"
+entity cup "Cup"
+control tray "Tray 7"
+app ->> cup : new Cup("Trà đào", 500)
+note cup : size > 0
+app -> tray : add(cup)
+alt chưa đủ 4 ly
+tray ->> tray : thêm vào cups
+tray --> app : xong
+else đã đủ 4 ly
+tray --> app : IllegalStateException
+end
+`} />
+
+## Giải thích code
+
+`Tab` là hóa đơn đang mở của một bàn. Nó giống `Tray`, thêm hai điều mới: được lưu bằng JPA, và Spring tự phát event của nó.
 
 <Uml kind="class" title="Aggregate Tab" caption="Mọi thay đổi đi qua Tab. Không có repository cho TabLine, nên không ai sửa một dòng mà bỏ qua luật." code={`
 dir TB
@@ -44,55 +132,74 @@ line *-- money
 tab ..> event : phát ra khi đóng
 `} />
 
-Ba quy tắc khi chia aggregate:
-
-1. Một transaction chỉ sửa **một** aggregate. Việc ở aggregate khác thì làm sau, nhờ sự kiện.
-2. Trỏ tới aggregate khác bằng **id**, không bằng đối tượng.
-3. Giữ aggregate nhỏ. Nó được tải và khóa cả nhóm, nên nhóm lớn thì chậm và hay đụng nhau.
-
-## Giải thích code
-
-### Value object
+### Value object: Money
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tab/Money.java#money</include>
 
-Không thể tạo ra số tiền âm, nên phần code còn lại không cần kiểm tra nữa. `Math.addExact` báo lỗi khi tràn số thay vì cho ra số sai.
+- `@Embeddable`: JPA lưu object này thành cột trong bảng của entity chứa nó, không có bảng riêng.
+- `Math.addExact` và `multiplyExact` báo lỗi khi tràn số, thay vì cho ra số sai.
 
-### Aggregate
+Đọc kỹ hơn: [Jakarta Persistence: Embeddable Classes](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a487)
+
+### Aggregate: Tab
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tab/Tab.java#tab</include>
 
-- Không có setter. Mỗi method là một việc có thật trong quán và tự kiểm tra luật của nó.
-- `registerEvent` chỉ ghi nhớ sự kiện. Spring Data phát nó ra khi gọi `save()`.
+- `@ElementCollection`: danh sách value object, lưu ở bảng khác. `@CollectionTable` cho biết bảng đó là `tab_line`, nối bằng cột `tab_id`. Các dòng được lưu và xóa cùng hóa đơn.
+- `TabLine` là record `@Embeddable` gồm món, giá và số lượng. `TabClosed` là record gồm mã hóa đơn, số bàn và tổng tiền.
+- `add`, `close`, `total`: mỗi method là một việc có thật trong quán. Không có setter.
+- `requireOpen()`: hóa đơn đã đóng thì mọi thay đổi đều bị từ chối.
+- `AbstractAggregateRoot` là class của Spring Data, cho bạn method `registerEvent`. Method này chỉ **ghi nhớ** event. Spring Data phát nó ra khi bạn gọi `save()`.
 
 Service vì thế rất mỏng:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/tab/TabService.java#close</include>
 
-### Kiểm thử
+<Callout title="Nếu quên gọi save()">
+Trong transaction, Hibernate vẫn tự lưu thay đổi, nhưng event sẽ không được phát. Với aggregate có event, hãy luôn gọi `save()`.
+</Callout>
+
+Đọc kỹ hơn: [Spring Data: Publishing Events from Aggregate Roots](https://docs.spring.io/spring-data/jpa/reference/repositories/core-domain-events.html) và [Jakarta Persistence: Collections of Embeddable Classes](https://jakarta.ee/specifications/persistence/3.2/jakarta-persistence-spec-3.2#a494)
+
+<Advanced title="Test không cần database">
+Luật nằm trong object, nên test chỉ cần `new Tab(7)`:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/tab/TabTest.java#test</include>
-
-<Callout title="Nếu quên gọi save()">
-Trong transaction, Hibernate vẫn tự lưu thay đổi, nhưng sự kiện sẽ không được phát. Với aggregate có sự kiện, hãy luôn gọi `save()`.
-</Callout>
+</Advanced>
 
 ## Thực hành
 
 <Exercise title="Đặt bàn">
-Khách đặt bàn theo khoảng giờ. Bảng `cafe_table` và `reservation` đã có sẵn.
+Khách đặt bàn theo khoảng giờ. Bảng đã có sẵn: `cafe_table` (`id`, `seats`, `version`) và `reservation` (`table_id`, `guest`, `starts_at`, `ends_at`).
 
 - Số khách không vượt quá số ghế.
 - Hai lượt đặt của một bàn không được chồng giờ. Một lượt kết thúc lúc 9:00 và lượt sau bắt đầu lúc 9:00 thì được.
 - Hai người đặt cùng lúc thì chỉ một người thành công.
 
-Cái gì là gốc của aggregate: bàn hay lượt đặt?
+Trước khi viết code, hãy trả lời: cái gì là gốc của aggregate, bàn hay lượt đặt? Rồi so với gợi ý 1.
 
-<Hint title="Gợi ý 1">Luật "không chồng giờ" cần nhìn mọi lượt đặt của một bàn. Vậy gốc phải là nơi thấy được tất cả.</Hint>
+Tải [bộ bài tập](/downloads/middle-exercises.zip). Trong `src/main/java/com/example/cafe/reservation`, chỉ giữ lại `CafeTableRepository`, xóa ba file còn lại rồi tự viết. Dự án chưa biên dịch được cho tới khi có đủ `CafeTable` và `TimeWindow`. Kiểm tra luật trước, sau đó mở Docker và kiểm tra trường hợp song song:
+
+```bash
+mvn test "-Dtest=CafeTableTest"
+mvn test "-Dtest=CafeTableIT"
+```
+
+<Hint title="Gợi ý 1: gốc, và những tên mà test gọi">
+Luật "không chồng giờ" cần nhìn mọi lượt đặt của một bàn. Vậy gốc phải là nơi thấy được tất cả: cái bàn.
+
+Test gọi `new CafeTable(4)` với 4 là số ghế, `table.getId()`, `table.reserve("An", 2, window)`, và `new TimeWindow(start, end)` với hai `Instant`. Vi phạm luật của bàn thì ném `IllegalStateException`. Khoảng giờ không kết thúc sau khi bắt đầu thì ném `IllegalArgumentException`.
+</Hint>
 <Hint title="Gợi ý 2">Khoảng giờ là value object, và phép so sánh hai khoảng thuộc về nó.</Hint>
-<Hint title="Gợi ý 3">`@Version` trên gốc bảo vệ cả nhóm khi có hai transaction song song.</Hint>
+<Hint title="Gợi ý 3">`@Version` trên gốc bảo vệ cả nhóm khi có hai transaction song song. Bạn đã dùng nó ở [bài JPA nâng cao](/docs/spring-boot/junior/jpa-advanced).</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/reservation/TimeWindow.java#window</include>
+
+Hai khoảng chồng nhau khi mỗi khoảng bắt đầu trước lúc khoảng kia kết thúc.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/reservation/Reservation.java</include>
+
+`@Embedded` đặt các cột của `TimeWindow` vào chính bảng `reservation`.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/reservation/CafeTable.java#table</include>
 
@@ -100,10 +207,12 @@ Các trường hợp chồng giờ được kiểm tra không cần database:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/reservation/CafeTableTest.java#overlap</include>
 
-Còn trường hợp song song thì cần:
+Còn trường hợp song song thì cần. `CompletableFuture.runAsync(...).join()` chạy lượt đặt của Bình ở một thread khác và đợi nó commit, trong lúc transaction của An còn mở:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/reservation/CafeTableIT.java#parallel</include>
 
-Bàn có hàng nghìn lượt đặt cũ thì aggregate này tải quá nhiều. Lúc đó hãy đổi gốc thành "bàn trong một ngày", hoặc giao luật cho database bằng `EXCLUDE` constraint.
+Bàn có hàng nghìn lượt đặt cũ thì aggregate này tải quá nhiều. Lúc đó hãy đổi gốc thành "bàn trong một ngày", hoặc giao luật cho database bằng `EXCLUDE` constraint, loại constraint cấm hai dòng chồng nhau.
+
+Đọc kỹ hơn: [PostgreSQL: Constraints on Ranges](https://www.postgresql.org/docs/17/rangetypes.html#RANGETYPES-CONSTRAINT)
 </Solution>
 </Exercise>

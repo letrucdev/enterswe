@@ -11,7 +11,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 Ứng dụng cần một khóa ký token và không có khóa mặc định. Tạo khóa rồi đặt vào biến môi trường.
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 export CLINIC_JWT_SECRET=$(openssl rand -base64 32)
 export CLINIC_FIRSTRECEPTIONIST_EMAIL=letan@example.com
 export CLINIC_FIRSTRECEPTIONIST_PASSWORD=doi-mat-khau-nay
@@ -43,6 +43,8 @@ Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `clinic_
 ```bash
 SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://localhost:5432/clinic_test mvn verify
 ```
+
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
 
 ## Tài liệu đặc tả
 

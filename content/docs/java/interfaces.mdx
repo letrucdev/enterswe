@@ -1,0 +1,187 @@
+---
+title: "Bài 4: Interface và inheritance"
+seoTitle: "Interface, extends và composition trong Java"
+description: "Interface, implements, polymorphism, @Override, extends, abstract class và vì sao nên ưu tiên composition hơn inheritance trong Java."
+icon: Puzzle
+---
+
+Học xong bài này, bạn trả lời được: vì sao khai báo kiểu là interface thay vì class, và khi nào không nên dùng `extends`.
+
+## Lý thuyết
+
+### Interface và implements
+
+Quán nhận tiền mặt và thẻ. Code bán hàng chỉ cần biết "thu được tiền", không cần biết thu bằng cách nào. **Interface** là bản mô tả việc làm được: tên method, parameter và kiểu trả về, thường không có thân.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/PaymentMethod.java#interface</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/Cash.java#cash</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/CashDemo.java#main</include>
+
+```text title="Kết quả"
+Thu 30000 tiền mặt
+```
+
+Mỗi interface và class `public` nằm trong file riêng cùng tên, như `Cash.java`, mở đầu bằng dòng `package` ([bài 3](/docs/java/classes)).
+
+`implements PaymentMethod` là lời cam kết: `Cash` viết đủ các method của interface. Thiếu thì không biên dịch được. Method của interface luôn là `public`, nên bản viết trong class cũng phải ghi `public`. Biến `method` có kiểu là interface, còn object bên trong là `Cash`.
+
+Đọc kỹ hơn: [dev.java: Defining an Interface](https://dev.java/learn/language/oop/interfaces/defining-interfaces/#defining) và [Using an Interface as a Type](https://dev.java/learn/language/oop/interfaces/interfaces-as-a-type/#intro)
+
+### Polymorphism
+
+Thêm `Card`:
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/Card.java#card</include>
+
+Một method nhận `PaymentMethod` làm việc được với cả `Cash` và `Card`:
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/PolymorphismDemo.java#main</include>
+
+```text title="Kết quả"
+Thu 30000 tiền mặt
+Quẹt thẻ 30000
+```
+
+Cùng một lời gọi `method.pay(...)`, code chạy khác nhau tùy object thật. Đó là **polymorphism** (một kiểu, nhiều cách thực hiện). Thêm cách trả tiền mới, bạn không phải sửa `checkout`. Đây là lý do khai báo kiểu bằng interface.
+
+Đọc kỹ hơn: [dev.java: Using an Interface as a Type](https://dev.java/learn/language/oop/interfaces/interfaces-as-a-type/#intro), và [Polymorphism](https://dev.java/learn/language/oop/inheritance/polymorphism/#intro) cho cùng ý đó với class con (mục extends bên dưới)
+
+### @Override
+
+**Annotation** là nhãn gắn cho code, bắt đầu bằng `@`. `@Override` nói với compiler: method này phải thay cho một method đã có ở interface, hoặc ở class cha (class mà nó kế thừa, xem mục dưới). Gõ nhầm tên method thì bị báo ngay:
+
+```text title="Lỗi"
+method does not override or implement a method from a supertype
+```
+
+Khi method ở class cha đã có thân, thiếu annotation thì gõ nhầm vẫn biên dịch được: Java coi đó là một method mới, và bản của class cha vẫn chạy. Vì vậy hãy luôn ghi `@Override`.
+
+Đọc kỹ hơn: [dev.java: Overriding, Instance Methods](https://dev.java/learn/language/oop/inheritance/overriding/#instance-methods)
+
+### extends và super
+
+Trà đá vẫn là một món, chỉ khác phần mô tả. **Inheritance** cho class con nhận field và method của class cha bằng `extends`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/MenuItem.java#item</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/IcedItem.java#iced</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/InheritanceDemo.java#main</include>
+
+```text title="Kết quả"
+Món latte
+Món trà (đá)
+```
+
+- `super(name)` gọi constructor của class cha, `super.describe()` gọi bản method của cha.
+- `protected`: class con và code cùng package dùng được field này.
+- Biến `iced` có kiểu `MenuItem` nhưng chạy bản `describe` của `IcedItem`.
+
+Một class chỉ `extends` được **một** class, nhưng `implements` được nhiều interface. Interface cũng `extends` được interface khác và nhận mọi method của nó.
+
+Đọc kỹ hơn: [dev.java: Inheritance](https://dev.java/learn/language/oop/inheritance/what-is-inheritance/#intro) và [Using the Keyword Super](https://dev.java/learn/language/oop/inheritance/polymorphism/#super-keyword), [quyền `protected`](https://dev.java/learn/language/oop/classes-objects/more-on-classes/#controlling-access), [interface kế thừa interface](https://dev.java/learn/language/oop/interfaces/defining-interfaces/#defining)
+
+### Abstract class
+
+Khi các class con dùng chung một đoạn code nhưng mỗi class có một phần riêng, dùng **abstract class**: class chưa hoàn chỉnh, không `new` trực tiếp được.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/Slip.java#slip</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/KitchenSlip.java#kitchen</include>
+
+`new KitchenSlip().print()` trả `== Phiếu bếp ==`. `print` viết một lần ở cha. `abstract String title()` không có thân, class con bắt buộc viết. Khác interface, abstract class có thể giữ field và constructor.
+
+Đọc kỹ hơn: [dev.java: Abstract Methods and Classes](https://dev.java/learn/language/oop/inheritance/abstract-classes/#abstract-classes-methods) và [so với interface](https://dev.java/learn/language/oop/inheritance/abstract-classes/#abstract-vs-interfaces)
+
+### Ưu tiên composition
+
+Quầy thu ngân cần thu tiền. Nó **không phải** một cách trả tiền, nên không `extends Cash`. Nó **có** một cách trả tiền, giữ trong field. Cách ghép này gọi là **composition**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/Till.java#till</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/TillDemo.java#main</include>
+
+```text title="Kết quả"
+Thu 45000 tiền mặt
+Quẹt thẻ 45000
+```
+
+Vì sao ưu tiên nó: `extends Cash` sẽ khóa quầy vào tiền mặt, chiếm mất chỗ `extends` duy nhất, và mọi thay đổi ở class cha đều lan xuống. Với composition, bạn đổi cách trả tiền ngay lúc tạo object. Chỉ dùng `extends` khi câu "con **là một** cha" đúng thật.
+
+Đọc kỹ hơn: [Java 21 API: Properties](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Properties.html#class-description), ví dụ một class con bị dùng sai vì vẫn gọi được các method thừa hưởng từ class cha, và [dev.java: Multiple Inheritance](https://dev.java/learn/language/oop/inheritance/what-is-inheritance/#multiple-inheritance), về việc một class chỉ `extends` được một class cha
+
+## Cơ chế hoạt động
+
+<Uml kind="class" title="Till chỉ biết interface" caption="Mũi tên đứt nét là implements. Dấu - là private, dấu + là public. Till không biết Cash hay Card." code={`
+dir TB
+class till "Till"
+| - method : PaymentMethod
+| + charge(amount)
+interface pay "PaymentMethod" <<interface>>
+| + pay(amount)
+class cash "Cash"
+class card "Card"
+till -> pay : có một
+cash ..|> pay
+card ..|> pay
+`} />
+
+`TillDemo` đưa `Cash` vào `counter`. Khi gọi `counter.charge`, Java chạy `pay` của object thật, tức `Cash`.
+
+## Giải thích code
+
+Bàn nhận đơn cần hai thứ: bảng giá và cách thu tiền. Cả hai là interface, đưa vào qua constructor.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/OrderDesk.java#desk</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/PriceList.java#prices</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/interfaces/FixedPriceList.java#fixed</include>
+
+`new OrderDesk(new FixedPriceList(), new Cash()).order("latte", 2)` trả `Thu 60000 tiền mặt`. `OrderDesk` không biết giá đến từ đâu. Sau này giá đọc từ database, bạn viết thêm một class `implements PriceList`, không sửa `OrderDesk`. Test cũng đưa được bảng giá giả vào. Đây là cách ứng dụng Spring được tổ chức, xem [Dependency Injection](/docs/spring-boot/fresher/dependency-injection).
+
+## Thực hành
+
+<Exercise title="Khởi động: thêm ví điện tử">
+[Tải bộ bài tập](/downloads/java-exercises.zip) nếu chưa có, mở package `examples/interfaces`.
+
+1. Tạo class `Wallet implements PaymentMethod`, `pay` trả `"Ví " + amount`.
+2. Trong `PolymorphismDemo`, gọi thêm `checkout(new Wallet())`.
+3. Đổi tên `pay` trong `Wallet` thành `pai`, đọc lỗi, rồi đổi lại.
+
+File mới là `Wallet.java`, cùng thư mục với `Cash.java`, dòng đầu là `package com.example.cafe.examples.interfaces;`. Test của ví dụ `PolymorphismDemo` so đúng kết quả in ra, nên nó sẽ fail sau khi bạn sửa. Làm xong thì hoàn tác.
+
+<Solution>
+Class gồm `@Override public String pay(long amount) { return "Ví " + amount; }`. Chạy `PolymorphismDemo` in thêm `Ví 30000`, và `checkout` không sửa dòng nào. Đổi thành `pai` thì compiler báo thiếu method `pay` và báo `pai` không override gì.
+</Solution>
+</Exercise>
+
+<Exercise title="Các kiểu giảm giá">
+Quán có ba cách giảm: không giảm, giảm theo phần trăm, giảm một số tiền cố định.
+
+- Interface `Discount` có `long apply(long total)`.
+- `NoDiscount`, `PercentDiscount(int percent)`, `FixedDiscount(long amount)`. Giảm cố định không được ra số âm.
+- `Checkout(Discount discount)` có `long total(long[] prices)`: cộng giá rồi áp dụng giảm giá. `Checkout` dùng composition, không `extends`.
+
+Thư mục `src/main/java/com/example/cafe/interfaces` đang chứa lời giải. Trong cây thư mục, xóa mọi file trừ `Discount.java`, không cần mở. Rồi tạo lại bốn file cùng tên class, dòng đầu mỗi file là `package com.example.cafe.interfaces;`. Test báo lỗi biên dịch cho tới khi đủ bốn class.
+
+```bash
+mvn test -Dtest=CheckoutTest
+```
+
+<Hint title="Gợi ý 1">`Math.max(a, b)` trả số lớn hơn. Dùng nó để chặn số âm.</Hint>
+<Hint title="Gợi ý 2">`Checkout` giống `Till`: một field kiểu interface, gán trong constructor.</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/interfaces/Checkout.java</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/interfaces/NoDiscount.java</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/interfaces/PercentDiscount.java</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/interfaces/FixedDiscount.java</include>
+
+Thêm kiểu giảm mới chỉ cần thêm một class, `Checkout` giữ nguyên.
+</Solution>
+</Exercise>

@@ -22,7 +22,7 @@ icon: FileCode
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/DeliveryService.java#events</include>
 
-`switch` trên một sealed interface không có `default`. Thêm một loại sự kiện mà quên xử lý thì code không biên dịch được.
+`switch` trên một sealed interface không có `default`. Thêm một loại event mà quên xử lý thì code không biên dịch được.
 
 Hoàn tiền được chặn hai lớp: chỉ một câu `UPDATE` rời được khỏi `CANCELLING`, và sổ ví chỉ nhận `refund:42` một lần.
 
@@ -30,7 +30,7 @@ Hoàn tiền được chặn hai lớp: chỉ một câu `UPDATE` rời được
 
 <include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/messaging/OutboxRelay.java#rounds</include>
 
-Gửi cả lô một lúc thì nhanh, nhưng message đầu có thể thất bại trong khi message sau **của cùng một đơn** vẫn tới. Lần gửi lại sẽ đưa "đã lấy hàng" tới sau "đã giao". Vì vậy mỗi vòng chỉ có một message cho mỗi khóa.
+Gửi cả lô một lúc thì nhanh, nhưng message đầu có thể thất bại trong khi message sau **của cùng một đơn** vẫn tới. Lần gửi lại sẽ đưa "đã lấy hàng" tới sau "đã giao". Vì vậy mỗi vòng chỉ có một message cho mỗi key.
 
 <include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/messaging/MessagingAutoConfiguration.java#errors</include>
 
@@ -46,7 +46,7 @@ Service nói **việc gì xảy ra**, repository giữ **câu SQL**. Đọc serv
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/JobRepository.java#assign</include>
 
-Khóa tài xế trước, rồi mới tới việc. Bản đầu làm ngược lại và dừng sớm khi việc cũ nhất đang bị server khác khóa, dù còn việc khác đang chờ.
+Lock tài xế trước, rồi mới tới việc. Bản đầu làm ngược lại và dừng sớm khi việc cũ nhất đang bị server khác lock, dù còn việc khác đang chờ.
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/JobService.java#release</include>
 
@@ -62,7 +62,7 @@ Repository trả về `true` khi câu lệnh đổi được dòng. Đừng tác
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/legacy/Handover.java#handover</include>
 
-`FOR SHARE` là điểm mấu chốt. Bỏ hai chữ đó đi thì mọi thứ trông vẫn chạy, cho tới khi một đơn có hai tài xế. Test này đỏ khi bỏ khóa:
+`FOR SHARE` là điểm mấu chốt. Bỏ hai chữ đó đi thì mọi thứ trông vẫn chạy, cho tới khi một đơn có hai tài xế. Test này đỏ khi bỏ lock:
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/test/java/com/example/delivery/order/MigrationIT.java#race</include>
 
@@ -86,7 +86,7 @@ Ba lớp, mỗi lớp chặn một kiểu hỏng: deadline cho một lời gọi
 
 <include cwd lang="yaml">projects/senior-delivery-platform/gateway/src/main/resources/application.yml#routes</include>
 
-Gateway gửi lại **một** lần khi kết nối đứt, vì một pod có thể rời đi đúng lúc. Làm vậy chỉ an toàn vì mọi API phía sau đều gọi lại được: đặt đơn có khóa, lấy hàng và giao hàng trả 204 ở lần thứ hai.
+Gateway gửi lại **một** lần khi kết nối đứt, vì một pod có thể rời đi đúng lúc. Làm vậy chỉ an toàn vì mọi API phía sau đều gọi lại được: đặt đơn có idempotency key, lấy hàng và giao hàng trả 204 ở lần thứ hai.
 
 ## Chuyển đổi khi đang có tải
 
@@ -107,7 +107,7 @@ Trong test, client gửi lại request khi **kết nối bị đứt**, như m�
 
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/load/SloSimulation.java#assertions</include>
 
-Kết quả thử tải trên một máy 16 nhân, tất cả chạy cùng máy, Kafka chạy trong tiến trình. Con số của bạn sẽ khác:
+Kết quả load test trên một máy 16 nhân, tất cả chạy cùng máy, Kafka chạy trong tiến trình. Con số của bạn sẽ khác:
 
 | Mục tiêu | Đo được |
 |---|---|
@@ -123,5 +123,5 @@ Tính chung mọi request, p99 là 17 ms và chậm nhất là 108 ms, ở mức
 
 1. Ở mỗi bước chuyển, nếu phải quay lui ngay thì bạn gõ lệnh gì? Dữ liệu nào bị mất?
 2. Tắt từng service một. Khách còn làm được gì?
-3. Service nào của bạn phải triển khai cùng lúc với service khác? Vì sao?
+3. Service nào của bạn phải deploy cùng lúc với service khác? Vì sao?
 4. Công ty chỉ có bốn lập trình viên thì bạn có tách không?

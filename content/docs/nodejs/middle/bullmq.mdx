@@ -1,33 +1,118 @@
 ---
-title: "Bài 9: Hẹn giờ với BullMQ"
+title: "Bài 9: Delayed job với BullMQ"
 seoTitle: "BullMQ trong NestJS: delayed job và hẹn giờ"
 description: "Hẹn giờ chạy việc với BullMQ trong NestJS: delayed job, dời giờ khi job đang chạy, và lượt quét để bù khi Redis mất dữ liệu."
 icon: AlarmClock
 ---
 
+[Bài 9 Junior](/docs/nodejs/junior/background-jobs) dùng `@Cron` quét database mỗi phút. Học xong bài này, bạn hẹn được một việc chạy đúng lúc, dời giờ được, và không mất việc khi server khởi động lại hay Redis mất dữ liệu.
+
+Các ví dụ nằm trong `src/examples/wake-up` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, bật Docker, chạy `npm ci`, rồi `npx vitest run test/integration/wake-up-examples.test.ts`.
+
 ## Lý thuyết
 
-[Bài 9 Junior](/docs/nodejs/junior/background-jobs) dùng `@Cron` quét database mỗi phút. Cách đó đủ tốt khi trễ một phút không sao. Phiên đấu giá phải đóng **trong một giây** sau giờ kết thúc, nên ta cần đánh thức đúng lúc.
+### Hẹn giờ mà không quên
 
-`setTimeout` thì đúng lúc, nhưng nằm trong bộ nhớ: server khởi động lại là quên hết.
+Bàn 5 dặn: một lúc nữa mang hóa đơn ra. Có hai cách bạn đã biết:
 
-**BullMQ** giữ hàng đợi công việc trong Redis:
+- `@Cron` mỗi phút: có thể trễ gần một phút. Phiên đấu giá phải đóng **trong một giây**, nên không đủ.
+- `setTimeout`: đúng lúc, nhưng nằm trong bộ nhớ. Server khởi động lại là quên hết.
 
-| Khái niệm | Nghĩa |
-|---|---|
-| Queue | Nơi thêm việc |
-| Job | Một việc, có dữ liệu và có thể có `delay` |
-| Worker | Bên làm việc. Mỗi job được giao cho một worker |
+**BullMQ** giữ lời hẹn trong Redis. Nơi giữ gọi là **queue**, mỗi lời hẹn là một **job**:
 
-Nhiều server cùng chạy worker thì tự chia nhau. Nhưng một job vẫn có thể **chạy hai lần**: worker treo quá lâu, BullMQ tưởng nó đã chết và giao job cho nơi khác. Hàm xử lý phải chịu được điều đó.
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/bill-reminders.ts#queue</include>
+
+- `@InjectQueue('bills')` đưa vào queue tên `bills`.
+- `add` nhận tên job, dữ liệu, rồi tùy chọn. `delay` là thời gian chờ, tính bằng mili giây.
+
+Bên làm việc gọi là **worker**. Trong NestJS, đó là một class có `@Processor` và kế thừa `WorkerHost`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/bill-reminders.ts#worker</include>
+
+BullMQ gọi `process` khi tới giờ. `job.data` là dữ liệu đã gửi, `job.timestamp` là lúc job được thêm vào. Gọi `remind(5, 1_000)` thì một giây sau có:
+
+```text title="Kết quả"
+bring-bill: bàn 5, sau 1 giây
+```
+
+Module khai báo địa chỉ Redis và tên các queue, gồm cả queue của các ví dụ sau:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/wake-up.module.ts#module</include>
+
+Đọc kỹ hơn: [NestJS: Producers](https://docs.nestjs.com/application/queues#producers) và [Consumers](https://docs.nestjs.com/application/queues#consumers), [BullMQ: Delayed](https://docs.bullmq.io/guide/jobs/delayed)
+
+### Job lỗi thì thử lại
+
+Máy in hết giấy, một lúc sau lại in được. Mặc định, BullMQ chỉ chạy job **một lần**, lỗi là thôi. Muốn thử lại thì phải ghi rõ:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/receipts.ts#queue</include>
+
+- `attempts: 3`: chạy tối đa ba lần, tính cả lần đầu.
+- **Backoff** là khoảng chờ trước mỗi lần thử lại. `exponential` nghĩa là chờ lâu gấp đôi sau mỗi lần: ở đây là 500 ms, rồi 1.000 ms.
+
+Job lỗi khi `process` ném lỗi, hoặc trả về `Promise.reject` như dưới đây. `job.attemptsMade` là số lần đã thử:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/receipts.ts#worker</include>
+
+```text title="Kết quả"
+lần 1: máy in hết giấy
+lần 2: máy in hết giấy
+lần 3: đã in hóa đơn bàn 5
+```
+
+Đọc kỹ hơn: [BullMQ: Retrying failing jobs](https://docs.bullmq.io/guide/retrying-failing-jobs)
+
+### Một job có thể chạy hai lần
+
+Nhiều server cùng có worker thì tự chia nhau job, mỗi job giao cho một worker. Worker phải báo đều đặn rằng nó còn sống. Nếu nó bị treo hoặc bị tắt, BullMQ coi job là **stalled** và giao cho worker khác. Worker cũ có khi đã làm xong một nửa. Mặc định chỉ giao lại một lần, stalled lần nữa thì job hỏng hẳn.
+
+Vì vậy `process` phải **idempotent**: chạy hai lần vẫn ra cùng kết quả. Cách quen thuộc: xem trạng thái trong database trước, việc đã xong thì không làm gì.
+
+Đọc kỹ hơn: [BullMQ: Stalled Jobs](https://docs.bullmq.io/guide/workers/stalled-jobs) và [Idempotent jobs](https://docs.bullmq.io/patterns/idempotent-jobs)
+
+### jobId và cái bẫy khi hẹn lại
+
+Tự đặt mã cho job bằng `jobId` thì hẹn hai lần vẫn chỉ có một job. Bàn 5 đổi ý, muốn hóa đơn sau 10 phút thay vì 1 phút, nên ta thử thêm lại với cùng mã:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/same-id.ts#same-id</include>
+
+```text title="Kết quả"
+[ 60000 ]
+```
+
+Lần thứ hai bị bỏ qua, **không báo lỗi**. Vậy `jobId` chống trùng được, nhưng không dời giờ được.
+
+Job đã xong hoặc đã hỏng vẫn nằm trong Redis và giữ mã đó, nên `add` cùng mã cũng bị bỏ qua. Tùy chọn `removeOnComplete: true` và `removeOnFail: true` xóa chúng đi.
+
+Đọc kỹ hơn: [BullMQ: Job Ids](https://docs.bullmq.io/guide/jobs/job-ids)
+
+### Job tự dời giờ của nó
+
+BullMQ có `job.changeDelay(...)`, nhưng chỉ dùng được khi job còn đang chờ. Chúng tôi đã thử lúc job **đang chạy**: `changeDelay` và `job.remove()` báo lỗi, `add` trùng `jobId` thì bị bỏ qua như trên. Mà giây cuối, khi job đang chạy, lại là lúc hay phải dời giờ nhất.
+
+Cách chắc chắn là để chính job xem giờ mới, rồi tự đi ngủ tiếp. Ở đây `oven.doneAt` là lúc bánh chín, và có thể bị ai đó đổi:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/wake-up/oven.ts#oven</include>
+
+- `moveToDelayed(thời điểm, token)` dời job tới một thời điểm. `token` chứng minh worker này đang giữ job, BullMQ đưa nó vào `process`.
+- `throw new DelayedError()` báo rằng job chưa xong mà cũng không lỗi. Thiếu dòng này, BullMQ tưởng job đã làm xong.
+
+Job thức dậy sau 0,5 giây, còn bánh chín sau 1,5 giây:
+
+```text title="Kết quả"
+Bánh chưa chín, lát nữa quay lại
+Lấy bánh ra
+```
+
+Đọc kỹ hơn: [BullMQ: Change delay](https://docs.bullmq.io/guide/jobs/delayed#change-delay) và [Process Step jobs: Delaying](https://docs.bullmq.io/patterns/process-step-jobs#delaying)
 
 ## Cơ chế hoạt động
 
-Quyết định quan trọng nhất của phần này: **PostgreSQL quyết định, BullMQ chỉ đánh thức**.
+Phiên đấu giá dùng đúng ý đó: **PostgreSQL quyết định, BullMQ chỉ đánh thức**.
 
-Job không mang câu lệnh "đóng phiên 12". Nó mang câu hỏi "phiên 12 đã tới giờ chưa?". Khi có người trả giá ở phút chót, giờ kết thúc bị dời, và job cũ thức dậy quá sớm. Nó thấy vậy thì ngủ tiếp.
+Job không mang lệnh "đóng phiên 12". Nó mang câu hỏi "phiên 12 đã tới giờ chưa?". Có người trả giá ở phút chót thì chỉ giờ kết thúc trong PostgreSQL đổi. Job cũ thức dậy quá sớm, thấy vậy thì ngủ tiếp:
 
-<Uml kind="activity" title="Khi job thức dậy" caption="Chạy bao nhiêu lần cũng được: phiên đã đóng thì job không làm gì." code={`
+<Uml kind="activity" title="Khi job thức dậy" caption="PUBLISHED là phiên đang mở. Phiên đã đóng thì job không làm gì, nên chạy bao nhiêu lần cũng được." code={`
 dir TB
 start s
 action lock "Khóa dòng phiên"
@@ -46,38 +131,45 @@ close -> e
 later -> e
 `} />
 
-Sao không dời job ngay lúc có lượt trả giá? Chúng tôi đã thử. Khi job **đang chạy**, `changeDelay` và `remove` báo lỗi. Còn `add` với `jobId` đã có thì bị bỏ qua **mà không báo gì**. Đúng vào giây cuối, lúc cần nhất, thì các cách đó hỏng.
-
 ## Giải thích code
+
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), code làm như ví dụ cái lò bánh, thêm phần xử lý khi Redis hỏng.
 
 ### Hẹn giờ
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/wake-up/wake-ups.ts#at</include>
 
-- `jobId` theo mã phiên: hẹn hai lần vẫn chỉ có một job.
-- `removeOnComplete` và `removeOnFail` dọn job đã xong. Giữ lại thì `jobId` đó không dùng lại được, và Redis đầy dần.
-- Hàm không trả về `Promise`. Lúc Redis ngừng, `add` sẽ treo, mà request phía sau thì đã commit xong.
+- `kind` là loại việc, như `close-auction`. `jobId` ghép loại việc với mã phiên.
+- Job lỗi thì thử tối đa 5 lần, chờ 500 ms rồi gấp đôi dần.
+- `removeOnComplete` xóa job đã xong, `removeOnFail` xóa job đã hỏng hết các lần thử. Giữ lại thì `jobId` đó không dùng lại được, và Redis đầy dần.
+- Hàm không trả về `Promise`, để request đã commit không phải đợi: lúc Redis ngừng, `add` sẽ treo.
+
+Đọc kỹ hơn: [NestJS: Job options](https://docs.nestjs.com/application/queues#job-options)
 
 ### Thức dậy
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/wake-up/wake-up.processor.ts#processor</include>
 
-`moveToDelayed` đổi giờ của chính job đang chạy. `DelayedError` báo cho BullMQ rằng job chưa xong và cũng không lỗi. Thiếu dòng `throw` thì BullMQ coi như job đã hoàn thành.
+`run` trả về giờ cần quay lại, hoặc `undefined` khi đã xong. `concurrency` là số job một worker làm cùng lúc. `Math.max` giữ khoảng nghỉ tối thiểu 100 ms, phòng khi đồng hồ của server chạy trước database.
 
-Phần nghiệp vụ trả về giờ cần quay lại, hoặc không trả gì khi đã xong:
+Đây là nghiệp vụ đóng phiên, đúng theo diagram ở trên:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/settlement/auction-closing.ts#close</include>
 
+`locked.change` là hàm khóa dòng ở [bài 8](/docs/nodejs/middle/locking). Hãy đọc kỹ hai câu `if` đầu. Phần còn lại hoàn cọc và báo cho người thắng.
+
 ### Khi Redis quên
 
-Redis mất dữ liệu thì mọi job mất theo, và không ai báo. Mỗi 30 giây có một lượt quét hỏi PostgreSQL: có gì đã quá giờ mà chưa làm không?
+Redis mất dữ liệu thì mọi job mất theo, và không ai báo. Vì vậy mỗi 30 giây, một **lượt quét** hỏi PostgreSQL có gì đã quá giờ mà chưa làm:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/wake-up/wake-ups.ts#sweep</include>
 
-Cả hai đường gọi cùng một hàm `wake`, nên quét trùng với job cũng không sao. Mỗi loại việc quét riêng: cổng thanh toán chậm không được làm chậm việc đóng phiên.
+- Lượt quét và job cùng gọi hàm `wake`, nên trùng nhau cũng không sao.
+- Mỗi loại việc quét riêng: cổng thanh toán chậm không được làm chậm việc đóng phiên.
+- `sweeping` ghi loại việc đang quét, để lượt sau không chồng lên lượt trước.
 
 <Callout title="Cấu hình Redis cho BullMQ">
-Đặt `maxmemory-policy noeviction`. Với chính sách khác, Redis đầy bộ nhớ sẽ tự xóa bớt khóa, và job của bạn nằm trong số đó. Cache lớn thì nên dùng một Redis khác.
+Đặt `maxmemory-policy noeviction`. Với policy khác, Redis đầy bộ nhớ sẽ tự xóa bớt key, và job của bạn nằm trong số đó. Cache lớn thì nên dùng một Redis khác. Đọc kỹ hơn: [BullMQ: Max memory policy](https://docs.bullmq.io/guide/going-to-production#max-memory-policy)
 </Callout>
 
 ## Thực hành
@@ -88,21 +180,23 @@ Cả hai đường gọi cùng một hàm `wake`, nên quét trùng với job c�
 - `ready(orderId, holdUntil)` đánh dấu đã xong và hẹn giờ.
 - `holdLonger(orderId, holdUntil)` dời giờ.
 - Đơn đã lấy thì không bao giờ thành `ABANDONED`.
+- Database lỗi một lần thì không được bỏ quên đơn: job thử lại sau 500 ms, tối đa 5 lần.
 
-<Hint title="Gợi ý 1">`holdLonger` không cần biết tới hàng đợi.</Hint>
-<Hint title="Gợi ý 2">Giữa lúc kiểm tra "đã quá giờ" và lúc đổi trạng thái, khách có thể gọi tới. Gộp hai việc vào một câu `UPDATE`.</Hint>
+Bảng `cafe_order` có `status` (`READY` là đã xong, `PICKED_UP` là đã lấy) và `hold_until`. Trong `src/unclaimed/unclaimed-orders.ts` của bộ bài tập, xóa phần thân của `ready`, `holdLonger`, `giveUp` và `process`, rồi viết lại. Giữ nguyên tên hàm: `process` gọi `giveUp(orderId)`, và hàm này trả về giờ cần quay lại hoặc `undefined`. Test gọi cả `giveUp`, và cho nó lỗi một lần. Kiểm tra bằng:
+
+```bash
+npx vitest run test/integration/unclaimed.test.ts
+```
+
+<Hint title="Gợi ý 1">`holdLonger` không cần biết tới queue. Nó chỉ sửa `hold_until`, job tự thấy giờ mới.</Hint>
+<Hint title="Gợi ý 2">Giữa lúc kiểm tra "đã quá giờ" và lúc đổi trạng thái, khách có thể gọi tới. Gộp hai việc vào một câu `UPDATE` có điều kiện.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/unclaimed/unclaimed-orders.ts</include>
 
+Mọi điều kiện nằm trong câu `UPDATE` của `giveUp`, nên không cần khóa dòng trước. Câu này chạy một mình, vì vậy `now()` là giờ lúc câu lệnh bắt đầu.
+
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/unclaimed.test.ts</include>
 
-Lời giải chưa có lượt quét. Trước khi dùng thật, hãy thêm nó: một câu `UPDATE` cho mọi đơn quá giờ, chạy bằng `@Interval`.
+Job hỏng cả 5 lần thì bị xóa, và đơn vẫn là `READY`: lời giải chưa có lượt quét. Trước khi dùng thật, hãy thêm nó: một câu `UPDATE` cho mọi đơn quá giờ, chạy định kỳ bằng `@Interval` của `@nestjs/schedule`. Bộ bài tập chưa có package này, bạn cần cài thêm.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [BullMQ: Delayed jobs](https://docs.bullmq.io/guide/jobs/delayed)
-- [BullMQ: Process step jobs](https://docs.bullmq.io/patterns/process-step-jobs)
-- [BullMQ: Going to production](https://docs.bullmq.io/guide/going-to-production)
-- [NestJS: Queues](https://docs.nestjs.com/application/queues)

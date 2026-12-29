@@ -9,7 +9,7 @@ JDK 21 trở lên, Maven 3.9 trở lên, Docker.
 ## Chạy
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn spring-boot:run
 ```
 
@@ -19,7 +19,7 @@ API chạy tại http://localhost:8080.
 
 ```bash
 mvn test      # unit test và web test, không cần database
-mvn verify    # thêm integration test, cần docker compose up -d
+mvn verify    # thêm integration test, cần docker compose up -d --wait
 ```
 
 ## Tài liệu đặc tả

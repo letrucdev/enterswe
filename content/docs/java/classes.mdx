@@ -1,0 +1,200 @@
+---
+title: "Bài 3: Class và object"
+seoTitle: "Class và object trong Java: constructor, final, equals"
+description: "Field, constructor, this, private final, static, equals, hashCode, toString và record trong Java, kèm ví dụ quán cà phê chạy được."
+icon: Box
+---
+
+Học xong bài này, bạn tự viết được một class, biết constructor chạy khi nào và `private final` để làm gì.
+
+## Lý thuyết
+
+### Class, object và field
+
+Mỗi ly có tên món và lượng đường. Thay vì giữ hai biến rời, bạn gom chúng vào một kiểu riêng. **Class** là bản thiết kế, **object** là một thứ cụ thể tạo từ bản đó. Biến khai báo trong class gọi là **field** (dữ liệu của mỗi object).
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/Cup.java#cup</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/CupDemo.java#main</include>
+
+```text title="Kết quả"
+latte 2
+null 0
+```
+
+`new Cup()` tạo một object mới. Dấu chấm truy cập field của object đó. Mỗi object có field riêng, nên `second` không nhận giá trị của `first`. Field chưa gán có giá trị mặc định: `null` cho reference, `0` cho số.
+
+`var cup = new Cup();` cũng được: compiler tự suy ra kiểu từ vế phải. Kiểu vẫn cố định, và `var` chỉ dùng cho biến trong method.
+
+Đọc kỹ hơn: [dev.java: The Var Keyword](https://dev.java/learn/language/constructs/basics/using-var/#intro), [Creating and Using Objects](https://dev.java/learn/language/oop/classes-objects/creating-objects/#what-are-objects) và [giá trị mặc định](https://dev.java/learn/language/constructs/basics/primitive-types/#init-with-default-value)
+
+### Package và file
+
+Dự án có nhiều class, nên chúng được xếp vào **package** (nhóm class, ứng với thư mục chứa file). Mỗi file trong bộ bài tập mở đầu bằng một dòng như `package com.example.cafe.examples.classes;`, ô code trong bài đã lược dòng đó. Class `public` phải nằm trong file trùng tên: `Cup` ở `Cup.java`. Dùng class ở package khác thì cần dòng `import`, như `import java.util.Objects;`.
+
+Đọc kỹ hơn: [dev.java: Understanding Packages](https://dev.java/learn/language/oop/packages/#intro) và [JLS: Top Level Class and Interface Declarations](https://docs.oracle.com/javase/specs/jls/se21/html/jls-7.html#jls-7.6)
+
+### Constructor và this
+
+Ly không có tên món là vô nghĩa. **Constructor** bắt người tạo object phải đưa đủ dữ liệu. Nó trùng tên class, không có kiểu trả về, và **chạy đúng một lần mỗi khi có `new`**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/Drink.java#drink</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/DrinkDemo.java#main</include>
+
+```text title="Kết quả"
+Tạo latte
+Tạo trà
+latte 35000
+trà 20000
+```
+
+`this` là object đang được tạo hoặc đang được gọi. `this.name` là field, còn `name` là parameter trùng tên. `raisePrice` và `label` là method của object: chúng đọc và sửa field của chính object được gọi.
+
+`Cup` không viết constructor nên Java tự thêm một constructor không parameter. Đã viết constructor riêng, như `Drink`, thì `new Drink()` không biên dịch được. Một class có thể có nhiều constructor nếu danh sách parameter khác nhau.
+
+Đọc kỹ hơn: [dev.java: Defining a Constructor](https://dev.java/learn/language/oop/classes-objects/defining-constructors/#intro) và [Using this with a Field](https://dev.java/learn/language/oop/classes-objects/more-on-classes/#using-this-with-a-field)
+
+### private và final
+
+Với `Cup`, class khác trong cùng package sửa được field tùy ý, kể cả thành dữ liệu sai. `Drink` chặn điều đó:
+
+- `public`: nơi nào cũng gọi được, như constructor và hai method của `Drink`.
+- `private`: chỉ code trong class này chạm được vào field. Bên ngoài phải đi qua method.
+- Không ghi gì, như field của `Cup`: chỉ code trong cùng package dùng được.
+- `final`: field chỉ gán được một lần, ở đây là trong constructor. `name` không bao giờ đổi, còn `price` không `final` nên `raisePrice` sửa được.
+
+Nếu class khác viết `latte.price = 0;`, chương trình không biên dịch được:
+
+```text title="Lỗi"
+price has private access in com.example.cafe.examples.classes.Drink
+```
+
+Đọc kỹ hơn: [dev.java: Controlling who has Access to a Member](https://dev.java/learn/language/oop/classes-objects/creating-classes/#controlling-access) và [JLS: final Fields](https://docs.oracle.com/javase/specs/jls/se21/html/jls-8.html#jls-8.3.1.2)
+
+### static
+
+Có thứ thuộc về cả class, không riêng object nào, như số phiếu đã phát. Từ khóa **`static`** tạo field hoặc method như vậy.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/Ticket.java#ticket</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/TicketDemo.java#main</include>
+
+```text title="Kết quả"
+1 2
+2
+```
+
+`issued` chỉ có một bản, dùng chung, còn mỗi phiếu có `number` riêng. Method `static` gọi qua tên class, `Ticket.issued()`, và không dùng được `this`. Đó cũng là lý do `main` là `static`: nó chạy trước khi có object nào.
+
+Đọc kỹ hơn: [dev.java: Class Variables](https://dev.java/learn/language/oop/classes-objects/more-on-classes/#class-variables) và [Class Methods](https://dev.java/learn/language/oop/classes-objects/more-on-classes/#class-methods)
+
+### equals, hashCode và toString
+
+Mọi class đều có sẵn ba method này, vì mọi class đều nhận chúng từ `Object`, class cha chung của Java ([bài 4](/docs/java/interfaces) giải thích class cha). Kiểu `Object` nghĩa là nhận object bất kỳ. Bản sẵn của `equals` giống `==`: chỉ đúng khi là cùng một object. Muốn so theo dữ liệu, bạn viết lại chúng:
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/PlainTable.java#plain</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/Table.java#object-methods</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/TableDemo.java#main</include>
+
+```text title="Kết quả"
+false
+false
+true
+true
+Bàn 5
+```
+
+`Table` cũng có field `number` và constructor như `PlainTable`. `PlainTable` không viết lại `equals`, nên hai bàn số 5 không bằng nhau. Với `Table`:
+
+- `@Override` báo rằng method này thay bản có sẵn. [Bài 4](/docs/java/interfaces) nói kỹ.
+- `other instanceof Table table` kiểm tra `other` có phải `Table`, nếu phải thì đặt tên nó là `table`.
+- `hashCode` là một số tính từ dữ liệu. Quy tắc bắt buộc: hai object `equals` nhau phải có cùng `hashCode`, nên viết lại cái này thì viết lại cả cái kia. Lý do: `HashMap` dựa vào cả hai ([bài 5](/docs/java/collections)). `Objects.hash` tính số đó.
+- `toString` là chuỗi in ra khi bạn `println` object. Bản sẵn chỉ cho tên class và một mã khó đọc.
+
+Đọc kỹ hơn: [dev.java: The equals() Method](https://dev.java/learn/language/oop/inheritance/objects/#equals), [hashCode()](https://dev.java/learn/language/oop/inheritance/objects/#hashCode), [Object](https://dev.java/learn/language/oop/inheritance/objects/#object-class) và [toString()](https://dev.java/learn/language/oop/inheritance/objects/#toString)
+
+### record
+
+Class chỉ để chứa dữ liệu thì viết ngắn bằng **record**. Java sinh sẵn constructor, field `private final`, method đọc, `equals`, `hashCode` và `toString`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/RecordDemo.java#main</include>
+
+```text title="Kết quả"
+Seat[table=5, chair=1]
+true
+5
+```
+
+Method đọc trùng tên thành phần: `first.table()`. `Seat` viết bên trong `RecordDemo`, gọi là **nested class** (class nằm trong class). [Java cần cho Spring](/docs/spring-boot/fresher/java-basics) dùng record nhiều hơn.
+
+Đọc kỹ hơn: [dev.java: Calling Records to the Rescue](https://dev.java/learn/language/oop/records/#intro)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="new Drink chạy constructor" caption="Java cấp chỗ cho object, constructor gán field, rồi main nhận reference." code={`
+actor main "main"
+entity latte "latte : Drink"
+main ->> latte : new Drink("latte", 30_000)
+latte ->> latte : gán name, price
+latte --> main : reference tới object
+main -> latte : raisePrice(5_000)
+main -> latte : label()
+latte --> main : latte 35000
+`} />
+
+## Giải thích code
+
+Thẻ thành viên cộng 1 điểm cho mỗi 10.000 đồng.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/MemberCard.java#create</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/classes/MemberCard.java#pay</include>
+
+- `static final` là **hằng số**: một bản cho cả class và không đổi. Tên viết HOA.
+- Constructor từ chối tên trống. `throw new IllegalArgumentException(...)` dừng lại và báo lỗi, nên không tồn tại thẻ không có chủ. [Bài 6](/docs/java/exceptions) giải thích `throw`.
+- `points` không nhận từ bên ngoài. Nó bắt đầu từ 0 và chỉ tăng qua `pay`.
+
+Với `new MemberCard(" An ")` rồi `pay(55_000)`, in object ra được `An: 5 điểm`.
+
+## Thực hành
+
+<Exercise title="Khởi động: thêm method cho Drink">
+[Tải bộ bài tập](/downloads/java-exercises.zip) nếu chưa có, mở `examples/classes/Drink.java`.
+
+1. Thêm method `priceOf(int quantity)` trả về giá của nhiều ly.
+2. Trong `DrinkDemo`, in `latte.priceOf(2)` sau dòng `raisePrice`.
+3. Thử gán `name = "mocha";` bên trong `raisePrice`. Đọc lỗi, rồi xóa dòng đó.
+
+Test của ví dụ này so đúng kết quả in ra, nên nó sẽ fail sau khi bạn sửa. Làm xong thì hoàn tác.
+
+<Solution>
+Method là `public long priceOf(int quantity) { return price * quantity; }`. Sau khi tăng giá, `priceOf(2)` trả 70000. Gán `name` báo lỗi `cannot assign a value to final variable name`.
+</Solution>
+</Exercise>
+
+<Exercise title="Một dòng trong đơn hàng">
+Viết class `OrderLine` có constructor `OrderLine(String drink, int quantity, long unitPrice)`, mọi field là `private final`.
+
+- Số lượng nhỏ hơn 1 thì ném `IllegalArgumentException`.
+- `long subtotal()` trả thành tiền.
+- `OrderLine withQuantity(int quantity)` trả về **object mới** với số lượng khác, object cũ giữ nguyên.
+- `static long total(OrderLine[] lines)` cộng thành tiền của các dòng.
+- Hai dòng cùng dữ liệu thì `equals` và có cùng `hashCode`. `toString` cho dạng `2 x latte`.
+
+Đây là class thường, chưa dùng record, để bạn tự viết những gì record sinh sẵn. File `src/main/java/com/example/cafe/classes/OrderLine.java` đang chứa lời giải. Mở file và, trước khi đọc, xóa mọi thứ giữa `{` của dòng `public class OrderLine` và `}` cuối file. Giữ dòng `package` và `import`. Chừng nào chưa đủ constructor và method, lệnh test sẽ báo lỗi biên dịch.
+
+```bash
+mvn test -Dtest=OrderLineTest
+```
+
+<Hint title="Gợi ý 1">`withQuantity` chỉ cần gọi `new OrderLine(...)` với số lượng mới.</Hint>
+<Hint title="Gợi ý 2">`equals` so từng field. Số so bằng `==`, chuỗi so bằng `Objects.equals`.</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/classes/OrderLine.java#order-line</include>
+
+`Objects.equals(a, b)` so nội dung và không lỗi khi có `null`. `import java.util.Objects;` ở đầu file cho phép gọi class này bằng tên ngắn.
+</Solution>
+</Exercise>

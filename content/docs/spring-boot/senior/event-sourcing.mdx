@@ -5,78 +5,174 @@ description: CQRS và event sourcing là hai ý tưởng hay bị dùng chung v�
 icon: ScrollText
 ---
 
+Học xong bài này, bạn phân biệt được CQRS với event sourcing, viết được cả hai ở dạng nhỏ nhất, và biết khi nào không nên dùng.
+
 ## Lý thuyết
 
-**CQRS** tách mô hình **ghi** khỏi mô hình **đọc**. Bên ghi giữ quy tắc. Bên đọc là một bản sao được xếp sẵn cho đúng một câu hỏi. Dạng nhẹ nhất bạn đã làm ở bài 1: bảng `daily_revenue` trong cùng database.
+### CQRS
 
-**Event sourcing** không lưu trạng thái hiện tại. Nó lưu **mọi sự việc đã xảy ra**, và tính trạng thái từ đó. Sổ kế toán làm vậy từ hàng trăm năm: không ai tẩy một dòng, sai thì ghi thêm dòng sửa.
+Quán lưu từng lần bán. Màn hình ở quầy hỏi "hôm nay bán bao nhiêu ly latte?" mỗi giây một lần. Đếm lại toàn bộ lần bán cho mỗi câu hỏi thì rất phí.
 
-Hai thứ độc lập. CQRS không cần event sourcing. Event sourcing thì gần như luôn cần CQRS, vì không thể truy vấn "thẻ nào còn trên 100.000" từ một đống sự kiện.
+Cách sửa: giữ hai dạng của cùng một dữ liệu. Một dạng để **ghi**, một dạng xếp sẵn để **đọc**. Tách hai mô hình như vậy gọi là **CQRS** (Command Query Responsibility Segregation).
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/BestSellers.java#models</include>
+
+- `sales` là bên ghi: giữ mọi lần bán, và là nơi kiểm tra luật.
+- `soldByDrink` là bên đọc: một con số cho mỗi món, đúng câu mà màn hình hỏi. `merge(drink, 1, Integer::sum)` nghĩa là chưa có thì đặt là 1, có rồi thì cộng thêm 1.
+
+Bán Latte, Trà đào, Latte rồi gọi `sold("Latte")` thì được `2`, không phải đếm lại gì.
+
+Bạn đã thấy dạng này ở bài 1: bảng `daily_revenue` là bên đọc, nằm cùng database với hóa đơn.
+
+Đọc kỹ hơn: [Martin Fowler: CQRS](https://martinfowler.com/bliki/CQRS.html) và [Microsoft: Separate models in a single data store](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#separate-models-in-a-single-data-store)
+
+### Event sourcing
+
+Thẻ quà tặng của khách còn 105.000 đồng. Khách hỏi "sao còn có vậy?". Nếu database chỉ lưu số dư, bạn không trả lời được.
+
+**Event sourcing** không lưu trạng thái hiện tại. Nó lưu mọi **event**, tức mọi sự việc đã xảy ra, rồi tính trạng thái từ đó. Sổ kế toán làm vậy từ hàng trăm năm: không ai tẩy một dòng, sai thì ghi thêm dòng sửa.
+
+Có hai loại event: nạp tiền và tiêu tiền.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/CardHistory.java#events</include>
+
+`sealed` nghĩa là chỉ những record trong file này được là `Event`. Nhờ vậy Java biết đủ mọi loại, và `switch` bên dưới không cần `default`:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/CardHistory.java#balance</include>
+
+```text title="Kết quả"
+105000
+```
+
+`case Loaded loaded` nghĩa là: nếu event là `Loaded` thì gọi nó là `loaded` và dùng luôn. Con số 105.000 không nằm ở đâu cả, nó là kết quả của 200.000 - 45.000 - 50.000. Khách hỏi thì bạn đọc lại từng dòng.
+
+Đọc kỹ hơn: [Microsoft: Event Sourcing pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#solution), và [Java: Pattern Matching for switch](https://docs.oracle.com/en/java/javase/21/language/pattern-matching-switch.html) về cú pháp
+
+### Projection
+
+Quản lý hỏi "khách đã tiêu tổng cộng bao nhiêu bằng thẻ?". Đọc lại lịch sử của mọi thẻ thì quá chậm. Đây là lúc event sourcing cần CQRS: bạn dựng một bên đọc từ các event. Bên đọc đó gọi là **projection**.
+
+Projection phải nhớ mình đã đọc tới đâu, để không cộng một event hai lần:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/SpendingReport.java#project</include>
+
+`position` là số event đã đọc, và `subList` lấy phần còn lại. Chạy `catchUp` hai lần trên ba event ở trên:
+
+```text title="Kết quả"
+95000
+95000
+```
+
+Lần hai không có gì mới nên tổng không đổi. Công thức sai thì chỉ cần sửa code, đặt `position` và `total` về 0, rồi chạy lại.
+
+Đọc kỹ hơn: [Microsoft: Materialized View pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#solution)
+
+### Khi nào nên dùng
+
+Hai thứ độc lập. CQRS không cần event sourcing. Event sourcing thì gần như luôn cần CQRS, vì không thể hỏi thẳng "thẻ nào còn trên 100.000" từ một danh sách event.
 
 | | Nên dùng | Không nên dùng |
 |---|---|---|
 | CQRS | Đọc và ghi khác hẳn nhau về hình dạng hoặc tải | Màn hình thêm, sửa, xóa thông thường |
-| Event sourcing | Lịch sử **là** nghiệp vụ: tiền, kho, pháp lý | Chỉ cần biết ai sửa gì. Một bảng audit là đủ |
+| Event sourcing | Lịch sử **là** nghiệp vụ: tiền, kho, pháp lý | Chỉ cần biết ai sửa gì. Một bảng audit, tức bảng nhật ký thay đổi, là đủ |
 
-Giá của event sourcing: sự kiện cũ phải đọc được **mãi mãi**, thay đổi mô hình khó hơn, và quyền được xóa dữ liệu cá nhân xung đột với lịch sử không xóa được. Đừng đặt tên hay số điện thoại vào sự kiện.
+Cái giá của event sourcing:
+
+- Event cũ phải đọc được **mãi mãi**, nên đổi mô hình khó hơn.
+- Người dùng có quyền yêu cầu xóa dữ liệu cá nhân, còn lịch sử thì không xóa được. Đừng đặt tên hay số điện thoại vào event.
+
+Đọc kỹ hơn: [Microsoft: CQRS, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#when-to-use-this-pattern) và [Event Sourcing, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#when-to-use-this-pattern) về khi nào nên dùng, [Event Sourcing, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#problems-and-considerations) về cái giá
 
 ## Cơ chế hoạt động
+
+Với database thật và nhiều quầy, có thêm một vấn đề: hai quầy cùng tiêu một thẻ. Mỗi event của một thẻ có số thứ tự, gọi là `version`:
 
 <Uml kind="sequence" title="Tiêu thẻ quà tặng" caption="Bên ghi quyết định dựa trên lịch sử. Bên đọc tới sau." code={`
 control s "GiftCards"
 db e "card_event"
 control p "CardSpending"
 db r "card_spending"
-s -> e : đọc mọi sự kiện của thẻ
+s -> e : đọc mọi event của thẻ
 s ->> s : tính số dư, kiểm tra
 s -> e : INSERT Spent, version 4
 alt có người ghi version 4 trước
-e --> s : trùng khóa chính
+e --> s : trùng primary key
 s -> e : đọc lại từ đầu
 end
-p -> e : sự kiện sau vị trí 120
+p -> e : event sau vị trí 120
 p -> r : cộng dồn, lưu vị trí
 `} />
 
+**Primary key** của bảng, tức các cột không được trùng nhau giữa hai dòng, là `(card, version)`. Hai quầy cùng đọc tới version 3 thì chỉ một bên ghi được version 4. Đây là optimistic locking: không khóa trước, tới lúc ghi mới biết có ai chen vào. Bạn đã gặp nó với `@Version` ở [bài JPA nâng cao](/docs/spring-boot/junior/jpa-advanced).
+
+Ngoài `version`, mỗi event còn có `position`: số thứ tự chung cho mọi thẻ, do database tự tăng. Projection đọc theo số này. "Vị trí 120" trong sơ đồ là `position` của event cuối cùng nó đã đọc.
+
 ## Giải thích code
 
-### Sự kiện và trạng thái
+Thẻ quà tặng của quán có ba event: phát hành, tiêu, hoàn tiền.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvent.java#events</include>
 
-Tên sự kiện ở thì quá khứ. Nó đã xảy ra, không ai từ chối được nữa.
+- Tên ở thì quá khứ. Việc đã xảy ra, không ai từ chối được nữa.
+- `@JsonTypeInfo` và `@JsonSubTypes`: khi lưu thành JSON, ghi thêm trường `type` như `"Spent"`, để lúc đọc biết tạo lại record nào.
+
+`GiftCard.from` tính số dư như ví dụ nhỏ, và đếm thêm `version`:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/GiftCard.java#replay</include>
 
-### Ghi
-
-Khóa chính `(card, version)` là khóa lạc quan. Hai quầy cùng đọc version 3 thì chỉ một bên ghi được version 4:
+Tiêu tiền là đọc, quyết định, rồi ghi. `current.spend` báo lỗi nếu không đủ tiền, còn không thì trả về event `Spent`:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/GiftCards.java#spend</include>
 
+`DuplicateKeyException` nghĩa là quầy khác đã ghi trước. Khi đó đọc lại số dư mới và quyết định lại, tối đa 10 lần. `append` là câu `INSERT`:
+
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvents.java#append</include>
 
-Khóa toàn cục làm mọi lần ghi xếp hàng. Vài trăm lần ghi mỗi giây vẫn chịu được. Cần nhiều hơn thì dùng một hệ thống chuyên cho việc này.
+`pg_advisory_xact_lock` là advisory lock của [bài Isolation level và locking](/docs/spring-boot/middle/locking), giữ tới hết transaction. Không có nó, số `position` 8 có thể commit trước số 7. Projection đọc 8, nhớ 8, và không bao giờ thấy 7.
+
+Khóa này làm mọi lần ghi xếp hàng. Vài trăm lần ghi mỗi giây vẫn chịu được. Cần nhiều hơn thì dùng một hệ thống chuyên cho việc này.
+
+Test cho tám quầy cùng tiêu 20.000 từ thẻ có 50.000. Chỉ hai lần thành công, còn lại 10.000:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/giftcard/GiftCardIT.java#race</include>
 
-<Callout title="Thẻ có 10.000 sự kiện thì sao?">
-Lưu thêm **snapshot**: trạng thái tại version 9.900, rồi chỉ đọc 100 sự kiện sau đó. Snapshot là bản sao, xóa đi vẫn tính lại được. Chưa chậm thì chưa cần.
-</Callout>
+<Advanced title="Thẻ có 10.000 event thì sao?">
+Lưu thêm **snapshot**: trạng thái tại version 9.900, rồi chỉ đọc 100 event sau đó. Snapshot là bản sao, xóa đi vẫn tính lại được. Chưa chậm thì chưa cần.
+</Advanced>
 
 ## Thực hành
 
 <Exercise title="Báo cáo chi tiêu bằng thẻ">
 Quản lý muốn xem mỗi ngày khách tiêu bao nhiêu bằng thẻ quà tặng. Hoàn tiền thì trừ lại. Bảng `card_spending` và `projection_position` đã có sẵn.
 
-- Viết `catchUp()` đọc các sự kiện mới và cộng dồn.
-- Hai server cùng chạy `catchUp()` thì mỗi sự kiện vẫn chỉ tính một lần.
+- Viết `catchUp()` đọc các event mới và cộng dồn.
+- Hai server cùng chạy `catchUp()` thì mỗi event vẫn chỉ tính một lần.
 - Viết cách dựng lại báo cáo từ đầu khi công thức thay đổi.
+
+Tải [bộ bài tập](/downloads/senior-exercises.zip). Trong `lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java`, xóa phần thân của `catchUp` và `startOver`, xóa cả method `count`, rồi viết lại. Giữ các trường và constructor. Project sẽ không biên dịch được cho tới khi `catchUp` trả về một số.
+
+- `events.after(position, BATCH)` trả về các event sau vị trí đó, mỗi cái gồm `position`, `occurredAt` và `event`.
+- `catchUp` trả về số event vừa đọc, là 0 khi không có gì mới.
+- Ngày tính theo giờ của quán, có sẵn trong `CAFE_TIME`.
+- Hai bảng nằm trong `src/main/resources/db/migration/V1__create_cafe_tables.sql`, đoạn `projection`.
+
+Bật Docker, rồi chạy từ thư mục `senior-exercises`:
+
+```bash
+mvn test -pl lessons -am "-Dtest=CardSpendingIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+Kết quả phải có dòng `Tests run: 2`. Không có dòng đó thì chưa test nào chạy, dù Maven báo `BUILD SUCCESS`.
 
 <Hint title="Gợi ý 1">Lưu vị trí đã đọc ở đâu để ứng dụng tắt giữa chừng mà không đếm hai lần?</Hint>
 <Hint title="Gợi ý 2">Dòng chứa vị trí cũng là thứ tốt để khóa.</Hint>
+<Hint title="Gợi ý 3">Cộng dồn theo ngày bằng `ON CONFLICT (day) DO UPDATE`, như `daily_revenue` ở bài 1.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java#catchup</include>
+
+- `INSERT ... ON CONFLICT DO NOTHING` tạo dòng vị trí ở lần chạy đầu tiên.
+- `FOR UPDATE` khóa dòng đó. Server thứ hai phải đợi, rồi đọc được vị trí mới.
+- Số tiền và vị trí nằm trong một transaction, nên không thể có cái này mà thiếu cái kia.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java#rebuild</include>
 

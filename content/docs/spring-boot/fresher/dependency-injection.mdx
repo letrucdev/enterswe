@@ -5,97 +5,241 @@ description: Dependency Injection và IoC là gì, bean và ApplicationContext h
 icon: Cable
 ---
 
+Spring là framework giúp bạn ghép các object của một ứng dụng Java lại với nhau. Học xong bài này, bạn trả lời được: ai gọi `new`, và object của bạn lấy những thứ nó cần từ đâu.
+
 ## Lý thuyết
 
-Giả sử `Checkout` tự viết `new HappyHourPrice()`. Khi đó nó gắn chặt với đúng một cách tính giá: đổi cách tính phải sửa `Checkout`, và test không thay được bằng cách tính giả.
+### Dependency là gì
 
-**Dependency Injection (DI)** là nhận thứ mình cần từ bên ngoài, thường qua constructor. **Inversion of Control (IoC)** là ý rộng hơn: việc tạo và nối object được giao cho container, không nằm trong code của bạn nữa.
+Quán có một cái máy pha cà phê:
 
-| Từ | Nghĩa |
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/coffee/CoffeeMachine.java#bean</include>
+
+Dòng `@Component` là một **annotation**: nhãn gắn lên class để công cụ khác đọc. Tạm bỏ qua, phần "Đánh dấu class" bên dưới sẽ giải thích.
+
+`Barista` cần `CoffeeMachine` để làm việc, nên `CoffeeMachine` là một **dependency** của `Barista`. Cách đầu tiên ai cũng nghĩ tới là để `Barista` tự tạo máy:
+
+```java
+private final CoffeeMachine machine = new CoffeeMachine();
+```
+
+Dòng này chạy được, nhưng muốn dùng máy khác, hoặc máy giả khi viết test, bạn phải sửa chính class `Barista`.
+
+### Dependency Injection
+
+**Dependency Injection (DI)** nghĩa là: đừng tự tạo dependency, hãy nhận nó từ bên ngoài. Thường thì dependency được đưa vào qua constructor:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/coffee/Barista.java#bean</include>
+
+Trong `Barista` không còn chữ `new` nào, nên nơi khác phải tạo cái máy. Trước hết, hãy tự làm việc đó bằng tay, chưa cần Spring:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/coffee/CoffeeByHand.java#main</include>
+
+```text title="Kết quả"
+Mời bạn một ly cà phê
+```
+
+DI chỉ đơn giản như vậy: tạo cái máy trước, rồi đưa nó vào constructor của `Barista`.
+
+Đọc kỹ hơn: [Spring Framework: Constructor-based Dependency Injection](https://docs.spring.io/spring-framework/reference/core/beans/dependencies/factory-collaborators.html#beans-constructor-injection)
+
+### Bean và IoC container
+
+Với hai class, tự gọi `new` rất dễ. Với hai trăm class, bạn phải tạo theo đúng thứ tự. Spring làm việc đó thay bạn:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/coffee/CoffeeBySpring.java#main</include>
+
+```text title="Kết quả"
+Mời bạn một ly cà phê
+true
+```
+
+Bạn chỉ cần đưa vào danh sách các class. `Barista.class` nghĩa là "class Barista". Spring thấy constructor của `Barista` cần `CoffeeMachine`, nên tạo cái máy trước rồi đưa vào. `getBean` lấy ra object đã tạo. Dòng `true` cho biết lấy lần thứ hai vẫn nhận lại object cũ. Phần "Mỗi bean chỉ có một object" sẽ nói rõ hơn.
+
+| Từ | Nghĩa | Trong ví dụ |
+|---|---|---|
+| **Bean** | Object do Spring tạo và quản lý | Cái máy và barista |
+| **ApplicationContext** | Nơi tạo và giữ các bean, còn gọi là **container**. Không liên quan tới container của Docker | Biến `context` |
+| **Inversion of Control (IoC)** | Quyền tạo object chuyển từ code của bạn sang container | Bạn không tự `new` máy và barista nữa |
+
+`AnnotationConfigApplicationContext` là một loại `ApplicationContext`. Loại này chỉ biết những class bạn đưa vào. Trong ứng dụng thật, Spring Boot tạo `ApplicationContext` cho bạn.
+
+DI là cách Spring thực hiện IoC.
+
+Đọc kỹ hơn: [Spring Framework: Introduction to the Spring IoC Container and Beans](https://docs.spring.io/spring-framework/reference/core/beans/introduction.html)
+
+### Đánh dấu class để Spring tìm thấy
+
+Với hàng trăm class, bạn không liệt kê từng cái. Bạn đặt `@Component` lên class, và lúc khởi động Spring tự đi tìm. Việc này gọi là **component scan**.
+
+Ứng dụng Spring Boot bật component scan bằng `@SpringBootApplication`, đặt trên class chứa `main`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/CafeApplication.java</include>
+
+`SpringApplication.run` tạo container và bắt đầu tìm. Bỏ qua `@ConfigurationPropertiesScan`, bài 3 sẽ nói tới.
+
+Spring tìm trong package của class này và các package con. Class nằm ngoài đó sẽ không được tìm thấy, kể cả khi có `@Component`.
+
+Ngoài `@Component`, bạn sẽ gặp hai tên khác. Cả ba đều khiến Spring tạo bean, tên khác nhau để người đọc biết class đó làm việc gì.
+
+| Annotation | Đặt ở đâu |
 |---|---|
-| Bean | Object do Spring tạo và quản lý |
-| `ApplicationContext` | Container giữ các bean |
-| `@Component`, `@Service`, `@Repository` | Đánh dấu class để Spring tạo bean |
-| `@Configuration` và `@Bean` | Tạo bean bằng method, dùng cho class không phải của bạn |
-| Scope | Bean sống bao lâu, mặc định là singleton |
+| `@Component` | Class bất kỳ mà Spring cần quản lý |
+| `@Service` | Class chứa nghiệp vụ |
+| `@Repository` | Class đọc, ghi database |
 
-Singleton nghĩa là một bean dùng chung cho mọi request. Vì vậy bean không được giữ dữ liệu riêng của một request trong trường của nó.
+Đọc kỹ hơn: [Spring Boot: Locating the Main Application Class](https://docs.spring.io/spring-boot/reference/using/structuring-your-code.html#using.structuring-your-code.locating-the-main-class) và [Stereotype Annotations](https://docs.spring.io/spring-framework/reference/core/beans/classpath-scanning.html#beans-stereotype-annotations)
+
+### Mỗi bean chỉ có một object
+
+Dòng `true` ở ví dụ trên cho thấy: lấy `Barista` hai lần vẫn là cùng một object. Số lượng và thời gian sống của object do **scope** quyết định. Mặc định là **singleton**: mỗi bean chỉ có một object, dùng chung cho cả ứng dụng.
+
+Hệ quả: mọi người dùng đang dùng chung một `Barista`. Vì vậy đừng lưu dữ liệu riêng của một người vào **field** của bean:
+
+```java
+private String currentCustomer; // sai: khách sau ghi đè tên khách trước
+```
+
+Dữ liệu riêng thì truyền qua parameter, mỗi lần gọi có giá trị của riêng nó:
+
+```java
+public String serve(String customer) { return "Mời " + customer; }
+```
+
+Đọc kỹ hơn: [Spring Framework: The Singleton Scope](https://docs.spring.io/spring-framework/reference/core/beans/factory-scopes.html#beans-factory-scopes-singleton)
 
 ## Cơ chế hoạt động
 
-<Uml kind="sequence" title="Khởi động container" caption="Spring đọc hết định nghĩa bean trước, rồi mới tạo object theo thứ tự phụ thuộc." code={`
-participant app "SpringApplication"
+Đây là những gì xảy ra bên trong `CoffeeBySpring`, từ trên xuống dưới:
+
+<Uml kind="sequence" title="Spring tạo Barista" caption="Spring xem constructor cần gì, tạo thứ đó trước, rồi mới tạo Barista." code={`
+actor app "main"
 control ctx "ApplicationContext"
-participant scan "Component scan"
-entity rule "PriceRule"
-entity checkout "Checkout"
-app -> ctx : refresh()
-ctx -> scan : quét package của ứng dụng
-scan --> ctx : danh sách định nghĩa bean
-ctx ->> rule : new RegularPrice(), new HappyHourPrice()
-ctx ->> checkout : new Checkout(regular, happyHour)
-note ctx,checkout : thiếu bean hoặc phụ thuộc vòng thì dừng ngay tại đây
+entity machine "CoffeeMachine"
+entity barista "Barista"
+app -> ctx : đưa danh sách class
+note ctx : Barista cần CoffeeMachine
+ctx ->> machine : new CoffeeMachine()
+ctx ->> barista : new Barista(machine)
 ctx --> app : sẵn sàng
+app -> ctx : getBean(Barista.class)
+ctx --> app : barista đã tạo sẵn
 `} />
 
-Lỗi nối bean xuất hiện lúc khởi động, không đợi tới khi có request. Component scan bắt đầu từ package của class có `@SpringBootApplication`, nên class đặt ngoài package đó sẽ không được tìm thấy.
+Mặc định, mọi bean được tạo **lúc khởi động**, trước khi phục vụ người dùng đầu tiên. Nhờ vậy, nếu thiếu một bean thì ứng dụng dừng ngay và báo lỗi, thay vì để người dùng gặp lỗi đó.
 
 ## Giải thích code
 
-<Uml kind="class" title="Tính giá" caption="Checkout chỉ biết interface PriceRule." code={`
-dir TB
-class checkout "Checkout" <<service>>
-| + total(price, isHappyHour) : long
-interface rule "PriceRule" <<interface>>
-| + apply(price) : long
-class regular "RegularPrice" <<component>>
-class happy "HappyHourPrice" <<component>>
-checkout "1" -> "2" rule
-regular ..|> rule
-happy ..|> rule
-`} />
+Quán có hai cách tính giá: giá thường, và giá happy hour giảm 20%. Cả hai cùng thực hiện một interface:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/PriceRule.java</include>
+
+`Checkout` tính tiền, nên cần cả hai:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/Checkout.java</include>
 
-- Class có một constructor thì không cần `@Autowired`.
-- Có hai bean cùng kiểu `PriceRule`. Tham số đầu nhận bean `@Primary`, tham số sau nhận đúng bean mà `@Qualifier` nêu tên. Thiếu cả hai thứ này, Spring không biết chọn bean nào và báo `NoUniqueBeanDefinitionException`.
-- Các trường là `final`, nên object luôn đủ phụ thuộc ngay khi vừa tạo.
+Vì `Checkout` chỉ biết interface, bạn thay được bất kỳ cách tính giá nào mà không sửa nó. Nhưng giờ có **hai bean cùng kiểu** `PriceRule`, nên Spring cần biết bean nào dành cho parameter nào:
+
+- `@Primary` đặt trên class: đây là bean mặc định. `RegularPrice` có annotation này, nên được đưa vào parameter đầu.
+- `@Qualifier("happyHour")` đặt trên parameter: chỉ nhận bean có tên `happyHour`.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/RegularPrice.java</include>
 
-Constructor injection có lợi ngay trong test: không cần Spring, chỉ cần truyền hai lambda.
+Mỗi bean có một tên. Không đặt thì đó là tên class với chữ đầu viết thường, như `regularPrice`. Muốn tên khác thì ghi trong `@Component`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/HappyHourPrice.java</include>
+
+Với món 50.000 đồng, `total` trả về 50.000 vào giờ thường và 40.000 vào happy hour. Nếu bỏ cả hai annotation, ứng dụng không khởi động được và báo `NoUniqueBeanDefinitionException`: parameter cần một bean, nhưng Spring tìm thấy hai.
+
+Đọc kỹ hơn: [@Primary](https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-primary.html) và [@Qualifier](https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-qualifiers.html) trong tài liệu Spring Framework
+
+### Lợi ích khi viết test
+
+Vì `Checkout` nhận dependency từ ngoài, test có thể đưa vào cách tính giá giả, không cần chạy Spring:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/pricing/CheckoutTest.java#unit</include>
 
-Và đây là chính container đó, thu nhỏ còn ba bean:
+- `price -> price / 2` là lambda: cách viết ngắn để tạo một `PriceRule`, ở đây là một cách tính giá giả, giảm nửa giá. `price -> price` thì giữ nguyên giá.
+- `assertThat(...).isEqualTo(...)` so kết quả với giá trị mong đợi. [Bài 9](/docs/spring-boot/fresher/testing) nói kỹ về test.
 
-<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/pricing/CheckoutTest.java#container</include>
+<Advanced title="Vì sao không đặt @Autowired trên field">
+Bạn sẽ gặp code cũ viết như sau:
 
-Dòng `isSameAs` xác nhận bean là singleton: hỏi hai lần vẫn nhận cùng một object.
+```java
+@Autowired private CoffeeMachine machine;
+```
 
-<Callout title="Tránh field injection">
-`@Autowired` đặt trên trường khiến class không tạo được bằng `new`, giấu đi số lượng phụ thuộc, và không cho phép `final`.
-</Callout>
+`@Autowired` bảo Spring đưa bean vào chỗ đó. Đặt trên field thì gọi là field injection. Nó ngắn, nhưng test không đưa được máy giả vào bằng `new`, và field không thể là `final`. Tài liệu Spring khuyên dùng constructor cho dependency bắt buộc.
+
+Class chỉ có một constructor thì không cần ghi `@Autowired`, Spring tự dùng constructor đó.
+</Advanced>
+
+<Advanced title="Tạo bean từ class không phải của bạn">
+Bạn không thể đặt `@Component` lên class của thư viện. Khi đó hãy viết một method có `@Bean`, trong một class có `@Configuration`. Object mà method trả về trở thành bean:
+
+```java
+@Bean
+Clock clock() { return Clock.systemUTC(); }
+```
+
+[Bài 3](/docs/spring-boot/fresher/spring-boot) dùng cách này.
+
+Đọc kỹ hơn: [Spring Framework: @Bean and @Configuration](https://docs.spring.io/spring-framework/reference/core/beans/java/basic-concepts.html)
+</Advanced>
 
 ## Thực hành
 
-<Exercise title="Báo món xong ra nhiều nơi">
-Khi một đơn xong, quán báo trên màn hình và trên loa. Sau này có thể báo thêm qua tin nhắn.
+<Exercise title="Khởi động: thêm máy xay">
+Tải [bộ bài tập](/downloads/fresher-exercises.zip) và mở thư mục đó bằng IntelliJ IDEA hoặc VS Code. Chưa cài JDK và Maven thì xem [Cài môi trường](/docs/spring-boot/setup). Mở `CoffeeBySpring` trong package `examples.coffee`, bấm nút Run cạnh method `main`.
 
-- Tạo interface `Notifier` có `send(String message)` và hai cách thực hiện, mỗi cách ghi một dòng log.
-- `OrderAnnouncer.ready(long orderNumber)` gửi thông báo tới **mọi** `Notifier`.
+1. Trong package `examples.coffee`, tạo class `Grinder` có method `grind()` trả về `"cà phê vừa xay"`, và đặt `@Component` lên nó.
+2. Cho `CoffeeMachine` nhận `Grinder` qua constructor, rồi cho `brew()` trả về `"một ly " + grinder.grind()`.
+3. `CoffeeByHand` giờ báo lỗi biên dịch, vì `new CoffeeMachine()` thiếu parameter. Sửa nó.
+4. Chạy `CoffeeBySpring` mà **chưa** sửa gì trong đó. Tìm `No qualifying bean` trong phần lỗi, rồi thêm `Grinder.class` vào danh sách và chạy lại.
+
+<Solution>
+Bước 3: bạn phải tự tạo máy xay và tự đưa vào, `new CoffeeMachine(new Grinder())`.
+
+Bước 4: `No qualifying bean of type '...Grinder' available` nghĩa là `CoffeeMachine` cần một `Grinder` mà container không có. `Grinder` đã có `@Component`, nhưng `CoffeeBySpring` không dùng component scan: nó chỉ biết các class trong danh sách. Thêm `Grinder.class` thì chương trình in ra `Mời bạn một ly cà phê vừa xay`. Phần tạo và nối object thì Spring lo.
+
+Dù tạo bằng tay hay bằng Spring, `Barista` không phải sửa dòng nào: nó không cần biết cái máy cần gì.
+</Solution>
+</Exercise>
+
+<Exercise title="Báo món đã xong qua nhiều kênh">
+Khi làm xong một đơn, quán thông báo trên màn hình và qua loa. Sau này có thể báo thêm qua tin nhắn.
+
+- Tạo interface `Notifier` có `send(String message)` và hai class thực hiện nó, mỗi class in ra một dòng.
+- `OrderAnnouncer.ready(long orderNumber)` gửi `Mời khách nhận đơn số 12` tới **mọi** `Notifier`, với 12 là số đơn. `OrderAnnouncer` nhận các `Notifier` qua constructor, dưới dạng `List<Notifier>`.
 - Thêm kênh thứ ba mà không sửa `OrderAnnouncer`.
 
-<Hint>Constructor của `OrderAnnouncer` không nhất thiết nhận một `Notifier`. Thử khai báo tham số là một tập hợp.</Hint>
+Thư mục `src/main/java/com/example/cafe/notify` trong bộ bài tập là lời giải. Xóa các file trong đó, trừ `AnnouncerDemo`, rồi tự viết lại. Kiểm tra bằng hai cách:
+
+1. Chạy `AnnouncerDemo`. Nó bật component scan cho package này: `OrderAnnouncer` cũng cần `@Service`, và mỗi kênh có `@Component` phải in ra một dòng.
+2. Chạy test: `mvn test -Dtest=OrderAnnouncerTest`.
+
+<Hint title="Gợi ý 1">Bạn đã biết nhận một bean qua constructor. Ở đây cần nhận tất cả bean cùng kiểu `Notifier`.</Hint>
+<Hint title="Gợi ý 2">Bạn không cần tự tạo danh sách: khi parameter có kiểu `List<Notifier>`, hãy xem Spring đưa gì vào đó.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/notify/OrderAnnouncer.java</include>
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/notify/ScreenNotifier.java</include>
 
-Khi tham số là `List<Notifier>`, Spring đưa vào tất cả bean có kiểu đó. Thêm kênh mới chỉ là thêm một class có `@Component`. Đây là nguyên tắc Open/Closed: mở để thêm, đóng để sửa.
+Khi parameter là `List<Notifier>`, Spring đưa vào tất cả bean có kiểu đó. Muốn thêm kênh mới, bạn chỉ cần thêm một class có `@Component`.
 
-Test không cần Spring và không cần thư viện mock:
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/notify/AnnouncerDemo.java#main</include>
+
+```text title="Kết quả"
+Màn hình: Mời khách nhận đơn số 12
+Loa: Mời khách nhận đơn số 12
+```
+
+Lời giải in bằng **logger** thay vì `System.out.println`: mỗi dòng thật ra có thêm giờ và tên class ở đầu. `{}` là chỗ điền giá trị.
+
+Test không cần Spring. `sent::add` là cách viết ngắn của `message -> sent.add(message)`, tức một `Notifier` giả chỉ ghi lại tin đã nhận:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/notify/OrderAnnouncerTest.java</include>
+
+Đọc kỹ hơn: [Spring Framework: Using @Autowired](https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired.html), đoạn về việc nhận mọi bean cùng kiểu
 </Solution>
 </Exercise>

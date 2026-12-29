@@ -42,7 +42,7 @@ class ManifestTest {
     private static final List<HasMetadata> RESOURCES = load();
 
     // #region typo
-    /** Kubernetes ignores a misspelled field with a warning at most. The model remembers fields it does not know. */
+    /** The API server only warns about a misspelled field unless the client asks for strict validation, as kubectl does. The model remembers fields it does not know. */
     @Test
     void noFieldIsMisspelled() throws IOException {
         List<String> unknown = new ArrayList<>();

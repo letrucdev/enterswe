@@ -1,20 +1,108 @@
 ---
 title: "Bài 3: REST API với Express"
 seoTitle: "Express 5 cơ bản: viết REST API với TypeScript"
-description: "Viết REST API với Express 5 và TypeScript: route, middleware, thứ tự đăng ký, và cách chọn method, đường dẫn, mã trạng thái."
+description: "Viết REST API với Express 5 và TypeScript: route, middleware, thứ tự đăng ký, và cách chọn method, đường dẫn, status code."
 icon: Globe
 ---
 
+Học xong bài này, bạn viết được một API nhỏ bằng Express, và trả lời được: một request đi qua những đâu trước khi có response.
+
+Ví dụ nằm trong [bộ bài tập](/downloads/node-fresher-exercises.zip), chạy `npm ci` một lần. File `hello.ts` mở một **port** (cổng, số để phân biệt các chương trình đang nhận kết nối trên một máy) để bạn gọi thử. Các ví dụ Express khác không mở port, nên chạy bằng `node` sẽ không thấy gì. Test gọi chúng thay bạn:
+
+```bash
+npx vitest run test/unit/express-basics.test.ts
+```
+
+Mở file test đó để xem từng request và kết quả mong đợi.
+
 ## Lý thuyết
 
-REST API xoay quanh **tài nguyên**. URL gọi tên tài nguyên bằng danh từ, HTTP method nói việc cần làm.
+### Request và response
 
-| Method | Dùng để | Gửi lại nhiều lần |
+Trình duyệt và server nói chuyện bằng **HTTP** (bộ quy tắc trao đổi dữ liệu trên web): client gửi một **request**, server trả một **response**. Request có **method** (việc cần làm, như `GET`) và **đường dẫn** (như `/api/drinks`). Response có **status code** (mã số báo kết quả) và thường có **body** (dữ liệu, hay dùng JSON). Cả hai còn có **header**: các dòng thông tin kèm theo, như body thuộc loại gì. **API** là tập các method và đường dẫn mà chương trình khác được gọi.
+
+Đọc kỹ hơn: [MDN: HTTP flow](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Overview#http_flow)
+
+### Route đầu tiên
+
+**Express** là thư viện giúp Node.js nhận request. Mỗi **route** nối một method và một đường dẫn với một hàm.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/express/basics/hello.ts</include>
+
+Chạy `node src/express/basics/hello.ts`, mở `http://localhost:3000/api/drinks` trên trình duyệt (`localhost` là chính máy bạn, `3000` là port):
+
+```text title="Kết quả"
+[{"id":1,"name":"Đen đá"}]
+```
+
+- `express()` tạo ứng dụng. `app.get(đường dẫn, hàm)` đăng ký route cho `GET`.
+- `req` là request, `res` để trả lời. `res.json` gửi object thành JSON với mã 200.
+- `app.listen(3000)` mở port 3000. `import.meta.main` chỉ đúng khi bạn chạy chính file này, nên test import `app` được mà không mở port.
+- Method khác có hàm cùng kiểu: `app.post` cho `POST`, `app.put` cho `PUT`, `app.delete` cho `DELETE`.
+
+Dừng server bằng `Ctrl+C`. Sửa code thì chạy lại.
+
+Đọc kỹ hơn: [Express: app.get](https://expressjs.com/en/5x/api/application/#appget), [res.json](https://expressjs.com/en/5x/api/response/#resjson) và [Node.js: import.meta.main](https://nodejs.org/api/esm.html#importmetamain)
+
+### Đọc đường dẫn và query
+
+Muốn một bàn cụ thể, id nằm trong đường dẫn. Muốn lọc hay đổi cách xem, thông tin nằm sau dấu `?`.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/express/basics/params.ts</include>
+
+| Gọi `GET` | Nhận |
+|---|---|
+| `/api/tables/1?view=short` | `{"id":"1","view":"short"}` |
+| `/api/tables/9` | 404 |
+
+- `:id` là phần thay đổi được trong đường dẫn (placeholder), giá trị của nó nằm trong `req.params.id`.
+- `req.query.view` lấy phần sau dấu `?`. Hai giá trị này đến dưới dạng chuỗi: `"1"`, không phải số 1.
+- `res.sendStatus(404)` trả status code 404 kèm dòng chữ `Not Found`. Nó **không dừng hàm**, nên cần `return`.
+
+Đọc kỹ hơn: [Express: Route parameters](https://expressjs.com/en/guide/routing/#route-parameters), [req.query](https://expressjs.com/en/5x/api/request/#reqquery) và [res.sendStatus](https://expressjs.com/en/5x/api/response/#ressendstatus)
+
+### Middleware
+
+Nhiều route cần cùng một việc, như ghi log hay đọc body. **Middleware** là hàm chạy trước, theo **thứ tự đăng ký**. Nó trả lời request, hoặc gọi `next()` để chuyển cho hàm sau.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/express/basics/middleware.ts</include>
+
+Gửi `POST /api/orders` kèm `{"drink":"Đen đá"}`: log in `POST /api/orders`, response là 201 với body y như đã gửi. Test `logs, reads the body and answers 201` làm đúng việc này (nó giữ dòng log để kiểm tra, nên bạn không thấy trên màn hình).
+
+- `app.use` đăng ký middleware cho mọi request. Quên `next()` và không trả lời thì request treo.
+- `express.json()` đọc body JSON thành `req.body`. Đăng ký sau route thì `req.body` là `undefined`. Body lớn hơn 100 kB bị từ chối.
+- `res.status(201)` chọn mã, `location` thêm header `Location` chứa địa chỉ của thứ vừa tạo.
+
+Đọc kỹ hơn: [Express: Using middleware](https://expressjs.com/en/guide/using-middleware/), [express.json](https://expressjs.com/en/5x/api/express/#expressjson) và [res.location](https://expressjs.com/en/5x/api/response/#reslocation)
+
+### Router
+
+Khi có nhiều route, bạn gom route của cùng một loại dữ liệu vào một **Router**.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/express/basics/router.ts</include>
+
+`app.use('/api/drinks', drinks)` gắn router vào tiền tố đó. Trong router, đường dẫn viết từ sau tiền tố: `GET /api/drinks` trả `mọi món`, `GET /api/drinks/2` trả `món số 2`. `res.send` gửi chuỗi.
+
+Đọc kỹ hơn: [Express: express.Router](https://expressjs.com/en/guide/routing/#expressrouter)
+
+### Lỗi trong hàm async
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/express/basics/async-error.ts</include>
+
+`GET /api/stock` trả 500 và server không chết. Từ Express 5, lỗi trong hàm `async` tự đi tới phần xử lý lỗi. Với Express 4, bạn phải tự gọi `next(error)`, nên hãy xem phiên bản khi đọc bài trên mạng. Phần xử lý lỗi mặc định còn gửi cả stack trace (danh sách dòng code nơi lỗi xảy ra) cho client nếu `NODE_ENV` không phải `production`. [Bài 5](/docs/nodejs/fresher/errors) thay nó.
+
+Đọc kỹ hơn: [Express: Catching errors](https://expressjs.com/en/guide/error-handling/#catching-errors) và [The default error handler](https://expressjs.com/en/guide/error-handling/#the-default-error-handler). Điểm mới của Express 5: [Rejected promises](https://expressjs.com/en/guide/migrating-5/#rejected-promises-handled-from-middleware-and-handlers)
+
+### Thiết kế REST
+
+**REST API** xoay quanh **resource** (tài nguyên, thứ API quản lý). URL gọi tên nó bằng danh từ, method nói việc cần làm. **Idempotent** nghĩa là gửi lại nhiều lần thì trạng thái server vẫn như gửi một lần.
+
+| Method | Dùng để | Gửi lại |
 |---|---|---|
-| `GET` | Đọc | An toàn, không sửa gì |
+| `GET` | Đọc | Không sửa gì |
 | `POST` | Tạo mới, hoặc một hành động | Có thể tạo trùng |
-| `PUT` | Thay toàn bộ | An toàn, kết quả như nhau |
-| `DELETE` | Xóa | An toàn, kết quả như nhau |
+| `PUT` | Thay toàn bộ | Idempotent |
+| `DELETE` | Xóa | Idempotent |
 
 | Mã | Khi nào |
 |---|---|
@@ -24,11 +112,35 @@ REST API xoay quanh **tài nguyên**. URL gọi tên tài nguyên bằng danh t�
 | 409 | Dữ liệu đúng nhưng trái với trạng thái hiện tại |
 | 500 | Lỗi của server |
 
+Đọc kỹ hơn: [RFC 9110: Idempotent methods](https://www.rfc-editor.org/rfc/rfc9110.html#name-idempotent-methods) và [Status codes](https://www.rfc-editor.org/rfc/rfc9110.html#name-status-codes)
+
 ## Cơ chế hoạt động
 
-Express là một danh sách hàm, gọi lần lượt theo **thứ tự đăng ký**. Mỗi hàm trả lời request, hoặc chuyển cho hàm sau. Hàm như vậy gọi là **middleware**.
+`POST /api/orders` trong `middleware.ts` đi như sau:
 
-<Uml kind="flow" title="Một request đi qua Express" caption="Request dừng ở nơi đầu tiên trả lời nó. Lỗi thì nhảy thẳng tới errorHandler." code={`
+<Uml kind="sequence" title="Request đi qua middleware" caption="Mỗi hàm gọi next() để tới hàm kế tiếp, route trả lời cuối cùng." code={`
+actor client "Client"
+control log "middleware log"
+control json "express.json()"
+control route "route /api/orders"
+client -> log : POST kèm JSON
+log ->> log : in method và url
+log -> json : next()
+json -> route : next(), đã có req.body
+route --> client : 201
+`} />
+
+## Giải thích code
+
+Đây là nơi [dự án mẫu](/docs/nodejs/fresher/project) gắn middleware và route vào app. Mới so với ví dụ: `createApp` là hàm nhận các **service** (object chứa nghiệp vụ) từ ngoài.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/app.ts</include>
+
+- `express.json()` đứng trước các route. `app.disable('x-powered-by')` bỏ header cho biết server dùng Express.
+- Mỗi `app.use('/api/...')` gắn một router. `notFoundHandler` và `errorHandler` đứng cuối.
+- `createApp` **không mở port**, nên test gọi được API mà không cần database. `main.ts` mới tạo kết nối database thật, truyền vào `createApp` rồi mở port.
+
+<Uml kind="flow" title="Một request đi qua dự án" caption="Request dừng ở nơi đầu tiên trả lời nó. Lỗi thì nhảy tới errorHandler." code={`
 dir TB
 box json "express.json()"
 | đọc body thành req.body
@@ -44,45 +156,61 @@ json -> err : JSON sai cú pháp
 route -> err : ném lỗi
 `} />
 
-## Giải thích code
-
-<include cwd lang="ts">projects/node-fresher-library-api/src/app.ts</include>
-
-- `express.json()` đứng trước các route. Đăng ký sau thì `req.body` là `undefined`.
-- `notFoundHandler` và `errorHandler` đứng cuối.
-- `createApp` nhận service từ ngoài và **không mở cổng**. Nhờ vậy test gọi được API mà không cần database, và `main.ts` là nơi duy nhất ráp các phần thật lại.
-
-Một nhóm route:
+Một nhóm route, dùng Router và `await` như các ví dụ:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/web/book-routes.ts</include>
 
-- Route chỉ làm ba việc: đọc đầu vào, gọi service, chọn cách trả lời. Quy tắc nghiệp vụ nằm ở service.
-- `req.params` lấy từ đường dẫn, chỉ đúng một tài nguyên. `req.query` lấy sau dấu `?`, dùng để lọc. Cả hai luôn là chuỗi.
-- Không có `try/catch`. Từ Express 5, lỗi trong hàm `async` tự đi tới `errorHandler`. Với Express 4, bạn phải tự gọi `next(error)`, nên hãy xem phiên bản khi đọc bài trên mạng.
+Route chỉ làm ba việc: đọc đầu vào, gọi service, chọn cách trả lời. Quy tắc nghiệp vụ nằm ở service. `BookRequest.parse(...)` kiểm tra đầu vào, [bài 4](/docs/nodejs/fresher/validation) giải thích. Không có `try/catch`, vì Express 5 tự chuyển lỗi đi.
 
 ## Thực hành
 
+<Exercise title="Khởi động: thêm hai route">
+Mở `src/express/basics/hello.ts`.
+
+1. Thêm `GET /api/drinks/:id`: trả món có `id` đó, không có thì 404.
+2. **Phía dưới** nó, thêm `GET /api/drinks/count` trả `{"count":1}`. Chạy và gọi `/api/drinks/count`. Vì sao không được?
+3. Sửa để được.
+
+<Solution>
+Hai route, đặt trước đoạn `if (import.meta.main)`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/express/basics/drink-by-id.ts#routes</include>
+
+`/count` trả 404 vì route `/:id` đăng ký trước đã khớp, với `id` là `"count"`. Đưa route `/count` lên **trên** `/:id` là được, như trên. `Number` đổi chuỗi thành số, vì `"1" === 1` cho kết quả `false`.
+</Solution>
+</Exercise>
+
 <Exercise title="API bàn của quán">
-Viết `createTableApp(tables)`, giữ dữ liệu trong bộ nhớ.
+Viết `createTableApp(tables)`, giữ dữ liệu trong bộ nhớ. Mỗi bàn có `id`, `seats` và `occupied`.
 
 | Yêu cầu | Kết quả |
 |---|---|
 | `GET /api/tables?guests=3` | 200, các bàn trống đủ chỗ |
 | `GET /api/tables/:id` | 200, hoặc 404 |
-| `PUT /api/tables/:id/occupancy` với `occupied` | 200 kèm bàn sau khi đổi, hoặc 404 |
+| `PUT /api/tables/:id/occupancy`, body `{"occupied": true}` hoặc `false` | 200 kèm bàn sau khi đổi, hoặc 404 |
 
-<Hint title="Gợi ý 1: id">`req.params.id` là chuỗi, còn `id` của bàn là số. So sánh thẳng bằng `===` thì không bao giờ khớp.</Hint>
-<Hint title="Gợi ý 2: trả lời hai lần">Gọi `res.sendStatus(404)` không dừng hàm. Quên `return` thì code phía dưới vẫn chạy.</Hint>
+`guests` là số khách: bàn đủ chỗ khi `seats` từ số đó trở lên. Không gửi `guests` thì tính là 1.
+
+Trong `src/express/table-app.ts`, giữ `interface CafeTable` và dòng `export function ...`, xóa phần thân ngay, đừng đọc vì đó là lời giải, rồi tự viết. Nhớ `return app`. Kiểm tra:
+
+```bash
+npx vitest run test/unit/table-app.test.ts
+```
+
+<Hint title="Gợi ý 1: id">`req.params.id` là chuỗi, còn `id` của bàn là số.</Hint>
+<Hint title="Gợi ý 2: trả lời hai lần">Gọi `res.sendStatus(404)` không dừng hàm.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/express/table-app.ts</include>
 
-Dòng `req.body as { occupied: boolean }` chỉ là lời hứa với TypeScript. Thử gửi `{"occupied": "có"}`: server vẫn nhận. Bài sau sửa chỗ này.
+- `app.put` đăng ký route cho `PUT`. `req.query.guests ?? 1`: không gửi `guests` thì tính là 1.
+- `req.body as { occupied: boolean }` chỉ là lời hứa với TypeScript. Thử gửi `{"occupied": "có"}`: server vẫn nhận. Bài sau sửa chỗ này.
+
+Test dùng [supertest](https://github.com/forwardemail/supertest), thư viện gọi `app` mà không cần mở port:
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/table-app.test.ts</include>
 </Solution>
 </Exercise>
 
-## Tài liệu
-
-- [Express: Using middleware](https://expressjs.com/en/guide/using-middleware.html)
-- [Express: Security best practices](https://expressjs.com/en/advanced/best-practice-security.html)
+<Advanced title="Bảo mật khi chạy thật">
+Express có một trang riêng về những việc cần làm trước khi đưa API lên internet: [Express: Security checklist](https://expressjs.com/en/security/).
+</Advanced>
