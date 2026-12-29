@@ -5,9 +5,9 @@ description: "Transaction trong Node.js với TypeORM: rollback, dùng đúng ma
 icon: Lock
 ---
 
-## Lý thuyết
+Sau bài này bạn biết gói nhiều câu lệnh thành một việc, và giữ đúng dữ liệu khi hai người cùng mua món cuối.
 
-**Transaction** gom nhiều câu lệnh thành một việc: thành công hết, hoặc không có gì xảy ra. Nhưng nó không tự ngăn hai transaction cùng đọc một con số rồi cùng quyết định sai.
+## Lý thuyết
 
 | Vấn đề | Công cụ |
 |---|---|
@@ -15,9 +15,137 @@ icon: Lock
 | Hai request cùng giành món cuối | Khóa dòng `FOR UPDATE` |
 | Hai request cùng tạo một ISBN | Ràng buộc `UNIQUE` |
 
+Ví dụ nằm ở `src/transaction/tour/` trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Mỗi file tự tạo một bảng nhỏ ghi số ly còn lại của `latte` và `mocha`, mỗi món 1 ly. Chạy:
+
+```bash
+npm ci
+docker compose up -d
+node src/transaction/tour/rollback.ts
+```
+
+### Transaction
+
+Bán một ly phải trừ kho và ghi hóa đơn. Lỗi giữa hai bước thì dữ liệu dở dang. **Transaction** gom nhiều câu lệnh thành một việc: thành công hết, hoặc không có gì xảy ra.
+
+`db` và `other` là hai kết nối khác nhau, và `latte` là câu `SELECT` số ly latte:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/rollback.ts#rollback</include>
+
+- `BEGIN` mở transaction, `COMMIT` lưu thay đổi, `ROLLBACK` bỏ hết.
+- Mỗi transaction gắn với **một** kết nối. Vì vậy đừng gửi `BEGIN` bằng `pool.query`: mỗi lần gọi có thể rơi vào một kết nối khác.
+
+```text title="Kết quả"
+[ { cups: 0 } ]
+[ { cups: 1 } ]
+[ { cups: 1 } ]
+```
+
+`db` thấy thay đổi của chính nó. `other` chưa thấy gì vì chưa `COMMIT`. Sau `ROLLBACK`, số cũ còn nguyên.
+
+Đọc kỹ hơn: [PostgreSQL: Transactions](https://www.postgresql.org/docs/17/tutorial-transactions.html#TUTORIAL-TRANSACTIONS) và [node-postgres: Transactions](https://node-postgres.com/features/transactions)
+
+### FOR UPDATE
+
+Transaction không tự ngăn hai người cùng đọc "còn 1 ly" rồi cùng bán. Mặc định, mỗi câu `SELECT` chỉ thấy dữ liệu đã commit lúc nó bắt đầu, và không chặn ai. `SELECT ... FOR UPDATE` **khóa** dòng vừa đọc: transaction khác muốn khóa dòng đó phải đợi bạn commit hoặc rollback.
+
+Hai kết nối `a` và `b` đóng vai hai người mua:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/last-cup.ts#lock</include>
+
+- `b.query(read)` không được `await` ngay, vì nó đang phải đợi. `then` ghi sẵn việc làm khi có kết quả.
+- `setTimeout(500)` đợi nửa giây, để thấy B vẫn chưa đọc được.
+
+Chạy `node src/transaction/tour/last-cup.ts`:
+
+```text title="Kết quả"
+A reads { cups: 1 }
+A sells the cup
+B reads { cups: 0 }
+```
+
+B đợi A commit rồi mới đọc, và đọc được số mới. Khóa dòng không giúp được khi hai request cùng **tạo** một ISBN, vì dòng chưa tồn tại. Khi đó dùng `UNIQUE` ở [bài 6](/docs/nodejs/fresher/sql).
+
+Đọc kỹ hơn: [PostgreSQL: Read committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) và [Row-level locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+
+### Transaction trong TypeORM
+
+`dataSource.transaction` tự `BEGIN`, rồi `COMMIT` khi hàm bạn đưa vào chạy xong, hoặc `ROLLBACK` khi hàm ném lỗi. Ví dụ dùng entity `LoyaltyAccount`, là thẻ tích điểm:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-account.ts</include>
+
+Hàm sau cộng 10 điểm cho các thẻ được chọn:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/bonus.ts</include>
+
+- `manager` là manager riêng của transaction này.
+- `In(ids)`: điều kiện `id IN (...)`.
+- `order` sắp theo `id` tăng dần.
+- `lock: { mode: 'pessimistic_write' }` thêm `FOR UPDATE` vào câu `SELECT`.
+- `manager.save(account)` ghi số điểm mới.
+
+Với hai thẻ 100 và 10 điểm, sau khi gọi ta được 110 và 20.
+
+Đọc kỹ hơn: [TypeORM: Creating and using transactions](https://typeorm.io/docs/transactions#creating-and-using-transactions), [In](https://typeorm.io/docs/working-with-entity-manager/find-options/#advanced-options) và [Lock modes](https://typeorm.io/docs/query-builder/select-query-builder/#lock-modes)
+
+### Dùng sai manager
+
+Đây là lỗi hay gặp nhất. Đoạn này cố ý viết sai:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#broken</include>
+
+`increment` cộng 50 vào cột `points`. Nhưng `dataSource.getRepository(...)` mượn một kết nối khác, nằm ngoài transaction. Phần ghi được commit ngay và không rollback. TypeScript không báo lỗi gì. Test sau xác nhận thẻ số 2 đang có 10 điểm thành 60, dù hàm đã ném lỗi:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts#rollback</include>
+
+Đọc kỹ hơn: [TypeORM: luôn dùng manager được truyền vào](https://typeorm.io/docs/transactions#creating-and-using-transactions)
+
+### Deadlock
+
+**Deadlock** xảy ra khi A giữ dòng 1 chờ dòng 2, còn B giữ dòng 2 chờ dòng 1. Không bên nào đi tiếp được. `lock` là câu `SELECT ... FOR UPDATE` với tên món là `$1`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/deadlock.ts#deadlock</include>
+
+`Promise.allSettled` đợi cả hai, kể cả khi một bên lỗi.
+
+```text title="Kết quả"
+deadlock detected
+```
+
+PostgreSQL phát hiện và hủy một bên, không đoán trước được bên nào. Cách tránh: mọi nơi khóa theo **cùng một thứ tự**.
+
+Đọc kỹ hơn: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+
 ## Cơ chế hoạt động
 
-[Bài 2](/docs/nodejs/fresher/event-loop) cho thấy hai lời gọi xen kẽ nhau ở mỗi `await`. Với database cũng vậy. `SELECT ... FOR UPDATE` khóa dòng vừa đọc, transaction khác muốn khóa dòng đó phải đợi tới khi bạn commit hoặc rollback.
+Đây là `last-cup.ts`:
+
+<Uml kind="sequence" title="B đợi khóa của A" caption="Khóa được nhả khi A commit, lúc đó B mới đọc." code={`
+control a "a"
+control b "b"
+db pg "tour_stock: latte"
+a -> pg : SELECT ... FOR UPDATE
+pg --> a : cups = 1, được khóa
+b -> pg : SELECT ... FOR UPDATE
+note b,pg : B chờ
+a -> pg : UPDATE cups = 0
+a -> pg : COMMIT
+pg --> b : cups = 0, được khóa
+b -> pg : COMMIT
+`} />
+
+## Giải thích code
+
+Đây là lệnh mượn sách của [dự án Mượn trả sách](/docs/nodejs/fresher/project). Cái mới: nó khóa **hai** dòng ở hai bảng rồi mới kiểm tra.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#borrow</include>
+
+1. Khóa dòng bạn đọc. `findOne` với `lock` là `SELECT ... FOR UPDATE` cho một dòng. Không có dòng thì ném `BusinessError` của [bài 5](/docs/nodejs/fresher/errors).
+2. Khóa dòng sách. Mọi lần mượn đều khóa bạn đọc trước, sách sau.
+3. `now` lấy **sau khi** có khóa, để thời gian chờ không làm lùi giờ mượn.
+4. `requireMemberCanBorrow` và `requireCopyAvailable`, ở cuối file đó, đếm các phiếu đang mở.
+5. `Loan.open` tạo phiếu, `manager.save` ghi nó.
+
+Khóa bạn đọc giữ được giới hạn ba cuốn: hai lệnh mượn hai sách khác nhau không chung dòng sách nào, nhưng chung dòng bạn đọc.
 
 <Uml kind="sequence" title="Hai người mượn cuốn cuối" caption="B đợi A commit, nên lúc B đếm thì phiếu của A đã có mặt." code={`
 control a "Request A"
@@ -37,52 +165,52 @@ pg --> b : hết sách
 b ->> b : ROLLBACK, trả 409
 `} />
 
-**Deadlock** xảy ra khi A giữ dòng 1 chờ dòng 2, còn B giữ dòng 2 chờ dòng 1. PostgreSQL phát hiện và hủy một bên. Cách tránh: mọi nơi khóa theo **cùng một thứ tự**.
-
-## Giải thích code
-
-<include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#borrow</include>
-
-- Hàm ném lỗi thì TypeORM rollback. Hàm xong thì commit.
-- Luôn khóa bạn đọc trước, sách sau.
-- Khóa bạn đọc để giữ giới hạn ba cuốn: hai lệnh mượn hai sách khác nhau không chung dòng sách nào, nhưng chung dòng bạn đọc.
-- `now` lấy **sau khi** có khóa, để thời gian chờ không làm lùi giờ mượn.
-
-### Lỗi hay gặp nhất: dùng sai manager
-
-<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#broken</include>
-
-Mỗi transaction gắn với một kết nối, và chỉ `manager` được truyền vào mới dùng kết nối đó. `dataSource.getRepository(...)` mượn một kết nối khác, nên phần ghi được commit ngay và không rollback. TypeScript không báo lỗi gì.
-
 <Callout title="Giữ transaction ngắn">
 Đừng gọi API bên ngoài hay gửi email trong transaction. Kết nối và khóa bị giữ suốt lúc chờ, và email đã gửi thì không rollback được.
 </Callout>
 
 ## Thực hành
 
+<Exercise title="Khởi động: bỏ khóa">
+Trong `src/transaction/tour/last-cup.ts`, xóa chữ `FOR UPDATE`. Đoán xem ba dòng in ra đổi thế nào, rồi chạy lại.
+
+<Solution>
+```text title="Kết quả"
+A reads { cups: 1 }
+B reads { cups: 1 }
+A sells the cup
+```
+
+B không phải đợi nên cũng thấy còn 1 ly, và có thể bán lần nữa. Xong thì thêm lại `FOR UPDATE`.
+</Solution>
+</Exercise>
+
 <Exercise title="Chuyển điểm giữa hai thẻ">
-Thẻ tích điểm:
-
-<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-account.ts</include>
-
-Viết `transfer(dataSource, fromId, toId, points)`.
+Viết `transfer(dataSource, fromId, toId, points)` cho thẻ `LoyaltyAccount` ở trên.
 
 - Không đủ điểm thì báo lỗi, và **không thẻ nào đổi**.
-- Từ chối số điểm không phải số nguyên dương, và chuyển cho chính mình.
+- Từ chối số điểm không phải số nguyên dương, và chuyển cho chính mình, bằng `RangeError`, loại lỗi có sẵn cho giá trị ngoài phạm vi.
+- Một thẻ không tồn tại thì ném lỗi có chữ `not found`.
 - Hai người chuyển ngược chiều cho nhau cùng lúc không gây deadlock và không mất điểm.
+
+Mở [bộ bài tập](/downloads/node-fresher-exercises.zip), file `src/transaction/loyalty-service.ts`. Xóa phần thân của `transfer` rồi tự viết lại. Kiểm tra bằng test có sẵn:
+
+```bash
+docker compose up -d
+npx vitest run test/integration/loyalty.test.ts
+```
 
 <Hint title="Gợi ý 1: test rollback">Cho thao tác cộng ghi xuống trước, rồi mới trừ. Nếu trừ trước, nó lỗi khi chưa có gì để rollback và test không chứng minh được gì.</Hint>
 <Hint title="Gợi ý 2: deadlock">Khóa theo `id` tăng dần, không theo thứ tự gửi và nhận.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#transfer</include>
 
+`Number.isInteger` kiểm tra số nguyên. Hàm khóa cả hai thẻ bằng một câu, theo `id`, rồi tìm trong mảng thẻ nào gửi, thẻ nào nhận. `withdraw` ném `NotEnoughPointsError` khi thiếu điểm, nên cả transaction rollback.
+
 <include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts</include>
 
-Thử xóa dòng `lock` rồi chạy lại `npm run test:integration`. Khi chúng tôi thử, PostgreSQL báo `deadlock detected`: hai lệnh `UPDATE` tự khóa dòng, theo thứ tự ngược nhau.
+Test cuối gọi 20 lệnh chuyển cùng lúc bằng `Promise.all`, nửa theo chiều này, nửa theo chiều kia.
+
+Thử xóa dòng `lock` rồi chạy lại. Khi chúng tôi thử, PostgreSQL báo `deadlock detected`: hai lệnh `UPDATE` tự khóa dòng, theo thứ tự ngược nhau.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [TypeORM: Transactions](https://typeorm.io/docs/advanced-topics/transactions)
-- [PostgreSQL 17: Explicit locking](https://www.postgresql.org/docs/17/explicit-locking.html)
