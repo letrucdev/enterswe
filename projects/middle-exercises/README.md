@@ -10,12 +10,12 @@ Code của level Middle. Package `examples` là code được giải thích tron
 | Cache | `examples/menu`, `CacheConfig` | `hours` |
 | Query performance | `examples/history`, `sql/explain.sql` | `review` |
 | Isolation level và locking | `examples/wallet`, `examples/queue` | `roster` |
-| Message broker | `examples/sales`, `KafkaConfig` | `beans` |
-| Transactional outbox | `examples/outbox` | `member` |
-| Resilience | `examples/supplier` | `promo` |
-| Observability | `examples/roast` | `outboxlag` |
-| Load testing | `load/SalesSimulation` | `load/MenuSimulation` |
-| Virtual thread | `examples/dashboard` | `pricecheck` |
+| Message broker | `examples/calls`, `examples/sales`, `KafkaConfig` | `beans` |
+| Transactional outbox | `examples/handover`, `sql/outbox.sql`, `examples/outbox` | `member` |
+| Resilience | `examples/steady`, `examples/supplier` | `promo` |
+| Observability | `examples/meters`, `examples/roast` | `outboxlag` |
+| Load testing | `examples/percentile`, `load/SalesSimulation` | `load/MenuSimulation` |
+| Virtual thread | `examples/threads`, `examples/dashboard` | `pricecheck` |
 
 ```bash
 docker compose up -d
