@@ -142,7 +142,7 @@ Trong [dự án Đấu giá](/docs/nodejs/middle/project), code làm như ví d�
 - `kind` là loại việc, như `close-auction`. `jobId` ghép loại việc với mã phiên.
 - Job lỗi thì thử tối đa 5 lần, chờ 500 ms rồi gấp đôi dần.
 - `removeOnComplete` xóa job đã xong, `removeOnFail` xóa job đã hỏng hết các lần thử. Giữ lại thì `jobId` đó không dùng lại được, và Redis đầy dần.
-- Hàm không trả về `Promise`. Lúc Redis ngừng, `add` sẽ treo, mà request gọi nó thì đã commit xong.
+- Hàm không trả về `Promise`, để request đã commit không phải đợi: lúc Redis ngừng, `add` sẽ treo.
 
 Đọc kỹ hơn: [NestJS: Job options](https://docs.nestjs.com/application/queues#job-options)
 
@@ -180,7 +180,7 @@ Redis mất dữ liệu thì mọi job mất theo, và không ai báo. Vì vậy
 - `ready(orderId, holdUntil)` đánh dấu đã xong và hẹn giờ.
 - `holdLonger(orderId, holdUntil)` dời giờ.
 - Đơn đã lấy thì không bao giờ thành `ABANDONED`.
-- Database lỗi một lần thì không được bỏ quên đơn: job thử lại, tối đa 5 lần.
+- Database lỗi một lần thì không được bỏ quên đơn: job thử lại sau 500 ms, tối đa 5 lần.
 
 Bảng `cafe_order` có `status` (`READY` là đã xong, `PICKED_UP` là đã lấy) và `hold_until`. Trong `src/unclaimed/unclaimed-orders.ts` của bộ bài tập, xóa phần thân của `ready`, `holdLonger`, `giveUp` và `process`, rồi viết lại. Giữ nguyên tên hàm: `process` gọi `giveUp(orderId)`, và hàm này trả về giờ cần quay lại hoặc `undefined`. Test gọi cả `giveUp`, và cho nó lỗi một lần. Kiểm tra bằng:
 
