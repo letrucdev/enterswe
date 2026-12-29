@@ -1,7 +1,7 @@
 ---
 title: "Bài 5: Query performance"
-seoTitle: "Tối ưu truy vấn SQL: index ghép, phân trang keyset"
-description: "Tối ưu truy vấn PostgreSQL: index ghép theo đúng thứ tự, keyset pagination không chậm dần, và tìm kiếm tiếng Việt không dấu."
+seoTitle: "Tối ưu query SQL: composite index, keyset pagination"
+description: "Tối ưu query PostgreSQL: composite index theo đúng thứ tự, keyset pagination không chậm dần, và tìm kiếm tiếng Việt không dấu."
 icon: SearchCheck
 ---
 
@@ -9,7 +9,7 @@ icon: SearchCheck
 
 ## Lý thuyết
 
-Các ví dụ nhỏ là ba file `first-*.sql` trong thư mục `sql` của [bộ bài tập](/downloads/middle-exercises.zip). Chạy `docker compose up -d`, rồi `mvn spring-boot:run` một lần để tạo bảng. Sau đó mở `psql` và dán lần lượt từng câu trong file:
+Các ví dụ nhỏ là ba file `first-*.sql` trong thư mục `sql` của [bộ bài tập](/downloads/middle-exercises.zip). Chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run` một lần để tạo bảng. Sau đó mở `psql` và dán lần lượt từng câu trong file:
 
 ```bash
 docker compose exec postgres psql -U cafe -d cafe
@@ -85,7 +85,7 @@ Còn một vấn đề nữa: database vẫn phải đọc những dòng bị b�
 
 Hóa đơn 3 không lặp lại, dù hóa đơn 5 đã chen vào.
 
-`(paid_at, id) < ('09:00', 3)` so sánh cặp giá trị, như so hai từ trong từ điển: so `paid_at` trước, bằng nhau thì mới so `id`. Cần `id` vì hóa đơn 2 và 3 cùng giờ. Chỉ so `paid_at < '09:00'` thì sót hóa đơn 2.
+`(paid_at, id) < ('09:00', 3)` so sánh cặp giá trị, như so hai từ trong từ điển: so `paid_at` trước, bằng nhau thì mới so `id`. Cần `id` vì hóa đơn 2 và 3 cùng giờ. Chỉ so `paid_at < '09:00'` thì sót hóa đơn 2. Với cả hai cách, thứ tự sắp xếp phải là duy nhất, nếu không trang bị lặp hoặc sót dòng.
 
 | | Offset | Keyset |
 |---|---|---|
@@ -132,9 +132,9 @@ action a1 "Đọc 150.020 dòng"
 action a2 "Bỏ 150.000 dòng"
 action e1 "Trả 20 dòng, 22 ms"
 action s2 "(paid_at, id) < (...)"
-action b1 "Đi xuống cây index"
+action b1 "Tìm vị trí trong index"
 action b2 "Đọc 20 dòng"
-action e2 "Trả 20 dòng, 0,03 ms"
+action e2 "Trả 20 dòng, 0,01 ms"
 s1 -> a1
 a1 -> a2
 a2 -> e1
@@ -143,7 +143,13 @@ b1 -> b2
 b2 -> e2
 `} />
 
-Số đo lấy từ `sql/explain.sql`, chạy trên dữ liệu của `sql/seed.sql`:
+Tự đo: `seed.sql` tạo dữ liệu, `explain.sql` đo hai query này và một query khác, bạn bỏ qua phần cuối. Máy bạn sẽ cho thời gian khác, nhưng `rows` giống:
+
+```bash
+docker compose cp sql/seed.sql postgres:tmp
+docker compose cp sql/explain.sql postgres:tmp
+docker compose exec postgres psql -U cafe -d cafe -f tmp/seed.sql -f tmp/explain.sql
+```
 
 ```text title="Kết quả, rút gọn"
 Limit (actual time=22.397..22.399 rows=20 loops=1)
@@ -180,7 +186,7 @@ Tìm trên bảng lớn thì không thể tách từ lại ở mỗi lần tìm.
 
 - `GENERATED ALWAYS AS (...) STORED`: database tự tính cột này mỗi khi dòng thay đổi.
 - `USING gin`: loại index cho dữ liệu gồm nhiều phần. Nó ghi mỗi từ nằm ở những dòng nào.
-- `search_text` gói hai bước ở phần Lý thuyết. Phần dưới nói vì sao cần nó.
+- `search_text` gói hai bước ở phần Lý thuyết. Các từ `IMMUTABLE`, `STRICT` có trong phần mở rộng bên dưới.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/history/RecipeSearch.java#search</include>
 
@@ -191,17 +197,19 @@ Tìm trên bảng lớn thì không thể tách từ lại ở mỗi lần tìm.
 <Advanced title="Vì sao cần hàm search_text">
 Cột sinh tự động chỉ được dùng hàm `IMMUTABLE`: cùng tham số thì mãi mãi cùng kết quả. `unaccent` không được đánh dấu như vậy, vì kết quả phụ thuộc vào từ điển của nó, mà từ điển có thể đổi. Hàm bọc chỉ rõ từ điển và tự nhận là `IMMUTABLE`.
 
+`STRICT`: tham số là `NULL` thì trả về `NULL` luôn. `PARALLEL SAFE`: được phép chạy trong query song song, tức query mà PostgreSQL chia cho nhiều tiến trình.
+
 Đó là lời hứa của bạn với database. Nếu sau này đổi từ điển `unaccent` thì phải tính lại cột.
 
-Đọc kỹ hơn: [PostgreSQL: Function Volatility Categories](https://www.postgresql.org/docs/17/xfunc-volatility.html)
+Đọc kỹ hơn: PostgreSQL về [IMMUTABLE](https://www.postgresql.org/docs/17/xfunc-volatility.html), về [STRICT và PARALLEL SAFE](https://www.postgresql.org/docs/17/sql-createfunction.html)
 </Advanced>
 
-<Advanced title="Test so sánh hai cách phân trang">
+<Advanced title="Test so sánh hai cách pagination">
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/history/HistoryIT.java#shift</include>
 </Advanced>
 
 <Callout title="Mỗi index đều có giá">
-Mỗi lần `INSERT` phải ghi thêm vào mọi index của bảng. Thêm index khi có một câu truy vấn cụ thể cần nó, và ghi tên câu đó trong comment.
+Mỗi lần `INSERT` phải ghi thêm vào mọi index của bảng. Thêm index khi có một query cụ thể cần nó, và ghi tên câu đó trong comment.
 </Callout>
 
 ## Thực hành
@@ -217,7 +225,7 @@ Index nào cần cho danh sách này?
 Trong `review/ReviewList.java`, thay phần thân của method `best` bằng `return List.of();` rồi tự viết. Tham số `last` là `null` ở trang đầu. Mở Docker rồi kiểm tra:
 
 ```bash
-mvn verify -Dit.test=ReviewIT
+mvn test "-Dtest=ReviewIT"
 ```
 
 <Hint title="Gợi ý 1">Rất nhiều đánh giá cùng 5 sao. Vị trí của một dòng cần hai giá trị.</Hint>
@@ -228,7 +236,7 @@ mvn verify -Dit.test=ReviewIT
 
 Index là `(drink, rating DESC, id DESC)`: cột so sánh bằng trước, rồi hai cột sắp xếp. Nó đã có trong file migration, tên là `ix_review_drink_rating`.
 
-`START` có số sao lớn hơn mọi đánh giá, nên trang đầu không bỏ sót dòng nào.
+`START` ở đầu file là `new Position(Integer.MAX_VALUE, Long.MAX_VALUE)`, đứng trước mọi đánh giá, nên trang đầu không bỏ sót dòng nào.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/review/ReviewIT.java#walk</include>
 </Solution>

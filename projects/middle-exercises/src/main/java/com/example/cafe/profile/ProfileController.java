@@ -42,11 +42,11 @@ class ProfileController {
                 RETURNING user_id, nickname
                 """).params(user.getSubject(), request.nickname()).query(Profile.class).single();
     }
-    // #endregion profile
 
     record Profile(String userId, String nickname) {
     }
 
     record RenameRequest(@NotBlank @Size(max = 50) String nickname) {
     }
+    // #endregion profile
 }

@@ -1,11 +1,11 @@
 ---
 title: "Bài 2: Modular monolith"
 seoTitle: Modular monolith với Spring Boot
-description: "Modular monolith là gì: chia ứng dụng Spring Boot thành module theo nghiệp vụ, nói với nhau bằng sự kiện, và để test giữ ranh giới."
+description: "Modular monolith là gì: chia ứng dụng Spring Boot thành module theo nghiệp vụ, nói với nhau bằng event, và để test giữ boundary."
 icon: Boxes
 ---
 
-Học xong bài này, bạn chia được một ứng dụng thành các phần không dính vào nhau, và có một test báo lỗi khi ai đó phá ranh giới.
+Học xong bài này, bạn chia được một ứng dụng thành các phần không dính vào nhau, và có một test báo lỗi khi ai đó phá boundary (ranh giới giữa các phần).
 
 ## Lý thuyết
 
@@ -27,9 +27,9 @@ Java vẫn biên dịch được. `CashDrawer` phải là `public` để `Counte
 
 Đọc kỹ hơn: [Spring Modulith: Advanced Application Modules](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.advanced)
 
-### Để công cụ giữ ranh giới
+### Để công cụ giữ boundary
 
-**Spring Modulith** là thư viện kiểm tra những ranh giới mà Java không giữ được. Nó dùng một quy ước:
+**Spring Modulith** là thư viện kiểm tra những boundary mà Java không giữ được. Nó dùng một quy ước:
 
 - Mỗi package ngay dưới package gốc là một module.
 - Class `public` nằm thẳng trong package đó là phần cho bên ngoài.
@@ -50,15 +50,15 @@ Bản đầy đủ có ba lỗi như trên, vì `Bar` chạm vào `CashDrawer` �
 
 Đọc kỹ hơn: Spring Modulith về [quy ước package](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.simple) và [Verifying Application Module Structure](https://docs.spring.io/spring-modulith/reference/verification.html)
 
-### Nói bằng sự kiện
+### Nói bằng event
 
 Pha chế làm xong một ly thì phục vụ phải mang ra bàn. Nếu pha chế gọi thẳng phục vụ, nó phải biết phục vụ là ai. Trong quán thật, pha chế chỉ cần **bấm chuông**.
 
-**Event** (sự kiện) là một object nói rằng một việc đã xảy ra. Tên của nó ở thì quá khứ: `record DrinkReady(String drink)`. Bên phát không biết ai nghe. Bên nghe tự đăng ký bằng `@EventListener`:
+**Event** là một object nói rằng một việc đã xảy ra. Tên của nó ở thì quá khứ: `record DrinkReady(String drink)`. Bên phát không biết ai nghe. Bên nghe tự đăng ký bằng `@EventListener`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/Waiter.java#waiter</include>
 
-Spring nhìn kiểu của tham số, `DrinkReady`, để biết method này nghe sự kiện nào.
+Spring nhìn kiểu của tham số, `DrinkReady`, để biết method này nghe event nào.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/BellDemo.java#main</include>
 
@@ -75,7 +75,7 @@ Thứ tự hai dòng cho thấy một điều quan trọng: `publishEvent` đợ
 
 Đặt món gọi bếp để làm đồ uống. Bếp lại dùng class `Order` của đặt món. Hai package cần nhau như vậy gọi là **phụ thuộc vòng tròn**: không sửa hay test riêng được bên nào.
 
-Cách gỡ hay dùng nhất là đảo chiều bằng sự kiện. Thay vì "đặt món gọi bếp", hãy để "đặt món nói rằng có đơn mới" và bếp tự nghe:
+Cách gỡ hay dùng nhất là đảo chiều bằng event. Thay vì "đặt món gọi bếp", hãy để "đặt món nói rằng có đơn mới" và bếp tự nghe:
 
 <Uml kind="package" title="Trước và sau" caption="Trong tangled, hai package cần nhau. Trong modular, bếp và thẻ tích điểm biết tới đặt món, còn đặt món không biết ai đang nghe." code={`
 dir TB
@@ -96,16 +96,16 @@ l2 ..> o2 : nghe OrderPlaced
 
 ### Modular monolith
 
-**Monolith** là ứng dụng triển khai một lần, tất cả trong một khối. **Modular monolith** cũng triển khai một lần, nhưng bên trong gồm nhiều module có ranh giới. **Microservices** tách mỗi phần thành một ứng dụng riêng, gọi nhau qua mạng.
+**Deploy** là đưa ứng dụng lên chạy thật. **Monolith** là ứng dụng deploy một lần, tất cả trong một khối. **Modular monolith** cũng deploy một lần, nhưng bên trong gồm nhiều module có boundary. **Microservices** tách mỗi phần thành một ứng dụng riêng, gọi nhau qua mạng.
 
 | | Một khối không chia | Modular monolith | Microservices |
 |---|---|---|---|
-| Triển khai | Một lần | Một lần | Mỗi service một lần |
+| Deploy | Một lần | Một lần | Mỗi service một lần |
 | Transaction chung | Có | Có | Không |
-| Ranh giới do ai giữ | Không ai | Test | Mạng |
+| Boundary do ai giữ | Không ai | Test | Mạng |
 | Chi phí vận hành | Thấp | Thấp | Cao |
 
-Hãy bắt đầu bằng modular monolith. Ranh giới sai trong một ứng dụng thì sửa bằng một lần refactor. Ranh giới sai giữa hai service thì sửa bằng cả một dự án.
+Hãy bắt đầu bằng modular monolith. Boundary sai trong một ứng dụng thì sửa bằng một lần refactor. Boundary sai giữa hai service thì sửa bằng cả một dự án.
 
 Đọc kỹ hơn: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html)
 
@@ -113,7 +113,7 @@ Hãy bắt đầu bằng modular monolith. Ranh giới sai trong một ứng d�
 
 Đây là những gì xảy ra trong `BellDemo`:
 
-<Uml kind="sequence" title="Phát một sự kiện" caption="Bên phát chỉ biết ApplicationContext, không biết Waiter. publishEvent trả về sau khi Waiter làm xong." code={`
+<Uml kind="sequence" title="Phát một event" caption="Bên phát chỉ biết ApplicationContext, không biết Waiter. publishEvent trả về sau khi Waiter làm xong." code={`
 actor app "main"
 control ctx "ApplicationContext"
 entity w "Waiter"
@@ -130,7 +130,7 @@ Vì mọi thứ chạy nối tiếp, `Waiter` ném exception thì `main` cũng n
 
 ## Giải thích code
 
-Package `examples/modular` là quán cà phê đã chia module, như phần `modular` của sơ đồ "Trước và sau". Điểm mới là mỗi module khai báo nó được dùng ai.
+Package `examples/modular` là quán cà phê đã chia module, như phần `modular` của sơ đồ "Trước và sau". Điểm mới: mỗi module khai báo nó được phép dùng những module nào.
 
 ### Khai báo module
 
@@ -144,13 +144,13 @@ Package `examples/modular` là quán cà phê đã chia module, như phần `mod
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/ordering/OrderDesk.java#desk</include>
 
-`ApplicationEventPublisher` là phần của `ApplicationContext` chỉ biết phát sự kiện. Bean cần phát sự kiện thì nhận nó qua constructor. `PriceList` nằm trong `ordering.internal`.
+`ApplicationEventPublisher` là phần của `ApplicationContext` chỉ biết phát event. Bean cần phát event thì nhận nó qua constructor. `PriceList` nằm trong `ordering.internal`.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/BrewQueue.java#listener</include>
 
 `CopyOnWriteArrayList` là danh sách mà nhiều thread cùng ghi được, vì bean dùng chung cho mọi request.
 
-### Test giữ ranh giới
+### Test giữ boundary
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#verify</include>
 
@@ -165,14 +165,14 @@ Chia theo việc của người dùng (đặt vé, trả tiền, phát vé), đ�
 <Exercise title="Thẻ tích điểm">
 Mỗi ly nước được một con dấu trên thẻ của khách. Viết module `loyalty` trong `examples/modular`:
 
-- Class `StampCard` có `stampsOf(customer)` trả về số con dấu.
+- Class `StampCard` là một bean (`@Component`) có method `stampsOf(customer)` trả về số con dấu. Cả hai đều `public`, vì test nằm ở package khác.
 - Không sửa dòng nào trong `ordering`.
 - `loyalty` không được dùng `kitchen`. `ModularTest` vẫn đạt.
 
 Tải [bộ bài tập](/downloads/middle-exercises.zip), xóa thư mục `loyalty` trong `src/main/java/com/example/cafe/examples/modular` rồi tự viết lại. `ModularTest` dùng `StampCard`, nên phần test chưa biên dịch được cho tới khi bạn viết xong. Kiểm tra bằng lệnh này, không cần Docker:
 
 ```bash
-mvn test -Dtest=ModularTest
+mvn test "-Dtest=ModularTest"
 ```
 
 Làm xong, hãy thử cho `OrderDesk` nhận thêm `StampCard` qua constructor và gọi `stampsOf`. Chạy lại test và đọc lỗi, rồi hoàn tác.
@@ -195,6 +195,6 @@ Khi `ordering` gọi ngược lại, `verify()` báo hai lỗi:
 - Module 'ordering' depends on module 'loyalty' via ...OrderDesk -> ...StampCard. Allowed targets: none.
 ```
 
-Hai module tạo thành vòng tròn, và `ordering` không được phép dùng module nào (`allowedDependencies = {}`).
+`Slice` ở đây là một module. Hai module tạo thành vòng tròn, và `ordering` không được phép dùng module nào (`allowedDependencies = {}`).
 </Solution>
 </Exercise>
