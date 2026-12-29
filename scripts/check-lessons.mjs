@@ -77,7 +77,7 @@ async function checkLink(url) {
     if (!anchor) return;
     const html = await response.text();
     const id = decodeURIComponent(anchor);
-    const marks = [`id="${id}"`, `id='${id}'`, `id=${id} `, `id=${id}>`, `name="${id}"`, `id="user-content-${id}"`];
+    const marks = [`id="${id}"`, `id='${id}'`, `id = '${id}'`, `id=${id} `, `id=${id}>`, `name="${id}"`, `id="user-content-${id}"`];
     return marks.some((mark) => html.includes(mark)) ? undefined : `no such section: ${url}`;
   } catch (error) {
     return `${error.message}: ${url}`;
