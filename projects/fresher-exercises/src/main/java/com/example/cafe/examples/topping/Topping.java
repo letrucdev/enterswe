@@ -30,12 +30,12 @@ public class Topping {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "group_id")
     private ToppingGroup group;
-    // #endregion many-to-one
 
     Topping(ToppingGroup group, String name, long price) {
         this(name, price);
         this.group = group;
     }
+    // #endregion many-to-one
 
     public void changePrice(long newPrice) {
         price = newPrice;

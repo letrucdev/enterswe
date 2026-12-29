@@ -9,12 +9,12 @@ Học xong bài này, bạn đặt transaction đúng chỗ, chứng minh đư�
 
 ## Lý thuyết
 
-**Service** là class chứa quy tắc nghiệp vụ. Một method công khai của service ứng với một việc của người dùng, và cũng là ranh giới tự nhiên của một transaction.
+**Service** là class chứa quy tắc nghiệp vụ. Một method công khai của service ứng với một việc của người dùng, và cũng là boundary tự nhiên của một transaction, tức chỗ nó bắt đầu và kết thúc.
 
 Ví dụ nằm trong package `examples.menuimport` của [bộ bài tập](/downloads/fresher-exercises.zip), dùng `Topping` của [bài 7](/docs/spring-boot/fresher/jpa). Tên món là `UNIQUE`, nên lưu hai món trùng tên thì lần thứ hai bị database từ chối. Chạy:
 
 ```bash
-docker compose up -d
+docker compose up -d --wait
 mvn test -Dtest=ToppingImportIT
 ```
 
@@ -37,7 +37,7 @@ Transaction có bốn tính chất, viết tắt là ACID:
 | Tính chất | Nghĩa |
 |---|---|
 | Atomicity | Mọi thao tác cùng thành công, hoặc không thao tác nào có tác dụng |
-| Consistency | Ràng buộc của database luôn đúng khi kết thúc |
+| Consistency | Constraint của database luôn đúng khi kết thúc |
 | Isolation | Transaction chạy song song không thấy dữ liệu dở dang của nhau |
 | Durability | Đã commit thì không mất |
 
@@ -55,13 +55,23 @@ Kết quả bất ngờ: còn 1 dòng. Mặc định chỉ `RuntimeException` v�
 
 ### Nuốt exception
 
-**Nuốt exception** là bắt nó rồi không ném lại. Transaction không biết có lỗi:
+**Nuốt exception** là bắt nó rồi không ném lại. Nếu lỗi do chính code trong method ném ra, transaction không biết có lỗi:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#swallow</include>
 
 `try` chạy đoạn code, `catch` nhận exception ném ra từ đó. Gọi method này xong, `Pudding` vẫn được lưu, vì Spring chỉ thấy exception bay ra khỏi method. Đã không muốn lưu thì đừng nuốt.
 
-Đọc kỹ hơn: [Spring Framework: Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html), đoạn đầu về exception chưa được xử lý
+Lỗi ném ra từ `save` thì khác:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#swallow-save</include>
+
+`save` cũng có `@Transactional` và chạy chung transaction này. Khi exception đi ra khỏi `save`, transaction bị đánh dấu **rollback-only** (chỉ còn được rollback). Bạn có `catch` thì cuối method vẫn nhận lỗi sau, và không dòng nào được lưu:
+
+```text title="Kết quả"
+UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
+```
+
+Đọc kỹ hơn: [Spring Framework: Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html) về exception chưa được xử lý, và [Understanding PROPAGATION_REQUIRED](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html#tx-propagation-required) về rollback-only
 
 ### Self-invocation
 
@@ -83,7 +93,7 @@ Gọi `addPairThroughThis("Pudding", "Pudding")` thì còn 1 dòng, dù `addPair
 
 ### Isolation
 
-**Isolation level** quyết định transaction nhìn thấy gì của transaction khác. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Dự án cuối level xử lý chuyện đó bằng khóa dòng (chặn transaction khác sửa dòng đang dùng).
+**Isolation level** quyết định transaction nhìn thấy gì của transaction khác. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Dự án cuối level xử lý chuyện đó bằng row lock: khóa một dòng để transaction khác không sửa được nó.
 
 Đọc kỹ hơn: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
 
@@ -139,7 +149,7 @@ Bản đúng: sữa vẫn là 10. Bản hỏng: sữa đã thành 15 dù cả ch
 ## Thực hành
 
 <Exercise title="Khởi động: đổi cách rollback">
-Trong `ToppingImport`, làm cho `addThenThrowChecked` rollback khi ném `SupplierClosedException`. Trong `ToppingImportIT`, sửa số dòng mong đợi của `aCheckedExceptionStillCommits`, rồi chạy `mvn test -Dtest=ToppingImportIT`. Đoán kết quả trước khi chạy.
+Trong `ToppingImport`, làm cho `addThenThrowChecked` rollback khi ném `SupplierClosedException`. Trong `ToppingImportIT`, sửa số dòng mong đợi của `aCheckedExceptionStillCommits`, rồi chạy `mvn test -Dtest=ToppingImportIT`. Đoán kết quả trước khi chạy. Làm xong thì hoàn tác.
 
 <Solution>
 Đổi annotation thành:
@@ -157,17 +167,17 @@ Viết `LoyaltyService.transfer(fromId, toId, points)`.
 
 - Chuyển xong, thẻ gửi giảm và thẻ nhận tăng đúng số điểm.
 - Không đủ điểm thì ném `NotEnoughPointsException`, và **không thẻ nào đổi**.
-- Số điểm phải lớn hơn 0. Thẻ không tồn tại thì báo lỗi.
+- Số điểm phải lớn hơn 0, nếu không thì ném `IllegalArgumentException`. Thẻ không tồn tại thì ném `NoSuchElementException` (package `java.util`), đúng exception mà `orElseThrow()` ném.
 - Chứng minh rollback bằng một test chạy trên database thật.
 
-Trước khi làm, xóa hai thư mục lời giải `src/main/java/com/example/cafe/loyalty` và `src/test/java/com/example/cafe/loyalty`. Viết lại ở đó: entity `LoyaltyAccount` (bảng `loyalty_account` có sẵn, cột `id` và `points`), `LoyaltyAccountRepository`, `NotEnoughPointsException`, `LoyaltyService` và test `LoyaltyServiceIT`. Test đặt `@SpringBootTest` như ở bài 7. Kiểm tra bằng:
+Trước khi làm, xóa hai thư mục lời giải `src/main/java/com/example/cafe/loyalty` và `src/test/java/com/example/cafe/loyalty`. Viết lại ở đó: entity `LoyaltyAccount` (bảng `loyalty_account` có sẵn, cột `id` và `points`), `LoyaltyAccountRepository`, `NotEnoughPointsException`, `LoyaltyService` và test `LoyaltyServiceIT`. Phần `import` và đầu class của test, chép từ `ToppingImportIT`. `@Transactional` import từ `org.springframework.transaction.annotation`, không phải `jakarta.transaction`. Kiểm tra bằng:
 
 ```bash
 mvn test -Dtest=LoyaltyServiceIT
 ```
 
 <Hint title="Gợi ý 1: quy tắc đặt ở đâu">Việc điểm không được âm thuộc về chính cái thẻ. Đặt `deposit` và `withdraw` trong entity.</Hint>
-<Hint title="Gợi ý 2: test rollback">Để test có ý nghĩa, thao tác cộng phải chạy trước thao tác trừ. Nếu trừ trước, nó thất bại khi chưa có gì để rollback. Đừng đặt `@Transactional` trên method test.</Hint>
+<Hint title="Gợi ý 2: test rollback">Để test có ý nghĩa, thao tác cộng phải chạy trước thao tác trừ. Nếu trừ trước, nó thất bại khi chưa có gì để rollback. Đừng đặt `@Transactional` trên method test: khi đó service chạy chung transaction với test, lúc test đọc lại chưa có gì được rollback, nên thẻ nhận vẫn còn điểm được cộng.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyAccount.java</include>
 
@@ -182,8 +192,8 @@ mvn test -Dtest=LoyaltyServiceIT
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/loyalty/LoyaltyServiceIT.java</include>
 
-Thử xóa `@Transactional` rồi chạy lại. Hai thẻ khi đó là Detached, thay đổi chỉ nằm trong bộ nhớ, nên test này vẫn đạt nhưng chuyển điểm thành công lại không được lưu. Một test cho trường hợp thành công trên database thật sẽ bắt được lỗi đó. Hãy tự viết thêm nó.
+Thử xóa `@Transactional` rồi chạy lại. Hai thẻ khi đó là Detached (Hibernate không còn theo dõi), thay đổi chỉ nằm trong bộ nhớ, nên test này vẫn đạt nhưng chuyển điểm thành công lại không được lưu. Một test cho trường hợp thành công trên database thật sẽ bắt được lỗi đó. Hãy tự viết thêm nó.
 
-Còn một giới hạn: hai lần chuyển song song từ cùng một thẻ có thể ghi đè nhau. Dự án cuối level dùng khóa dòng để xử lý.
+Còn một giới hạn: hai lần chuyển song song từ cùng một thẻ có thể ghi đè nhau. Dự án cuối level dùng row lock để xử lý.
 </Solution>
 </Exercise>
