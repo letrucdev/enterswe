@@ -5,32 +5,98 @@ description: "Chia microservice thế nào cho đúng: tìm bounded context bằ
 icon: Split
 ---
 
+[Bài 1](/docs/spring-boot/senior/architecture) trả lời "có nên tách không". Học xong bài này, bạn trả lời được "tách ở chỗ nào", và giữ cho hệ thống bên ngoài không làm hỏng ranh giới đó.
+
 ## Lý thuyết
 
-Cắt sai chỗ thì mỗi tính năng phải sửa ba service và triển khai cùng lúc. Đó là **distributed monolith**: có mọi chi phí của microservice mà không có lợi ích nào.
+### Distributed monolith
 
-**Bounded context** là vùng mà một từ chỉ có một nghĩa. "Đơn" với quầy là món và tiền. "Đơn" với bếp là việc cần pha. "Đơn" với kế toán là một dòng doanh thu. Ba nghĩa, ba context, ba class khác nhau. Cố dùng chung một class `Order` thì nó phình ra và ai cũng sợ sửa.
+Quán tách ứng dụng thành ba service: `controller-service`, `validate-service` và `database-service`. Tuần sau, quán muốn thêm cột "ghi chú" cho đơn. Cả ba service phải sửa, và phải triển khai cùng lúc.
 
-Dấu hiệu tìm ranh giới:
+Kết quả đó tên là **distributed monolith**: nhiều service nhưng dính chặt vào nhau như một khối. Bạn trả mọi chi phí của microservice mà không được lợi ích nào. Nguyên nhân là cắt sai chỗ.
 
-- Cùng một từ nhưng hai nhóm người hiểu khác nhau.
-- Hai phần đổi vì hai lý do khác nhau, do hai người khác nhau yêu cầu.
-- Dữ liệu phải đúng **cùng lúc** thì ở chung. Dữ liệu được phép lệch vài giây thì tách được.
+Một cách thử trên giấy: lấy mười yêu cầu gần nhất của khách hàng, đếm số service phải sửa cho từng yêu cầu.
 
-Đừng cắt theo tầng kỹ thuật ("service database", "service validate") hay theo bảng ("service khách hàng" mà ai cũng gọi).
-
-**Context map** vẽ các context và quan hệ giữa chúng. Những quan hệ hay gặp:
-
-| Quan hệ | Nghĩa |
+| Kết quả đếm | Nghĩa |
 |---|---|
-| Customer/Supplier | Bên dùng được đề nghị, bên cung cấp có nghe |
-| Conformist | Bên dùng phải theo nguyên mẫu của bên kia |
-| Anticorruption Layer | Bên dùng dịch sang ngôn ngữ của mình ngay tại cửa |
-| Open Host Service | Một API công khai cho nhiều bên |
-| Shared Kernel | Hai bên dùng chung một ít code, sửa phải hỏi nhau |
-| Separate Ways | Không tích hợp |
+| Phần lớn là 1 | Ranh giới tốt |
+| Phần lớn là 3 | Nên gộp lại |
+
+Đọc kỹ hơn: [Microsoft: From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices), danh sách tiêu chí kiểm tra ở cuối mục
+
+### Bounded context
+
+Hỏi ba người trong quán "đơn là gì", bạn nhận ba câu trả lời. Với quầy, đơn là số tiền và đã trả hay chưa. Với bếp, đơn là những món phải pha. Với kế toán, đơn là một dòng doanh thu.
+
+Vùng mà một từ chỉ có **một** nghĩa gọi là **bounded context**. Quán có ba vùng, nên có ba class khác nhau:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/threeorders/ThreeOrders.java#orders</include>
+
+Cùng một đơn số 12, mỗi nơi thấy một thứ:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/threeorders/ThreeOrders.java#main</include>
+
+```text title="Kết quả"
+Order[number=12, total=80000, paid=true]
+DrinksToMake[number=12, drinks=[Latte, Trà đào]]
+RevenueLine[day=2027-01-05, amount=80000]
+```
+
+Bếp không biết giá tiền, nên đổi cách tính giá không đụng tới bếp. Nếu cả quán dùng chung một class `Order`, nó phải chứa mọi thứ của mọi người, phình ra dần và ai cũng sợ sửa.
+
+Đọc kỹ hơn: [Martin Fowler: Bounded Context](https://martinfowler.com/bliki/BoundedContext.html)
+
+### Tìm ranh giới ở đâu
+
+Mỗi service nên nằm trọn trong một bounded context. Ba dấu hiệu giúp bạn tìm ra chúng:
+
+| Dấu hiệu | Ví dụ | Kết luận |
+|---|---|---|
+| Cùng một từ, hai nhóm người hiểu khác nhau | "Đơn" của quầy và của bếp | Hai context |
+| Hai phần đổi vì hai lý do, do hai người yêu cầu | Quản lý đổi giá, bếp trưởng đổi công thức | Hai context |
+| Dữ liệu phải đúng **cùng lúc** | Số dư thẻ và lần trừ tiền | Để chung một service |
+
+Dữ liệu được phép lệch vài giây thì tách được. Doanh thu trong ngày tới chậm năm giây, không ai thiệt.
+
+Hai cách cắt nên tránh: theo tầng kỹ thuật, như ba service ở đầu bài, và theo bảng dữ liệu, như một "service khách hàng" mà mọi service khác đều phải gọi.
+
+Đọc kỹ hơn: [Microsoft: Define bounded contexts](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis#define-bounded-contexts)
+
+### Anticorruption layer
+
+Nhà cung cấp hạt cà phê báo tình trạng hàng bằng mã: `A1` là còn, `X9` là hết. Nếu bạn dùng thẳng `"X9"` trong code, mọi class đều phải nhớ nghĩa của nó, và đổi nhà cung cấp là sửa khắp nơi.
+
+**Anticorruption layer** là lớp dịch đặt ngay ở cửa vào. Nó đổi ngôn ngữ của bên ngoài sang ngôn ngữ của bạn, một lần, ở một chỗ:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/supplier/SupplierTranslator.java#translate</include>
+
+```text title="Kết quả"
+SOLD_OUT
+Exception in thread "main" java.lang.IllegalArgumentException: Mã lạ của nhà cung cấp: B7
+```
+
+`BeanStock` là enum của quán, chỉ có `IN_STOCK` và `SOLD_OUT`. Mã lạ thì báo lỗi ngay. Nếu đoán là "còn hàng", số liệu sẽ sai mà không ai biết.
+
+Đọc kỹ hơn: [Microsoft: Anti-Corruption Layer pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer#solution)
+
+### Context map
+
+Khi có nhiều context, bạn cần một bức tranh cho biết ai nói chuyện với ai, và ai phải theo ai. Bức tranh đó là **context map**. Những quan hệ hay gặp:
+
+| Quan hệ | Nghĩa | Ở quán |
+|---|---|---|
+| Customer/Supplier | Bên dùng được đề nghị, bên cung cấp có nghe | Kế toán xin đội bán hàng thêm mã số thuế vào sự kiện |
+| Conformist | Bên dùng theo nguyên mẫu của bên kia | Quán dùng nguyên mẫu hóa đơn điện tử của cơ quan thuế |
+| Anticorruption Layer | Bên dùng dịch ngay tại cửa | Mã `X9` ở trên |
+| Open Host Service | Một API công khai cho nhiều bên | API thực đơn cho mọi ứng dụng đặt món |
+| Shared Kernel | Hai bên dùng chung một ít code, sửa phải hỏi nhau | Class `Money` |
+| Separate Ways | Không tích hợp | Lịch nghỉ của nhân viên và thực đơn |
+
+Đọc kỹ hơn: [DDD Crew: Context Mapping](https://github.com/ddd-crew/context-mapping), mục Context Map Patterns. Đây là nhóm cộng đồng về DDD, các định nghĩa trích từ sách của Eric Evans
 
 ## Cơ chế hoạt động
+
+Đây là context map của quán. Mũi tên chỉ chiều dữ liệu đi:
 
 <Uml kind="component" title="Context map của quán" caption="Hai hệ thống bên ngoài không đổi theo ý ta, nên cửa vào có lớp dịch." code={`
 dir TB
@@ -49,25 +115,25 @@ sales -> kitchen : OrderPlaced
 sales -> report : SaleClosed
 `} />
 
+Ba context bên trong nói với nhau bằng sự kiện của chính quán, nên không cần lớp dịch.
+
 ## Giải thích code
 
-Máy tính tiền mua năm 2009 gửi dữ liệu thế này:
+Máy tính tiền mua năm 2009 gửi dữ liệu thế này. Khác ví dụ nhỏ, cả tên trường cũng khó hiểu, không chỉ giá trị:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillSale.java#foreign</include>
 
-`tt` là gì? "9" nghĩa là gì? Để những thứ này lọt vào trong thì mọi class đều phải biết. **Anticorruption layer** dịch một lần, ở một chỗ:
+`maHang` là mã món, `sl` là số lượng, `ngay` là ngày bán. `tt` là tình trạng: `"9"` nghĩa là hóa đơn đã hủy. Lớp dịch đổi nó thành `DrinkSold`, một record của quán gồm món, số ly và ngày:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillTranslator.java#translate</include>
 
-- `OldTillSale` không phải `public`. Ngoài package này không ai dùng được nó.
-- Hóa đơn đã hủy không có bản dịch. Bên trong không cần biết khái niệm đó.
-- Mã lạ thì báo lỗi. Đoán bừa thì sai số liệu trong im lặng.
+- `DRINKS` là bảng tra: mã `CF02` là latte. Mã không có trong bảng thì ném `UnknownTillCodeException`.
+- Hóa đơn đã hủy trả về `Optional.empty()`, tức không có gì. Bên trong không cần biết khái niệm "hủy trên máy tính tiền".
+- `OldTillSale` và `OldTillTranslator` không phải `public`. Ngoài package này không ai dùng được chúng, nên các tên khó hiểu không lọt vào trong.
+
+Test kiểm tra đúng ba điều đó, không cần Spring hay database:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/till/OldTillTranslatorTest.java#till</include>
-
-<Callout title="Thử ranh giới trên giấy">
-Lấy mười yêu cầu gần nhất của khách hàng. Với mỗi yêu cầu, đếm số service phải sửa. Phần lớn là 1 thì ranh giới tốt. Phần lớn là 3 thì nên gộp lại.
-</Callout>
 
 ## Thực hành
 
@@ -83,13 +149,29 @@ Lấy mười yêu cầu gần nhất của khách hàng. Với mỗi yêu cầu
 
 Bếp chỉ cần biết: người giao đang tới, đã tới, hay bỏ đơn. Hãy viết lớp dịch và test.
 
+Tải [bộ bài tập](/downloads/senior-exercises.zip) và mở thư mục `lessons/src/main/java/com/example/cafe/partner`:
+
+1. Giữ `PartnerPickup`: đó là message của đối tác. Giữ `PickupChanged`: đó là record của quán, để test có sẵn biên dịch được. Muốn tự thiết kế thì hãy phác ra giấy trước khi mở nó.
+2. Trong `PartnerTranslator`, xóa phần thân của `translate`, rồi tự viết lại.
+3. Viết test của bạn trong một class mới, cùng thư mục với `PartnerTranslatorTest`.
+4. Chạy test có sẵn, từ thư mục `senior-exercises`. Muốn chạy cả test của bạn thì thêm dấu phẩy và tên class sau `PartnerTranslatorTest`.
+
+```bash
+mvn test -pl lessons -am "-Dtest=PartnerTranslatorTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+`-pl lessons` chỉ chọn module `lessons`, `-am` build thêm các module mà nó cần. Tùy chọn cuối để Maven không báo lỗi khi các module kia không có test trùng tên.
+
 <Hint title="Gợi ý 1">Thiết kế record của phía mình trước, đừng nhìn message của họ.</Hint>
 <Hint title="Gợi ý 2">Bếp có cần số điện thoại người giao không? Không cần thì đừng cho vào.</Hint>
+<Hint title="Gợi ý 3">Mã 100 không phải tin mới với bếp. Nó giống hóa đơn đã hủy trong ví dụ: không có gì để dịch.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/partner/PartnerTranslator.java#translate</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/partner/PartnerTranslatorTest.java#partner</include>
 
-Đổi đối tác thì chỉ viết lại một class. Dữ liệu cá nhân dừng ngay ở cửa.
+`Instant.ofEpochSecond` đổi số giây kể từ đầu năm 1970 thành thời điểm. `@CsvSource` chạy test một lần cho mỗi cặp mã và trạng thái.
+
+Đổi đối tác thì chỉ viết lại một class. Dữ liệu cá nhân của người giao dừng ngay ở cửa.
 </Solution>
 </Exercise>

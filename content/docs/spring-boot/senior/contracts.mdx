@@ -5,25 +5,105 @@ description: Chọn REST, gRPC hay sự kiện giữa các service, và dùng co
 icon: Handshake
 ---
 
+Học xong bài này, bạn chọn được cách hai service nói chuyện với nhau, và để build báo lỗi trước khi một thay đổi làm hỏng service của đội khác.
+
 ## Lý thuyết
+
+### Lời gọi đồng bộ nối số phận hai service
+
+Quầy gọi service kho rồi đứng đợi câu trả lời. Kho lại gọi service nhà cung cấp. Lời gọi mà bên gọi phải đợi như vậy là **đồng bộ** (synchronous). Một service ngừng thì cả chuỗi ngừng.
+
+Giả sử mỗi service sống 99,9% thời gian. Cả chuỗi sống bao nhiêu?
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstcontract/Uptime.java#chain</include>
+
+```text title="Kết quả"
+1 service: 99.9%, ngừng 43 phút mỗi tháng
+3 service: 99.7%, ngừng 129 phút mỗi tháng
+10 service: 99.0%, ngừng 430 phút mỗi tháng
+```
+
+`Math.pow(each, services)` nhân tỉ lệ với chính nó: chuỗi chỉ sống khi **mọi** service cùng sống.
+
+Đọc kỹ hơn: [Microsoft: Define composite SLO targets](https://learn.microsoft.com/en-us/azure/well-architected/reliability/metrics#define-composite-slo-targets), đoạn nhân các tỉ lệ với nhau
+
+### Chọn REST, gRPC hay sự kiện
+
+Ngược với đồng bộ là gửi **sự kiện** qua Kafka: bên gửi không đợi ai, bên nhận ngừng thì message nằm đợi.
 
 | | REST | gRPC | Sự kiện |
 |---|---|---|---|
-| Hợp với | Client bên ngoài, trình duyệt | Service gọi service, cần nhanh và chặt | Báo tin đã xảy ra, nhiều bên nghe |
-| Hợp đồng | OpenAPI | File `.proto`, sinh code | JSON hoặc Avro, kèm schema |
+| Hợp với | Client bên ngoài, trình duyệt | Service gọi service, cần nhanh và có kiểu chặt | Báo tin đã xảy ra, nhiều bên nghe |
+| Contract viết bằng | OpenAPI | File `.proto`, sinh ra code | JSON kèm schema, hoặc Avro |
 | Bên kia ngừng | Lời gọi thất bại | Lời gọi thất bại | Message đợi |
+| Ví dụ | Khách xem thực đơn | Hỏi vị trí tài xế | Đơn đã trả tiền |
 
-Lời gọi đồng bộ nối số phận hai service. A gọi B, B gọi C, mỗi bên sống 99,9% thời gian, thì cả chuỗi chỉ còn khoảng 99,7%. Vì vậy: **sự kiện cho thay đổi trạng thái, lời gọi đồng bộ cho câu hỏi cần trả lời ngay** và phải có phương án khi không có câu trả lời.
+**Avro** là định dạng nhị phân luôn đi cùng schema, tức bản mô tả các trường.
 
-Đổi hợp đồng mà không làm hỏng ai:
+Quy tắc chọn: **sự kiện cho thay đổi trạng thái, lời gọi đồng bộ cho câu hỏi cần trả lời ngay**. Lời gọi đồng bộ phải có phương án khi không nhận được câu trả lời.
 
-- **Được:** thêm trường tùy chọn, thêm API mới.
-- **Không được:** đổi tên, đổi kiểu, đổi nghĩa, xóa trường đang có người đọc, bắt buộc trường mới.
-- Với `.proto`: số thứ tự của trường là tên thật của nó. Không bao giờ dùng lại số cũ.
+Đọc kỹ hơn: [Microsoft: Synchronous versus asynchronous messaging](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/interservice-communication#synchronous-versus-asynchronous-messaging)
 
-Làm sao biết ai đang đọc trường nào? **Consumer-driven contract**: mỗi bên nhận ghi ra đúng những gì nó cần. Bên gửi kiểm tra các bản ghi đó mỗi lần build.
+### gRPC và file .proto
+
+**gRPC** cho phép gọi method trên máy khác như gọi một method Java. Hai bên thống nhất trước trong một file `.proto`, rồi công cụ sinh ra code Java cho cả bên gọi lẫn bên nhận. Dữ liệu đi dưới dạng nhị phân, gọn hơn JSON.
+
+Dữ liệu được mô tả bằng `message`, gần giống record:
+
+```proto
+message Drink {
+  string name = 1; int64 price = 2;
+}
+```
+
+`= 1` không phải giá trị mà là **số của trường**. Trên đường truyền chỉ có số, không có chữ `name`. Vì vậy không được đổi số của trường đang dùng, và không bao giờ dùng lại số cũ cho trường mới: bên chưa cập nhật sẽ đọc nhầm.
+
+Đọc kỹ hơn: [gRPC: Introduction](https://grpc.io/docs/what-is-grpc/introduction/#overview) về gRPC, và [Protocol Buffers: Assigning Field Numbers](https://protobuf.dev/programming-guides/proto3/#assigning) về số của trường
+
+### Đổi contract mà không làm hỏng ai
+
+**Contract** (hợp đồng) là những gì hai bên đã thống nhất: tên trường, kiểu và ý nghĩa. Service gửi đã lên bản mới, còn service nhận vẫn chạy bản cũ. Bản cũ đọc được những message nào?
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstcontract/OldReader.java#read</include>
+
+```text title="Kết quả"
+PriceTag[drink=Latte, price=45000]
+PriceTag[drink=Latte, price=45000]
+PriceTag[drink=Latte, price=null]
+```
+
+`JsonMapper` của Jackson đổi JSON thành record. Ba kết quả ứng với ba message:
+
+- Message 1 giống hệt bản cũ.
+- Message 2 có thêm `size`: trường lạ được bỏ qua, không sao.
+- Message 3 đổi tên `price` thành `amount`: giá biến mất mà không có lỗi nào. Đây là kiểu hỏng nguy hiểm nhất.
+
+| Được | Không được |
+|---|---|
+| Thêm trường tùy chọn, thêm API mới | Đổi tên, đổi kiểu, đổi nghĩa, xóa trường đang có người đọc, bắt buộc trường mới |
+
+Đọc kỹ hơn: [Microsoft: API versioning](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design#api-versioning)
+
+### Consumer-driven contract
+
+Làm sao bên gửi biết ai đang đọc trường nào? Để mỗi **bên nhận** (consumer) tự ghi ra những gì nó cần. **Bên gửi** (provider) kiểm tra danh sách đó mỗi lần build. Cách này gọi là **consumer-driven contract**.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstcontract/NeededFields.java#contract</include>
+
+`valueToTree` đổi object thành cây JSON, và `propertyNames` lấy tên các trường. Thử với message `DrinkOrdered`, rồi với bản đổi tên `quantity` thành `count`:
+
+```text title="Kết quả"
+[]
+[quantity]
+```
+
+Danh sách rỗng là đạt. Lần hai, build của bên gửi biết ngay bếp sẽ thiếu `quantity`. Message còn có trường `customer`, nhưng bếp không ghi vào danh sách, nên bên gửi được tự do đổi nó.
+
+Đọc kỹ hơn: [Pact: Consumer Driven Contracts](https://docs.pact.io/#consumer-driven-contracts)
 
 ## Cơ chế hoạt động
+
+**Pact** là thư viện làm đúng việc trên, nhưng kiểm tra cả kiểu dữ liệu, và lưu danh sách thành file:
 
 <Uml kind="sequence" title="Contract test với Pact" caption="Bên nhận là order-service, bên gửi là dispatch-service. Hai bên không cần chạy cùng lúc. File hợp đồng đi giữa hai lần build." code={`
 control c "Bên nhận"
@@ -38,36 +118,48 @@ p ->> p : build thất bại
 end
 `} />
 
+Đọc kỹ hơn: [Pact: Non-HTTP testing (Message Pact)](https://docs.pact.io/getting_started/how_pact_works#non-http-testing-message-pact)
+
 ## Giải thích code
 
-Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project).
+Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project): `order-service` giữ đơn, `dispatch-service` tìm tài xế, `tracking-service` hiện trang theo dõi.
 
-### gRPC
+### gRPC: hỏi vị trí tài xế
 
 <include cwd lang="proto">projects/senior-delivery-platform/dispatch-api/src/main/proto/courier_locations.proto</include>
 
+`service` liệt kê các method gọi được từ xa. `rpc GetLocation` nhận một message và trả về một message. Bên nhận lời gọi viết phần thân:
+
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/grpc/CourierLocationsGrpcService.java#service</include>
 
-Bên gọi luôn đặt **deadline**. gRPC gửi deadline đi cùng lời gọi, nên bên kia cũng biết lúc nào nên dừng:
+- `CourierLocationsImplBase` là class được sinh ra từ file `.proto`.
+- Kết quả không trả về bằng `return` mà gửi qua `answer`: `onNext` gửi dữ liệu, `onCompleted` báo đã xong, `onError` báo lỗi.
+
+Bên gọi luôn đặt **deadline**, tức thời điểm không đợi nữa. Mặc định gRPC đợi mãi. Deadline đi cùng lời gọi, nên bên kia cũng biết lúc nào nên dừng:
 
 <include cwd lang="yaml">projects/senior-delivery-platform/tracking-service/src/main/resources/application.yml#channel</include>
 
-gRPC giữ một kết nối HTTP/2 rất lâu. Không có `round_robin` thì mọi lời gọi dồn vào một instance.
+gRPC giữ một kết nối HTTP/2 rất lâu và gửi mọi lời gọi qua đó. Không có `round_robin` (chia lần lượt) thì mọi lời gọi dồn vào một instance.
 
-### Contract test cho sự kiện
+Đọc kỹ hơn: [gRPC: Deadlines](https://grpc.io/docs/guides/deadlines/#deadlines-on-the-client), và [Microsoft: gRPC load balancing](https://learn.microsoft.com/en-us/aspnet/core/grpc/performance#load-balancing) về việc dồn vào một instance
+
+### Pact: contract test cho sự kiện
 
 Bên nhận ghi điều nó cần, và chứng minh nó đọc được đúng thứ đó:
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/test/java/com/example/delivery/order/contract/DispatchEventsConsumerTest.java#consumer</include>
 
-Bên gửi kiểm tra message thật của mình:
+- Method có `@Pact` mô tả message. `stringType` nghĩa là "một chuỗi bất kỳ", giá trị đi kèm chỉ là mẫu. `stringMatcher` đòi chuỗi khớp một mẫu, ở đây là giờ UTC.
+- Method có `@Test` đọc thử message mẫu bằng class thật, và kiểm tra không trường nào bị `null`. Đạt thì Pact ghi file vào thư mục `pacts`.
+
+Bên gửi kiểm tra message thật của mình với mọi file đó:
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/test/java/com/example/delivery/dispatch/contract/DispatchEventsProviderTest.java#provider</include>
 
-Thử đổi tên `courierName` trong `dispatch-service`: test này đỏ ngay, trước khi có ai triển khai.
+`@PactVerifyProvider("CourierAssigned")` tạo ra message thật ứng với tên đó. Thử đổi tên `courierName` trong `dispatch-service`: test này đỏ ngay, trước khi có ai triển khai.
 
 - Bên nhận chỉ ghi những trường nó **thật sự đọc**. Ghi thừa thì bên gửi bị trói vô ích.
-- Mọi service ở chung repository nên chung một thư mục `pacts`. Khác repository thì dùng Pact Broker.
+- Mọi service ở chung repository nên chung một thư mục `pacts`. Khác repository thì dùng Pact Broker, một server giữ các file này.
 
 <Callout title="Contract test không thay test tích hợp">
 Nó nói hai bên hiểu nhau về hình dạng message. Nó không nói quy trình chạy đúng.
@@ -81,12 +173,30 @@ Sự kiện `PriceChanged` hiện có `drink` và `price`, tính bằng đồng.
 - Sửa sự kiện mà không làm hỏng ai.
 - Viết test đọc được message cũ, message mới, và message của một phiên bản trong tương lai có thêm trường lạ.
 
+Tải [bộ bài tập](/downloads/senior-exercises.zip). File `lessons/src/main/java/com/example/cafe/pricefeed/PriceChanged.java` đang là lời giải. Đưa nó về bản cũ bằng cách thay cả record, gồm mọi annotation, bằng dòng này:
+
+```java
+public record PriceChanged(String drink, long price) {}
+```
+
+Xóa cả hai dòng `import`. Từ đó hãy sửa tiếp, và viết test trong một class mới. `PriceChangedTest` có sẵn dùng trường thứ ba tên là `currency`, nên phần test chỉ biên dịch được khi record đã có trường đó. Khi có rồi, chạy từ thư mục `senior-exercises`:
+
+```bash
+mvn test -pl lessons -am "-Dtest=PriceChangedTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
 <Hint title="Gợi ý 1">Message cũ không có đơn vị tiền. Nó ngầm mang nghĩa gì?</Hint>
 <Hint title="Gợi ý 2">Lưu mỗi phiên bản message thật thành một file mẫu, không bao giờ sửa file cũ.</Hint>
+<Hint title="Gợi ý 3">Record có thể tự kiểm tra và sửa giá trị trước khi lưu: viết `public PriceChanged { ... }`, không có danh sách tham số.</Hint>
 <Solution>
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/pricefeed/PriceChanged.java#event</include>
 
+- `@JsonIgnoreProperties(ignoreUnknown = true)`: bỏ qua trường lạ, kể cả khi cấu hình chung đòi báo lỗi.
+- `@JsonProperty(required = true)`: thiếu `drink` hoặc `price` thì báo lỗi, thay vì âm thầm nhận `null`.
+
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/pricefeed/PriceChangedTest.java#versions</include>
+
+Ba file mẫu nằm trong `lessons/src/test/resources/price-changed`.
 
 Có một cái bẫy: bên nhận cũ không biết `currency`, nên nó đọc 3 USD thành 3 đồng. Hình dạng thì tương thích, **nghĩa** thì không. Chỉ bật giá ngoại tệ sau khi mọi bên nhận đã cập nhật.
 </Solution>
