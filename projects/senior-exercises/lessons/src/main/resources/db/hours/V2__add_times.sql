@@ -1,4 +1,6 @@
 -- #region expand
+SET LOCAL lock_timeout = '3s';
+
 ALTER TABLE branch
     ADD COLUMN opens_at  TIME,
     ADD COLUMN closes_at TIME;
