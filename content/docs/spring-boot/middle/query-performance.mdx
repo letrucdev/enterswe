@@ -5,16 +5,87 @@ description: "Tối ưu truy vấn PostgreSQL: index ghép theo đúng thứ t�
 icon: SearchCheck
 ---
 
+Ở level Junior bạn đã đọc được `EXPLAIN` và biết một index đơn giản làm gì. Học xong bài này, bạn xử lý được ba tình huống mà index đó không đủ: lọc theo nhiều cột, danh sách rất dài, và tìm kiếm tiếng Việt.
+
 ## Lý thuyết
 
-Ở level Junior bạn đã đọc được `EXPLAIN`. Bài này giải quyết ba tình huống mà một index đơn giản không đủ.
+Các ví dụ nhỏ là ba file `first-*.sql` trong thư mục `sql` của [bộ bài tập](/downloads/middle-exercises.zip). Chạy `docker compose up -d`, rồi `mvn spring-boot:run` một lần để tạo bảng. Sau đó mở `psql` và dán lần lượt từng câu trong file:
 
-**Index ghép** gồm nhiều cột, được sắp như danh bạ: theo cột đầu, rồi mới tới cột sau. Thứ tự cột quyết định index có dùng được hay không:
+```bash
+docker compose exec postgres psql -U cafe -d cafe
+```
+
+### Composite index
+
+Quán có hai chi nhánh `q1` và `q3`. Bạn hay hỏi: "các hóa đơn của `q3`, theo giờ". Câu này cần hai cột, nên cần một **composite index** (index ghép): index trên nhiều cột.
+
+Index được sắp như danh bạ: theo cột đầu, trùng nhau thì mới xét cột sau. `ORDER BY` cho bạn thấy thứ tự đó. Đây là bốn hóa đơn, sắp như index `(branch, paid_at)`:
+
+<include cwd lang="sql">projects/middle-exercises/sql/first-index.sql#branch-first</include>
+
+```text title="Kết quả"
+ q1     | 08:00:00
+ q1     | 09:00:00
+ q3     | 08:30:00
+ q3     | 09:30:00
+```
+
+Các dòng của `q3` nằm liền nhau và đã đúng thứ tự giờ. Database nhảy tới dòng `q3` đầu tiên rồi đọc tiếp. Còn với index `(paid_at, branch)`:
+
+```text title="Kết quả"
+ q1     | 08:00:00
+ q3     | 08:30:00
+ q1     | 09:00:00
+ q3     | 09:30:00
+```
+
+Các dòng của `q3` nằm rải rác, nên phải đọc cả index mới tìm đủ. Từ đó có quy tắc:
 
 1. Cột so sánh bằng (`=`) đứng trước.
 2. Cột để sắp xếp hoặc so sánh khoảng (`<`, `>`) đứng sau.
 
-**Offset pagination** (`LIMIT 20 OFFSET 150000`) đọc rồi bỏ đi 150.000 dòng. **Keyset pagination** nhớ dòng cuối của trang trước và nhảy thẳng tới đó.
+Đọc kỹ hơn: PostgreSQL về [Multicolumn Indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html) và [Indexes and ORDER BY](https://www.postgresql.org/docs/17/indexes-ordering.html)
+
+### Offset pagination
+
+Danh sách dài thì phải chia trang. Cách quen thuộc là **offset pagination**: `LIMIT 2 OFFSET 2` nghĩa là bỏ qua 2 dòng, lấy 2 dòng. Đây là trang 1, mới nhất đứng trước:
+
+<include cwd lang="sql">projects/middle-exercises/sql/first-pages.sql#data</include>
+
+```text title="Kết quả"
+  4 | 10:00:00
+  3 | 09:00:00
+```
+
+Trong lúc bạn xem trang 1, quán bán thêm hóa đơn số 5. Bạn bấm sang trang 2:
+
+<include cwd lang="sql">projects/middle-exercises/sql/first-pages.sql#offset</include>
+
+```text title="Kết quả"
+  3 | 09:00:00
+  2 | 09:00:00
+```
+
+Hóa đơn 3 hiện lần thứ hai. Dòng mới chen vào đầu đã đẩy mọi dòng lùi một chỗ.
+
+Còn một vấn đề nữa: database vẫn phải đọc những dòng bị bỏ qua. `OFFSET 150000` là đọc 150.000 dòng rồi bỏ đi.
+
+Đọc kỹ hơn: [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html)
+
+### Keyset pagination
+
+**Keyset pagination** không đếm dòng. Nó nhớ dòng cuối của trang trước, ở đây là hóa đơn 3 lúc 09:00, và hỏi "những dòng đứng sau dòng đó":
+
+<include cwd lang="sql">projects/middle-exercises/sql/first-pages.sql#keyset</include>
+
+```text title="Kết quả"
+  2 | 09:00:00
+  1 | 08:00:00
+```
+
+Hóa đơn 3 không lặp lại, dù hóa đơn 5 đã chen vào.
+
+`(paid_at, id) < ('09:00', 3)` so sánh cặp giá trị, như so hai từ trong từ điển: so `paid_at` trước, bằng nhau thì mới so `id`. Cần `id` vì hóa đơn 2 và 3 cùng giờ. Chỉ so `paid_at < '09:00'` thì sót hóa đơn 2.
 
 | | Offset | Keyset |
 |---|---|---|
@@ -23,11 +94,36 @@ icon: SearchCheck
 | Nhảy tới trang 57 | Được | Không |
 | Hợp với | Bảng nhỏ, trang quản trị | Danh sách cuộn, API, lịch sử |
 
-**Full-text search** tìm theo từ thay vì theo chuỗi con. `LIKE '%ca phe%'` không dùng được index thường và không biết bỏ dấu.
+Đọc kỹ hơn: [PostgreSQL: Row Constructor Comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON)
+
+### Full-text search
+
+Khách gõ `ca phe` để tìm "Cà phê trứng". `LIKE '%ca phe%'` không tìm ra, vì nó so từng ký tự và không biết bỏ dấu. Nó cũng không dùng được index thường, vì không biết chữ đầu là gì.
+
+**Full-text search** tìm theo từ. Chuẩn bị dữ liệu gồm hai bước: bỏ dấu, rồi tách thành danh sách từ.
+
+<include cwd lang="sql">projects/middle-exercises/sql/first-search.sql#words</include>
+
+```text title="Kết quả"
+ Ca phe trung
+ 'ca':1 'phe':2 'trung':3
+```
+
+- `unaccent` bỏ dấu.
+- `to_tsvector` tách từ, đổi thành chữ thường và ghi vị trí từng từ. Kết quả có kiểu `tsvector`.
+- `'simple'` là cấu hình chỉ tách từ, không áp quy tắc của ngôn ngữ nào. Nó không biết từ ghép tiếng Việt: "cà phê" là hai từ "ca" và "phe".
+
+Sau đó so với từ khóa bằng `@@`, đọc là "khớp với":
+
+<include cwd lang="sql">projects/middle-exercises/sql/first-search.sql#match</include>
+
+Câu đầu trả về `t` (đúng): có đủ hai từ, thứ tự nào cũng được. Câu sau trả về `f` (sai): dấu trừ nghĩa là không được có từ `trung`. `websearch_to_tsquery` đổi chữ người dùng gõ thành điều kiện tìm.
+
+Đọc kỹ hơn: PostgreSQL về [toán tử @@](https://www.postgresql.org/docs/17/textsearch-intro.html#TEXTSEARCH-MATCHING), [websearch_to_tsquery](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES) và [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS)
 
 ## Cơ chế hoạt động
 
-Cùng một index, hai cách lấy trang:
+Lấy một trang ở rất xa, trên bảng 300.000 dòng và cùng một index:
 
 <Uml kind="flow" title="Offset và keyset" caption="Offset đi qua mọi dòng đứng trước. Keyset vào thẳng vị trí cần." code={`
 dir TB
@@ -47,22 +143,9 @@ b1 -> b2
 b2 -> e2
 `} />
 
-Số đo lấy từ bảng 300.000 dòng trong `sql/seed.sql`.
+Số đo lấy từ `sql/explain.sql`, chạy trên dữ liệu của `sql/seed.sql`:
 
-## Giải thích code
-
-### Index ghép và keyset
-
-<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#history</include>
-
-<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/history/SaleHistory.java#keyset</include>
-
-- `(paid_at, id) < (:paidAt, :id)` so sánh cặp giá trị như so sánh từ trong từ điển. PostgreSQL dùng index cho phép so sánh này.
-- Thêm `id` vì nhiều hóa đơn có thể cùng giờ. Sắp xếp mà không duy nhất thì trang bị lặp hoặc sót.
-
-Kế hoạch của hai câu, chạy bằng `sql/explain.sql`:
-
-```text
+```text title="Kết quả, rút gọn"
 Limit (actual time=22.397..22.399 rows=20 loops=1)
   ->  Index Scan using ix_sale_branch_paid on sale (actual ... rows=150020 loops=1)
 
@@ -70,21 +153,52 @@ Limit (actual time=0.010..0.011 rows=20 loops=1)
   ->  Index Scan using ix_sale_branch_paid on sale (actual ... rows=20 loops=1)
 ```
 
-Cả hai đều ghi "Index Scan". Có dùng index chưa có nghĩa là nhanh: hãy nhìn số **rows** thật sự đã đọc.
+Cả hai đều ghi `Index Scan`. Có dùng index chưa có nghĩa là nhanh: hãy nhìn số **rows** thật sự đã đọc.
 
-<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/history/HistoryIT.java#shift</include>
+Đọc kỹ hơn: [PostgreSQL: EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
 
-### Tìm kiếm không dấu
+## Giải thích code
+
+### Lịch sử bán hàng
+
+Bảng `sale` giữ các lần bán của mọi chi nhánh:
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#history</include>
+
+Index theo đúng quy tắc: `branch` so sánh bằng nên đứng trước, rồi tới hai cột sắp xếp.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/history/SaleHistory.java#keyset</include>
+
+- Tham số `last` là vị trí của dòng cuối trang trước. Trang đầu chưa có dòng nào, nên dùng `START`, một vị trí ở năm 9999.
+- `:paidAt` và `:id` là hai giá trị của vị trí đó. PostgreSQL dùng được index cho phép so sánh cặp này.
+
+### Công thức pha chế
+
+Tìm trên bảng lớn thì không thể tách từ lại ở mỗi lần tìm. Kết quả được lưu sẵn trong cột `search`:
 
 <include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#search</include>
 
-- `tsvector` là danh sách từ của dòng đó. Cột `GENERATED` nên database tự cập nhật.
-- `unaccent` không được đánh dấu là `IMMUTABLE`, còn cột sinh tự động thì bắt buộc, nên cần hàm bọc. Nếu sau này đổi từ điển `unaccent` thì phải tính lại cột.
-- Cấu hình `simple` không biết từ ghép tiếng Việt. "cà phê" được tìm như hai từ "ca" và "phe".
+- `GENERATED ALWAYS AS (...) STORED`: database tự tính cột này mỗi khi dòng thay đổi.
+- `USING gin`: loại index cho dữ liệu gồm nhiều phần. Nó ghi mỗi từ nằm ở những dòng nào.
+- `search_text` gói hai bước ở phần Lý thuyết. Phần dưới nói vì sao cần nó.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/history/RecipeSearch.java#search</include>
 
-Người dùng gõ được `ca phe -trung` để loại từ, hoặc `"sua dac"` để tìm cả cụm. Khi cần gợi ý, sửa lỗi gõ hay xếp hạng phức tạp thì chuyển sang công cụ chuyên như OpenSearch.
+`ts_rank` chấm điểm mức độ khớp, để kết quả hợp nhất đứng đầu. Người dùng gõ được `ca phe -trung` để loại từ, hoặc `"sua dac"` để tìm cả cụm. Khi cần gợi ý, sửa lỗi gõ hay xếp hạng phức tạp thì chuyển sang công cụ chuyên như OpenSearch.
+
+Đọc kỹ hơn: PostgreSQL về [Generated Columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html) và [index cho tìm kiếm](https://www.postgresql.org/docs/17/textsearch-indexes.html)
+
+<Advanced title="Vì sao cần hàm search_text">
+Cột sinh tự động chỉ được dùng hàm `IMMUTABLE`: cùng tham số thì mãi mãi cùng kết quả. `unaccent` không được đánh dấu như vậy, vì kết quả phụ thuộc vào từ điển của nó, mà từ điển có thể đổi. Hàm bọc chỉ rõ từ điển và tự nhận là `IMMUTABLE`.
+
+Đó là lời hứa của bạn với database. Nếu sau này đổi từ điển `unaccent` thì phải tính lại cột.
+
+Đọc kỹ hơn: [PostgreSQL: Function Volatility Categories](https://www.postgresql.org/docs/17/xfunc-volatility.html)
+</Advanced>
+
+<Advanced title="Test so sánh hai cách phân trang">
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/history/HistoryIT.java#shift</include>
+</Advanced>
 
 <Callout title="Mỗi index đều có giá">
 Mỗi lần `INSERT` phải ghi thêm vào mọi index của bảng. Thêm index khi có một câu truy vấn cụ thể cần nó, và ghi tên câu đó trong comment.
@@ -93,19 +207,28 @@ Mỗi lần `INSERT` phải ghi thêm vào mọi index của bảng. Thêm index
 ## Thực hành
 
 <Exercise title="Đánh giá hay nhất">
-Hiện đánh giá của một món: sao cao trước, cùng số sao thì mới hơn trước. Có thể kèm từ khóa. Bảng `review` đã có sẵn.
+Hiện đánh giá của một món: sao cao trước, cùng số sao thì mới hơn trước. Có thể kèm từ khóa. Bảng `review` đã có sẵn, gồm `id`, `drink`, `rating`, `comment` và cột `search` như ở bảng công thức. Đánh giá mới hơn có `id` lớn hơn.
 
 - Đi hết các trang thì mỗi đánh giá xuất hiện đúng một lần.
-- Tìm `ngot` ra được "Hơi ngọt".
+- Tìm `ngot` ra được "Hơi ngọt". Từ khóa rỗng nghĩa là không lọc.
 
 Index nào cần cho danh sách này?
 
+Trong `review/ReviewList.java`, thay phần thân của method `best` bằng `return List.of();` rồi tự viết. Tham số `last` là `null` ở trang đầu. Mở Docker rồi kiểm tra:
+
+```bash
+mvn verify -Dit.test=ReviewIT
+```
+
 <Hint title="Gợi ý 1">Rất nhiều đánh giá cùng 5 sao. Vị trí của một dòng cần hai giá trị.</Hint>
 <Hint title="Gợi ý 2">`drink` so sánh bằng, `rating` và `id` để sắp xếp.</Hint>
+<Hint title="Gợi ý 3">`(:words = '' OR search @@ ...)` bỏ qua phần tìm kiếm khi từ khóa rỗng.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/review/ReviewList.java#best</include>
 
-Index là `(drink, rating DESC, id DESC)`.
+Index là `(drink, rating DESC, id DESC)`: cột so sánh bằng trước, rồi hai cột sắp xếp. Nó đã có trong file migration, tên là `ix_review_drink_rating`.
+
+`START` có số sao lớn hơn mọi đánh giá, nên trang đầu không bỏ sót dòng nào.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/review/ReviewIT.java#walk</include>
 </Solution>

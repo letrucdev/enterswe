@@ -5,79 +5,205 @@ description: "Cache trong Spring Boot với Redis: cache-aside, xóa đúng lúc
 icon: Zap
 ---
 
+Học xong bài này, bạn dùng Redis để đọc nhanh hơn mà không trả về dữ liệu cũ quá lâu, và ứng dụng vẫn chạy khi Redis ngừng.
+
 ## Lý thuyết
 
-**Cache** là bản sao để đọc nhanh hơn. Đổi lại, bản sao có thể cũ. Trước khi thêm cache, hãy trả lời ba câu:
+### Cache-aside
+
+Giá một ly bạc xỉu được đọc hàng nghìn lần mỗi giờ, nhưng vài tháng mới đổi một lần. Hỏi database mỗi lần là phí. **Cache** là một bản sao đặt ở nơi đọc nhanh hơn. Đổi lại, bản sao có thể cũ.
+
+Cách dùng phổ biến nhất là **cache-aside**: hỏi cache trước, không có thì hỏi database rồi cất lại. Viết bằng tay thì như sau, với `cache` là một `Map` và `table` đóng vai database:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/PricesByHand.java#aside</include>
+
+`table.find` in ra một dòng mỗi khi được hỏi. Gọi `of("Bạc xỉu")` hai lần:
+
+```text title="Kết quả"
+Hỏi database
+35000
+35000
+```
+
+Lần thứ hai không hỏi database nữa. Trước khi thêm cache, hãy trả lời ba câu:
 
 1. Đọc có nhiều hơn ghi rất nhiều không?
 2. Dữ liệu cũ vài giây hay vài phút thì có sao không?
 3. Câu truy vấn đã có index đúng chưa? Nhiều khi thêm index là đủ.
 
-| Nơi đặt | Ưu điểm | Nhược điểm |
+Đọc kỹ hơn: [Redis: Cache-aside](https://redis.io/docs/latest/develop/use-cases/cache-aside/#how-redis-supports-the-solution)
+
+### @Cacheable và @CacheEvict
+
+Đoạn `if` ở trên giống nhau cho mọi method, nên Spring viết sẵn. Bạn chỉ đánh dấu:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/Prices.java#prices</include>
+
+- `@Cacheable`: có trong cache thì trả về luôn, không chạy method. Không có thì chạy rồi cất kết quả.
+- `@CacheEvict`: chạy method xong thì xóa mục đó khỏi cache.
+- `cacheNames` là tên của cache, như tên một ngăn tủ. `key` là tên của mục trong ngăn. `#drink` là giá trị của tham số `drink`.
+
+Chương trình thử đọc hai lần, đổi giá, rồi đọc lần nữa. `@EnableCaching` bật các annotation trên, còn `ConcurrentMapCacheManager` giữ cache trong bộ nhớ:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/CacheDemo.java#main</include>
+
+```text title="Kết quả"
+Hỏi database
+35000
+35000
+Hỏi database
+39000
+```
+
+Sau khi đổi giá, mục cũ đã bị xóa nên lần đọc sau hỏi lại database. Giống `@Transactional`, việc này do proxy làm: gọi method từ trong cùng class thì cache không có tác dụng.
+
+Đọc kỹ hơn: Spring Framework về [@Cacheable](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotations-cacheable), [@CacheEvict](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotations-evict) và [@EnableCaching](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotation-enable)
+
+### Redis và hạn dùng
+
+| Nơi đặt cache | Ưu điểm | Nhược điểm |
 |---|---|---|
 | Trong bộ nhớ của ứng dụng | Nhanh nhất | Mỗi server một bản, xóa ở server này thì server kia vẫn cũ |
 | Redis | Mọi server dùng chung | Thêm một lần gọi mạng và một thứ phải vận hành |
 
+**Redis** là một server giữ dữ liệu trong bộ nhớ, mỗi dữ liệu là một cặp key và value. Bạn đặt được hạn dùng cho từng key, gọi là **TTL** (time to live). Hết hạn thì Redis tự xóa. `redis-cli` là công cụ dòng lệnh của nó:
+
+```text title="Kết quả trong redis-cli"
+> SET note hi EX 10
+OK
+> TTL note
+10
+```
+
+`EX 10` là hạn 10 giây, `TTL` hỏi còn bao nhiêu giây. Hãy luôn đặt hạn dùng, kể cả khi bạn đã xóa đúng chỗ. Nó là lưới an toàn cho lần quên sau này.
+
+Đọc kỹ hơn: [Redis: Key expiration](https://redis.io/docs/latest/develop/using-commands/keyspace/#key-expiration)
+
+### Cache stampede
+
+Một mục hết hạn đúng lúc mười người cùng đọc. Cả mười không thấy gì trong cache, nên cả mười cùng hỏi database. Đó là **cache stampede**, hay dồn tải. Với nghìn người thì database có thể gục.
+
+Cách chữa: một người đi hỏi, số còn lại đợi. Spring có sẵn lựa chọn `sync`:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/SlowPrices.java#slow</include>
+
+`askDatabase` mất 200 mili giây và đếm số lần bị hỏi. Cho 10 thread cùng đọc:
+
+```text title="Kết quả"
+Không có sync: 10
+Có sync: 1
+```
+
+Đọc kỹ hơn: [Spring Framework: Synchronized Caching](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotations-cacheable-synchronized)
+
+<Advanced title="Chương trình cho 10 thread cùng đọc">
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/StampedeDemo.java#main</include>
+
+`newFixedThreadPool(10)` tạo 10 thread. Ra khỏi khối `try`, chương trình đợi mọi thread làm xong.
+</Advanced>
+
+### Ba vấn đề còn lại
+
+| Vấn đề | Chuyện gì xảy ra | Cách xử lý |
+|---|---|---|
+| Xóa trước khi commit | Người khác đọc giá cũ trong database và cất lại vào cache | Xóa sau khi commit |
+| Hết hạn đồng loạt | Nghìn mục cất cùng lúc thì hết hạn cùng lúc | Cộng thêm vài giây ngẫu nhiên |
+| Hỏi thứ không tồn tại | Cache không bao giờ có, lần nào cũng tới database | Cất luôn câu trả lời "không có", hạn ngắn |
+
+Phần "Giải thích code" xử lý hai vấn đề đầu. Vấn đề thứ ba là bài thực hành.
+
 ## Cơ chế hoạt động
 
-Cách phổ biến nhất là **cache-aside**: hỏi cache trước, không có thì hỏi database rồi cất lại.
+Đọc, rồi sửa giá, với một cache tên `drinks` trong Redis:
 
 <Uml kind="sequence" title="Đọc và sửa" caption="Khi sửa thì xóa khỏi cache, và chỉ xóa sau khi commit." code={`
 control s "MenuService"
 db r "Redis"
 db pg "PostgreSQL"
-s -> r : GET drinks::1
+s -> r : đọc drinks::1
 r --> s : không có
 s -> pg : SELECT
-s -> r : SET drinks::1, hạn 10 phút
+pg --> s : 35.000
+s -> r : cất drinks::1, hạn 10 phút
 note s,pg : một lúc sau, giá thay đổi
 s -> pg : UPDATE rồi COMMIT
-s -> r : DEL drinks::1
+s -> r : xóa drinks::1
 `} />
 
-Bốn vấn đề luôn gặp:
-
-| Vấn đề | Chuyện gì xảy ra | Cách xử lý |
-|---|---|---|
-| Xóa trước khi commit | Người khác đọc giá cũ và cất lại vào cache | Xóa sau khi commit |
-| Dồn tải | Một mục hết hạn, nghìn request cùng hỏi database | Chỉ một request đi hỏi, số còn lại đợi |
-| Hết hạn đồng loạt | Nghìn mục cất cùng lúc thì hết hạn cùng lúc | Cộng thêm vài giây ngẫu nhiên |
-| Hỏi thứ không tồn tại | Cache không bao giờ có, lần nào cũng tới database | Cất luôn câu trả lời "không có", hạn ngắn |
+`drinks::1` là key trong Redis: tên cache, hai dấu hai chấm, rồi tới `key` của `@Cacheable`.
 
 ## Giải thích code
+
+`MenuService` là bản thật của `Prices`: đọc PostgreSQL, cache nằm trong Redis.
 
 ### Đọc và xóa
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/menu/MenuService.java#cached</include>
 
+`changePrice` xóa mục cũ, không ghi giá mới vào cache. Nếu hai người cùng đổi giá, hai lần ghi có thể tới Redis sai thứ tự và để lại giá cũ.
+
 ### Cấu hình từng cache
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/CacheConfig.java#config</include>
 
-- Mỗi cache khai báo kiểu của nó, nên JSON trong Redis không cần chứa tên class.
-- Luôn có hạn dùng, kể cả khi bạn đã xóa đúng chỗ. Nó là lưới an toàn cho lần quên sau này.
+- `transactionAware()`: đang trong transaction thì đợi commit xong mới xóa.
+- `entryTtl`: hạn 10 phút cộng một khoảng ngẫu nhiên dưới 1 phút, để tránh hết hạn đồng loạt.
+- `storing(Drink.class, json)`: cất object thành JSON. Mỗi cache khai báo kiểu của nó, nên JSON không cần chứa tên class.
 
-### Chống dồn tải
+Sau khi gọi `GET /drinks/1`, Redis chứa:
 
-`sync = true` trông như đã đủ. Nhưng với cấu hình mặc định của Redis nó **không có tác dụng**: 50 thread cùng đọc một mục vừa hết hạn thì có đủ 50 câu `SELECT`. Phải dùng loại writer có khóa:
+```text title="Kết quả trong redis-cli"
+> GET drinks::1
+{"id":1,"name":"Bạc xỉu","price":35000}
+> TTL drinks::1
+618
+```
+
+618 giây là 10 phút cộng 18 giây.
+
+Đọc kỹ hơn: Spring Data Redis về [TTL cho từng mục](https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html#redis:support:cache-abstraction:expiration:tti)
+
+### Chống dồn tải với Redis
+
+`sync = true` đã đủ với cache trong bộ nhớ. Nhưng với cấu hình mặc định của Redis nó **không có tác dụng**: 50 thread cùng đọc một mục vừa hết hạn thì có đủ 50 câu `SELECT`. Phải dùng loại writer có khóa:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/CacheConfig.java#writer</include>
 
-Hãy chứng minh bằng test, vì nhìn code không thấy được lỗi này:
+**Writer** là phần gửi lệnh tới Redis.
 
+- `enableLocking`: đặt một khóa trong Redis khi đang tải. Người đợi xem lại mỗi 10 mili giây. Khóa tự hết hạn sau 5 giây nếu server giữ nó chết. Khóa phủ cả cache, không phải từng mục, nên việc tải phải nhanh.
+- `immediateWrites`: đợi Redis cất hoặc xóa xong rồi mới chạy tiếp. **Mặc định thì không đợi**, nên đọc ngay sau khi sửa vẫn có thể thấy giá cũ.
+- `batchStrategy`: khi xóa cả cache thì xóa dần từng 1.000 key.
+
+Hãy chứng minh bằng test, vì nhìn code không thấy được lỗi này.
+
+<Advanced title="Test cho 50 thread cùng đọc">
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/menu/MenuCacheIT.java#stampede</include>
 
-### Xóa đúng lúc
+`doAnswer` làm câu truy vấn chậm đi 200 mili giây, `verify(..., times(1))` kiểm tra database chỉ bị hỏi một lần.
+</Advanced>
 
-<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/menu/MenuCacheIT.java#commit</include>
-
-Bỏ `transactionAware()` thì test này đỏ: người đọc chen vào giữa đã cất lại giá cũ, và giá cũ sống thêm 10 phút.
+Đọc kỹ hơn: Spring Data Redis về [writer có khóa](https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html) và [việc ghi không đợi](https://docs.spring.io/spring-data/redis/reference/redis/redis-cache.html#redis:support:cache-abstraction:async-writes)
 
 ### Khi Redis ngừng
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/CacheConfig.java#down</include>
 
-Đặt timeout của Redis thật ngắn (dự án dùng 200 ms). Không có nó thì một Redis bị treo sẽ làm mọi trang treo theo.
+Mặc định, lỗi của Redis bay thẳng tới người dùng. `LoggingCacheErrorHandler` chỉ ghi log, rồi ứng dụng hỏi database như khi không có cache. Hãy đặt timeout của Redis thật ngắn (dự án dùng 200 ms). Không có nó thì một Redis bị treo sẽ làm mọi trang treo theo.
+
+Đọc kỹ hơn: [Spring Framework: Enabling Caching Annotations](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotation-enable), dòng `error-handler` trong bảng
+
+<Advanced title="Test chứng minh việc xóa sau khi commit">
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/menu/MenuCacheIT.java#commit</include>
+
+Bỏ `transactionAware()` thì test này đỏ: người đọc chen vào giữa đã cất lại giá cũ, và giá cũ sống thêm 10 phút.
+</Advanced>
+
+<Advanced title="Thiếu immediateWrites thì chuyện gì xảy ra">
+Chúng tôi thử với `HoursService` của bài thực hành: lưu rồi đọc ngay, 2.000 lần. Với cách ghi mặc định, 306 lần ra bản cũ. Có `immediateWrites()` thì 0 lần.
+
+Lỗi này khó thấy, vì chạy lại test thường lại xanh. Nếu test đọc TTL hay giá trị ngay sau khi cất mà lúc được lúc không, hãy nghĩ tới nó trước. Đổi lại, mỗi lần ghi phải đợi Redis trả lời.
+</Advanced>
 
 <Callout title="Vẫn còn một khe hở">
 Một request đọc database ngay trước khi commit có thể cất giá cũ vào cache ngay sau khi mục bị xóa. Khe này rất hẹp và hạn dùng sẽ dọn nó. Nơi nào không chấp nhận được, như số vé còn lại khi bán, thì đừng quyết định dựa trên cache.
@@ -92,14 +218,31 @@ Một request đọc database ngay trước khi commit có thể cất giá cũ 
 - Chi nhánh không tồn tại cũng được nhớ, nhưng chỉ 30 giây.
 - Khi lưu giờ mới thì lần đọc sau thấy ngay.
 
-<Hint title="Gợi ý 1">Trả về `Optional`. Spring cất phần bên trong, và cất `Optional` rỗng như giá trị `null`.</Hint>
-<Hint title="Gợi ý 2">`entryTtl` nhận một hàm có tham số là khóa và giá trị, nên hạn dùng có thể khác nhau.</Hint>
+Tải [bộ bài tập](/downloads/middle-exercises.zip) rồi xóa ba chỗ của lời giải:
+
+1. Trong `hours/HoursService.java`: hai annotation `@Cacheable` và `@CacheEvict`. Giữ lại phần SQL.
+2. Trong `CacheConfig.java`: lời gọi `.withCacheConfiguration("hours", ...)`, nhưng giữ dấu `;` cuối câu.
+3. Cũng trong file đó: method `hoursTtl`.
+
+Tự viết lại, đặt tên cache là `hours`. Mở Docker rồi kiểm tra:
+
+```bash
+mvn verify -Dit.test=HoursIT
+```
+
+<Hint title="Gợi ý 1">Method trả về `Optional`. Spring cất phần bên trong, và cất `Optional` rỗng như giá trị `null`.</Hint>
+<Hint title="Gợi ý 2">`entryTtl` nhận một hàm có tham số là khóa và giá trị, nên hạn dùng có thể khác nhau. Giá trị `null` tới hàm này dưới dạng `null` hoặc một object `NullValue`.</Hint>
+<Hint title="Gợi ý 3">`save` nhận cả object, nên `key` của `@CacheEvict` là `#hours.branch`.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/hours/HoursService.java#hours</include>
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/CacheConfig.java#missing</include>
 
+`CacheConfig::hoursTtl` trong phần cấu hình là cách viết ngắn của `(key, value) -> hoursTtl(key, value)`.
+
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/hours/HoursIT.java#missing</include>
+
+Test đầu lén thêm dòng vào database. Kết quả vẫn rỗng, chứng tỏ câu trả lời tới từ cache.
 
 Nhớ xóa cache cả khi **thêm mới**, không chỉ khi sửa. Nếu không, chi nhánh vừa mở vẫn bị báo là không tồn tại.
 </Solution>
