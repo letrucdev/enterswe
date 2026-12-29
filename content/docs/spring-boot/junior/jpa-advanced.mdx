@@ -23,8 +23,8 @@ Còn 5
 
 | Cách chống | Ý tưởng | Hợp khi |
 |---|---|---|
-| Pessimistic lock | Khóa dòng ngay lúc đọc, người khác phải đợi | Hay va chạm. Đã gặp ở dự án Fresher |
-| Optimistic lock | Không khóa. Lúc ghi mới kiểm tra dòng có bị ai đổi chưa | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
+| Pessimistic lock | Lock (khóa) dòng ngay lúc đọc, người khác phải đợi | Hay va chạm. Đã gặp ở dự án Fresher |
+| Optimistic lock | Không lock. Lúc ghi mới kiểm tra dòng có bị ai đổi chưa | Ít va chạm, hoặc người dùng xem lâu mới bấm lưu |
 | Một câu `UPDATE` có điều kiện | `SET grams = grams - 300 WHERE grams >= 300` | Phép tính đủ đơn giản để viết trong SQL |
 
 Đọc kỹ hơn: [Hibernate: Optimistic locking](https://docs.hibernate.org/orm/current/userguide/html_single/#locking-optimistic)
@@ -59,12 +59,14 @@ Màn hình tìm lô hạt có nhiều ô, ô nào cũng có thể bỏ trống. 
 
 Với ba lô (Cầu Đất 1000 g, Cầu Đất 200 g, Buôn Hồ 900 g), kết quả chỉ có lô Cầu Đất 1000 g. SQL có `where origin=? and grams>=?`.
 
-- Lambda nhận ba tham số: `lot` là dòng đang xét, `query` là câu truy vấn, `cb` (criteria builder) tạo phép so sánh.
+- Lambda nhận ba tham số: `lot` là dòng đang xét, `query` là query đang dựng, `cb` (criteria builder) tạo phép so sánh.
 - `lot.get("origin")` là trường `origin`. `cb.equal` là `=`, `greaterThanOrEqualTo` là `>=`, còn có `lessThanOrEqualTo` là `<=`.
 - `cb.like` với `%chữ%` tìm chuỗi con, `cb.lower` đổi về chữ thường, ví dụ `cb.like(cb.lower(lot.get("origin")), "%đất%")`.
 - `and` ghép hai điều kiện. `Specification.allOf(a, b, c)` ghép nhiều hơn. `Specification.unrestricted()` là không lọc gì.
 
-Repository phải kế thừa thêm `JpaSpecificationExecutor<BeanLot>` thì `findAll` mới nhận điều kiện.
+`lots` là `LotSearchRepository` trong cùng package. Repository phải kế thừa thêm `JpaSpecificationExecutor<BeanLot>` thì `findAll` mới nhận điều kiện.
+
+Tài liệu còn có `PredicateSpecification`, lambda chỉ có hai tham số vì bỏ `query`. Cách ghép giống nhau.
 
 Đọc kỹ hơn: [Spring Data JPA: Specifications](https://docs.spring.io/spring-data/jpa/reference/jpa/specifications.html)
 
@@ -109,9 +111,9 @@ Lấy hạt đi rang thì phép trừ vẫn đúng trên dữ liệu mới, nên
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/RoastingService.java#roast</include>
 
-- `@Retryable` chạy lại method khi có lỗi trong `includes`. `maxRetries` là số lần thử thêm, `delay` là số mili giây chờ. `jitter` cộng trừ ngẫu nhiên vào thời gian chờ để hai bên không va nhau lần nữa.
+- `@Retryable` chạy lại method khi có lỗi trong `includes`. `maxRetries` là số lần thử thêm, `delay` là số mili giây chờ. `jitter` cộng thêm một khoảng chờ ngẫu nhiên, ở đây tới 20 mili giây, để hai bên không va nhau lần nữa.
 - Cần `@EnableResilientMethods`, project đã bật trong `BackgroundConfig`.
-- Retry nằm **ngoài** transaction, nên mỗi lần thử là một transaction mới và đọc lại từ đầu.
+- Spring xếp retry bọc **bên ngoài** `@Transactional`, dù cả hai nằm trên cùng một method, nên mỗi lần thử là một transaction mới và đọc lại từ đầu.
 
 Đọc kỹ hơn: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable) và [@Retryable với @Transactional](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable-combining-transactional)
 
@@ -119,7 +121,7 @@ Lấy hạt đi rang thì phép trừ vẫn đúng trên dữ liệu mới, nên
 `saveAll` với 50 entity mặc định vẫn gửi 50 câu `INSERT` riêng. Muốn gộp (batch) cần hai điều:
 
 1. `hibernate.jdbc.batch_size: 50` trong cấu hình.
-2. Khóa chính lấy từ **sequence** (bộ đếm của database), không phải `IDENTITY`. Với `IDENTITY`, Hibernate tắt việc gộp `INSERT`.
+2. **Primary key** (cột định danh mỗi dòng) lấy từ **sequence** (bộ đếm của database), không phải `IDENTITY`. Với `IDENTITY`, Hibernate phải chèn từng dòng mới biết `id`, nên nó tắt việc gộp `INSERT`.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#id</include>
 
@@ -127,9 +129,9 @@ Test đếm số lần chuẩn bị câu lệnh:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/lot/BeanLotIT.java#batch</include>
 
-`allocationSize` phải bằng `INCREMENT BY` của sequence trong migration. Lệch nhau thì hoặc trùng khóa, hoặc phí số.
+`allocationSize` phải bằng `INCREMENT BY` của sequence trong migration. Lệch nhau thì Hibernate báo lỗi và ứng dụng không khởi động.
 
-Đọc kỹ hơn: [Hibernate: Session batching](https://docs.hibernate.org/orm/current/userguide/html_single/#batch-session-batch)
+Đọc kỹ hơn: [Hibernate: Session batching](https://docs.hibernate.org/orm/current/userguide/html_single/#batch-session-batch) về gộp `INSERT`, [increment_size_mismatch_strategy](https://docs.hibernate.org/orm/current/userguide/html_single/#settings-hibernate.id.sequence.increment_size_mismatch_strategy) về lỗi khi lệch
 </Advanced>
 
 ## Thực hành
@@ -137,7 +139,7 @@ Test đếm số lần chuẩn bị câu lệnh:
 <Exercise title="Khởi động: Bình thử lại">
 Tải [bộ bài tập](/downloads/junior-exercises.zip), mở `VersionCheck` trong package `examples.jpabasics`.
 
-Sửa `main` để khi Bình bị từ chối, Bình đọc lại `milk`, `version` rồi lưu lần nữa. Kết quả phải là `Còn 2`. Xong thì hoàn tác.
+Sửa `main` để khi Bình bị từ chối, Bình đọc lại `milk`, `version` rồi lưu lần nữa. Kết quả phải là `Còn 2`. Xong thì hoàn tác, vì `LostUpdateTest` kiểm tra bản gốc.
 
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/VersionRetry.java#retry</include>
@@ -150,12 +152,12 @@ Sửa `main` để khi Bình bị từ chối, Bình đọc lại `milk`, `versi
 Hai quản lý cùng mở màn hình sửa giá. Người thứ nhất lưu 49.000. Năm phút sau người thứ hai lưu 39.000 mà không biết giá đã đổi.
 
 1. Viết `MenuService.changePrice(Long id, long newPrice, int seenVersion)` để người thứ hai bị từ chối bằng `ObjectOptimisticLockingFailureException`. `seenVersion` là version client đã thấy trên màn hình.
-2. Viết `List<MenuItem> search(MenuFilter filter)`, với record `MenuFilter(String keyword, Long minPrice, Long maxPrice)`. Phần nào `null` thì bỏ qua. Tìm tên không phân biệt hoa thường.
+2. Viết `List<MenuItem> search(MenuFilter filter)`, với record `MenuFilter(String keyword, Long minPrice, Long maxPrice)`. Phần nào `null` thì bỏ qua. `keyword` là một đoạn nằm trong tên, không phân biệt hoa thường. Giá thấp nhất và cao nhất tính cả hai đầu.
 
-Trong `src/main/java/com/example/cafe/menu`, xóa `MenuService.java` và `MenuFilter.java` (lời giải), giữ `MenuItem` và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy:
+Trong `src/main/java/com/example/cafe/menu`, xóa `MenuService.java` và `MenuFilter.java` (lời giải), giữ `MenuItem` và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy. Lệnh này chỉ chạy một integration test (test chạy cùng database thật). Test tự tạo PostgreSQL tạm trong Docker rồi tự xóa ([bài 9](/docs/spring-boot/junior/testcontainers)), nên không cần `docker compose up`:
 
 ```bash
-mvn verify -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=MenuServiceIT
+mvn test -Dtest=MenuServiceIT
 ```
 
 <Hint title="Gợi ý 1: vì sao @Version chưa đủ">Transaction của người thứ hai đọc dòng sau khi người thứ nhất đã lưu, nên nó thấy version mới nhất. Version cũ chỉ có trên màn hình. So `item.getVersion()` với `seenVersion`.</Hint>

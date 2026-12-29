@@ -1,6 +1,7 @@
 package com.example.cafe.badge;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.ZoneOffset;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.oauth2.core.OAuth2Error;
@@ -15,6 +16,9 @@ public class RevokedBadges implements OAuth2TokenValidator<Jwt> {
 
     private static final OAuth2Error REVOKED =
             new OAuth2Error(OAuth2ErrorCodes.INVALID_TOKEN, "The token was revoked", null);
+
+    /** The decoder accepts a token until this long after its expiry. */
+    private static final Duration CLOCK_SKEW = Duration.ofSeconds(60);
 
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -39,10 +43,10 @@ public class RevokedBadges implements OAuth2TokenValidator<Jwt> {
                 .update();
     }
 
-    /** An expired token is refused anyway, so its row has no use any more. */
+    /** A row may go only when the decoder refuses its token by age alone, not at the moment the token expires. */
     public int deleteExpired() {
         return jdbc.sql("DELETE FROM revoked_token WHERE expires_at < ?")
-                .param(clock.instant().atOffset(ZoneOffset.UTC))
+                .param(clock.instant().minus(CLOCK_SKEW).atOffset(ZoneOffset.UTC))
                 .update();
     }
 }

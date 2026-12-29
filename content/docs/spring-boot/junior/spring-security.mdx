@@ -22,7 +22,7 @@ Quán có ba thứ: bảng giờ mở cửa ai xem cũng được, lịch làm c
 - `HttpSecurity http` là object Spring đưa vào để bạn khai báo luật.
 - `securityMatcher("/door/**")`: chain này lo mọi đường dẫn bắt đầu bằng `/door/`.
 - `requestMatchers(...)`: luật cho một đường dẫn. `anyRequest()` là mọi request còn lại.
-- `permitAll` là ai cũng được. `authenticated` là phải đăng nhập. `hasRole("MANAGER")` là phải có vai trò quản lý.
+- `permitAll` là ai cũng được. `authenticated` là phải đăng nhập. `hasRole("MANAGER")` là phải có role quản lý.
 - Luật **đầu tiên** khớp sẽ thắng, nên `anyRequest()` đặt cuối.
 - `http.build()` tạo ra chain. `@Order(5)` giải thích ở phần "Nhiều chain" bên dưới.
 
@@ -30,7 +30,7 @@ Quán có ba thứ: bảng giờ mở cửa ai xem cũng được, lịch làm c
 
 ### Tài khoản và HTTP Basic
 
-`httpBasic` nghĩa là client gửi tên và mật khẩu trong header của **mỗi** request. Tên và mật khẩu chỉ được mã hóa Base64, nên ngoài máy của bạn phải dùng HTTPS. `Customizer.withDefaults()` là "dùng cấu hình mặc định".
+`httpBasic` nghĩa là client gửi tên và mật khẩu trong header của **mỗi** request. Tên và mật khẩu chỉ được viết lại ở dạng Base64, ai cũng đổi ngược được, nên ngoài máy của bạn phải dùng HTTPS, tức HTTP mã hóa trên đường truyền. `Customizer.withDefaults()` là "dùng cấu hình mặc định".
 
 Spring hỏi một bean `UserDetailsService` để biết có tài khoản nào:
 
@@ -39,14 +39,14 @@ Spring hỏi một bean `UserDetailsService` để biết có tài khoản nào:
 `roles("MANAGER")` cấp quyền tên `ROLE_MANAGER`: Spring tự thêm tiền tố `ROLE_`, và `hasRole` cũng tự thêm khi so.
 
 <Callout title="Chỉ để học">
-`{noop}` nghĩa là mật khẩu lưu nguyên văn. Ai đọc được code hay database là có mật khẩu. Ứng dụng thật lưu bản băm, ví dụ `{bcrypt}`, và không ghi tài khoản trong code.
+`{noop}` nghĩa là mật khẩu lưu nguyên văn. Ai đọc được code hay database là có mật khẩu. Ứng dụng thật lưu **hash** (bản băm: chuỗi tính từ mật khẩu, không đổi ngược lại được), ví dụ `{bcrypt}`, và không ghi tài khoản trong code.
 </Callout>
 
 Đọc kỹ hơn: [Spring Security: Basic Authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/basic.html), [RFC 7617: Security Considerations](https://www.rfc-editor.org/rfc/rfc7617.html#section-4), [In-Memory Authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/passwords/in-memory.html) và [Password Storage Format](https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html#authentication-password-storage-dpe-format)
 
 ### 401 và 403
 
-**Authentication** là hỏi "bạn là ai?". **Authorization** là hỏi "bạn được làm việc này không?". Gọi chain trên:
+**Authentication** là hỏi "bạn là ai?". **Authorization** là hỏi "bạn được làm việc này không?". **Role** là vai trò của tài khoản, như `MANAGER`. Gọi chain trên:
 
 ```text title="Kết quả"
 /door/sign       không đăng nhập   200
@@ -56,13 +56,15 @@ Spring hỏi một bean `UserDetailsService` để biết có tài khoản nào:
 /door/safe       manager           200  Két tiền
 ```
 
+Muốn tự gọi thử thì chạy `docker compose up -d --wait` và `mvn spring-boot:run`, rồi ở terminal khác: `curl.exe -i -u barista:barista-pass http://localhost:8080/door/safe`.
+
 **401 Unauthorized** dễ gây hiểu lầm: nó nghĩa là "chưa biết bạn là ai", đăng nhập đúng thì có thể qua. **403 Forbidden** là "biết bạn là ai, và không được", đăng nhập lại cùng tài khoản cũng vô ích.
 
 Đọc kỹ hơn: [RFC 9110: 401 Unauthorized](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2) và [403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.4)
 
 ### Từ chối mặc định
 
-**Deny by default** nghĩa là liệt kê những gì được phép, còn lại chặn hết. Làm ngược lại thì mỗi endpoint mới quên khai báo sẽ thành lỗ hổng. `anyRequest().denyAll()` chặn mọi người, `hasAnyRole("A", "B")` cho phép một trong các vai trò.
+**Deny by default** nghĩa là liệt kê những gì được phép, còn lại chặn hết. Làm ngược lại thì mỗi endpoint mới quên khai báo sẽ thành lỗ hổng. `anyRequest().denyAll()` chặn mọi người, `hasAnyRole("A", "B")` cho phép một trong các role.
 
 Đọc kỹ hơn: [OWASP: Deny by Default](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html#deny-by-default) và [Spring Security: Authorizing Requests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html#authorize-requests)
 
@@ -70,7 +72,7 @@ Spring hỏi một bean `UserDetailsService` để biết có tài khoản nào:
 
 Project có nhiều chain. **Mỗi request chỉ đi qua một chain**: chain đầu tiên có `securityMatcher` khớp. `@Order` quyết định thứ tự xét, số nhỏ xét trước. Chain không có `securityMatcher` khớp mọi đường dẫn, nên phải đứng cuối.
 
-<Callout title="Chain mở cửa của project">
+<Callout title="OpenSecurity: chain cho qua mọi request">
 Để các bài không nói về bảo mật chạy được, project có `OpenSecurity`: chain đứng cuối, `permitAll` mọi thứ. Ứng dụng thật không được làm vậy, vì endpoint nào chưa có chain riêng sẽ mở cho cả internet.
 </Callout>
 
@@ -78,24 +80,26 @@ Project có nhiều chain. **Mỗi request chỉ đi qua một chain**: chain đ
 
 ### CSRF và stateless
 
-**CSRF** là trang web xấu khiến trình duyệt của bạn gửi request tới API. Trình duyệt **tự động** gửi kèm cookie hay thông tin HTTP Basic đã nhớ, nên request trông như của bạn. Spring Security bật chống CSRF sẵn: thiếu mã CSRF thì `POST`, `PUT`, `DELETE` bị từ chối.
+**Cookie** là mẩu dữ liệu server gửi xuống, trình duyệt giữ và tự gửi lại. **Session** là phần server nhớ về bạn giữa các request, thường tìm lại bằng cookie.
+
+**CSRF** là trang web xấu khiến trình duyệt của bạn gửi request tới API. Trình duyệt **tự động** gửi kèm cookie hay thông tin HTTP Basic đã nhớ, nên request trông như của bạn. Spring Security bật chống CSRF sẵn: thiếu **CSRF token**, một chuỗi bí mật server phát ra mà trang xấu không đọc được, thì `POST`, `PUT`, `DELETE` nhận 403, kể cả khi đăng nhập đúng.
 
 <Callout title="Khi nào được tắt CSRF">
-API chỉ cho chương trình không phải trình duyệt, hoặc nhận token trong header `Authorization` do code tự gắn, thì có thể tắt. Đăng nhập bằng cookie, hoặc người dùng gọi bằng trình duyệt, thì phải để bật.
+API chỉ cho chương trình không phải trình duyệt thì có thể tắt. API chỉ nhận token trong header `Authorization` do code tự gắn cũng vậy, vì trình duyệt không tự gửi token đó. Trình duyệt tự gửi thông tin đăng nhập, như cookie hay HTTP Basic, thì phải để bật.
 </Callout>
 
 **Stateless** là server không tạo session: request nào cũng tự mang thông tin đăng nhập.
 
-Đọc kỹ hơn: [Spring Security: What is a CSRF Attack?](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-explained), [When to use CSRF protection](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-when) và [Stateless Authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html#stateless-authentication)
+Đọc kỹ hơn: [Spring Security: What is a CSRF Attack?](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-explained), [When to use CSRF protection](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-when), [CSRF and Stateless Browser Applications](https://docs.spring.io/spring-security/reference/features/exploits/csrf.html#csrf-when-stateless) và [Stateless Authentication](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html#stateless-authentication)
 
 ## Cơ chế hoạt động
 
 Spring Security là một chuỗi **filter** (bộ lọc) đứng trước controller. Request bị chặn ở đây thì controller không chạy.
 
-<Uml kind="sequence" title="GET /door/safe đi qua filter chain" caption="Xác thực trước, phân quyền sau, rồi mới tới controller." code={`
+<Uml kind="sequence" title="GET /door/safe đi qua filter chain" caption="Authentication trước, authorization sau, rồi mới tới controller." code={`
 actor c "Client"
 boundary p "FilterChainProxy"
-control a "Filter xác thực"
+control a "Filter authentication"
 control z "AuthorizationFilter"
 control ctl "DoorController"
 c -> p : GET /door/safe
@@ -107,7 +111,7 @@ else đúng hoặc không gửi
 a -> z : request
 alt chưa đăng nhập
 z --> c : 401
-else thiếu vai trò
+else thiếu role
 z --> c : 403
 else được phép
 z -> ctl : safe()
@@ -116,7 +120,7 @@ end
 end
 `} />
 
-Filter xác thực ghi người dùng vào `SecurityContext`, nơi giữ người dùng của request đang chạy. Vì vậy controller nhận được `Principal`.
+Filter authentication ghi người dùng vào `SecurityContext`, nơi giữ người dùng của request đang chạy, theo từng **thread** (luồng đang xử lý request đó). Vì vậy controller nhận được `Principal`.
 
 ## Giải thích code
 
@@ -131,6 +135,8 @@ Test nên có đủ ba loại người gọi: chưa đăng nhập, sai quyền, 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/kitchen/KitchenSecurityTest.java#answers</include>
 
 Trên class test có `@Import({KitchenSecurity.class, StaffUsers.class})`. `@WebMvcTest` không tự nạp cấu hình bảo mật của bạn: thiếu `@Import` thì test chạy với cấu hình mặc định và không chứng minh được gì.
+
+Đọc kỹ hơn: [Spring Boot: User Configuration and Slicing](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html#testing.spring-boot-applications.user-configuration-and-slicing)
 
 ## Thực hành
 
@@ -159,14 +165,14 @@ Tải [bộ bài tập](/downloads/junior-exercises.zip). Trong `examples.door`:
 - `POST`: chỉ quản lý.
 - `DELETE`: controller đã có, nhưng chưa ai chốt quyền. Phải bị chặn với **mọi** người, kể cả quản lý.
 
-Chain dùng HTTP Basic, stateless, chỉ cho công cụ dòng lệnh nên tắt CSRF. Trong `src/main/java/com/example/cafe/warehouse`, xóa `WarehouseSecurity.java` (lời giải), giữ controller, rồi tự viết class cùng tên. Kiểm tra:
+Chain dùng HTTP Basic, stateless, chỉ cho công cụ dòng lệnh nên tắt CSRF. Trong `src/main/java/com/example/cafe/warehouse`, xóa `WarehouseSecurity.java` (lời giải), giữ controller, rồi tự viết class cùng tên (`package com.example.cafe.warehouse;`, để IDE thêm các dòng `import`). Test cần: chưa đăng nhập nhận 401, sai quyền nhận 403. Kiểm tra:
 
 ```bash
 mvn test -Dtest=WarehouseSecurityTest
 ```
 
 <Hint title="Gợi ý 1: method">`requestMatchers(HttpMethod.GET, "/warehouse/items")`.</Hint>
-<Hint title="Gợi ý 2: chain không chạy">Đặt `@Order` nhỏ hơn chain mở cửa, ví dụ `@Order(2)`.</Hint>
+<Hint title="Gợi ý 2: chain không chạy">Đặt `@Order` nhỏ hơn của `OpenSecurity`, ví dụ `@Order(2)`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/warehouse/WarehouseSecurity.java</include>
 

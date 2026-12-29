@@ -4,17 +4,19 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.UUID;
+import org.springframework.security.crypto.keygen.Base64StringKeyGenerator;
+import org.springframework.security.crypto.keygen.StringKeyGenerator;
 
 /** One login, kept in memory. The server keeps the hash of the current refresh token, never the token. */
 public class RefreshSession {
 
+    private final StringKeyGenerator tokens = new Base64StringKeyGenerator(32); // 32 random bytes
     private String currentHash;
     private boolean open = true;
 
     // #region rotate
     String rotate() {
-        String token = UUID.randomUUID().toString();
+        String token = tokens.generateKey();
         currentHash = hash(token);
         return token;
     }
@@ -33,6 +35,7 @@ public class RefreshSession {
         RefreshSession session = new RefreshSession();
         String first = session.rotate();       // login: the user gets R1
         String second = session.use(first);    // the user trades R1 for R2
+        System.out.println("R2 khác R1: " + !second.equals(first));
         System.out.println(session.use(first));   // a thief sends the copied R1
         System.out.println(session.use(second));  // the user sends R2
     }

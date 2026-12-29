@@ -1,11 +1,11 @@
 ---
 title: "Bài 1: API design"
-seoTitle: "Thiết kế REST API: version, phân trang, idempotency"
-description: "Thiết kế REST API tốt hơn: đổi API mà không làm hỏng client cũ, phân trang, và nhận một yêu cầu hai lần mà chỉ làm một lần."
+seoTitle: "Thiết kế REST API: version, pagination, idempotency"
+description: "Thiết kế REST API tốt hơn: đổi API mà không làm hỏng client cũ, pagination, và nhận một yêu cầu hai lần mà chỉ làm một lần."
 icon: Route
 ---
 
-Học xong bài này, bạn đổi được API mà không làm hỏng app cũ, trả danh sách theo từng trang, và giữ cho tiền không bị cộng hai lần khi client gửi lại yêu cầu.
+Học xong bài này, bạn đổi được API mà không làm hỏng app cũ, trả danh sách theo từng trang, và giữ cho số dư không bị cộng hai lần khi client gửi lại yêu cầu.
 
 ## Lý thuyết
 
@@ -54,7 +54,9 @@ API-Version: 2    [{"name":"Quận 1","address":{"street":"12 Lê Lợi","distri
 API-Version: 9    status 400
 ```
 
-Đọc kỹ hơn: [Spring Framework: API Version](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-version)
+Muốn tự gọi thử thì chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run`, và ở cửa sổ terminal khác gõ `curl.exe -H "API-Version: 2" http://localhost:8080/branches`.
+
+Đọc kỹ hơn: [Spring Framework: API Version](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-version) về `version` trên method, [Spring Boot: API Versioning](https://docs.spring.io/spring-boot/reference/web/servlet.html#web.servlet.spring-mvc.api-versioning) về cấu hình
 
 ### Pagination, sorting, filtering
 
@@ -78,14 +80,14 @@ Test `ReviewPagingIT` chạy đoạn này với ba đánh giá.
 Ba quy tắc:
 
 - **Kích thước trang** có mức mặc định và mức tối đa. Thiếu mức tối đa thì `size=1000000` làm sập server.
-- **Sorting:** client chỉ chọn trong danh sách cho phép, không gửi tên cột tùy ý. Cột cuối phải không trùng, như `id`, nếu không hai trang có thể lặp hoặc sót dòng.
+- **Sorting:** client chỉ chọn trong danh sách cho phép, không gửi tên cột tùy ý. Cột sắp xếp sau cùng phải có giá trị không trùng nhau, ví dụ `id`, nếu không hai trang có thể lặp hoặc sót dòng.
 - **Filtering** (lọc) làm trong SQL, không tải hết về rồi lọc bằng Java. Ví dụ `findByStatus(status, request)`.
 
-Đọc kỹ hơn: [Spring Data JPA: Paging, Iterating Large Results, Sorting & Limiting](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html#repositories.special-parameters)
+Đọc kỹ hơn: [Spring Data JPA: Paging, Iterating Large Results, Sorting & Limiting](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html#repositories.special-parameters) về `PageRequest`, [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html) về thứ tự không trùng
 
 ### Idempotency key
 
-Một method là **idempotent** khi gửi một lần hay nhiều lần đều có cùng tác dụng. HTTP định nghĩa `GET`, `PUT`, `DELETE` như vậy, còn `POST` thì không. Mạng đứt sau khi server đã nạp tiền, client gửi lại `POST`, và khách bị trừ tiền hai lần.
+Một method là **idempotent** khi gửi một lần hay nhiều lần đều có cùng tác dụng. HTTP định nghĩa `GET`, `PUT`, `DELETE` như vậy, còn `POST` thì không. Mạng đứt sau khi server đã nạp tiền, client gửi lại `POST`, và số dư được cộng hai lần dù khách chỉ trả một lần.
 
 **Idempotency key** là một mã client tạo cho mỗi yêu cầu, gửi lại thì giữ nguyên. Server nhớ kết quả theo mã đó:
 
@@ -136,11 +138,11 @@ Key và khoản tiền phải nằm **trong cùng một transaction**. Tách ra 
 - `RETURNING balance` trả luôn số dư mới.
 - Cùng key nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ.
 
-Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID key`. `UUID` là mã ngẫu nhiên 128 bit, hầu như không bao giờ trùng. Test gửi hai yêu cầu cùng lúc bằng hàm `twice` của project:
+Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID key`. `UUID` là mã dài 128 bit. `UUID.randomUUID()` lấy 122 bit ngẫu nhiên, nên hầu như không bao giờ trùng. Test gửi hai yêu cầu cùng lúc bằng hàm `twice` của project:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/topup/TopUpIT.java#repeat</include>
 
-Đọc kỹ hơn: [PostgreSQL: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT), [Spring MVC: @RequestHeader](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestheader.html), [Spring Framework: JdbcClient](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html#jdbc-JdbcClient) và [RFC 9110: 422 Unprocessable Content](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.21)
+Đọc kỹ hơn: [PostgreSQL: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT), [Spring MVC: @RequestHeader](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestheader.html), [Spring Framework: JdbcClient](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html#jdbc-JdbcClient) và [RFC 9110: 422 Unprocessable Content](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.21) về mã 422, [Idempotency-Key: Error Handling](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2.7) về việc dùng lại key
 
 ## Thực hành
 
@@ -148,7 +150,7 @@ Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID
 Tải [bộ bài tập](/downloads/junior-exercises.zip), mở bằng IntelliJ IDEA hoặc VS Code. Mở `OldClient` trong package `examples.apidesign` và bấm Run cạnh `main`.
 
 1. Trong chuỗi `added`, đổi `45000` thành `"45k"`, viết trong code là `\"45k\"`. Đoán xem chuyện gì xảy ra, rồi chạy.
-2. Hoàn tác. Đổi `record Drink` để đọc được thêm `size`, rồi chạy lại.
+2. Hoàn tác. Đổi `record Drink` để đọc được thêm `size`, rồi chạy lại. Xong thì hoàn tác, vì `ApiDesignExamplesTest` kiểm tra bản gốc.
 
 <Solution>
 Bước 1: chương trình dừng với `InvalidFormatException`, vì `"45k"` không đổi được thành số. Đổi kiểu cũng là breaking change.
@@ -162,14 +164,16 @@ Viết `GET /sales` trên bảng `sale` trong `V1__create_cafe_tables.sql`.
 
 - Lọc theo `status`, không gửi thì lấy tất cả.
 - `sort` nhận `NEWEST` (bán gần nhất trước, mặc định) hoặc `HIGHEST_TOTAL` (tổng tiền lớn trước). Giá trị khác trả 400.
-- `page` đếm từ 0. `size` mặc định 20, tối đa 100. Quá thì trả 400.
+- `page` đếm từ 0. `size` mặc định 20, tối đa 100. Quá thì trả 400. `page` âm hoặc `size` nhỏ hơn 1 cũng trả 400.
 - Hai lần bán có cùng giờ hoặc cùng tổng tiền thì `id` lớn đứng trước.
 - Response có `items` (mỗi phần tử có `id`, `soldAt`, `status`, `total`), `totalItems` và `totalPages`.
 
-Trong `src/main/java/com/example/cafe/sale`, xóa `SaleController.java` và `SaleSort.java` (đó là lời giải), giữ ba file còn lại, rồi viết trong thư mục này. Kiểm tra khi Docker Desktop đang chạy:
+Trong `src/main/java/com/example/cafe/sale`, xóa `SaleController.java` và `SaleSort.java` (đó là lời giải), giữ ba file còn lại, rồi viết trong thư mục này.
+
+Kiểm tra khi Docker Desktop đang chạy. Lệnh này chỉ chạy một integration test (test chạy cùng database thật). Test tự tạo PostgreSQL tạm trong Docker rồi tự xóa ([bài 9](/docs/spring-boot/junior/testcontainers)), nên không cần `docker compose up`:
 
 ```bash
-mvn verify -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=SaleControllerIT
+mvn test -Dtest=SaleControllerIT
 ```
 
 <Hint title="Gợi ý 1: tham số">`@RequestParam(defaultValue = "20")` đặt giá trị mặc định, `required = false` cho phép bỏ trống. Đặt `@Min`, `@Max` ngay trên tham số thì Spring tự trả 400.</Hint>
