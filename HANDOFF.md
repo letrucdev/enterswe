@@ -57,6 +57,25 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 
 Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme theo hệ thống và có nút đổi; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
 
+### Viết lại cho người mới học (chốt ngày 2026-12-29)
+
+Chủ dự án yêu cầu rà soát mọi bài của Spring Boot và Node.js để người mới tự học được. Quy chuẩn nằm trong skill `write-lesson`, áp dụng cho mọi mảng và level sau này.
+
+| Chủ đề | Quyết định |
+|---|---|
+| Cách chạy | Hai bài mẫu trước (Dependency Injection, TypeORM), duyệt xong thì subagent viết song song mọi level |
+| Người học ở Fresher | Đã học lập trình cơ bản, cần ôn lại |
+| Ví dụ nhỏ | Ngay sau từng khái niệm trong phần Lý thuyết. Đoạn 1-3 dòng viết trong bài, còn lại là file trong `projects/` |
+| Tài liệu gốc | Dòng "Đọc kỹ hơn" cuối mỗi khái niệm, dẫn đúng mục |
+| Nhãn ô code | Tên file, path, link GitHub. Tự sinh trong `src/lib/remark-code-source.ts`, hiển thị bằng `src/components/code-source.tsx` |
+| Thuật ngữ | Giữ tiếng Anh cả ở tên bài, lần đầu kèm một câu giải nghĩa. Đường dẫn không đổi |
+| Độ dài | Tối đa 1.200 từ nhìn thấy, phần sâu để trong `<Advanced>` |
+| Thực hành | Fresher, Junior và mảng ngôn ngữ có bài khởi động. Bài chính giữ yêu cầu cũ |
+| Mảng ngôn ngữ | Hai mảng mới, Java và JavaScript và TypeScript, mỗi mảng 6 bài, thuộc nhóm Nền tảng. Trang và menu Fresher dẫn sang. Bài Java, TypeScript và event loop đang có vẫn ở Fresher. Mảng Nền web bỏ phần ngôn ngữ |
+| Phạm vi | 79 bài và 12 bài mới. Trang dự án chỉ sửa thuật ngữ. Không sửa cách chạy của dự án mẫu |
+| Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết Middle, Senior và rà soát |
+| Đọc lại | Xong mỗi level thì một subagent mới đọc như người mới học, sửa hết chỗ vướng rồi đọc lại |
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.

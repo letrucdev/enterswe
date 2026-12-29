@@ -1,85 +1,233 @@
 ---
 title: "Bài 7: TypeORM"
-seoTitle: "TypeORM với PostgreSQL: entity, quan hệ và N+1"
-description: "Dùng TypeORM với PostgreSQL trong Node.js: entity, repository, quan hệ, lỗi N+1, query builder, và vì sao migration nên viết tay."
+seoTitle: "TypeORM với PostgreSQL: entity, relation và N+1"
+description: "Dùng TypeORM với PostgreSQL trong Node.js: entity, repository, relation, lỗi N+1, query builder, và vì sao migration nên viết tay."
 icon: Table2
 ---
 
+Ở [bài 6](/docs/nodejs/fresher/sql) bạn tự viết từng câu SQL. Bài này dùng TypeORM để viết ít hơn, mà vẫn biết câu SQL nào đang chạy.
+
 ## Lý thuyết
 
-**ORM** đổi dòng trong bảng thành object và ngược lại. Nó bớt cho bạn phần lặp lại, nhưng mọi thứ cuối cùng vẫn là SQL.
+### ORM và entity
 
-| Việc | Nên dùng |
+Database lưu **dòng** trong bảng, còn code làm việc với **object**. **ORM** (Object-Relational Mapping) chuyển đổi qua lại giữa hai thứ đó. TypeORM là một ORM cho TypeScript.
+
+Để TypeORM biết bảng nào ứng với class nào, bạn viết một **entity**. Đây là entity cho bảng `category`, tức nhóm đồ uống. Phần bắt đầu bằng `@` là **decorator**: một nhãn gắn thêm thông tin vào class hoặc thuộc tính.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/entities.ts#category</include>
+
+- `@Entity('category')`: class này ứng với bảng `category`. Mỗi object là một dòng.
+- `@PrimaryGeneratedColumn`: khóa chính. `'identity'` nghĩa là database tự sinh giá trị, như `GENERATED ... AS IDENTITY` ở bài 6.
+- `@Column`: một cột bình thường. `type` và `length` ứng với `VARCHAR(60)` trong bảng.
+- Dấu `!` sau tên: báo cho TypeScript rằng TypeORM sẽ gán giá trị, để nó không báo lỗi thuộc tính chưa được khởi tạo.
+
+Đọc kỹ hơn: [TypeORM: What is an Entity?](https://typeorm.io/docs/entity/entities/#what-is-an-entity)
+
+### DataSource
+
+**DataSource** giữ danh sách entity và địa chỉ database, ví dụ `postgres://cafe:cafe@localhost:5434/cafe`. Cả ứng dụng thường chỉ có một.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/data-source.ts#data-source</include>
+
+- `parseInt8: true`: ở bài 6, `bigint` về tới code là chuỗi. Dòng này đổi nó thành số, nên `id` và kết quả của `count` là `number`.
+- `logging`: đặt thành `true` thì mọi câu SQL được in ra. Rất nên bật khi đang học.
+
+Gọi `await dataSource.initialize()` một lần để kết nối.
+
+Đọc kỹ hơn: [TypeORM: Creating a new DataSource](https://typeorm.io/docs/data-source/data-source/#creating-a-new-datasource)
+
+### Repository
+
+**Repository** là object chuyên đọc và ghi một entity. Bạn lấy nó từ DataSource:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#repository</include>
+
+Hàm này trả về `Trà trái cây`. Mỗi method ứng với một câu SQL:
+
+| Method | SQL |
 |---|---|
-| Đọc, ghi một vài dòng theo điều kiện đơn giản | Repository: `findOneBy`, `save` |
-| Gom nhóm, đếm, ghép nhiều bảng | Query builder |
-| Báo cáo phức tạp | SQL viết tay |
+| `save({ name })` | `INSERT ...`, rồi trả về object có thêm `id` |
+| `update(id, { name })` | `UPDATE ... SET name = ... WHERE id = ...` |
+| `findOneByOrFail({ id })` | `SELECT ... WHERE id = ...`, không thấy thì ném lỗi |
+| `find()` | `SELECT ...`, trả về mảng |
+
+Đọc kỹ hơn: [TypeORM: Working with Repository](https://typeorm.io/docs/working-with-entity-manager/working-with-repository/)
+
+### Relation
+
+Mỗi món thuộc một nhóm. Trong database, bảng `drink` có cột `category_id`. Trong entity, bạn khai báo thẳng object `category`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/entities.ts#drink</include>
+
+- `@ManyToOne`: **nhiều** món thuộc **một** nhóm. Liên kết giữa hai entity như vậy gọi là **relation**. `() => Category` cho biết entity ở đầu kia, `nullable: false` nghĩa là món nào cũng phải có nhóm.
+- `@JoinColumn`: cột `category_id` giữ `id` của nhóm.
+
+Điều dễ nhầm nhất: TypeORM **không tự tải** relation. Bạn phải yêu cầu bằng `relations`.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#relation</include>
+
+`findOneOrFail` giống `findOneByOrFail`, nhưng nhận thêm lựa chọn, nên điều kiện nằm trong `where`. Với món Đen đá thuộc nhóm Cà phê, hàm trả về:
+
+```text title="Kết quả"
+[ undefined, 'Cà phê' ]
+```
+
+Lần đầu không có `relations`, nên `plain.category` là `undefined`.
+
+Đọc kỹ hơn: [TypeORM: Many-to-one / one-to-many relations](https://typeorm.io/docs/relations/many-to-one-one-to-many-relations/)
+
+### Query builder
+
+Khi cần nhiều hơn điều kiện "bằng", bạn dùng **query builder**: ghép câu SQL từ từng method.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#builder</include>
+
+- `'drink'` là tên bạn đặt cho bảng trong câu lệnh này. Các dòng sau dùng tên đó: `drink.price`.
+- `:max` là tham số, giống `$1` ở bài 6, và lấy giá trị từ `{ max }`. Đừng ghép chuỗi vào `.where()`: đó là SQL injection.
+- Chỉ khi gọi `getMany()`, câu lệnh mới được gửi đi. Kết quả là mảng entity: với mức giá 30.000, chỉ còn món Đen đá.
+
+Đọc kỹ hơn: [TypeORM: Select using Query Builder](https://typeorm.io/docs/query-builder/select-query-builder/)
+
+### Gom nhóm và dòng thô
+
+Có những kết quả không ứng với entity nào, ví dụ giá cao nhất của mỗi nhóm. Khi đó bạn tự chọn cột bằng `select`, và lấy kết quả bằng `getRawMany`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/first-steps.ts#group</include>
+
+Nhóm Cà phê có `id` là 1, gồm Đen đá 25.000 và Cold brew 55.000, nên kết quả là:
+
+```text title="Kết quả"
+[ { categoryId: 1, highest: 55000 } ]
+```
+
+- `select` chọn cột đầu tiên, `addSelect` thêm cột. Tham số thứ hai là tên thuộc tính trong kết quả, như `AS` trong SQL.
+- Phần trong `<...>` là kiểu của mỗi dòng, do bạn khai báo.
+- `category_id` là tên **cột** trong bảng. Query builder nhận cả tên cột, kể cả khi entity không có thuộc tính cùng tên.
+
+Các method còn lại đọc gần như SQL:
+
+| SQL | Method |
+|---|---|
+| `LEFT JOIN drink ON ...` | `leftJoin(Drink, 'drink', '...')` |
+| `GROUP BY`, `ORDER BY` | `groupBy`, `orderBy` (tăng dần nếu không nói gì) |
+| `LIMIT`, `OFFSET` | `limit`, `offset` |
+
+Đọc kỹ hơn: [TypeORM: Getting raw results](https://typeorm.io/docs/query-builder/select-query-builder/#getting-raw-results)
 
 ## Cơ chế hoạt động
 
-Entity nói cột nào ứng với thuộc tính nào:
+TypeORM viết SQL thay bạn, nên rất dễ gửi quá nhiều câu mà không biết. Lỗi này tên là **N+1**.
 
-<include cwd lang="ts">projects/node-fresher-library-api/src/domain/loan.ts</include>
-
-- `@Entity`, `@Column` là **decorator**. Node.js không chạy thẳng được cú pháp này, nên dự án biên dịch bằng `tsc` trước.
-- Mỗi cột ghi rõ `type`. Không ghi thì TypeORM phải đoán từ kiểu TypeScript, và cần thêm cấu hình `emitDecoratorMetadata`.
-- Entity giữ quy tắc của chính nó: `returnAt` từ chối trả lần hai.
-- TypeORM gọi constructor không có tham số khi đọc từ database. Vì vậy việc tạo phiếu mới nằm ở `Loan.open`.
-
-Quan hệ **không tự tải**. `loan.book` là `undefined` cho tới khi bạn yêu cầu bằng `relations`.
-
-### N+1
-
-Cần in thực đơn kèm tên nhóm. Bản này chạy đúng nhưng tốn:
+Bạn cần in thực đơn kèm tên nhóm. Đoạn sau cho kết quả đúng, nhưng tải nhóm **bên trong vòng lặp**. `manager` ở đây là `dataSource.manager`: nó làm được việc của mọi repository, chỉ cần bạn nói rõ entity ở tham số đầu.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/menu.ts#n-plus-one</include>
 
-Một câu lấy danh sách, rồi thêm một câu cho **mỗi** món. Thực đơn 100 món là 101 câu.
+Câu lệnh dài trong vòng lặp tải `category` của đúng món đó. Mỗi lần chạy, nó gửi một câu SQL.
+
+<Uml kind="sequence" title="Thực đơn ba món, bốn câu SQL" caption="Một câu lấy danh sách, rồi mỗi món thêm một câu." code={`
+control app "listMenuSlowly"
+db pg "PostgreSQL"
+app -> pg : SELECT các món
+pg --> app : 3 món
+loop mỗi món
+app -> pg : SELECT nhóm của món này
+pg --> app : 1 nhóm
+end
+`} />
+
+Với N món, tổng cộng là N + 1 câu. Thực đơn 100 món là 101 câu.
+
+Cách sửa: tải luôn nhóm ngay từ đầu, bằng `relations` bạn vừa học. TypeORM ghép hai bảng bằng `JOIN` và chỉ gửi **một** câu:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/menu.ts#joined</include>
 
-Trên máy bạn với 3 dòng dữ liệu, hai bản nhanh như nhau. Cách chắc chắn là đếm số câu SQL:
+Với vài dòng dữ liệu, hai bản nhanh như nhau, nên hãy nhìn vào số câu SQL. Bài khởi động chỉ cách xem.
 
-<include cwd lang="ts">projects/node-fresher-exercises/test/integration/menu.test.ts#counting</include>
-
-Bật `logging: true` trong `DataSource` để đọc từng câu khi đang viết code.
+Đọc kỹ hơn: [TypeORM: Enabling logging](https://typeorm.io/docs/logging/#enabling-logging)
 
 ## Giải thích code
 
-Tìm sách kèm số bản đang cho mượn, trong dự án mẫu:
+Đây là entity phiếu mượn trong [dự án Mượn trả sách](/docs/nodejs/fresher/project). Phần lớn bạn đã biết:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/domain/loan.ts</include>
+
+- Hai relation: một phiếu trỏ tới một `book` và một `member`.
+- `name`: tên cột, khi khác tên thuộc tính.
+- `nullable: true`: cột được phép `NULL`. Sách chưa trả thì `returnedAt` là `null`.
+- Entity có thể có method. `returnAt` ném lỗi nếu sách đã trả rồi.
+- `Loan.open(...)` tạo phiếu mới. Không viết constructor có tham số, vì TypeORM tự gọi `new Loan()` khi đọc dữ liệu.
+
+Tiếp theo là tìm sách theo trang, kèm số bản đang cho mượn:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/service/book-service.ts#search</include>
 
-- Hai câu SQL cho mọi cỡ trang: một câu đếm tổng, một câu lấy trang.
-- `:keyword` là tham số, giống `$1` ở bài trước. Đừng ghép chuỗi vào `.where()`.
-- `getRawAndEntities` trả cả entity lẫn cột tự tính `borrowed`.
+1. `where` lọc sách có tiêu đề hoặc tác giả chứa từ khóa. `strpos` của PostgreSQL trả về vị trí tìm thấy, hoặc 0.
+2. `getCount()` gửi câu thứ nhất: đếm tất cả sách khớp, để biết có bao nhiêu trang.
+3. `leftJoin` ghép các phiếu chưa trả, `addSelect` thêm số đếm bên cạnh các cột của sách. `offset` bỏ qua các trang trước, `limit` lấy đúng một trang.
+4. `getRawAndEntities()` gửi câu thứ hai và trả về hai mảng cùng thứ tự: `entities` là các cuốn sách, `raw` là dòng thô có cột `borrowed`. Vì vậy `raw[index].borrowed` là số bản đang mượn của `entities[index]`.
+5. `toBookResponse` và `toPageResponse` tạo object trả về cho client.
 
-<Callout type="warn" title="Migration tự sinh">
-TypeORM có lệnh so entity với database rồi sinh migration. Với phiên bản 1.1, chúng tôi thử đổi nội dung một `CHECK` mà giữ nguyên tên, và nó báo không có gì thay đổi. Hãy viết migration bằng tay, đặt `synchronize: false`, và nếu có dùng bản tự sinh thì đọc kỹ từng dòng.
+Trang có bao nhiêu cuốn cũng chỉ hai câu SQL, không bị N+1.
+
+<Callout type="warn" title="Đừng bật synchronize">
+Với `synchronize: true`, TypeORM tự sửa bảng mỗi lần khởi động và có thể làm mất dữ liệu. Hãy đổi bảng bằng migration như ở bài 6.
 </Callout>
+
+<Advanced title="Chạy file có decorator">
+Node.js chạy thẳng được file `.ts` bằng cách xóa phần kiểu, nhưng không hiểu decorator. Vì vậy dự án dùng TypeORM phải biên dịch bằng `tsc` trước khi chạy bằng `node`. Vitest tự chuyển đổi decorator, nên test chạy thẳng được.
+</Advanced>
+
+<Advanced title="Vì sao nên viết migration bằng tay">
+TypeORM có lệnh so entity với database rồi sinh ra migration. Nó không thấy hết mọi thay đổi: khi chúng tôi thử trên phiên bản 1.1, sửa điều kiện của một ràng buộc `CHECK` mà giữ nguyên tên thì lệnh báo không có gì thay đổi. Vì vậy các dự án ở đây viết migration bằng tay.
+
+Đọc kỹ hơn: [TypeORM: How migrations work?](https://typeorm.io/docs/migrations/why/)
+</Advanced>
 
 ## Thực hành
 
+<Exercise title="Khởi động: đếm câu SQL">
+Chưa cần chạy code. Quán có 20 món thuộc 4 nhóm. Mỗi hàm sau gửi bao nhiêu câu SQL?
+
+1. `listMenuSlowly`
+2. `listMenu`
+
+<Solution>
+1. **21 câu**: một câu lấy 20 món, rồi 20 câu lấy nhóm. Số nhóm không ảnh hưởng, vì vòng lặp chạy theo món.
+2. **1 câu**, dù có bao nhiêu món.
+
+File test đi kèm kiểm tra đúng điều này với ba món. Mảng `queries` ghi lại mọi câu SQL đã gửi:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/menu.test.ts#counting</include>
+
+Muốn tận mắt thấy các câu SQL, mở `test/integration/database.ts` trong [bộ bài tập](/downloads/node-fresher-exercises.zip), thêm `logging: true` vào `new DataSource`, rồi chạy các ví dụ của bài:
+
+```bash
+docker compose up -d
+npx vitest run test/integration/first-steps.test.ts
+```
+</Solution>
+</Exercise>
+
 <Exercise title="Tổng kết nhóm đồ uống">
-Với hai entity sau:
-
-<include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/entities.ts</include>
-
-Viết `summarizeCategories(manager)` trả về mỗi nhóm gồm `name`, `drinks` (số món) và `cheapest` (giá thấp nhất).
+Tải [bộ bài tập](/downloads/node-fresher-exercises.zip). Trong `src/typeorm/menu.ts`, xóa phần thân của `summarizeCategories` rồi tự viết lại. Hàm trả về mỗi nhóm gồm `name`, `drinks` (số món) và `cheapest` (giá thấp nhất).
 
 - Nhóm chưa có món nào vẫn có mặt, với `drinks` là 0 và `cheapest` là `null`.
 - Sắp theo tên, và chỉ dùng **một** câu SQL.
 
-<Hint title="Gợi ý 1">`Category` không có danh sách món. `leftJoin` nhận được một entity và điều kiện ghép viết tay.</Hint>
-<Hint title="Gợi ý 2">Đếm `drink.id`, không đếm `*`. Nhóm rỗng vẫn có một dòng sau khi ghép.</Hint>
+Bắt đầu bằng `manager.createQueryBuilder(Category, 'category')`. Kiểm tra bằng test có sẵn:
+
+```bash
+docker compose up -d
+npx vitest run test/integration/menu.test.ts
+```
+
+<Hint title="Gợi ý 1">Viết câu SQL trước: `LEFT JOIN` để giữ nhóm rỗng, `GROUP BY` để gom theo nhóm, `count` và `min` để tính. Sau đó đổi từng phần sang method theo bảng ở phần Gom nhóm.</Hint>
+<Hint title="Gợi ý 2">`Category` không khai báo danh sách món. Bạn vẫn ghép được: `leftJoin(Drink, 'drink', 'drink.category_id = category.id')`.</Hint>
+<Hint title="Gợi ý 3">Đếm `drink.id`, không đếm `*`. Nhóm rỗng vẫn có một dòng sau khi ghép, và `count(*)` sẽ đếm cả dòng đó.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/typeorm/menu.ts#summary</include>
 
-`getRawMany` trả về dòng thô. Kiểu `CategorySummary` ở đây là lời hứa của bạn, TypeScript không kiểm tra được câu SQL. Vì vậy hàm này cần test trên database thật.
+`<CategorySummary>` chỉ là điều bạn tự khai báo. TypeScript không đọc được câu SQL để kiểm tra, vì vậy hàm này cần test với database thật.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [TypeORM: Relations](https://typeorm.io/docs/relations/relations)
-- [TypeORM: Select query builder](https://typeorm.io/docs/query-builder/select-query-builder)
