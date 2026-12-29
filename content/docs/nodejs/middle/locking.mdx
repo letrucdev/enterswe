@@ -170,7 +170,7 @@ npx vitest run test/integration/roster.test.ts
 Test thử cảnh hai người cùng bấm, trong hai mươi ngày. Trường hợp 404 thì bạn tự kiểm tra.
 
 <Hint title="Gợi ý 1">Lan xóa dòng của Lan, Minh xóa dòng của Minh. Hai dòng khác nhau, nên khóa dòng mình xóa không chặn được người kia. Đây là write skew.</Hint>
-<Hint title="Gợi ý 2">Dùng `SERIALIZABLE`. Khi TypeORM báo lỗi, mã của PostgreSQL nằm ở `error.driverError.code`, với `error` là một `QueryFailedError`. Gặp `40001` thì nghỉ vài chục mili giây rồi chạy lại từ đầu.</Hint>
+<Hint title="Gợi ý 2">Dùng `SERIALIZABLE`. Khi TypeORM báo lỗi, mã của PostgreSQL nằm ở `error.driverError.code`, với `error` là một `QueryFailedError`. Gặp `40001` thì nghỉ một chút rồi chạy lại từ đầu, lần sau nghỉ lâu hơn lần trước.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/roster/serializable.ts</include>
 
@@ -178,7 +178,8 @@ Test thử cảnh hai người cùng bấm, trong hai mươi ngày. Trường h�
 
 - Chạy lại **cả hàm**, gồm phần đọc. Lần này Minh thấy chỉ còn mình, và nhận 409.
 - `work` có thể chạy nhiều lần, nên đừng gửi email hay gọi API trong đó.
-- Lời giải này chạy lại **ngay**, tối đa 5 lần. Khi ổ đĩa bận, `COMMIT` của người kia có thể lâu hơn cả 5 lần đó. Chúng tôi đã thử cho `COMMIT` chậm 100 ms: 5 lần hết sau khoảng 60 ms, và người thứ hai nhận lỗi `40001`. Test cũng có lúc đỏ vì vậy khi máy bận. Nghỉ 50 ms giữa các lần thì lần thứ ba nhận đúng 409.
+- Phải **nghỉ** giữa các lần. Khi ổ đĩa bận, `COMMIT` của người kia có thể chậm. Chúng tôi đã thử cho `COMMIT` chậm 100 ms: chạy lại ngay thì 5 lần hết sau khoảng 60 ms, và người thứ hai nhận lỗi `40001`. Với `pauseAfter`, cả 25 ngày thử đều ra đúng 409, ở lần thứ ba hoặc thứ tư.
+- `pauseAfter` tăng gấp đôi sau mỗi lần để chờ được `COMMIT` chậm. Phần ngẫu nhiên giúp hai người cùng bị hủy không chạy lại đúng một lúc.
 - Cách khác là có một bảng `shift` và khóa dòng của ca đó. Khóa hợp khi va chạm nhiều, `SERIALIZABLE` hợp khi va chạm ít và khó chỉ ra phải khóa cái gì.
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/roster.test.ts</include>
