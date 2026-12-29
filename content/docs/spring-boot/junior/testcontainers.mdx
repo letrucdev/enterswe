@@ -76,7 +76,7 @@ Cả hai đều đạt. Mỗi test của `@DataJpaTest` nằm trong một transa
 Cấu hình test của project có `spring.test.database.replace: none`, để Spring không thay database của bạn bằng database trong bộ nhớ.
 
 <Callout title="Khi rollback che mất lỗi">
-Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra lúc commit không được kiểm tra: `@TransactionalEventListener`, constraint kiểu `DEFERRED` (kiểm tra lúc commit), và hai transaction chạy song song. Với các trường hợp đó hãy dùng `@SpringBootTest` không có `@Transactional`, và tự dọn bảng.
+Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra lúc commit không được kiểm tra: `@TransactionalEventListener`, constraint (quy tắc database bắt buộc) kiểu `DEFERRED`, tức kiểm tra lúc commit, và hai transaction chạy song song. Với các trường hợp đó hãy dùng `@SpringBootTest` không có `@Transactional`, và tự dọn bảng.
 </Callout>
 
 Đọc kỹ hơn: [Spring Boot: Auto-configured Data JPA Tests](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html#testing.spring-boot-applications.autoconfigured-spring-data-jpa)
@@ -85,7 +85,7 @@ Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra
 
 Khởi động container mất vài giây. Spring giữ lại context giữa các class test có **cùng cấu hình**, và container là bean nên sống theo context. `ServiceConnectionIT` (`@SpringBootTest`) và `RollbackIT` (`@DataJpaTest`) khác cấu hình, nên chạy chung sẽ thấy hai container.
 
-Vì vậy mỗi class test thêm một `@MockitoBean` hay một property khác là thêm một context và một container. Gom cấu hình vào một class cha, như `IntegrationTest` của project, thì cả bộ test dùng chung.
+Vì vậy, class test nào thêm một `@MockitoBean` hay một property khác thì Spring phải tạo thêm một context, kèm một container. Gom cấu hình vào một class cha, như `IntegrationTest` của project, thì cả bộ test dùng chung.
 
 Đọc kỹ hơn: [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
 
@@ -128,7 +128,7 @@ Chạy `mvn test -Dtest=RollbackIT`. Sau đó thêm dòng này lên trên class 
 Import `org.springframework.transaction.annotation.Transactional` và `Propagation`. Test nào đỏ, vì sao? Xóa dòng đó sau khi thử.
 
 <Solution>
-Một trong hai test đỏ, là test chạy sau. `NOT_SUPPORTED` nghĩa là chạy không có transaction, nên nhãn "nóng" của test trước được commit và còn đó. Lần lưu thứ hai vi phạm ràng buộc `uq_tag_name` (tên nhãn không được trùng).
+Một trong hai test đỏ, là test chạy sau. `NOT_SUPPORTED` nghĩa là chạy không có transaction, nên nhãn "nóng" của test trước được commit và còn đó. Lần lưu thứ hai vi phạm constraint `uq_tag_name` (tên nhãn không được trùng).
 </Solution>
 </Exercise>
 
@@ -138,7 +138,7 @@ Bạn muốn mở ứng dụng để thử tay mà không cần `docker compose`
 Lời giải có sẵn là `src/test/java/com/example/cafe/TestCafeApplication.java`. Xóa file đó rồi tự viết lại cùng tên. Kiểm tra: chạy `mvn spring-boot:test-run`, mở `http://localhost:8080/actuator/health` và thấy `"status":"UP"`. Nhấn Ctrl+C để tắt.
 
 <Hint title="Gợi ý 1">Class này nằm trong `src/test`, vì Testcontainers chỉ có ở đó. Nó có method `main`.</Hint>
-<Hint title="Gợi ý 2">`SpringApplication.from(CafeApplication::main)` chạy `main` có sẵn, và `.with(...)` gắn thêm cấu hình. `.run(args)` để bắt đầu.</Hint>
+<Hint title="Gợi ý 2">`SpringApplication.from(CafeApplication::main)` chạy `main` có sẵn, và `.with(...)` gắn thêm cấu hình. `.run(args)` để bắt đầu. File nằm trong package `com.example.cafe`, import `org.springframework.boot.SpringApplication`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestCafeApplication.java</include>
 

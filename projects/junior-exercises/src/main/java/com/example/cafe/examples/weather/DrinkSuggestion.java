@@ -13,10 +13,12 @@ public class DrinkSuggestion {
         this.weather = weather;
     }
 
+    // #region fallback
     public String forCity(String city) {
         return weather.temperatureIn(city).stream()
                 .mapToObj(degrees -> degrees >= HOT_FROM_DEGREES ? "Trà đào đá" : "Cà phê nóng")
                 .findFirst()
                 .orElse("Cà phê sữa");
     }
+    // #endregion fallback
 }

@@ -45,6 +45,16 @@ ResourceAccessException
 
 Hai tên đầu là class con của `HttpClientErrorException` (4xx) và `HttpServerErrorException` (5xx). `ResourceAccessException` là không kết nối được hoặc mất kết nối. Cả ba đều là `RestClientException`.
 
+Muốn ném exception của riêng mình cho một status code (mã số của câu trả lời, như 404), dùng `onStatus`:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/remote/StatusDemo.java#status</include>
+
+```text title="Kết quả"
+Không có loại hạt này
+```
+
+`onStatus` nhận hai lambda: điều kiện trên status code, và việc cần làm khi điều kiện đúng (nhận request và response).
+
 Đọc kỹ hơn: [Spring Framework: Error handling](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#_error_handling)
 
 ### Timeout
@@ -104,7 +114,15 @@ Lần gọi 3
 
 ### Fallback
 
-**Fallback** là câu trả lời tạm khi không gọi được, thường viết trong `catch`. Chỉ dùng khi câu trả lời tạm có nghĩa: gợi ý một món mặc định thì được, đoán số dư tài khoản thì không.
+**Fallback** là câu trả lời tạm khi không gọi được. Chỉ dùng khi câu trả lời tạm có nghĩa: gợi ý một món mặc định thì được, đoán số dư tài khoản thì không.
+
+Quán gợi ý món theo nhiệt độ. `weather.temperatureIn(city)` hỏi service thời tiết, và trả `OptionalDouble`: "một số `double` hoặc không có gì", giống `Optional`.
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/DrinkSuggestion.java#fallback</include>
+
+Từ 30 độ (`HOT_FROM_DEGREES`) là "Trà đào đá", thấp hơn là "Cà phê nóng". Không có nhiệt độ thì `orElse` trả "Cà phê sữa": đó là fallback. `stream`, `mapToObj`, `findFirst` đổi số (nếu có) thành tên món.
+
+Đọc kỹ hơn: [Java: OptionalDouble.stream](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/OptionalDouble.html)
 
 ### Test không cần mạng
 
@@ -141,11 +159,11 @@ Tính trước thời gian xấu nhất: read timeout 2 giây, thử 3 lần là
 
 ## Giải thích code
 
-Quán gợi ý món theo nhiệt độ lấy từ một service thời tiết. Khác ví dụ nhỏ ở ba chỗ: builder do Spring đưa vào, địa chỉ lấy từ cấu hình, và có fallback.
+`WeatherClient` là class mà `DrinkSuggestion` gọi để hỏi nhiệt độ. Khác ví dụ nhỏ ở ba chỗ: builder do Spring đưa vào, địa chỉ lấy từ cấu hình, và có fallback.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/WeatherClient.java#client</include>
 
-- `OptionalDouble` là "một số `double` hoặc không có gì", giống `Optional`. Nó buộc người gọi nghĩ tới trường hợp không có nhiệt độ.
+- Trả `OptionalDouble` buộc người gọi nghĩ tới trường hợp không có nhiệt độ.
 - `catch (RestClientException ex)` bắt cả ba loại lỗi ở trên, ghi log cảnh báo, rồi trả rỗng.
 
 `@RestClientTest` chỉ nạp các class bạn liệt kê, `RestClient.Builder` và một `MockRestServiceServer` gắn sẵn vào builder đó:
@@ -175,12 +193,12 @@ Lời giải có sẵn trong `src/main/java/com/example/cafe/delivery/DeliveryCl
 
 <Hint title="Gợi ý 1: 3 lần gọi">`maxRetries` là số lần gọi **thêm** sau lần đầu.</Hint>
 <Hint title="Gợi ý 2: chọn lỗi để thử lại">`@Retryable` có thuộc tính `includes`, nhận danh sách class exception.</Hint>
-<Hint title="Gợi ý 3: đổi 404 thành lỗi của mình">Sau `retrieve()` có thể gọi `onStatus(điều kiện, xử lý)` để xử lý riêng một mã. Xem mục Error handling ở trên.</Hint>
+<Hint title="Gợi ý 3: đổi 404 thành lỗi của mình">Dùng `onStatus` để xử lý riêng status code 404. Xem mục "Lỗi trả về dưới dạng exception".</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/delivery/DeliveryClient.java</include>
 
 - `includes` liệt kê đúng hai loại lỗi đáng thử lại. Bỏ trống thì `@Retryable` thử lại với mọi exception, kể cả 404.
-- `HttpStatus.NOT_FOUND::isSameCodeAs` là điều kiện "mã trả về là 404".
+- `HttpStatus.NOT_FOUND::isSameCodeAs` là điều kiện "status code là 404".
 - Không có fallback. Báo sai phí giao hàng thì quán chịu lỗ, nên để người gọi quyết định.
 
 Test dùng `times(2)`, `times(3)`, `once()` để nói mỗi câu trả lời được dùng mấy lần. `@Import(BackgroundConfig.class)` nạp cấu hình có `@EnableResilientMethods`, vì `@RestClientTest` không tự nạp nó:
