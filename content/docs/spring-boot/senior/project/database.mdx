@@ -37,7 +37,7 @@ zone ||--o{ d : giá của
 wallet ||--o{ entry : gồm
 `} />
 
-<Uml kind="erd" title="dispatch và tracking" caption="Hai database riêng. Không có khóa ngoại nào đi qua ranh giới, chỉ có cùng mã đơn." code={`
+<Uml kind="erd" title="dispatch và tracking" caption="Hai database riêng. Không có foreign key nào đi qua boundary (ranh giới giữa các service), chỉ có cùng mã đơn." code={`
 dir TB
 entity courier "courier"
 | PK id : varchar(64)
@@ -74,14 +74,14 @@ courier ||--o{ job : giữ
 
 **`job` xóa địa chỉ khi đơn kết thúc.** Constraint `ck_job_details` cho phép thiếu địa chỉ chỉ khi đơn đã đóng.
 
-**Không service nào đọc database của service khác.** Khi triển khai, mỗi service chỉ có tài khoản của database mình. Trên máy phát triển, `compose.yaml` dùng chung một tài khoản cho gọn. Cần dữ liệu thì nghe message hoặc gọi API.
+**Không service nào đọc database của service khác.** Khi deploy, mỗi service chỉ có tài khoản của database mình. Trên máy phát triển, `compose.yaml` dùng chung một tài khoản cho gọn. Cần dữ liệu thì nghe message hoặc gọi API.
 
 ## Quy tắc nào được database bảo vệ
 
-| Quy tắc | Ràng buộc |
+| Quy tắc | Constraint |
 |---|---|
 | BR-01 Ví không âm | `ck_wallet_balance` |
-| BR-02 Một khóa, một đơn | `uq_delivery_key` |
+| BR-02 Một key, một đơn | `uq_delivery_key` |
 | BR-05 Mỗi tài xế một đơn | `uq_job_active_courier`, là index duy nhất có `WHERE` |
 | BR-08 Hoàn đúng một lần | `uq_wallet_entry_reference` trên khách và giá trị `refund:42` |
 
@@ -89,7 +89,7 @@ Quy tắc trải qua hai database thì không constraint nào giữ được. Đ
 
 ## Đường đi: mở rộng
 
-Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **Mỗi file là một transaction ngắn và khóa một bảng.** Bước nào buộc phải khóa hai bảng thì chờ ngắn rồi thử lại.
+Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **Mỗi file là một transaction ngắn và lock một bảng.** Bước nào buộc phải lock hai bảng thì chờ ngắn rồi thử lại.
 
 <include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V3__expand_delivery.sql#expand</include>
 
@@ -99,6 +99,6 @@ Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **M�
 
 ## Đường đi: thu gọn
 
-Hai file này nằm ở thư mục khác, `db/contract`. Mặc định chúng **không** chạy. Người vận hành bật chúng bằng `FLYWAY_LOCATIONS` ở một lần triển khai riêng, khi không còn bản nào dùng phần chuyển tiếp. Nếu mặc định là chạy thì pod mới đầu tiên của một rolling update đã xóa bảng, trong khi các pod cũ vẫn đang đọc.
+Hai file này nằm ở thư mục khác, `db/contract`. Mặc định chúng **không** chạy. Người vận hành bật chúng bằng `FLYWAY_LOCATIONS` ở một lần deploy riêng, khi không còn bản nào dùng phần chuyển tiếp. Nếu mặc định là chạy thì pod mới đầu tiên của một rolling update đã xóa bảng, trong khi các pod cũ vẫn đang đọc.
 
 <include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/contract/V10__drop_courier.sql</include>

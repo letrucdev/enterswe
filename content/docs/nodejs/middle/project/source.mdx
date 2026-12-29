@@ -7,13 +7,13 @@ icon: FileCode
 
 Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
 
-Trả giá, khóa, cache, hẹn giờ, Kafka, outbox và kênh thời gian thực đã được giải thích trong các bài học. Trang này nói phần còn lại, chủ yếu là **tiền**.
+Trả giá, locking, cache, hẹn giờ, Kafka, outbox và kênh realtime đã được giải thích trong các bài học. Trang này nói phần còn lại, chủ yếu là **tiền**.
 
 ## Khởi động
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/main.ts</include>
 
-- `enableShutdownHooks` cho ứng dụng làm nốt request và message đang dở khi nhận `SIGTERM`. Thiếu nó, mỗi lần triển khai là một lần cắt ngang.
+- `enableShutdownHooks` cho ứng dụng làm nốt request và message đang dở khi nhận `SIGTERM`. Thiếu nó, mỗi lần deploy là một lần cắt ngang.
 - `rawBody` trong `APP_OPTIONS` giữ lại từng byte của body, để kiểm tra chữ ký bên dưới.
 
 ## Cấu hình
@@ -34,7 +34,7 @@ Hai `refine` cuối là phần đáng đọc nhất. Cổng thanh toán giả ch
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payments.ts#open</include>
 
-Không có transaction nào ở đây, vì có một lời gọi mạng ở giữa. Hai lần bấm cùng lúc đều gửi cùng một khóa, cổng thanh toán trả cùng một phiên, và `orIgnore` để lại một dòng.
+Không có transaction nào ở đây, vì có một lời gọi mạng ở giữa. Hai lần bấm cùng lúc đều gửi cùng một key, cổng thanh toán trả cùng một phiên, và `orIgnore` để lại một dòng.
 
 ## Tiền về
 
@@ -46,7 +46,7 @@ Câu cuối là chỗ gặp nhau của mọi trường hợp muộn. `paid` tr�
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/deposit/deposits.ts#paid</include>
 
-Số thứ tự được đếm rồi cộng một. Bình thường đó là lỗi khi có hai người cùng lúc. Ở đây phiên đang bị khóa, nên không có người thứ hai.
+Số thứ tự được đếm rồi cộng một. Bình thường đó là lỗi khi có hai người cùng lúc. Ở đây phiên đang bị lock, nên không có người thứ hai.
 
 ### Khoản đó là tiền mua
 
@@ -59,7 +59,7 @@ Số thứ tự được đếm rồi cộng một. Bình thường đó là l�
 <include cwd lang="ts">projects/node-middle-auction-api/src/settlement/offers.ts#expire</include>
 
 - `givenUpAt` là hạn cộng 5 phút (BR-27). Người trả tiền ở giây cuối không bị mất hàng vì thông báo tới chậm.
-- `wake` có cùng hình dạng với việc đóng phiên ở [bài 9](/docs/nodejs/middle/bullmq): khóa, hỏi lại, rồi mới làm hoặc hẹn lại.
+- `wake` có cùng hình dạng với việc đóng phiên ở [bài 9](/docs/nodejs/middle/bullmq): lock, hỏi lại, rồi mới làm hoặc hẹn lại.
 
 ## Hoàn cọc
 
@@ -73,7 +73,7 @@ Test không đợi 24 giờ. `Clock` được thay bằng một đồng hồ v�
 
 ## Tự hỏi sau khi so sánh
 
-1. Trong code của bạn, có đường nào sửa phiên mà không khóa nó trước không?
+1. Trong code của bạn, có đường nào sửa phiên mà không lock nó trước không?
 2. Tắt server ngay sau mỗi lời gọi tới cổng thanh toán: có khoản tiền nào bị kẹt không?
 3. Xóa sạch Redis giữa một phiên đang diễn ra: chuyện gì xảy ra với phiên đó?
 4. Gửi lại mọi message của Kafka từ đầu: người dùng có thấy gì khác không?

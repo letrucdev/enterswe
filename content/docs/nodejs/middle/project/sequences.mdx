@@ -7,13 +7,13 @@ icon: ArrowRightLeft
 
 ## AC-01 Hai người trả cùng một giá
 
-<Uml kind="sequence" title="AC-01 Cùng trả 510.000" caption="Người đến sau đợi khóa, rồi thấy giá đã đổi." code={`
+<Uml kind="sequence" title="AC-01 Cùng trả 510.000" caption="Người đến sau đợi lock, rồi thấy giá đã đổi." code={`
 control a "Lượt của A"
 control b "Lượt của B"
 db pg "PostgreSQL"
 a -> pg : SELECT phiên 12 FOR UPDATE
 b -> pg : SELECT phiên 12 FOR UPDATE
-note b,pg : B đợi khóa của A
+note b,pg : B đợi lock của A
 a -> pg : giá 510.000, lượt trả giá, outbox
 a -> pg : COMMIT
 pg --> b : phiên 12, giá 510.000
@@ -25,19 +25,19 @@ A nhận 201. B nhận 409 `BID_TOO_LOW` kèm `minimumNextBid`.
 
 ## AC-10 Trả giá đúng lúc đóng phiên
 
-<Uml kind="sequence" title="AC-10 Ai có khóa trước" caption="Cả hai hỏi giờ sau khi đã có khóa, nên không thể cùng thắng." code={`
+<Uml kind="sequence" title="AC-10 Ai có lock trước" caption="Cả hai hỏi giờ sau khi đã có lock, nên không thể cùng thắng." code={`
 control job "Job đóng phiên"
 control b "Lượt trả giá"
 db pg "PostgreSQL"
-alt lượt trả giá có khóa trước
-b -> pg : khóa, còn 5 ms
+alt lượt trả giá có lock trước
+b -> pg : lock, còn 5 ms
 b -> pg : nhận, dời giờ thêm 2 phút, COMMIT
-job -> pg : khóa
+job -> pg : lock
 job ->> job : chưa tới giờ, ngủ tiếp
-else job có khóa trước
-job -> pg : khóa, đã hết giờ
+else job có lock trước
+job -> pg : lock, đã hết giờ
 job -> pg : đóng phiên, tạo quyền mua, COMMIT
-b -> pg : khóa
+b -> pg : lock
 b ->> b : AUCTION_NOT_OPEN
 end
 `} />
@@ -52,7 +52,7 @@ control p "Payments"
 control o "Offers"
 db pg "PostgreSQL"
 g -> p : thông báo n-1, có chữ ký
-p -> pg : khóa phiên
+p -> pg : lock phiên
 p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
 opt đã có n-1
 p --> g : 204, không làm gì thêm
@@ -72,7 +72,7 @@ Thông báo lặp vẫn nhận 204. Trả lỗi thì cổng thanh toán sẽ g�
 
 ## AC-20 Hoàn tiền
 
-<Uml kind="sequence" title="Một lần thử hoàn tiền" caption="Nhận việc trước, gọi sau. Tắt ở giữa thì lần sau gọi lại với cùng khóa." code={`
+<Uml kind="sequence" title="Một lần thử hoàn tiền" caption="Nhận việc trước, gọi sau. Tắt ở giữa thì lần sau gọi lại với cùng key." code={`
 control r "Refunds"
 db pg "PostgreSQL"
 participant g "Cổng thanh toán"
@@ -81,7 +81,7 @@ pg --> r : 1 dòng, việc này của mình
 r -> g : hoàn, Idempotency-Key theo khoản hoàn
 alt hoàn được
 g --> r : 200
-r -> pg : khóa phiên, SUCCEEDED, tin báo
+r -> pg : lock phiên, SUCCEEDED, tin báo
 else lỗi
 g --> r : lỗi hoặc hết giờ
 r ->> r : ngủ tới giờ thử kế tiếp
