@@ -76,7 +76,7 @@ Chủ dự án yêu cầu rà soát mọi bài của Spring Boot và Node.js đ�
 | Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết Middle, Senior và rà soát |
 | Đọc lại | Xong mỗi level thì một subagent mới đọc như người mới học, sửa hết chỗ vướng rồi đọc lại |
 
-Trạng thái: cả 79 bài đã viết lại và 12 bài mới đã viết xong trên branch `docs/beginner-friendly-lessons`. Mỗi nhóm bài qua ba bước: viết, một subagent Opus rà soát kỹ thuật và chạy thử bài tập, rồi đọc lại hai lần như người mới học. Chưa đưa lên `main` khi chủ dự án chưa đồng ý.
+Trạng thái: cả 79 bài đã viết lại và 12 bài mới đã viết xong trên branch `docs/beginner-friendly-lessons`. Mỗi nhóm bài qua ba bước: viết, một subagent Opus rà soát kỹ thuật và chạy thử bài tập, rồi đọc lại hai lần như người mới học. Chủ dự án duyệt và cho merge vào `main` ngày 2026-12-29.
 
 Các điều cần biết khi viết hoặc sửa bài:
 
@@ -88,7 +88,7 @@ Các điều cần biết khi viết hoặc sửa bài:
 - Vitest ẩn `console.log` khi chạy từ agent. Muốn thấy thì thêm `--reporter=default --silent=false`.
 - Tên class của ví dụ không được trùng nhau trong cùng một ứng dụng Spring, kể cả khác package: hai bean trùng tên làm mọi test có context đều lỗi.
 
-Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới chỉ mở được sau khi merge.
+Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch chỉ mở được sau khi merge và push.
 
 ## 3. Đã xong
 
