@@ -1,0 +1,108 @@
+---
+title: Sequences
+seoTitle: Sequence diagrams of the auction system
+description: "Sequence diagrams of the auction project: two equal bids, a bid while the auction closes, money arriving twice, a new price on every server."
+icon: ArrowRightLeft
+---
+
+## AC-01 Two people bid the same amount
+
+<Uml kind="sequence" title="AC-01 Both bid 510,000" caption="The second bid waits for the lock, then sees that the price has changed." code={`
+control a "Bid of A"
+control b "Bid of B"
+db pg "PostgreSQL"
+a -> pg : SELECT auction 12 FOR UPDATE
+b -> pg : SELECT auction 12 FOR UPDATE
+note b,pg : B waits for the lock of A
+a -> pg : price 510,000, bid, outbox
+a -> pg : COMMIT
+pg --> b : auction 12, price 510,000
+b ->> b : needs at least 520,000
+b -> pg : ROLLBACK
+`} />
+
+A gets 201. B gets 409 `BID_TOO_LOW` with `minimumNextBid`.
+
+## AC-10 A bid right when the auction closes
+
+<Uml kind="sequence" title="AC-10 Who gets the lock first" caption="Both ask for the time after they hold the lock, so they cannot both win." code={`
+control job "Closing job"
+control b "Bid"
+db pg "PostgreSQL"
+alt the bid gets the lock first
+b -> pg : lock, 5 ms left
+b -> pg : accept, add 2 minutes, COMMIT
+job -> pg : lock
+job ->> job : not time yet, sleep again
+else the job gets the lock first
+job -> pg : lock, time is up
+job -> pg : close, create right to buy, COMMIT
+b -> pg : lock
+b ->> b : AUCTION_NOT_OPEN
+end
+`} />
+
+What if the job runs while there are still 5 ms left? The job wakes up, sees that it is not time yet and also goes back to sleep. So a small difference between the clock of Redis and the clock of the server does no harm.
+
+## AC-17 and AC-18 Money arrives
+
+<Uml kind="sequence" title="Payment notification" caption="Three layers of protection: the notification id, the status of the payment, and the status of the right to buy." code={`
+participant g "Payment gateway"
+control p "Payments"
+control o "Offers"
+db pg "PostgreSQL"
+g -> p : notification n-1, signed
+p -> pg : lock auction
+p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
+opt n-1 already exists
+p --> g : 204, nothing more
+end
+p -> pg : CREATED to SUCCEEDED
+p -> o : paid
+alt right to buy still open
+o -> pg : PAID, SOLD, deposit APPLIED
+else already expired
+p -> pg : INSERT refund
+end
+p -> pg : COMMIT
+p --> g : 204
+`} />
+
+A repeated notification still gets 204. If the answer were an error, the payment gateway would keep sending it forever.
+
+## AC-20 Refund
+
+<Uml kind="sequence" title="One refund attempt" caption="Claim the work first, call later. If the server stops in between, the next run calls again with the same key." code={`
+control r "Refunds"
+db pg "PostgreSQL"
+participant g "Payment gateway"
+r -> pg : UPDATE attempts + 1, next attempt time
+pg --> r : 1 row, the work is mine
+r -> g : refund, Idempotency-Key per refund
+alt refund succeeds
+g --> r : 200
+r -> pg : lock auction, SUCCEEDED, notice
+else failure
+g --> r : error or timeout
+r ->> r : sleep until the next attempt
+end
+`} />
+
+## AC-22 A new price reaches every viewer
+
+<Uml kind="sequence" title="From commit to screen" caption="The answer to C does not wait for any of the later steps." code={`
+actor c "C"
+control s2 "Server 2"
+participant k "Kafka"
+control s1 "Server 1"
+participant r "Redis"
+actor a "A"
+c -> s2 : POST /bids
+s2 ->> s2 : COMMIT price and outbox
+s2 --> c : 201
+s2 ->> k : relay sends the state
+k ->> s2 : delivered to one server
+s2 ->> r : publish to room auction:12
+r ->> s1 : same message
+s1 ->> a : auction, 510,000
+`} />

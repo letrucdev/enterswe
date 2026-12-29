@@ -1,0 +1,74 @@
+---
+title: User flow
+description: "User flow of the clinic appointment system: how a patient books and cancels, and which states an appointment goes through."
+icon: Workflow
+---
+
+## Booking
+
+<Uml kind="activity" title="A patient books an appointment" caption="When the day is full or someone else books first, the patient goes back to choosing a day. Related: UC-01, UC-04." code={`
+dir TB
+start s
+action login "Log in"
+action day "Choose a doctor and a day"
+decision free "Any free time slot?"
+action pick "Choose a slot, give the reason"
+decision ok "Result?"
+action done "Get confirmation with the time"
+end e
+s -> login
+login -> day
+day -> free
+free -> day : no
+free -> pick : yes
+pick -> ok
+ok -> done : 201
+ok -> day : 409 SLOT_TAKEN
+done -> e
+`} />
+
+The list of free slots is only correct at the moment when it is read. Between viewing and clicking, someone else may have booked the slot. The application must treat `SLOT_TAKEN` as a normal case and ask the patient to choose another slot, not show it as a system error.
+
+## Cancelling
+
+<Uml kind="activity" title="Cancelling an appointment" caption="The action is the same, but each role follows its own rule. Related: UC-05, BR-08." code={`
+dir TB
+start s
+action open "Open the appointment"
+decision who "Who cancels?"
+decision time "At least 12 hours left?"
+action call "Call the receptionist"
+action cancel "Appointment becomes CANCELLED"
+action free "The time slot is free again"
+end e
+s -> open
+open -> who
+who -> time : patient
+who -> cancel : receptionist
+time -> cancel : yes
+time -> call : no
+call -> cancel : receptionist cancels it
+cancel -> free
+free -> e
+`} />
+
+## The life of an appointment
+
+<Uml kind="state" title="Appointment" caption="No other state follows the two final states. Booking again after a cancellation creates a new appointment." code={`
+dir TB
+start s
+state booked "BOOKED"
+| can be cancelled or moved
+state done "COMPLETED"
+| has a result
+state cancelled "CANCELLED"
+| the slot is free again
+end e
+s -> booked : book
+booked -> done : doctor records result
+booked -> cancelled : cancel
+done -> e
+cancelled -> e
+`} />
+
+A cancelled appointment is not deleted. The clinic needs to know who often cancels shortly before the appointment, and a time slot that has had an appointment can no longer be deleted (BR-14).

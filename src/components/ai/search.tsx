@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport, type InferUITool, type Tool, type UIMessage } from 'ai';
+import { useSite } from '@/components/site-context';
 import { type AIChatClientData, AIChatProvider, AIChatSearch } from './chat';
 
 export { AIChatPanel, AIChatTrigger, useAIChat } from './chat';
@@ -17,19 +18,18 @@ export type ChatUIMessage = UIMessage<
   { search: InferUITool<SearchTool> }
 >;
 
-const suggestions = ['Tóm tắt trang này', 'Nên bắt đầu từ level nào?', 'SDD gồm những bước nào?'];
-
 export function AIChat({ children }: { children: ReactNode }) {
+  const { t, href } = useSite();
   const chat = useChat<ChatUIMessage>({
     id: 'search',
     throttle: 40,
     transport: new DefaultChatTransport({
-      api: '/api/chat',
+      api: href('/api/chat'),
     }),
   });
 
   return (
-    <AIChatProvider chat={chat} renderPart={renderPart} suggestions={suggestions}>
+    <AIChatProvider chat={chat} renderPart={renderPart} suggestions={t.chatSuggestions}>
       {children}
     </AIChatProvider>
   );

@@ -1,3 +1,4 @@
+import type { Messages } from '@/messages';
 import { z } from 'zod';
 
 const PAGE_SIZE = 10;
@@ -51,7 +52,7 @@ export function isInRange(date: Date, { from, to }: Pick<ListFilter, 'from' | 't
 const toDay = (date: Date) => date.toISOString().slice(0, 'YYYY-MM-DD'.length);
 
 /** The last days up to today and the current year, as the reader's calendar has them. */
-export function getQuickRanges(now = new Date()) {
+export function getQuickRanges(texts: Messages['filter'], now = new Date()) {
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: READER_TIME_ZONE }).format(now);
   const lastDays = (count: number) => {
     const first = new Date(today);
@@ -59,9 +60,9 @@ export function getQuickRanges(now = new Date()) {
     return toDay(first);
   };
   return [
-    { name: '7 ngày qua', from: lastDays(7) },
-    { name: '30 ngày qua', from: lastDays(30) },
-    { name: 'Năm nay', from: `${today.slice(0, 'YYYY'.length)}-01-01` },
+    { name: texts.lastDays(7), from: lastDays(7) },
+    { name: texts.lastDays(30), from: lastDays(30) },
+    { name: texts.thisYear, from: `${today.slice(0, 'YYYY'.length)}-01-01` },
   ];
 }
 

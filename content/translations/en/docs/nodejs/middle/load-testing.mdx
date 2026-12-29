@@ -1,0 +1,199 @@
+---
+title: "Lesson 14: Load testing and the event loop"
+seoTitle: "Load testing Node.js with k6 and the event loop"
+description: "Load test a NestJS API with k6 against clear goals, read the p95, measure how long the event loop is blocked, and move heavy work off it."
+icon: Gauge
+---
+
+"The API must be fast" is a sentence that nobody can check. After this lesson, you can set goals that can be measured, load test with k6, and find the work that makes all other requests wait.
+
+The examples are in `src/examples/load` of the [exercise project](/downloads/node-middle-exercises.zip). In its root folder, run `npm ci`, then `npx vitest run test/unit/percentile-example.test.ts`. This lesson does not need Docker, you only need to install [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/).
+
+## Theory
+
+### Percentile
+
+Suppose that 99 requests take 10 ms, and one request takes 5 seconds. The average is 60 ms, which sounds fine, although somebody waited 5 seconds. That is why people use **percentiles**: the p95 is the time within which 95% of the requests finish.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/load/percentile.ts#percentile</include>
+
+The function sorts the times from fastest to slowest and takes the element at the 95% position. Try it with 100 requests:
+
+| Data | Average | p95 | Longest |
+|---|---|---|---|
+| 94 times 10 ms, 6 times 1,000 ms | 69.4 | **1,000** | 1,000 |
+| 99 times 10 ms, 1 time 5,000 ms | 59.9 | 10 | 5,000 |
+
+In the first row, the p95 shows that some people had to wait, while the average hides it. In the second row, only 1% is slow, so the p95 does not see it either. Look at the longest time too.
+
+Now a goal can be written like this: "95% of bids finish in under 300 ms when there are 50 bids per second".
+
+Read more: [k6: Thresholds](https://grafana.com/docs/k6/latest/using-k6/thresholds/), where goals are written with percentiles
+
+### A k6 script
+
+**k6** is a tool that imitates many users who call the API at the same time. You write the script in JavaScript:
+
+<include cwd lang="js">projects/node-middle-exercises/src/examples/load/menu.js#script</include>
+
+- `vus` is the number of virtual users, `iterations` is the total number of times the `default` function runs.
+- `thresholds` are the goals: a p95 under 100 ms, and no failed request.
+- `check` records whether a response is correct.
+
+Start the sample server in one terminal, and run k6 in another one:
+
+```bash
+node src/examples/load/menu-server.ts
+k6 run src/examples/load/menu.js
+```
+
+```text title="Output"
+http_req_duration
+✓ 'p(95)<100' p(95)=2.89ms
+
+http_req_failed
+✓ 'rate==0' rate=0.00%
+```
+
+The number `2.89ms` was measured on our machine, and yours will be different. When a threshold is not met, k6 ends with an error code, so CI can use it. But a failed `check` does **not** make k6 report an error. We once ran it by mistake against a server that only returned 404: every `check` failed, but the time threshold still passed, because an error page is returned very fast. Always have a threshold for `http_req_failed`.
+
+Read more: [k6: Running k6](https://grafana.com/docs/k6/latest/get-started/running-k6/) about scripts, and [Checks](https://grafana.com/docs/k6/latest/using-k6/checks/) about a failed `check` not making k6 report an error
+
+### Open model and closed model
+
+The script above has 2 users, and each one makes the next call only after the previous one is done. When the server is slow, they call less often, so you do not see the overload. There are two ways to create load:
+
+| Way | Meaning | Similar to |
+|---|---|---|
+| **Closed model** | There are always N users, and each one starts a new task only after finishing the previous one | Internal software |
+| **Open model** | N requests **arrive** every second, whether the server is fast or slow | A public website |
+
+Read more: [k6: Open and closed models](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/open-vs-closed/)
+
+### A blocked event loop
+
+Node.js runs your JavaScript on one **thread**, which is one line of work that runs one thing after another. The **event loop** is the loop that takes each task and runs it on that thread. A calculation of 100 ms makes every other request wait 100 ms, including the health check.
+
+This example measures four tasks. The first two calculate the same hash, the last two add up the same 3 million orders:
+
+<include cwd lang="ts">projects/node-middle-exercises/event-loop/blocking.ts#compare</include>
+
+Run it with `npm run event-loop`. The results on our machine:
+
+| Task | Took | Longest wait of another request |
+|---|---|---|
+| Hash with `pbkdf2Sync` | 100 ms | 100 ms |
+| Hash with `pbkdf2` | 118 ms | 17 ms |
+| Adding 3 million orders in one go | 107 ms | 108 ms |
+| Adding 3 million orders in small parts | 183 ms | 21 ms |
+
+- `pbkdf2Sync` runs right on the event loop. `pbkdf2` runs in the **thread pool**, a group of helper threads of Node.js, which has 4 threads by default.
+- The Windows timer on the test machine was already about 16 ms late when there was nothing to do. So 17 ms means that it was almost not blocked.
+- Splitting the work into parts makes it **slower**, but nobody else has to wait.
+
+Read more: [Node.js: Don't block the Event Loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#dont-block-the-event-loop), and [What code runs on the Worker Pool?](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#what-code-runs-on-the-worker-pool) about the thread pool
+
+### Three ways to move heavy work away
+
+| Way | Suitable when |
+|---|---|
+| The asynchronous version in Node.js (`pbkdf2`, `fs.promises`) | Hashing, compressing, reading and writing files |
+| Splitting into parts, and giving other work a turn with `setImmediate` | A long loop with short steps |
+| `worker_threads`, which are separate threads, or another process | Heavy computation: images, PDF, encrypting large amounts |
+
+`setImmediate` puts the rest of the work into the next turn of the event loop, so the requests that are waiting run first.
+
+The best option is still not to do the work in Node.js: the addition above is just a SQL `SUM`.
+
+Read more: [Node.js: Partitioning](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#partitioning) and [Offloading](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#offloading), [Understanding setImmediate()](https://nodejs.org/learn/asynchronous-work/understanding-setimmediate), [Worker threads](https://nodejs.org/api/worker_threads.html)
+
+## How it works
+
+Load testing is a loop:
+
+<Uml kind="activity" title="The measuring loop" caption="Change only one thing each time. If you change two things, you do not know which one had an effect." code={`
+dir TB
+start s
+action g "Set the goal"
+action m "Measure"
+decision d "Goal met?"
+action f "Find where work queues"
+action x "Change one thing"
+end e
+s -> g
+g -> m
+m -> d
+d -> e : yes
+d -> f : no
+f -> x
+x -> m
+`} />
+
+The slow place is the place with a **queue**, where tasks wait in line for their turn. In a Node.js application, look in this order: the event loop, database connections, slow queries, external services.
+
+## Code explained
+
+### The script of the project
+
+The [Auction project](/docs/nodejs/middle/project) has two groups of people at the same time: readers and bidders. Each group is a **scenario**:
+
+<include cwd lang="js">projects/node-middle-auction-api/load/bidding.js#scenarios</include>
+
+- `constant-arrival-rate` is the open model: `rate` requests per second, for `duration`. `exec` is the name of the function to run.
+- `preAllocatedVUs` and `maxVUs` are the number of virtual users prepared in advance and the maximum.
+- `{scenario:readers}` filters the data, so that each group has its own goal. The numbers are copied from the specification.
+- `dropped_iterations` must be 0. More than 0 means that k6 did not have enough virtual users to send the full load. Then the real load is lower than the number that you set, so do not use the results of this run. Increase `maxVUs`, or check whether the server is too slow.
+
+A 409 "somebody has bid more" is a correct response, so the script does not count it as an error.
+
+Read more: [k6: Constant arrival rate](https://grafana.com/docs/k6/latest/using-k6/scenarios/executors/constant-arrival-rate/) and [Dropped iterations](https://grafana.com/docs/k6/latest/using-k6/scenarios/concepts/dropped-iterations/)
+
+### Results
+
+One server on one Windows machine, with k6 and all services running on the same machine:
+
+| Measurement | Goal | Measured |
+|---|---|---|
+| 200 read requests per second, p95 | under 100 ms | 3.4 ms |
+| 50 bids per second, p95 | under 300 ms | 13 ms |
+| Failed requests, out of 12,001 | 0 | 0 |
+| 1,000 watchers, p95 of receiving a new price | under 500 ms | 31 ms |
+
+The numbers on your machine will be different. Everything runs on the same machine, so there is no network delay: a real system will be slower.
+
+<Advanced title="The function that measures the event loop">
+This is the `measure` function that produced the table in the theory section:
+
+<include cwd lang="ts">projects/node-middle-exercises/event-loop/blocking.ts#measure</include>
+
+`monitorEventLoopDelay` sets a very short timer and records how late it fires. `delay.max` is the largest delay, in nanoseconds, so you divide it by `1e6` to get milliseconds. The two `setTimeout(50)` calls let the timer run before and after the work to be measured.
+
+Read more: [Node.js: monitorEventLoopDelay](https://nodejs.org/api/perf_hooks.html#perf_hooksmonitoreventloopdelayoptions)
+</Advanced>
+
+## Practice
+
+<Exercise title="End-of-day report">
+Each time the manager opens the report, nobody in the whole cafe can place an order for half a second. The data comes from a file of a partner, so you cannot use SQL.
+
+Write `totalsByItem(sales)`, which adds up the money per item for several million rows, without blocking the event loop for more than about 10 ms at a time. The function returns a `Promise<Map<string, number>>`, from the item name to the total amount.
+
+In `src/report/daily-report.ts` of the exercise project, keep `Sale` and the line that declares the function, delete the body and write it again. Check your work with the first command. When you are done, measure with the second command, which calls your function:
+
+```bash
+npx vitest run test/unit/daily-report.test.ts
+npm run event-loop
+```
+
+<Hint title="Hint 1">Does `await Promise.resolve()` give other work a turn? Measure it. The code after such an `await` is a **microtask**, and Node.js runs all microtasks before the event loop moves on.</Hint>
+<Hint title="Hint 2">If you give other work a turn after every 1,000 rows, the result depends on how long one row takes. If you decide by the clock, it does not. `node:timers/promises` has a version of `setImmediate` that works with `await`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/report/daily-report.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/daily-report.test.ts</include>
+
+The test counts how many times other work can get in between. If you replace `setImmediate()` with `Promise.resolve()`, that number drops to 0, and the test fails.
+
+The parameter is an `Iterable`, so the caller can pass in the rows one at a time and does not need to keep the whole file in memory.
+</Solution>
+</Exercise>

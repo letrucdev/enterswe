@@ -1,0 +1,103 @@
+---
+title: Modules and classes
+description: "Module structure of the event ticket sales project: five business modules that depend in one direction, and messages for the other direction."
+icon: Boxes
+---
+
+## Modules
+
+<Uml kind="package" title="com.example.tickets" caption="An arrow is a direct call. Every module uses the shared module, so no arrows to it are drawn. The config module uses only shared." code={`
+dir TB
+package payment "payment"
+| payment gateway, refunds
+package ticketing "ticketing"
+| ticket issuing
+package ordering "ordering"
+| holds, order life cycle
+package catalog "catalog"
+| events, ticket types, cache
+package messaging "messaging"
+| outbox, inbox, Kafka
+package inventory "inventory"
+| ticket inventory
+payment ..> ordering
+payment ..> messaging
+ticketing ..> messaging
+ordering ..> catalog
+ordering ..> messaging
+ordering ..> inventory
+catalog ..> inventory
+`} />
+
+`payment` asks `ordering` whether an order can be paid. `ordering`, on the other hand, does not know that `payment` exists: payment results arrive as messages. `ticketing` calls nobody, it only listens.
+
+<Uml kind="component" title="Messages between the modules" caption="The key of every message is the order id, so the messages of one order always stay in order." code={`
+dir TB
+component pay "payment"
+artifact tp "Topic payments"
+| PaymentSucceeded
+| PaymentRefunded
+component ord "ordering"
+artifact to "Topic orders"
+| OrderPaid
+| OrderRefundDue
+component tick "ticketing"
+pay -> tp
+tp -> ord
+ord -> to
+to -> tick : OrderPaid
+to -> pay : OrderRefundDue
+`} />
+
+| Module | Entry point for other modules | Does not |
+|---|---|---|
+| `inventory` | `Inventory` | Know who buys |
+| `catalog` | `Catalog.requireOffer` | Take from the inventory on a sale |
+| `ordering` | `PayableOrders.require` | Call the payment gateway |
+| `payment` | None | Change the order status |
+| `ticketing` | None | Check the money |
+| `messaging` | `Outbox`, `Inbox`, `Topics` | Know the content of a message |
+
+These boundaries are checked on every build:
+
+<include cwd lang="java">projects/middle-ticket-api/src/test/java/com/example/tickets/ModuleStructureTest.java#verify</include>
+
+## Classes for ordering tickets
+
+<Uml kind="class" title="Ordering tickets" caption="TicketOrder points to the event and the ticket type by id, because they belong to other modules." code={`
+dir TB
+class ctl "OrderController" <<boundary>>
+| + place(user, key, request)
+| + cancel(user, id)
+class svc "OrderService" <<service>>
+| - policy : OrderPolicy
+| - clock : Clock
+| ---
+| + place(customerId, key, request)
+class order "TicketOrder" <<aggregate root>>
+| - status : OrderStatus
+| - idempotencyKey : UUID
+| - expiresAt : Instant
+| - eventId : Long
+| - ticketTypeId : Long
+| ---
+| + cancel()
+| + acceptPayment() : boolean
+| + refunded()
+class cat "Catalog" <<module catalog>>
+| + requireOffer(id) : TicketOffer
+class inv "Inventory" <<module inventory>>
+| + reserve(id, quantity)
+| + release(id, quantity)
+class job "OrderExpiry"
+| + expireBatch() : int
+class res "PaymentResults" <<consumer>>
+ctl -> svc
+svc -> order
+svc ..> cat
+svc ..> inv
+job ..> inv
+res -> order
+`} />
+
+`Inventory` is not an entity. The ticket inventory is only a number that goes up and down, and one `UPDATE` statement expresses that better than loading, changing and saving an object.

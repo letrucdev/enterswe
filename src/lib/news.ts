@@ -1,14 +1,11 @@
+import { localizePath, type Lang } from '@/lib/languages';
 import { newsRoute } from '@/lib/shared';
-import { createGetUrl } from 'fumadocs-core/source';
 import { z } from 'zod';
 import { findNewsSource } from './news-sources';
 
-export const newsTopics = {
-  models: 'Model và giá API',
-  tools: 'Công cụ AI cho lập trình',
-  companies: 'Công ty và cổ phiếu AI',
-  releases: 'Bản phát hành và bảo mật',
-} as const;
+/** Their names are in `src/messages`. */
+export const newsTopics = ['models', 'tools', 'companies', 'releases'] as const;
+export type NewsTopic = (typeof newsTopics)[number];
 
 const MAX_ITEMS = 7;
 const MAX_SOURCES = 3;
@@ -25,7 +22,7 @@ const sourceSchema = z.url().transform((url, context) => {
 const itemSchema = z
   .strictObject({
     title: z.string().min(1).max(MAX_TITLE_LENGTH),
-    topic: z.enum(Object.keys(newsTopics) as (keyof typeof newsTopics)[]),
+    topic: z.enum(newsTopics),
     summary: z.string().min(1).max(MAX_SUMMARY_LENGTH),
     sources: z.array(sourceSchema).min(1).max(MAX_SOURCES),
   })
@@ -37,7 +34,7 @@ const itemSchema = z
 export const newsFileSchema = z.strictObject({ items: z.array(itemSchema).min(1).max(MAX_ITEMS) });
 
 /** An unknown topic in a link is ignored. */
-export const newsTopicParam = z.enum(Object.keys(newsTopics) as (keyof typeof newsTopics)[]).optional().catch(undefined);
+export const newsTopicParam = z.enum(newsTopics).optional().catch(undefined);
 
 export type NewsItem = z.output<typeof itemSchema>;
 
@@ -64,14 +61,12 @@ export function summarizeNews(items: NewsItem[]) {
   return summary;
 }
 
-const getNewsUrl = createGetUrl(newsRoute);
-
 /** Newest first. A file whose name is not a date breaks the build. */
-export function getNewsDays(files: { path: string; items: NewsItem[] }[]): NewsDay[] {
+export function getNewsDays(lang: Lang, files: { path: string; items: NewsItem[] }[]): NewsDay[] {
   return files
     .map(({ path, items }) => {
       const slug = z.iso.date().parse(path.replace(/\.yaml$/, ''));
-      return { slug, url: getNewsUrl([slug]), date: new Date(slug), items };
+      return { slug, url: localizePath(lang, `${newsRoute}/${slug}`), date: new Date(slug), items };
     })
     .sort((a, b) => b.date.getTime() - a.date.getTime());
 }

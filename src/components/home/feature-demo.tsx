@@ -1,9 +1,11 @@
 'use client';
+import { useSite } from '@/components/site-context';
 import { cn } from '@/lib/cn';
-import { getTrackUrl, trackGroups } from '@/lib/tracks';
+import { getTrackUrl, type TrackGroup, type TrackId } from '@/lib/tracks';
+import type { ClientMessages } from '@/messages';
 import { Pause, Play, RotateCcw, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 interface Stop {
   title: string;
@@ -21,22 +23,22 @@ interface Stop {
 const COMMAND = 'git switch -c feat/order-status';
 const RESULT = 'https://example.com/orders/42';
 
-function trackStop(id: string, stop: Pick<Stop, 'title' | 'text' | 'source' | 'log'>): Stop {
-  for (const group of trackGroups) {
-    const track = group.tracks.find((item) => item.id === id);
-    if (track) return { ...stop, icon: track.icon, field: group.title, href: getTrackUrl(track) };
-  }
-  throw new Error(`Unknown track: ${id}`);
-}
+/** One stop per field, in the order the work is done. The log of the first one is a text of the page. */
+const STOPS = [
+  { track: 'sdd', source: 'spec' },
+  { track: 'git', source: 'git', log: 'commit "docs: add order status spec"' },
+  { track: 'spring-boot', source: 'api', log: 'GET /orders/42 -> 200 {"status":"SHIPPED"}' },
+  { track: 'react', source: 'ui', log: '<OrderStatus status="SHIPPED" />' },
+  { track: 'ci-cd', source: 'ci', log: 'test passed, deployed' },
+] as const satisfies { track: TrackId; source: string; log?: string }[];
 
-/** One stop per field, in the order the work is done. */
-const STOPS: Stop[] = [
-  trackStop('sdd', { title: 'Đặc tả', text: 'Chốt việc cần làm trước khi viết code.', source: 'spec', log: 'Khách xem được trạng thái đơn hàng' }),
-  trackStop('git', { title: 'Git', text: 'Lưu từng thay đổi trên một branch riêng.', source: 'git', log: 'commit "docs: add order status spec"' }),
-  trackStop('spring-boot', { title: 'API', text: 'Đọc đơn hàng và trả về trạng thái.', source: 'api', log: 'GET /orders/42 -> 200 {"status":"SHIPPED"}' }),
-  trackStop('react', { title: 'Giao diện', text: 'Hiện trạng thái cho khách.', source: 'ui', log: '<OrderStatus status="SHIPPED" />' }),
-  trackStop('ci-cd', { title: 'CI/CD', text: 'Chạy test rồi đưa lên server.', source: 'ci', log: 'test passed, deployed' }),
-];
+function getStops(groups: TrackGroup[], { specLog, stops }: ClientMessages['demo']): Stop[] {
+  return STOPS.map(({ track: id, source, ...rest }) => {
+    const group = groups.find(({ tracks }) => tracks.some((track) => track.id === id))!;
+    const track = group.tracks.find((item) => item.id === id)!;
+    return { ...stops[source], source, log: 'log' in rest ? rest.log : specLog, icon: track.icon, field: group.title, href: getTrackUrl(groups, track) };
+  });
+}
 
 const TICK_MS = 45;
 const STOP_TICKS = 22;
@@ -66,6 +68,8 @@ function LogLine({ shown, source, children }: { shown: boolean; source: string; 
 
 /** Types a command, then follows one feature through every field. Plays once. */
 export function FeatureDemo() {
+  const { t: { demo }, groups } = useSite();
+  const stops = useMemo(() => getStops(groups, demo), [groups, demo]);
   const reduced = useReducedMotion();
   const [tick, setTick] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -87,13 +91,13 @@ export function FeatureDemo() {
     setPlaying(ended || !playing);
   }
 
-  const [ControlIcon, controlText] = ended ? [RotateCcw, 'Chạy lại'] : playing ? [Pause, 'Dừng'] : [Play, 'Chạy tiếp'];
+  const [ControlIcon, controlText] = ended ? [RotateCcw, demo.replay] : playing ? [Pause, demo.stop] : [Play, demo.resume];
 
   return (
     <div className="grid lg:grid-cols-2">
       <div className="flex min-w-0 flex-col max-lg:border-b lg:border-e">
         <div className="flex h-11 items-center justify-between border-b ps-4 text-sm md:ps-10">
-          Một tính năng, năm lĩnh vực
+          {demo.title}
           {!reduced && (
             <button
               type="button"
@@ -112,20 +116,20 @@ export function FeatureDemo() {
             <span aria-hidden>{COMMAND.slice(0, now)}</span>
             {!ended && <span className="ms-0.5 inline-block h-4 w-2 translate-y-0.5 bg-fd-foreground" aria-hidden />}
           </p>
-          {STOPS.map((stop, i) => (
+          {stops.map((stop, i) => (
             <LogLine key={stop.title} shown={reached >= i} source={stop.source}>{stop.log}</LogLine>
           ))}
           <LogLine shown={reached >= STOPS.length} source="live">{RESULT}</LogLine>
         </div>
       </div>
-      <ol className="relative" aria-label="Các chặng một tính năng đi qua">
+      <ol className="relative" aria-label={demo.label}>
         <span className="absolute inset-y-9 start-[1.4375rem] w-px bg-fd-border" aria-hidden />
         <span
           className="absolute start-5 top-[2.0625rem] z-10 size-[0.4375rem] bg-fd-foreground transition-transform duration-500 motion-reduce:transition-none"
           style={{ transform: `translateY(calc(${position} * var(--stop-height)))` }}
           aria-hidden
         />
-        {STOPS.map((stop, i) => <StopRow key={stop.title} stop={stop} active={i === position} />)}
+        {stops.map((stop, i) => <StopRow key={stop.title} stop={stop} active={i === position} />)}
       </ol>
     </div>
   );

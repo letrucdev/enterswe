@@ -15,7 +15,7 @@
 
 **D-02. Lock rows when a book is borrowed.** Counting and then adding a loan are two steps. Two requests running in parallel can both see one copy left. The service locks the `member` row and then the `book` row with `SELECT ... FOR UPDATE`, always in that order so that there is no deadlock.
 
-**D-03. The database keeps the last line of defence.** The unique constraints for ISBN, email and open loans still hold when the code has a bug. A violation becomes a 409 with the code `DATA_CONFLICT`.
+**D-03. The database keeps the last line of defense.** The unique constraints for ISBN, email and open loans still hold when the code has a bug. A violation becomes a 409 with the code `DATA_CONFLICT`.
 
 **D-04. Services return DTOs.** `open-in-view` is off, so lazy relations must be read inside the transaction. Mapping to a DTO in the service makes that clear.
 

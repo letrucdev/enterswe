@@ -1,0 +1,278 @@
+---
+title: "Lesson 7: Queries and indexes"
+seoTitle: "EXPLAIN and keyset pagination with PostgreSQL"
+description: "Read EXPLAIN ANALYZE to see whether an index is used, filter by day in the right time zone, and use keyset pagination instead of OFFSET in Node.js."
+icon: ChartColumn
+---
+
+After this lesson, you can read the execution plan of a SQL statement, you know why a query can be slow even though there is an index, and you can do **pagination** (splitting into pages) for a long list.
+
+## Theory
+
+### Indexes and EXPLAIN
+
+To find one receipt among 100,000 receipts that are not sorted, you have to look at each one. An **index** is a structure that is sorted by some columns, with pointers back to the original rows, so that a search is fast.
+
+`EXPLAIN` prints the **execution plan**: the steps that the database intends to take. `EXPLAIN ANALYZE` really runs the statement, then prints the plan with measurements.
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/index.sql#index</include>
+
+```text title="Output, shortened"
+Seq Scan on receipt (actual rows=1 loops=1)
+  Filter: (id = 7)
+  Rows Removed by Filter: 99999
+
+Index Scan using ix_receipt_id on receipt (actual rows=1 loops=1)
+  Index Cond: (id = 7)
+```
+
+- `TEMP TABLE`: a temporary table, which disappears when the connection closes. `generate_series(1, 100000)` produces the numbers from 1 to 100000.
+- `ANALYZE receipt`: updates the statistics of the table. PostgreSQL uses them to choose a plan.
+- `COSTS OFF`: hides the estimated numbers.
+- `loops`: how many times that step ran. `actual rows`: the average number of rows in **each** run.
+
+| Line in the plan | Meaning |
+|---|---|
+| `Seq Scan` | Reads the whole table |
+| `Index Scan` | Looks in the index, then gets the rows from the table |
+| `Index Cond` | A condition that the index handles |
+| `Filter` | A condition that is checked on each row that was read |
+| `Rows Removed by Filter` | The number of rows that were read and then thrown away |
+
+A large `Rows Removed by Filter` means that the database reads more than it needs. But every write has to update the indexes too, so do not create an index "just in case".
+
+Read more: [PostgreSQL 17: Indexes, Introduction](https://www.postgresql.org/docs/17/indexes-intro.html) and [EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
+
+### Multicolumn indexes
+
+A phone book is sorted by family name, then by given name. If you know the family name, you find a person quickly. If you only know the given name, you have to go through every page. An index on `(table_no, id)` works the same way:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/composite-index.sql#composite</include>
+
+```text title="Output"
+Index Scan using ix_receipt_table_id on receipt
+  Index Cond: ((table_no = 7) AND (id = 7))
+
+Seq Scan on receipt
+  Filter: (id = 7)
+```
+
+`n % 100` is the remainder, so there are 100 tables. An index on `(a, b)` works well for conditions on `a`, or on both `a` and `b`. A condition on `b` alone gets almost no benefit.
+
+Read more: [PostgreSQL 17: Multicolumn Indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html)
+
+### Wrapping a column in a function
+
+The `sale` table of the cafe has 200,000 rows, a `sold_at` column with the time of the sale, and an index on `(sold_at, id)`. You need the revenue of December 15, 2026. The first way converts `sold_at` to a date in Vietnam, then compares:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#wrapped</include>
+
+```text title="Output, shortened"
+Parallel Seq Scan on sale (actual rows=276 loops=2)
+  Filter: (((sold_at AT TIME ZONE 'Asia/Ho_Chi_Minh'))::date = '2026-12-15')
+  Rows Removed by Filter: 99724
+Execution Time: 27.697 ms
+```
+
+`AT TIME ZONE` turns a moment into a local time, and `::date` takes the date part. `Parallel` means that two processes share the work of reading the table. That is why `loops=2`, and 276 is the average for each process: together they read about 551 rows. The second way leaves the column as it is:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#range</include>
+
+```text title="Output, shortened"
+Index Scan using ix_sale_sold_at on sale (actual rows=551 loops=1)
+  Index Cond: ((sold_at >= '2026-12-14 17:00:00+00') AND (sold_at < '2026-12-15 17:00:00+00'))
+Execution Time: 0.090 ms
+```
+
+The index stores the values of `sold_at`, not the results of an expression around it. When you wrap a column in a function, the index usually stops helping. Change the **value that you compare with**, and leave the column as it is.
+
+Read more: [PostgreSQL 17: Indexes on Expressions](https://www.postgresql.org/docs/17/indexes-expressional.html)
+
+### OFFSET
+
+A long list is split into pages: `LIMIT 20` takes 20 rows, and `OFFSET` skips the rows before them. But `OFFSET 150000` does not jump to row 150,001:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#offset</include>
+
+```text title="Output, shortened"
+Index Scan Backward using ix_sale_sold_at on sale (actual rows=150020 loops=1)
+Execution Time: 14.848 ms
+```
+
+It reads 150,000 rows and throws them away, so the deeper the page, the slower it is. `Backward` means that the index is read from the end, because `DESC` asks for the newest first.
+
+Read more: [PostgreSQL 17: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html)
+
+### Keyset pagination
+
+**Keyset pagination** remembers the last row of the previous page, then asks for "the next 20 rows after that row". PostgreSQL can compare a whole pair of values: `(sold_at, id) < (x, y)` compares `sold_at` first, and compares `id` only when the times are equal.
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#keyset</include>
+
+```text title="Output, shortened"
+Index Scan Backward using ix_sale_sold_at on sale (actual rows=20 loops=1)
+  Index Cond: (ROW(sold_at, id) < ROW((InitPlan 1).col1, 50001))
+Execution Time: 0.078 ms
+```
+
+The last row of the previous page has `id = 50001`. `InitPlan 1` is the subquery that gets the `sold_at` of that row, and it runs once before the main query. Exactly 20 rows are read.
+
+| | `OFFSET` | Keyset |
+|---|---|---|
+| Deep pages | Get slower | As fast as the first page |
+| A new row arrives while the user is reading | The next page repeats a row | No repeated row |
+| Jump to page 57 | Possible | Not possible |
+
+An admin table with page numbers uses `OFFSET`. A list that scrolls forever, and an API that other systems use to synchronize data, use keyset pagination.
+
+Read more: [PostgreSQL 17: Row Constructor Comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON)
+
+### One day at the cafe
+
+To filter by day, you need to know when "December 15 in Vietnam" starts. You have to separate two things: a date on the calendar (`Temporal.PlainDate`, available since Node.js 26) and a moment in time (`Date`).
+
+Run it with `node src/examples/queries/clinic-day.ts` in the exercise project:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/clinic-day.ts#day</include>
+
+```text title="Output"
+2026-12-15T00:00:00+07:00[Asia/Ho_Chi_Minh]
+2026-12-14T17:00:00.000Z
+2026-12-16
+```
+
+`toZonedDateTime` gives 00:00 on that day in that time zone. `epochMilliseconds` is that moment in milliseconds, and it is used to create a `Date`. The letter `Z` means UTC. `add` returns a new date, and the old date stays the same.
+
+Read more: [MDN: Temporal.PlainDate.prototype.toZonedDateTime](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal/PlainDate/toZonedDateTime)
+
+### Pagination with the query builder
+
+A condition that the client does not send is not added to the SQL statement. This is how to do it with the [query builder](/docs/nodejs/fresher/typeorm) that you already know:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/paid-sales.ts#page</include>
+
+With three paid receipts of 30,000, 55,000 and 45,000 VND, a call without `min` returns `{ totals: [30000, 55000], count: 3 }`.
+
+- `andWhere` adds a condition, joined with `AND`.
+- `offset` and `limit` are `OFFSET` and `LIMIT`. TypeORM also has `skip` and `take`, for queries that join tables.
+- `getManyAndCount` returns the entities of the page and the total number of rows that match.
+
+Read more: [TypeORM: WHERE](https://typeorm.io/docs/query-builder/select-query-builder/#adding-where-expression) and [pagination](https://typeorm.io/docs/query-builder/select-query-builder/#using-pagination)
+
+## How it works
+
+PostgreSQL makes a plan before it runs a query, based on statistics about the table.
+
+<Uml kind="flow" title="A SELECT on the receipt table" caption="The same statement gets a different plan with and without ix_receipt_id." code={`
+dir TB
+start s
+action sql "WHERE id = 7"
+decision plan "Is there a usable index?"
+action seq "Seq Scan on receipt"
+action idx "Index Scan with ix_receipt_id"
+end e
+s -> sql
+sql -> plan
+plan -> seq : no
+plan -> idx : yes
+seq -> e
+idx -> e
+`} />
+
+<Advanced title="When there is an index but it is not used">
+When the table is very small, or the condition matches most of the table, reading the whole table is cheaper. So test with data that looks like real data. The times that you measure on your machine will differ from those in this lesson, but the steps of the plan will be the same.
+</Advanced>
+
+## Code explained
+
+The appointment list of the [project](/docs/nodejs/junior/project) has optional filters. What is new compared with the small example: `visibleAppointments` returns a query builder that already joins the time slot, the doctor and the patient, and that returns only the appointments that the caller may view.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#search</include>
+
+- `calendar.startOf(day)` turns a "day at the clinic" into a `Date`, like the Temporal example. The condition is a half-open range: from the start of this day up to, but **not including**, the start of the next day. A comparison with `23:59:59` would miss the last second.
+- `orderBy` and then `addOrderBy` sort by time, and by `id` when the times are equal, so the order stays the same across pages.
+- `offset` and `limit` count the rows of the SQL statement. That is correct here, because every join leads to one row. When a join leads to many rows, you have to use `skip` and `take`, and TypeORM runs one more query to get the right number of records.
+- The relations are joined in one statement, so there is no N+1.
+
+`startOf` is here:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/common/clinic-calendar.ts</include>
+
+`at` goes the other way: it turns a `Date` into the time at the clinic, through `Temporal.Instant` (a moment in time). Confusing "a day" with "a moment" is the cause of most time zone bugs.
+
+## Practice
+
+<Exercise title="Warm-up: predict the plan">
+Download the [exercise project](/downloads/node-junior-exercises.zip) and start Docker. In `sql/examples/composite-index.sql`, add this line just above `-- #endregion`:
+
+```sql
+EXPLAIN (COSTS OFF) SELECT * FROM receipt WHERE table_no = 7;
+```
+
+Predict whether the plan uses the index, then run the following in the folder of the exercise project. After the first command, wait a few seconds for PostgreSQL to start.
+
+```bash
+docker run --name lesson-pg -e POSTGRES_PASSWORD=cafe -d postgres:17-alpine
+docker cp sql/examples/composite-index.sql lesson-pg:/
+docker exec lesson-pg psql -U postgres -f composite-index.sql
+```
+
+<Advanced title="Run the measurements of this lesson again">
+
+```bash
+docker cp sql/schema.sql lesson-pg:/
+docker cp sql/explain.sql lesson-pg:/
+docker exec lesson-pg psql -U postgres -f schema.sql
+docker exec lesson-pg psql -U postgres -f explain.sql
+```
+
+</Advanced>
+
+When you have finished, run `docker rm -f lesson-pg`.
+
+<Solution>
+Yes, it uses the index, because `table_no` is the first column of the index:
+
+```text title="Output"
+Bitmap Heap Scan on receipt
+  Recheck Cond: (table_no = 7)
+  ->  Bitmap Index Scan on ix_receipt_table_id
+```
+
+This is another way of using an index: when many rows match (1,000 here), PostgreSQL first collects their positions from the index, then reads the table in one pass.
+</Solution>
+</Exercise>
+
+<Exercise title="A sales history that scrolls forever">
+Write `SaleHistory.read(size, after)`, which returns the newest sales first, together with an id for reading the next page, or `null` when there is nothing left.
+
+- Use keyset pagination, not `OFFSET`.
+- Several sales can have the same time. No row may be repeated or missed.
+- When a new sale arrives while the user is reading, the next page does not repeat a row.
+
+The exercise project already has a solution. Open `src/sale/sale-history.ts`, replace the whole body of `read` with `throw new Error('TODO');`, then write it yourself. Send SQL with `this.dataSource.query(sql, params)`: `$1` and `$2` in `sql` take their values in order from the array `params`. Check your work with:
+
+```bash
+npm ci
+npx vitest run --project integration test/integration/sale.test.ts
+```
+
+<Hint title="Hint 1: is there a next page?">Take one extra row. If you get the extra row, there is a next page.</Hint>
+<Hint title="Hint 2: do not send the time to the client">PostgreSQL stores times to the microsecond, while a JavaScript `Date` only keeps milliseconds. If you read `sold_at` and send it back, part of it has been cut off, and the comparison misses rows.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/sale/sale-history.ts</include>
+
+- `AS "soldAt"` gives the result column the same name as the property. The first page has no `after`, so it has no `WHERE`.
+- The client only keeps the `id`. `sold_at` is read again inside the database, so the microseconds are still there.
+- This way needs the marker row to still exist. No row is deleted from this table, so that is fine. For a table with deletes, also send the client `sold_at` as the string that PostgreSQL returns.
+
+The test inserts two sales with the same time, and one new sale between two reads:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/sale.test.ts#history</include>
+</Solution>
+</Exercise>
+
+## References
+
+- [PostgreSQL 17: Using EXPLAIN](https://www.postgresql.org/docs/17/using-explain.html)
+- [MDN: Temporal](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal)

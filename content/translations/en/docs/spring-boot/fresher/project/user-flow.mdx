@@ -1,0 +1,80 @@
+---
+title: User flow
+description: "User flow of the library lending system: what the librarian does at the desk, and the states that a loan goes through from start to end."
+icon: Workflow
+---
+
+## Lending a book
+
+<Uml kind="activity" title="Lending a book at the desk" caption="The librarian searches for the book first, because if no copy is left, there is no need to ask for the member's details. Related: UC-02, UC-03, UC-04." code={`
+dir TB
+start s
+action find "Search by title or author"
+decision left "Any copy left?"
+action sorry "Tell the member none is left"
+decision known "Member has an id?"
+action reg "Create the member"
+action borrow "Send member id and book id"
+decision ok "System accepts?"
+action explain "Read the reason in the error code"
+action give "Hand over, tell the due date"
+end e
+s -> find
+find -> left
+left -> sorry : no
+left -> known : yes
+known -> reg : no
+known -> borrow : yes
+reg -> borrow
+borrow -> ok
+ok -> give : 201
+ok -> explain : 409
+give -> e
+explain -> e
+sorry -> e
+`} />
+
+When the search shows that a copy is left, it does not mean that borrowing is sure to succeed. Between the two steps, another desk may have lent the last copy. So the system checks again at the moment of borrowing, and does not trust the number that was shown before.
+
+## Taking a book back
+
+<Uml kind="activity" title="Taking a book back" caption="The loan id is found in the list of the member's loans. Related: UC-05, UC-06." code={`
+dir TB
+start s
+action list "Open the member's loan list"
+action pick "Pick the loan of this book"
+action ret "Send the return request"
+decision ok "Result?"
+action shelf "Put the book on the shelf"
+action check "Already returned, check the id"
+end e
+s -> list
+list -> pick
+pick -> ret
+ret -> ok
+ok -> shelf : 200
+ok -> check : 409
+check -> list
+shelf -> e
+`} />
+
+## The life of a loan
+
+<Uml kind="state" title="Loan" caption="Overdue is not stored in the database. It is calculated from dueAt and the current time." code={`
+dir TB
+start s
+state open "Open"
+| returnedAt empty, not yet due
+state over "Overdue"
+| returnedAt empty, past due
+state done "Returned"
+| returnedAt has a value
+end e
+s -> open : borrow
+open -> over : past dueAt
+open -> done : return
+over -> done : return
+done -> e
+`} />
+
+If the overdue state were stored in a column, a job would have to run regularly to update it, and between two runs the column would be wrong. A value that is calculated when it is read is always right.

@@ -1,4 +1,6 @@
 import { ChevronDown, CircleCheck, Lightbulb, PencilLine, Telescope } from 'lucide-react';
+import { getCurrentSite } from '@/lib/current-site';
+import { resolveContentLink } from '@/lib/site';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -15,17 +17,17 @@ function Reveal({ icon, title, children }: { icon: ReactNode; title: string; chi
   );
 }
 
-export function Hint({ title = 'Gợi ý', children }: { title?: string; children: ReactNode }) {
-  return <Reveal icon={<Lightbulb aria-hidden />} title={title}>{children}</Reveal>;
+export async function Hint({ title, children }: { title?: string; children: ReactNode }) {
+  return <Reveal icon={<Lightbulb aria-hidden />} title={title ?? (await getCurrentSite()).t.lesson.hint}>{children}</Reveal>;
 }
 
-export function Solution({ title = 'Lời giải và giải thích', children }: { title?: string; children: ReactNode }) {
-  return <Reveal icon={<CircleCheck aria-hidden />} title={title}>{children}</Reveal>;
+export async function Solution({ title, children }: { title?: string; children: ReactNode }) {
+  return <Reveal icon={<CircleCheck aria-hidden />} title={title ?? (await getCurrentSite()).t.lesson.solution}>{children}</Reveal>;
 }
 
 /** Depth that a first reading can skip. */
-export function Advanced({ title, children }: { title: string; children: ReactNode }) {
-  return <Reveal icon={<Telescope aria-hidden />} title={`Nâng cao: ${title}`}>{children}</Reveal>;
+export async function Advanced({ title, children }: { title: string; children: ReactNode }) {
+  return <Reveal icon={<Telescope aria-hidden />} title={(await getCurrentSite()).t.lesson.advanced(title)}>{children}</Reveal>;
 }
 
 export function Exercise({ title, children }: { title: string; children: ReactNode }) {
@@ -45,9 +47,10 @@ export function LinkGrid({ children }: { children: ReactNode }) {
   return <div className="not-prose my-6 grid gap-px border bg-fd-border sm:grid-cols-2 sm:[&>*:last-child:nth-child(odd)]:col-span-2">{children}</div>;
 }
 
-export function LinkCell({ href, title, children }: { href: string; title: string; children: ReactNode }) {
+/** Takes a path without a language, like the links in a lesson. */
+export async function LinkCell({ href, title, children }: { href: string; title: string; children: ReactNode }) {
   return (
-    <Link href={href} className="flex flex-col gap-2 bg-fd-background p-5 transition-colors hover:bg-fd-accent">
+    <Link href={resolveContentLink(await getCurrentSite(), href)} className="flex flex-col gap-2 bg-fd-background p-5 transition-colors hover:bg-fd-accent">
       <span className="font-medium">{title}</span>
       <span className="text-sm text-fd-muted-foreground">{children}</span>
     </Link>

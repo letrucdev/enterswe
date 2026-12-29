@@ -1,0 +1,213 @@
+---
+title: "Lesson 1: NestJS and dependency injection"
+seoTitle: "What is NestJS? Modules and dependency injection"
+description: "What NestJS is, what modules, controllers and providers do, how dependency injection works, and why import type breaks it."
+icon: Blocks
+---
+
+In the Fresher project, `main.ts` creates each service itself and passes the services to each other. With thirty services, everybody has to edit that file. After this lesson, you can answer this question: in NestJS, who calls `new` for a service?
+
+## Theory
+
+### NestJS and controllers
+
+**NestJS** is a framework that does this wiring for you. By default, it still runs Express underneath, so what you know about requests and responses is still true. A **controller** is a class that receives requests and returns data:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.controller.ts#controller</include>
+
+- A line that starts with `@` is a **decorator**, a label that Nest reads.
+- `@Controller('specials')` and `@Get('today')` together make the route `GET /specials/today`.
+- The value that you `return` is turned into JSON, so you do not need `res.json`. `@Post()` declares a `POST` route in the same way, and its default status code is 201.
+- The `constructor` asks for a `SpecialService`. The next concept explains who passes it in.
+- `private readonly` before a constructor parameter is a TypeScript shorthand: it creates the property `specials` and assigns the parameter to it, and the property cannot be assigned again. That is why the method below can call `this.specials`.
+
+Read more: [NestJS: Controllers, Routing](https://docs.nestjs.com/controllers#routing)
+
+### Providers and dependency injection
+
+A **provider** is a class that Nest creates and gives to whatever needs it, usually a service:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.service.ts#provider</include>
+
+`@Injectable()` marks this class so that Nest manages it. **Dependency injection** (DI) means that a class receives what it needs through its constructor instead of calling `new` itself. You already did this at Fresher level, and NestJS makes it automatic.
+
+Read more: [NestJS: Providers, Dependency injection](https://docs.nestjs.com/providers#dependency-injection)
+
+### Modules
+
+A **module** is a class that groups the controllers and providers of one feature:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/special.module.ts#module</include>
+
+- `controllers`: the classes that receive requests.
+- `providers`: the classes that Nest has to create.
+- `exports`: the providers that other modules may use. The other module has to write `imports: [SpecialModule]`.
+
+Two lines start the application from this module:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/main.ts#main</include>
+
+To try it, download the [exercise project](/downloads/node-junior-exercises.zip), open that folder and type:
+
+```bash
+npm ci
+npx tsc --noEmit false --outDir dist
+node dist/src/nest-intro/main.js
+```
+
+The middle command compiles the TypeScript to JavaScript in `dist`. Open `http://localhost:3000/specials/today`:
+
+```text title="Output"
+{"drink":"White coffee"}
+```
+
+Read more: [NestJS: Modules](https://docs.nestjs.com/modules#modules) about the keys of a module, and [Shared modules](https://docs.nestjs.com/modules#shared-modules) about `exports`
+
+### One shared object
+
+By default, each provider is created only **once**, and everything that needs it receives the same object.
+
+<Callout title="Do not keep request data in a service">
+The properties of a service are shared by all requests. If you store "the current user" there, another request will read it.
+</Callout>
+
+Read more: [NestJS: Injection scopes, Provider scope](https://docs.nestjs.com/fundamentals/injection-scopes#provider-scope)
+
+### Changing the implementation in one place
+
+During happy hour, the cafe sells at different prices, and the controller does not need to know that. You declare an `abstract class`: a class that only lists methods and cannot be created with `new`. A subclass `extends` it and writes the method bodies:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price-list.ts#price-list</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price.module.ts#price-controller</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/price.module.ts#price-module</include>
+
+`{ provide: PriceList, useClass: HappyHourPriceList }` means: whoever asks for a `PriceList` receives a `HappyHourPriceList`. The controller only asks for a `PriceList`, and `GET /prices/coffee` returns `{ "price": 20000 }`. This example runs in the test `test/integration/nest-intro.test.ts` (it needs Docker). If a subclass has its own constructor, the first line in it must be `super()`.
+
+Do not use an `interface` instead of the `abstract class`: an interface does not exist at runtime, so Nest has nothing to look up.
+
+Read more: [NestJS: useClass](https://docs.nestjs.com/fundamentals/custom-providers#class-providers-useclass) and [Interfaces and abstract classes](https://docs.nestjs.com/fundamentals/custom-providers#interfaces-and-abstract-classes)
+
+### TypeORM repositories
+
+`TypeOrmModule` connects [TypeORM](/docs/nodejs/fresher/typeorm) to DI. The root module calls `TypeOrmModule.forRoot({ type: 'postgres', url, autoLoadEntities: true })` once to create the `DataSource`. `autoLoadEntities` loads every entity that was declared with `forFeature`. A feature module declares the entities that it uses with `forFeature`:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/nest-intro/drink-count.ts#repository</include>
+
+`MenuItem` is the entity of the table `menu_item` (name, price), and it is already in `src/menu/menu-item.entity.ts`. `@InjectRepository(MenuItem)` asks for the repository of exactly the `MenuItem` entity. With two drinks in the table, `count()` returns `2`. You ask for a `DataSource` directly in the constructor, without any extra decorator.
+
+Read more: [NestJS: TypeORM, Repository pattern](https://docs.nestjs.com/data/typeorm#repository-pattern) and [Auto-load entities](https://docs.nestjs.com/data/typeorm#auto-load-entities)
+
+### Add and read in one SQL statement
+
+The exercise needs to hand out the numbers 1, 2, 3 for each day. One statement can both create the first row and add to it:
+
+```sql
+INSERT INTO daily_order_number (day, last_number) VALUES ($1, 1)
+ON CONFLICT (day) DO UPDATE SET last_number = daily_order_number.last_number + 1 RETURNING last_number;
+```
+
+When the day has no row yet, a row is inserted with the number 1. When the row exists (`ON CONFLICT`), 1 is added to its number. `RETURNING` returns the number that was just written, so the first call gets `1` and the next one gets `2`. Send it with `dataSource.query(sql, [day])`, and the result is an array of rows.
+
+Read more: [PostgreSQL 17: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+
+## How it works
+
+At startup, Nest reads the modules, looks at what the constructor of each class needs, then creates the objects in the right order:
+
+<Uml kind="sequence" title="Nest starts SpecialModule" caption="The service is created first, because the controller needs it." code={`
+control nest "Nest"
+participant svc "SpecialService"
+boundary ctl "SpecialController"
+nest ->> nest : reads SpecialModule and the constructors
+nest -> svc : new SpecialService()
+nest -> ctl : new SpecialController(service)
+note nest,ctl : if something is missing, it stops at startup
+`} />
+
+If you remove `SpecialService` from both `providers` and `exports`, the application does not start:
+
+```text title="Output"
+Nest can't resolve dependencies of the SpecialController (?). Please make sure that the argument SpecialService at index [0] is available in the SpecialModule module.
+```
+
+The `?` is the parameter that Nest cannot find, and `index [0]` is its position.
+
+Nest knows what a constructor needs because TypeScript writes the types of the parameters into the `.js` file when `tsconfig.json` turns on `experimentalDecorators` and `emitDecoratorMetadata`. That is why **`import type` breaks DI**: such an import is removed during compilation. If you change the import line of the controller to `import type`, the error above appears, with the word `Function` in place of the name of the service.
+
+Read more: [NestJS: Providers, Dependency injection](https://docs.nestjs.com/providers#dependency-injection), the part about parameter types and `import type`
+
+## Code explained
+
+The clinic project uses exactly the ideas above. This is the module of the account feature:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/account/account.module.ts</include>
+
+`AccountService` is listed in `exports`, so that the login module can use it. `FirstReceptionist` is not, so nothing outside this module can inject it.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/account/account.controller.ts</include>
+
+- `createStaff` has no `try/catch` and does not touch `res`. A `POST` returns 201 by default.
+- `@Roles` belongs to [lesson 4](/docs/nodejs/junior/authorization), and `schema` belongs to [lesson 2](/docs/nodejs/junior/request-lifecycle).
+
+The clock is chosen in one place, like `PriceList`:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/common/clock.ts</include>
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/common/common.module.ts</include>
+
+The tests replace `SystemClock` with a clock that they can set, and no service has to change. `ClinicCalendar` turns a moment into a date and time at the clinic.
+
+`@Global()` lets every module use the providers without `imports`. Keep it for the few things that are needed everywhere. If you use it too much, you can no longer see which module depends on which.
+
+## Practice
+
+<Exercise title="Warm-up: add tomorrow's special">
+In `src/nest-intro`, add `GET /specials/tomorrow` that returns `{ "drink": "Salt coffee" }`. Stop the old server with `Ctrl+C`, compile and run again as in the section about modules, then open the new address.
+
+<Solution>
+Add to `SpecialService` a method `tomorrow()` that returns `'Salt coffee'`. Add to `SpecialController`:
+
+```ts
+@Get('tomorrow')
+tomorrow(): { drink: string } { return { drink: this.specials.tomorrow() }; }
+```
+
+You do not have to change the module: it already knows both classes. If the browser shows 404, you forgot to compile again before you ran the server.
+</Solution>
+</Exercise>
+
+<Exercise title="Order numbers">
+The cafe gives a number to each order: 1, 2, 3 and so on, and starts again from 1 every day, in the time zone of the cafe.
+
+Open the [exercise project](/downloads/node-junior-exercises.zip), **delete the folder `src/ordering`** (it is the solution), then write the three files again:
+
+1. `order.controller.ts`: `OrderController` returns `{ "number": 1 }` for `POST /orders`. It receives an `OrderNumbers` and does not know where the number is kept.
+2. `order-numbers.ts`: `OrderNumbers`, and `InMemoryOrderNumbers`, which keeps the number in memory.
+3. The cafe adds a second server, and the two servers hand out the same numbers. Write `DatabaseOrderNumbers`, then switch to it in `ordering.module.ts` (`OrderingModule`) **without changing the controller**. Both versions take the day from a `Clock`, so the module has to declare `imports: [ClockModule]`. The test also checks that the module uses the database version.
+
+These are already there: the table `daily_order_number (day, last_number)` in `sql/schema.sql`, and `Clock` in `src/common/clock.ts` (`clock.today().toString()` gives the current day at the cafe). Check your work with this command, which needs Docker:
+
+```bash
+npm run test:integration -- ordering
+```
+
+<Hint title="Hint 1">`OrderNumbers` is an `abstract class` with a method `next(): Promise<number>`. The module connects it with `{ provide, useClass }` and `imports: [ClockModule]`.</Hint>
+<Hint title="Hint 2: two orders at the same time">If you read the number and then add one, two orders receive the same number. Use the `INSERT ... ON CONFLICT` statement from the theory.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#contract</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#memory</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order-numbers.ts#database</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/order.controller.ts</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/ordering/ordering.module.ts</include>
+
+The same test runs for both versions, because the controller cannot tell them apart:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/ordering.test.ts</include>
+</Solution>
+</Exercise>

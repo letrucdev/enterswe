@@ -1,6 +1,6 @@
 ## Context
 
-An event organiser sells tickets through an old website. At the last sale opening, thousands of people arrived in the same minute. The website froze, 40 people paid for tickets that were gone, and many people were charged twice. The new system is a REST API for the web and mobile apps.
+An event organizer sells tickets through an old website. At the last sale opening, thousands of people arrived in the same minute. The website froze, 40 people paid for tickets that were gone, and many people were charged twice. The new system is a REST API for the web and mobile apps.
 
 ## Goals
 
@@ -54,7 +54,7 @@ When tickets are ordered, the system checks in this order: BR-08, the ticket typ
 
 ### UC-01 Create and publish an event
 
-- **Actor:** Organiser
+- **Actor:** Organizer
 - **Main flow:** Enter the name, venue, start time, sales opening time and ticket types. Check them, then publish.
 - **Alternative flow:** After publishing, edit the name or the venue. Visitors see the change at once.
 

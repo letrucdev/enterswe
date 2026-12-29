@@ -1,0 +1,72 @@
+---
+title: Sample source explained
+description: "Read the sample source of the clinic project: filter chain, refresh token exchange, who sees which appointment, and claiming reminders."
+icon: FileCode
+---
+
+Read this page after you have built it yourself. If your code differs from the sample source and still meets every criterion, it is still correct.
+
+## Filter chain
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/auth/SecurityConfig.java#chain</include>
+
+`permitAll` appears in only three places: the error page, the `POST` requests for logging in, and the health check. A new endpoint that you forget to declare requires a token, so the mistake shows up at the first call.
+
+## Exchanging the refresh token
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/auth/LoginSessions.java#rotate</include>
+
+- The check and the replacement are in **one** `UPDATE` statement. If they were split into a `SELECT` and then an `UPDATE`, two exchanges in parallel would both succeed, and one token would be exchanged for two.
+- `noRollbackFor` is the detail that is easiest to miss. The method deletes the session and then throws an exception. Without this setting, the exception also rolls back the deletion, and the exposed session stays alive.
+- Exchanging a token does not extend the lifetime of the session. After 7 days, the user has to log in again.
+
+<include cwd lang="java">projects/junior-clinic-api/src/test/java/com/example/clinic/auth/AuthFlowIT.java#reuse</include>
+
+## Who sees which appointment
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/AppointmentAccess.java</include>
+
+The `switch` on the enum has no `default` branch. If you add a fourth role and forget to handle it, the code does not compile. A `default` branch could silently show every appointment instead.
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/AppointmentService.java#visible</include>
+
+Every operation that reads or changes an appointment goes through this condition:
+
+<include cwd lang="java">projects/junior-clinic-api/src/test/java/com/example/clinic/appointment/AppointmentIT.java#ownership</include>
+
+## Booking
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/AppointmentService.java#book</include>
+
+The check in the service only gives an early answer. The loser of a race is stopped by the index, and the constraint name is turned into an error code:
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/error/ApiExceptionHandler.java#constraints</include>
+
+A constraint that is not in the table returns `DATA_CONFLICT`, and its name is written to the log, so that you know what to add. Be careful with logs here: by default, a PostgreSQL error message quotes the row of data, including the email. The setting `logServerErrorDetail: false` turns that part off.
+
+## The entity keeps its own rules
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/Appointment.java#rules</include>
+
+`moveTo` clears `remindedAt`. Without this line, the patient has been reminded of the old time, and nobody tells them the new time.
+
+## Claiming reminders
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/reminder/ReminderClaims.java#claim</include>
+
+- `SKIP LOCKED` lets a second server skip the rows that are being claimed, instead of waiting for them.
+- "Tomorrow" is calculated with a `Clock` that carries the time zone of the clinic.
+- The handwritten SQL statement has to increase `version` itself. Hibernate does not know that this statement ran, so without that increase, an entity that was read earlier could write the old values back over the new ones.
+
+The test for this part is worth reading:
+
+<include cwd lang="java">projects/junior-clinic-api/src/test/java/com/example/clinic/reminder/ReminderJobIT.java#parallel</include>
+
+The first version of the test started two threads at the same time and then counted the results. It always passed, **even with the lock removed**, because the two threads rarely met at the right moment. This version keeps the first transaction open, so the two are sure to overlap. For every test about concurrency, break the code once to see whether the test fails.
+
+## Questions to ask yourself after comparing
+
+1. Does your code have a path that reads an appointment without checking the owner?
+2. Which of your tests fails when you remove each constraint from the migration?
+3. If you run two servers, which work in your system is done twice?
+4. Do your logs contain an email or a token? Search them with `grep`.

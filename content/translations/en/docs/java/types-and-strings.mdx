@@ -1,0 +1,211 @@
+---
+title: "Lesson 1: Data types and String"
+seoTitle: "Java data types and String: how is equals different from ==?"
+description: Primitive and reference types, integer overflow, long for money, String immutability, equals and ==, text blocks and null in Java.
+icon: Type
+---
+
+After this lesson, you can choose a type for a value, and you can explain why you must compare two `String` values with `equals`, not with `==`.
+
+In the examples, `class` is a block that contains code, `main` is where the program starts to run, and `System.out.println` prints one line. [Lesson 2](/docs/java/control-flow) and [lesson 3](/docs/java/classes) explain them in detail. How to run the examples is described on the [first page of the Java track](/docs/java).
+
+## Theory
+
+### Variables and primitive types
+
+A program has to remember the number of cups, the revenue, and whether the cafe is still open. Each value is kept in a **variable**, and Java makes you write the **type** of the variable before its name. The simplest types are called **primitive types** (the value is inside the variable itself).
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/Primitives.java#main</include>
+
+```text title="Output"
+3 cups, size M
+1500000 4.5 true
+```
+
+| Type | What it holds | Note |
+|---|---|---|
+| `int` | A 32-bit whole number | About -2.1 billion to 2.1 billion |
+| `long` | A 64-bit whole number | When you write one in code, put an `L` at the end |
+| `double` | A number with a fraction | Only approximate |
+| `boolean` | `true` or `false` | |
+| `char` | One character | Written in single quotes |
+
+The `_` in `1_500_000L` only makes the number easier to read. When one side of `+` is a string, `+` joins both sides into a new string.
+
+Read more: [dev.java: Primitive Types](https://dev.java/learn/language/constructs/basics/primitive-types/#primitive-types)
+
+### Integer overflow and long for money
+
+An `int` has a limit. When a value goes past the limit, Java does not report an error but wraps around to a negative number. This is called **integer overflow**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/MoneyOverflow.java#main</include>
+
+```text title="Output"
+-1794967296
+2500000000
+0.30000000000000004
+```
+
+The first line is a revenue of 2.5 billion VND calculated with `int`: it is wrong, and there is no warning. The second line is correct because one of the numbers is a `long`. The third line shows that `double` does not add 0.1 and 0.2 exactly. So use `long` for amounts in VND, which have no fraction.
+
+Read more: [JLS: Integer Operations](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.2.2) about overflow, and [dev.java: Floating Point Arithmetic](https://dev.java/learn/language/constructs/basics/expressions-statements-blocks/#floating-point-arithmetic) about `double`
+
+<Advanced title="If you want the program to report an error on overflow">
+`Math.addExact(a, b)` and `Math.multiplyExact(a, b)` throw an `ArithmeticException` instead of wrapping around. Amounts with a fraction, such as dollars, usually use the `BigDecimal` class.
+</Advanced>
+
+### Reference types
+
+Every type that is not primitive is a **reference type**: the variable does not contain the object, it holds a **reference** (an address used to find the object). `String`, arrays and all classes belong to this group. `int[]` is an **array** (a sequence of values of the same type, with a fixed length) of `int` numbers, and `stock[0]` is its first element.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/References.java#main</include>
+
+```text title="Output"
+1
+2
+```
+
+With `int`, an assignment copies the **value**, so changing `second` does not affect `first`. With an array, an assignment copies the **reference**: `stock` and `sameStock` point to the same array, so a change made through one variable is also visible through the other.
+
+Read more: [JLS: Objects](https://docs.oracle.com/javase/specs/jls/se21/html/jls-4.html#jls-4.3.1)
+
+### null
+
+A reference variable can point to no object at all. That value is `null`. If you call a method on `null`, the program stops with a `NullPointerException`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/NullName.java#main</include>
+
+```text title="Output"
+true
+Exception in thread "main" java.lang.NullPointerException: Cannot invoke "String.length()" because "name" is null
+```
+
+A **method** is something that an object can do, and you call it with a dot: `name.length()` asks for the length of the string. The error message says which variable is `null`. Checking with `name == null` is safe. A primitive is never `null`.
+
+Read more: [Java 21 API: NullPointerException](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/NullPointerException.html#class-description)
+
+### A String cannot be changed
+
+A `String` object cannot be changed after it is created. This is called **immutability**. A method such as `toUpperCase` (turn into capital letters) or `strip` (remove the spaces at both ends) returns a **new** string.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/StringImmutable.java#main</include>
+
+```text title="Output"
+[ latte ]
+[LATTE]
+```
+
+The line `drink.toUpperCase()` creates a new string and then throws it away, so `drink` stays the same. To keep the result, you have to assign it to a variable.
+
+Read more: [dev.java: Creating Strings](https://dev.java/learn/language/constructs/numbers-strings/strings/#creating)
+
+<Advanced title="Joining many strings in a loop">
+Each `+` creates a new string. To join many times **in a loop**, use `StringBuilder`, a string that can be changed: `append` adds to the end, and `toString` returns the result. An ordinary `+` expression does not need it.
+</Advanced>
+
+### equals is not ==
+
+With reference types, `==` asks whether two variables point to **the same object**. The `equals` method of `String` asks whether two strings have **the same content**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/StringEquals.java#main</include>
+
+```text title="Output"
+false
+true
+true
+```
+
+`new` creates a new object ([lesson 3](/docs/java/classes)). `new String("latte")` is a new string, like a string that comes from the keyboard or from a database. It has the same content as `menu` but is a different object, so `==` returns `false`. `equalsIgnoreCase` compares the content and ignores the difference between capital and small letters.
+
+Two identical strings written directly in the code share one object, so `==` sometimes still gives `true`. That is why this bug is hard to see. With `String`, always use `equals`.
+
+Read more: [JLS: Reference Equality Operators](https://docs.oracle.com/javase/specs/jls/se21/html/jls-15.html#jls-15.21.3)
+
+### Text blocks
+
+A string of several lines written with `"` and `\n` is very hard to read. A **text block** opens and closes with `"""` and keeps the lines as they are.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/TextBlockMenu.java#main</include>
+
+```text title="Output"
+Drink: latte
+Price: 30000 VND
+```
+
+The indentation that all lines share is removed. `formatted` fills the values into the placeholders in order: `%s` for a string, `%d` for a whole number.
+
+Read more: [JLS: Text Blocks](https://docs.oracle.com/javase/specs/jls/se21/html/jls-3.html#jls-3.10.6) and [Java 21 API: formatted](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/String.html#formatted%28java.lang.Object...%29)
+
+## How it works
+
+In `StringEquals`, two variables point to two different objects with the same content:
+
+<Uml kind="flow" title="== and equals" caption="== checks whether the two arrows point to the same place. equals compares the text inside the two objects." code={`
+dir LR
+box menu "variable menu"
+box typed "variable typed"
+box first "first String object: latte"
+box second "second String object: latte"
+menu -> first : points to
+typed -> second : points to
+first -- second : equals returns true
+`} />
+
+## Code explained
+
+The cafe puts a label on each cup: the customer name on the first line, the drink and the price on the second. This code reuses everything above and adds only one new operator.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/types/CupLabel.java#label</include>
+
+- `String label(...)` is a method that takes three values and returns a string. `static` is explained in lesson 3.
+- `return` gives the result to the caller and ends the method.
+- `condition ? a : b` gives `a` if the condition is true, otherwise `b`. `||` means "or".
+- `customer == null` comes before `isBlank()` (the string is empty or contains only spaces). If `customer` is `null`, the part after `||` does not run, so there is no `NullPointerException`.
+- The price is a `long`. `%d` works for both `int` and `long`.
+
+```text title="Output of label(\" An \", \"latte\", 30_000)"
+An
+LATTE: 30000 VND
+```
+
+Read more: [dev.java: The Conditional Operators](https://dev.java/learn/language/constructs/basics/using-operators/#conditional)
+
+## Practice
+
+<Exercise title="Warm-up: compare the drink name that a customer types">
+[Download the exercise project](/downloads/java-exercises.zip), open it in your IDE and open the file `examples/types/StringEquals.java`. In every lesson, a short path like this starts from `src/main/java/com/example/cafe`.
+
+1. Add the variable `String input = "  Latte ";` to `main`.
+2. Guess the result of `input.equals(menu)`, then print it to check.
+3. Change the expression so that it prints `true`, using `strip` and `equalsIgnoreCase`.
+
+The test of this example compares the printed output exactly, so it fails after your change. Undo your change when you are done.
+
+<Solution>
+`input.equals(menu)` is `false`: there are spaces and a capital `L`. `input.strip().equalsIgnoreCase(menu)` is `true`. `strip()` returns a new string, then you call `equalsIgnoreCase` on that string. `input` does not change.
+</Solution>
+</Exercise>
+
+<Exercise title="The receipt of the cafe">
+In the class `Receipt`, write three methods:
+
+- `total(long price, int quantity)`: the amount to pay, without overflow when the result is 4 billion.
+- `sameDrink(String first, String second)`: `true` when the two names mean the same drink, ignoring capital letters and the spaces at both ends. If a name is `null`, return `false` without an error.
+- `format(String drink, int quantity, long price)`: return two lines, for example `Drink: latte x 2` and `Total: 60000 VND`, using a text block. Remove the spaces at both ends of the drink name. There is no line break after the `Total` line.
+
+The file `src/main/java/com/example/cafe/types/Receipt.java` contains the solution. Open the file and, before you read it, replace the bodies of the three methods (the part between `{ }`) with `return 0;`, `return false;` and `return "";`. Then write them again yourself. Check with:
+
+```bash
+mvn test -Dtest=ReceiptTest
+```
+
+Right after you delete the bodies, the test fails. You are done when you see `BUILD SUCCESS`.
+
+<Hint title="Hint 1">`price * quantity` with one `long` side already gives a `long` result.</Hint>
+<Hint title="Hint 2">Check for `null` first with `||`, and only then call a method on the string. Use `condition ? false : ...` as in `CupLabel`, or `if` ([lesson 2](/docs/java/control-flow)).</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/types/Receipt.java#receipt</include>
+
+`if (...) { return false; }` leaves the method at once when a name is missing. Close `"""` right after `VND` so that the string has no empty line at the end.
+</Solution>
+</Exercise>

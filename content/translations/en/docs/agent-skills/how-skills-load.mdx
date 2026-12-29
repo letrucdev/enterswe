@@ -1,0 +1,75 @@
+---
+title: "Lesson 1: What a skill is"
+seoTitle: What are Agent Skills? AGENTS.md and prompts compared
+description: "What Agent Skills are, how an agent loads a skill in three levels, and when to use a skill instead of AGENTS.md, a subagent or a hook."
+icon: Layers2
+---
+
+A **skill** is a folder with a `SKILL.md` file that describes how to do one kind of task. The agent always knows that the skill exists, but it reads the content only when it needs it.
+
+Anthropic created this format and then opened it as a shared standard, so one skill works in many tools, including Claude Code and Codex.
+
+## Three levels of loading
+
+<Uml kind="sequence" title="An agent uses the add-migration skill" caption="Each level is loaded only when the level before it shows that it is needed." code={`
+actor u "You"
+control a "Agent"
+entity m "SKILL.md"
+entity r "references"
+note a : Level 1, there from the start: name, description
+u -> a : add an index to the loan table
+a -> m : Level 2: read the content
+m --> a : steps, which tables are large
+a -> r : Level 3: read large-tables.md
+r --> a : create an index without blocking writes
+a --> u : migration and check results
+`} />
+
+| Level | Loaded when | Recommended size |
+|---|---|---|
+| `name`, `description` | At the start of every session | About 100 tokens |
+| The content of `SKILL.md` | When the task matches the description | Under 500 lines, 5,000 tokens |
+| Other files in the folder | When `SKILL.md` says to read them | No limit, split them into small files |
+
+This is called **progressive disclosure**. With it, you can have twenty skills, and at the start of a session the context holds only their twenty short descriptions.
+
+## Where to put what you want to say
+
+| What you want to say | Where to put it |
+|---|---|
+| True for every task in the project | `AGENTS.md` |
+| True for one kind of task only, with many steps | Skill |
+| True for this time only | The task that you give |
+| Mandatory, must not be skipped | Permissions, hooks, CI |
+| A side task that needs its own context | Subagent |
+
+A skill is also advice, not a barrier. The agent may not call it, or may call it and still miss a step.
+
+## When to write one
+
+Write one when you paste the same instructions into the chat window for the third time, or when an agent keeps doing the same kind of task wrong because it does not know something that only your team knows.
+
+Do not write a skill about general knowledge such as "how to write a REST API". The model already knows it, and [lesson 5](/docs/agent-skills/evaluation) shows that such a skill hardly changes the result.
+
+<Exercise title="Choose the place">
+For each sentence, choose `AGENTS.md`, a skill, a hook or CI, or the task that you give:
+
+1. "Run the tests with `mvn test`."
+2. "Release a version: change the number, write the changelog, add a tag, tell the operations team."
+3. "Nobody may push directly to `main`."
+4. "Do not change the API this time, because the mobile app is not updated yet."
+
+<Solution>
+
+1. `AGENTS.md`: it is short, and every task needs it.
+2. A skill: many steps, used only now and then. Let a person call it instead of letting the agent decide.
+3. Branch protection on GitHub. An instruction cannot block it.
+4. The task that you give. If the limitation lasts several months, write it in `AGENTS.md` with an end date.
+</Solution>
+</Exercise>
+
+## References
+
+- [Agent Skills: specification](https://agentskills.io/specification)
+- [Claude Code: skills](https://code.claude.com/docs/en/skills)
+- [Codex: skills](https://learn.chatgpt.com/docs/build-skills)

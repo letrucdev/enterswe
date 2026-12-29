@@ -1,0 +1,149 @@
+---
+title: "Lesson 9: Testing with Testcontainers"
+seoTitle: What is Testcontainers? Tests with a real database
+description: "Testcontainers in Spring Boot: tests create a real database by themselves and clean it up, so they run on any machine that has Docker."
+icon: FlaskConical
+---
+
+After this lesson, you can let a test create a real PostgreSQL by itself and delete it afterwards, and you can write a test that loads only the database part of the application.
+
+## Theory
+
+The integration tests of the Fresher level need you to run `docker compose up -d --wait` first. A beginner who forgets that step gets failing tests, and old data that is left over can make a test pass one time and fail the next.
+
+You need Docker running. The examples are in `src/test/java/com/example/cafe/examples/containers` of the [exercise project](/downloads/junior-exercises.zip).
+
+### Testcontainers
+
+**Testcontainers** is a library that starts a **container** (a program that runs isolated inside Docker) while the tests run, and deletes it when they are done:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/FirstContainerIT.java#first</include>
+
+```text title="Output, one printed line"
+jdbc:postgresql://localhost:62570/test?loggerLevel=OFF
+```
+
+- `postgres` is an object that stands for the container running the image `postgres:17-alpine`. An **image** is a package in which a program is already installed.
+- `start()` runs the container and waits until the database is ready. When you leave the `try` block, the container is deleted.
+- `getJdbcUrl`, `getUsername` and `getPassword` give the address and the account.
+- `DriverManager` and `Connection` are how plain Java opens a JDBC connection.
+
+The port `62570` is chosen at random, so your machine will show another number. That way it does not collide with a PostgreSQL that you are running.
+
+Run it with `mvn test -Dtest=FirstContainerIT`, or click Run in the IDE. The first time takes long because the image has to be downloaded.
+
+| Way | Advantages | Disadvantages |
+|---|---|---|
+| An in-memory database such as H2 | Fast | It is not PostgreSQL: no partial index (an index that holds only a part of the rows), a different `ON CONFLICT`, so tests can pass while the real application fails |
+| `docker compose` already running | A real database | You must remember to start it, and the data is shared |
+| Testcontainers | A real, clean, automatic database | Needs Docker |
+
+Read more: [Testcontainers: Manually starting and stopping containers](https://java.testcontainers.org/test_framework_integration/manual_lifecycle_control/#manually-startingstopping-containers) and [random ports](https://java.testcontainers.org/features/networking/#exposing-container-ports-to-the-host)
+
+### @ServiceConnection: connecting the container to Spring
+
+A Spring application takes the address of the database from its configuration, but the port is random. So declare the container as a bean and annotate it with `@ServiceConnection`:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
+
+- `@TestConfiguration` is a `@Configuration` that is only for tests.
+- `@ServiceConnection` reads the address and the password from the container and configures the `DataSource`. You do not write them in any file.
+- State the version of the image, the same version as in the real environment. If you write `latest`, the tests may pass today and fail tomorrow although the code did not change.
+- `@Profile("!local-db")`: a **profile** is a named set of configuration. On a machine without Docker, turn on the profile `local-db`: this bean is then not created, and Spring uses the address in `application-local-db.yml`.
+
+A test uses it with `@Import`:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/ServiceConnectionIT.java#connection</include>
+
+```text title="Output, one printed line"
+Database: test
+```
+
+`@SpringBootTest` starts the whole application. `test` is the name of the database in the container, not the `cafe` or `cafe_test` of your machine. Flyway has created the tables in it while the application was starting.
+
+Read more: [Spring Boot: Service Connections](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html#testing.testcontainers.service-connections) and [containers as beans](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html#testing.testcontainers.spring-beans)
+
+### Slice tests with @DataJpaTest
+
+A test of a repository needs no controller and no security. A **slice test** loads only one slice of the application. You have used `@WebMvcTest` for the web, and `@DataJpaTest` is the slice for the database: entities, repositories, Flyway.
+
+The class `RollbackIT` has `@DataJpaTest` and `@Import(TestcontainersConfiguration.class)`. Its two tests save the same tag through `tags`, a `TagRepository` that Spring passes in:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/RollbackIT.java#rollback</include>
+
+Both pass. Each test of `@DataJpaTest` runs inside a transaction that is **rolled back** at the end, so the next test sees an empty table. You do not need to clean the tables.
+
+The test configuration of the project has `spring.test.database.replace: none`, so that Spring does not replace your database with an in-memory one.
+
+<Callout title="When rollback hides a bug">
+A test that is rolled back never commits, so things that only happen at commit time are not checked: `@TransactionalEventListener`, constraints (rules that the database enforces) of the `DEFERRED` kind, which are checked at commit, and two transactions that run in parallel. For those cases, use `@SpringBootTest` without `@Transactional`, and clean the tables yourself.
+</Callout>
+
+Read more: [Spring Boot: Auto-configured Data JPA Tests](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html#testing.spring-boot-applications.autoconfigured-spring-data-jpa)
+
+### Reusing the context and the container
+
+Starting a container takes a few seconds. Spring keeps the context between test classes that have the **same configuration**, and the container is a bean, so it lives as long as the context. `ServiceConnectionIT` (`@SpringBootTest`) and `RollbackIT` (`@DataJpaTest`) have different configurations, so when they run together you see two containers.
+
+For the same reason, a test class that adds a `@MockitoBean` or a different property forces Spring to create one more context, with one more container. When you put the configuration into one parent class, like `IntegrationTest` of the project, the whole test suite shares it.
+
+Read more: [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
+
+## How it works
+
+<Uml kind="sequence" title="ServiceConnectionIT starts" caption="The port is chosen at random, so no configuration file has to state the address of the database." code={`
+actor junit "JUnit"
+control ctx "Spring context"
+participant tc "Testcontainers"
+db pg "PostgreSQL"
+junit -> ctx : start
+ctx -> tc : create the PostgreSQLContainer bean
+tc -> pg : run the container on a random port
+pg --> tc : ready
+tc --> ctx : address, account
+ctx ->> ctx : @ServiceConnection configures DataSource
+ctx -> pg : Flyway runs the migrations
+pg --> ctx : done
+ctx --> junit : run the tests
+`} />
+
+## Code explained
+
+`DrinkRepositoryIT` is a slice test for the "all of the tags" query of lesson 6:
+
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/tag/DrinkRepositoryIT.java#slice</include>
+
+- `@BeforeEach` creates the data before each test, and the rollback removes it afterwards.
+- `flush()` makes Hibernate send the `INSERT` statements to the database at once.
+
+## Practice
+
+<Exercise title="Warm-up: turn rollback off">
+Run `mvn test -Dtest=RollbackIT`. Then add this line above the class and run it again:
+
+```java
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+```
+
+Import `org.springframework.transaction.annotation.Transactional` and `Propagation`. Which test fails, and why? Delete the line after you have tried.
+
+<Solution>
+One of the two tests fails, the one that runs second. `NOT_SUPPORTED` means running without a transaction, so the tag "hot" of the first test is committed and is still there. The second save breaks the constraint `uq_tag_name` (tag names must be unique).
+</Solution>
+</Exercise>
+
+<Exercise title="Run the application with a disposable database">
+You want to open the application and try it by hand without `docker compose`. Write a class that runs the application with a container, reusing the configuration of the tests. The code in `src/main` must not know anything about Testcontainers.
+
+The solution is `src/test/java/com/example/cafe/TestCafeApplication.java`. Delete that file, then write it again yourself with the same name. Check your work: run `mvn spring-boot:test-run`, open `http://localhost:8080/actuator/health` and look for `"status":"UP"`. Press Ctrl+C to stop.
+
+<Hint title="Hint 1">This class is in `src/test`, because Testcontainers is only available there. It has a `main` method.</Hint>
+<Hint title="Hint 2">`SpringApplication.from(CafeApplication::main)` runs the existing `main`, and `.with(...)` adds more configuration. `.run(args)` starts it. The file is in the package `com.example.cafe` and imports `org.springframework.boot.SpringApplication`.</Hint>
+<Solution>
+<include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestCafeApplication.java</include>
+
+Run it with `mvn spring-boot:test-run`, or click Run on this class in the IDE. When you stop the application, the container disappears, so every start has an empty database.
+
+Read more: [Spring Boot: Using Testcontainers at Development Time](https://docs.spring.io/spring-boot/reference/features/dev-services.html#features.dev-services.testcontainers.at-development-time)
+</Solution>
+</Exercise>

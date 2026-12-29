@@ -1,0 +1,218 @@
+---
+title: "Lesson 8: Zero-downtime deployment"
+seoTitle: Zero-downtime deployment and database schema changes
+description: "Zero-downtime deployment: change the version and the table structure with expand and contract while customers are still using the system."
+icon: RefreshCw
+---
+
+**Zero-downtime deployment** means putting a new version into production so that customers never see the system stop. After this lesson, you can even change the structure of a table while customers are still using it.
+
+## Theory
+
+### Rolling update
+
+The simplest way is to shut down the old version and then start the new one. Between the two, customers get errors. A **rolling update** replaces one pod at a time: only when a new pod is ready does an old pod leave. The Deployment of [lesson 7](/docs/spring-boot/senior/kubernetes) already does this, and you only choose the pace:
+
+```yaml
+rollingUpdate: { maxUnavailable: 0, maxSurge: 1 }
+```
+
+- `maxUnavailable: 0`: there are never fewer pods than `replicas`.
+- `maxSurge: 1`: one extra pod may run during the change.
+
+With three pods, the process goes through these states: 3 old, 3 old and 1 new, 2 old and 1 new, 2 old and 2 new, and so on until 3 new.
+
+Read more: [Kubernetes: Rolling Update Deployment](https://kubernetes.io/docs/concepts/workloads/controllers/deployment/#rolling-update-deployment)
+
+### Three other ways
+
+| Way | How it works | Use it when |
+|---|---|---|
+| Blue/green | Set up the whole new version next to the old one, then switch traffic once | You need to go back at once, and you can afford double the resources |
+| Canary | Let 5% of customers use the new version, compare errors and latency, then increase step by step | The change is risky, and there is enough traffic to compare |
+| Feature flag | The code is already there, and you turn it on later with a setting | You want to deploy today and open it to customers another day |
+
+All of these ways have the same consequence: **at times two versions run together, or you have to go back to the old version, on the same database**. So every schema change must work with both the old version and the new one.
+
+Read more: Site Reliability Workbook, [What Is Canarying?](https://sre.google/workbook/canarying-releases/#what-is-canarying), [Blue/Green Deployment](https://sre.google/workbook/canarying-releases/#blue-green-deployment), and [Separating Components That Change at Different Rates](https://sre.google/workbook/canarying-releases/#separating-components-that-change-at-different-rates) about feature flags
+
+### Why you cannot rename a column with one statement
+
+The cafe wants to rename the column `price` to `price_vnd`. Flyway runs the migration when the new version starts, while the old version is still serving customers:
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/1-rename.sql#rename</include>
+
+```text title="Output"
+ERROR:  column "price" does not exist
+```
+
+Every request to the old version that reads this table fails, until the last old pod leaves.
+
+Read more: [Flyway: Migrate](https://documentation.red-gate.com/flyway/flyway-concepts/migrations#Migrations-Migrate) about running migrations at startup
+
+### Expand/contract
+
+The fix is to divide one change into several steps, so that in the middle both the old and the new exist:
+
+1. **Expand**: add the new thing, and keep the old one.
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/2-expand-contract.sql#expand</include>
+
+2. **Migrate**: copy the old data to the new column.
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/2-expand-contract.sql#migrate</include>
+
+3. **Contract**: delete the old thing, when nobody uses it anymore: `ALTER TABLE drink DROP COLUMN price`.
+
+Steps 1 and 2 go with the new version. Step 3 goes with the deployment **after that**. You can go back at any point up to the end of step 2. After step 3 you cannot, because the old version no longer has its column.
+
+Read more: [Parallel Change](https://martinfowler.com/bliki/ParallelChange.html), an article that describes these three steps
+
+### Trigger
+
+There is still a gap: after step 1, the old version keeps adding new drinks, and it does not know about `price_vnd`. A **trigger** is a function that the database runs by itself every time a row is written:
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/2-expand-contract.sql#trigger</include>
+
+```text title="Output"
+       name        | price | price_vnd
+-------------------+-------+-----------
+ Iced black coffee | 25000 |
+ Latte             | 45000 |     45000
+```
+
+The Latte row is filled in, although the old version does not send `price_vnd`. `Iced black coffee` was there before, so it is still empty, and the migrate step fills it in. At the contract step, delete the trigger too.
+
+- `BEFORE INSERT OR UPDATE ... FOR EACH ROW`: run before writing, once for each row.
+- `NEW` is the row that is about to be written. Changing `NEW` and then `RETURN NEW` changes the data that will be saved. `:=` is an assignment.
+- `LANGUAGE plpgsql` is the PostgreSQL language for writing functions. The body of the function is between the two `$$` marks.
+
+This trigger only works in one direction: if the new version writes `price_vnd`, its value is overwritten. In the exercise, both versions write, so you need to know which side has just made the change. `TG_OP` is `'INSERT'` or `'UPDATE'`. On an `UPDATE`, you also get `OLD`, the row before the change. `NEW.price IS DISTINCT FROM OLD.price` means that the price has changed, and it can also compare `NULL`.
+
+Read more: [PostgreSQL: Triggers on Data Changes](https://www.postgresql.org/docs/17/plpgsql-trigger.html#PLPGSQL-DML-TRIGGER)
+
+### Table locks and lock_timeout
+
+`ALTER TABLE` usually finishes in a few milliseconds, but it needs a lock on the whole table. If a long report is reading the table, it has to wait, and **every request that arrives later has to wait for it**. We tried it: a report ran for 20 seconds, `ALTER TABLE` waited for the report, and an ordinary `SELECT` sent right after it took more than 17 seconds, until the report finished.
+
+The fix is to limit how long it waits for the lock:
+
+<include cwd lang="sql">projects/senior-exercises/sql/zero-downtime/4-add-column.sql#timeout</include>
+
+```text title="Output while the report is running"
+ERROR:  canceling statement due to lock timeout
+```
+
+The migration gives up after 3 seconds, and the waiting requests can continue. That `SELECT` now takes only about 2 seconds. The new pod cannot start, so Kubernetes restarts it, and the migration runs again. In the meantime, the old pods are still serving.
+
+Read more: [PostgreSQL: lock_timeout](https://www.postgresql.org/docs/17/runtime-config-client.html#GUC-LOCK-TIMEOUT) and [Table-Level Locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-TABLES)
+
+## How it works
+
+The whole change from `price` to `price_vnd`, while two versions run together:
+
+<Uml kind="sequence" title="Renaming price to price_vnd" caption="In the middle, two versions run together. The database keeps the two columns equal." code={`
+control o "Old version"
+control n "New version"
+db d "PostgreSQL"
+note o,d : only price exists
+n -> d : expand: add price_vnd, trigger
+n -> d : migrate: copy old prices
+o -> d : write price
+d ->> d : trigger fills price_vnd
+n -> d : read price_vnd
+note o,d : old version fully shut down
+n -> d : contract, next deploy: drop price
+`} />
+
+## Code explained
+
+The code of this part comes from the [delivery project](/docs/spring-boot/senior/project), from the time when couriers were split out of the old application. The expand step:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V3__expand_delivery.sql#expand</include>
+
+- `SET LOCAL` only applies inside this transaction. Flyway runs each file in one transaction.
+- Adding a column with a constant `DEFAULT` does not have to rewrite the whole table, so it is still fast.
+- `NOT VALID` adds a rule without scanning the old rows. The V4 file scans them later, with `VALIDATE CONSTRAINT`, in another transaction and without blocking any writes.
+
+The trigger that fills in the courier name for the old version has the same shape as `copy_price`, with three differences:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V5__fill_courier_name.sql#trigger</include>
+
+- There is an `IF` condition, so that it does not overwrite a name that the new version has written.
+- The name comes from a `SELECT` on the table `courier`.
+- `UPDATE OF courier_id`: on an update, run only if the statement assigns that column.
+
+Last comes the pace of replacing pods, as in the example at the start of the lesson:
+
+<include cwd lang="yaml">projects/senior-delivery-platform/k8s/order-service.yaml#rolling</include>
+
+The following test makes one instance leave while there is load. `Traffic` is six customers who place orders without a break, and `customerProblems` records every error that they see:
+
+<include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#leaving</include>
+
+`start(6, 0)` means six customers and no couriers, `topUp` adds money for each customer, and `SEARCH_LIMIT` is the time limit for finding a courier. `orders.to(...)` changes where the requests go, and only then does `leaving.stop()` shut down the instance. This is the order that `preStop` creates in Kubernetes.
+
+Read more: [PostgreSQL: ALTER TABLE, Notes](https://www.postgresql.org/docs/17/sql-altertable.html#SQL-ALTERTABLE-NOTES) about `DEFAULT` and `NOT VALID`, and [Flyway: Migration transaction handling](https://documentation.red-gate.com/flyway/flyway-concepts/migrations/migration-transaction-handling)
+
+<Advanced title="When you must lock two tables">
+Dropping a foreign key needs a lock on both tables. A request that holds one table and needs the other one creates a [deadlock](/docs/spring-boot/middle/locking), and PostgreSQL chooses one side to cancel. That side may be a customer. The migration should be the side that gives way:
+
+<include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V7__drop_courier_foreign_key.sql#retry</include>
+
+- `DO $$ ... $$` runs a piece of code without creating a function.
+- Each round tries to drop the foreign key. If it waits longer than 200 milliseconds, `lock_not_available` is raised, and `EXCEPTION` catches that error. The migration waits for 0.1 seconds and then tries again, at most 50 times.
+
+This error really happened. The first version of the project put all the changes into one migration. A test ran under load, and exactly one customer got a 500 error. Without load, all the tests passed.
+
+Read more: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+</Advanced>
+
+<Advanced title="Large tables">
+Copying data for 100 million rows with one `UPDATE` statement holds locks for a very long time. Split the work into batches of a few thousand rows, and run them with a [background job](/docs/spring-boot/junior/background-jobs) instead of in the migration.
+
+For indexes, use `CREATE INDEX CONCURRENTLY`: it is slower to build, but it does not block any writes. To run it with Flyway, set `spring.flyway.postgresql.transactional-lock: false`, otherwise the application hangs at startup.
+
+Read more: [PostgreSQL: Building Indexes Concurrently](https://www.postgresql.org/docs/17/sql-createindex.html#SQL-CREATEINDEX-CONCURRENTLY), and [Flyway: PostgreSQL Transactional Lock](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-postgresql-namespace/flyway-postgresql-transactional-lock-setting) about that setting
+</Advanced>
+
+## Practice
+
+<Exercise title="Opening hours">
+The table `branch` stores the opening hours as a string: `opening_hours = '07:00-22:00'`. The new version needs two columns, `opens_at` and `closes_at`, of type `TIME`.
+
+- Write the migrations with expand/contract.
+- Write tests for the middle stage: the old version and the new version both read and write, and each side sees exactly what the other side has just written.
+
+Download the [exercise project](/downloads/senior-exercises.zip) and open the module `lessons`. The two versions of the application are already there: `OldBranches` and `NewBranches` in the package `hours`. `V1` creates the table: `name` is the primary key, and `opening_hours` is `NOT NULL`. Before you write, delete the solution:
+
+1. The three files `V2`, `V3`, `V4` in `src/main/resources/db/hours`. Write them again with the same three numbers: expand, copy the data, contract.
+2. The tests between `#region together` and `#endregion together` in `HoursIT`. Keep `migrateTo`: `migrateTo("3")` runs the migrations up to V3.
+
+Check your work from the `senior-exercises` folder, while Docker is running:
+
+```bash
+mvn test -pl lessons -am "-Dtest=HoursIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+<Hint title="Hint 1">The trigger has to work in both directions. How can you tell which side has just written?</Hint>
+<Hint title="Hint 2">On an `UPDATE`, compare `OLD.opening_hours` with `NEW.opening_hours`. Remember the old rows that have not been copied yet: if the old version saves the same hours again, the string does not change, but `opens_at` is still empty.</Hint>
+<Hint title="Hint 3">`split_part('07:00-22:00', '-', 1)::time` takes the part before the hyphen and turns it into a time. `to_char(opens_at, 'HH24:MI')` turns a time into a string.</Hint>
+<Solution>
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V2__add_times.sql#expand</include>
+
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V3__copy_times.sql#copy</include>
+
+<include cwd lang="sql">projects/senior-exercises/lessons/src/main/resources/db/hours/V4__drop_opening_hours.sql#contract</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/hours/HoursIT.java#together</include>
+
+`SET LOCAL lock_timeout` is in V2 and V4, because both need a table lock. V3 only locks single rows, so it does not need it.
+
+You can also use these tests to check your migrations: copy them back into `HoursIT` and run them.
+
+A case that is easy to forget: between V2 and V3, the old version saves an old row again without changing the hours. The string is the same, but `opens_at` is still empty, so the trigger has to check for that first.
+
+V2 and V3 go with the new version. V4 goes with the deployment **after that**, when no pod runs the old version anymore.
+</Solution>
+</Exercise>

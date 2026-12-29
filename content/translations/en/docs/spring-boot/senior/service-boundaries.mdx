@@ -1,0 +1,179 @@
+---
+title: "Lesson 2: Service boundaries"
+seoTitle: "Splitting microservices: bounded contexts and context maps"
+description: "How to split microservices in the right places: find bounded contexts in the words of users, and keep the boundaries with an anticorruption layer."
+icon: Split
+---
+
+[Lesson 1](/docs/spring-boot/senior/architecture) answers "should you split at all". After this lesson, you can answer "where to split", and you can stop external systems from damaging that **boundary**, which is the line between services.
+
+## Theory
+
+### Distributed monolith
+
+A cafe splits its application into three services: `controller-service`, `validate-service` and `database-service`. A week later, the cafe wants to add a "note" column to orders. All three services have to change, and they have to be deployed at the same time.
+
+The name for this result is a **distributed monolith**: many services that are stuck together like one block. You pay all the costs of microservices and get none of the benefits. The cause is that the application was cut in the wrong places.
+
+One way to test this on paper: take the last ten change requests from your customers, and for each one, count the services that have to change.
+
+| Result of the count | Meaning |
+|---|---|
+| Mostly 1 | Good boundaries |
+| Mostly 3 | Merge them again |
+
+Read more: [Microsoft: From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices), the list of criteria to check at the end of the section
+
+### Bounded context
+
+Ask three people at the cafe "what is an order", and you get three answers. For the counter, an order is an amount of money and whether it has been paid. For the kitchen, an order is the drinks to make. For the bookkeeper, an order is a line of revenue.
+
+An area where a word has only **one** meaning is called a **bounded context**. The cafe has three such areas, so it has three different classes:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/threeorders/ThreeOrders.java#orders</include>
+
+For the same order number 12, each area sees something different:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/threeorders/ThreeOrders.java#main</include>
+
+```text title="Output"
+Order[number=12, total=80000, paid=true]
+DrinksToMake[number=12, drinks=[Latte, Peach tea]]
+RevenueLine[day=2027-01-05, amount=80000]
+```
+
+The kitchen does not know the price, so a change to the way prices are calculated does not touch the kitchen. If the whole cafe shared one `Order` class, it would hold everything that everyone needs. It would keep growing, and everyone would be afraid to change it.
+
+Read more: [Martin Fowler: Bounded Context](https://martinfowler.com/bliki/BoundedContext.html)
+
+### Where to find the boundaries
+
+Each service should be entirely inside one bounded context. Three signs help you to find the contexts:
+
+| Sign | Example | Conclusion |
+|---|---|---|
+| Two groups of people understand the same word differently | The "order" of the counter and of the kitchen | Two contexts |
+| Two parts change for two reasons, at the request of two people | The manager changes prices, the head of the kitchen changes recipes | Two contexts |
+| Data has to be correct **at the same moment** | The balance of a card and a charge to it | Keep them in one service |
+
+Data that may differ for a few seconds can be split. When the revenue of the day arrives five seconds late, nobody is harmed.
+
+Avoid two ways of splitting: by technical layer, like the three services at the start of this lesson, and by database table, such as a "customer service" that every other service has to call.
+
+Read more: [Microsoft: Define bounded contexts](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/domain-analysis#define-bounded-contexts) about one thing that has two models, and [From domain model to microservices](https://learn.microsoft.com/en-us/azure/architecture/microservices/model/microservice-boundaries#from-domain-model-to-microservices) about a service inside one context and data that has to be correct at the same moment
+
+### Anticorruption layer
+
+The supplier of the coffee beans reports the stock with codes: `A1` means in stock, `X9` means sold out. If you use `"X9"` directly in your code, every class has to remember what it means, and when you change suppliers, you have to change code everywhere.
+
+An **anticorruption layer** is a translation layer placed right at the entrance. It turns the language of the outside into your language, once, in one place:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/supplier/SupplierTranslator.java#translate</include>
+
+```text title="Output"
+SOLD_OUT
+Exception in thread "main" java.lang.IllegalArgumentException: Unknown supplier code: B7
+```
+
+`BeanStock` is an enum of the cafe, with only `IN_STOCK` and `SOLD_OUT`. An unknown code causes an error at once (`Unknown supplier code`). If the code guessed "in stock", the numbers would be wrong and nobody would know.
+
+Read more: [Microsoft: Anti-Corruption Layer pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/anti-corruption-layer#solution)
+
+### Context map
+
+When there are several contexts, you need a picture that shows who talks to whom, and who has to follow whom. That picture is a **context map**. These relationships are common:
+
+| Relationship | Meaning | At the cafe |
+|---|---|---|
+| Customer/Supplier | The side that uses the data may ask for changes, and the side that provides it listens | The bookkeeper asks the sales team to add the tax number to the `SaleClosed` event |
+| Conformist | The side that uses the data follows the model of the other side exactly | The cafe uses exactly the e-invoice format of the tax authority |
+| Anticorruption Layer | The side that uses the data translates it at the entrance | The code `X9` above |
+| Open Host Service | One public API for many users | The menu API for every ordering app |
+| Shared Kernel | Both sides share a little code, and have to agree before they change it | The `Money` class |
+| Separate Ways | No integration | The staff holiday schedule and the menu |
+
+Read more: [DDD Crew: Context Map Patterns](https://github.com/ddd-crew/context-mapping#context-map-patterns). This is a community group about DDD, and the definitions are quoted from the book by Eric Evans
+
+## How it works
+
+This is the context map of the cafe. The arrows show the direction in which data moves:
+
+<Uml kind="component" title="Context map of the cafe" caption="The two external systems do not change to suit us, so there is a translation layer at the entrance." code={`
+dir TB
+component till "Old till"
+component partner "Delivery partner"
+component acl1 "Translation layer"
+component acl2 "Translation layer"
+component sales "Sales"
+component kitchen "Kitchen"
+component report "Reports"
+till -> acl1
+partner -> acl2
+acl1 -> sales
+acl2 -> kitchen
+sales -> kitchen : OrderPlaced
+sales -> report : SaleClosed
+`} />
+
+The three contexts inside talk to each other with the events of the cafe itself, so they need no translation layer.
+
+## Code explained
+
+A till bought in 2009 sends data like this. Unlike in the small example, the field names are hard to understand too, not only the values:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillSale.java#foreign</include>
+
+`maHang` is the drink code, `sl` is the quantity, `ngay` is the day of the sale. `tt` is the status: `"9"` means that the receipt was voided. The translation layer turns this data into `DrinkSold`, a record of the cafe with the drink, the number of cups and the day:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/till/OldTillTranslator.java#translate</include>
+
+- `DRINKS` is a lookup table: the code `CF02` is a latte. A code that is not in the table throws `UnknownTillCodeException`.
+- A voided receipt returns `Optional.empty()`, which means nothing. The rest of the application does not need to know that a receipt can be "voided on the till".
+- `OldTillSale` and `OldTillTranslator` are not `public`. Nothing outside this package can use them, so the unclear names do not get inside.
+
+Three tests check a correct translation, a voided receipt and an unknown code. They need neither Spring nor a database:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/till/OldTillTranslatorTest.java#till</include>
+
+## Practice
+
+<Exercise title="Delivery partner">
+The partner reports the status of the courier who comes to collect the drinks. Each message has an `orderRef` like `CAFE-42`, a status code, the name and phone number of the courier, and the expected time. The time is the number of seconds since the start of 1970, and `Instant.ofEpochSecond` turns it into a point in time.
+
+| Their code | Meaning |
+|---|---|
+| 100 | Looking for a courier |
+| 200, 210 | On the way |
+| 300 | Arrived at the cafe |
+| 900, 910, 999 | Gave up the order, for three different reasons |
+
+The kitchen only needs to know whether the courier is on the way, has arrived, or has given up the order. For code 100, return `Optional.empty()` at once, without looking at `orderRef`. The codes in the table are all that you know: for any other code, or an `orderRef` that does not start with `CAFE-`, throw `IllegalArgumentException`.
+
+Write the translation layer and its tests.
+
+Download the [exercise project](/downloads/senior-exercises.zip) and open the folder `lessons/src/main/java/com/example/cafe/partner`:
+
+1. Keep `PartnerPickup`: it is the message of the partner. Keep `PickupChanged`: it is the record of the cafe, so that the existing test compiles. If you want to design it yourself, draw it on paper before you open it.
+2. In `PartnerTranslator`, delete the body of `translate`, then write it again yourself. The project will not compile until `translate` returns a value.
+3. Write your tests in a new class, in the same folder as `PartnerTranslatorTest`.
+4. Run the existing test from the `senior-exercises` folder. To run your tests too, add a comma and the name of your class after `PartnerTranslatorTest`.
+
+```bash
+mvn test -pl lessons -am "-Dtest=PartnerTranslatorTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+`-pl lessons` selects only the `lessons` module, and `-am` also builds the modules that it needs. The last option stops Maven from reporting an error when those other modules have no test with a matching name.
+
+<Hint title="Hint 1">Start from `PickupChanged`: for each of its fields, find what in their message can fill it.</Hint>
+<Hint title="Hint 2">Does the kitchen need the phone number of the courier? If not, leave it out.</Hint>
+<Hint title="Hint 3">Code 100 is not news to the kitchen. Look at how `OldTillTranslator` handles a voided receipt.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/partner/PartnerTranslator.java#translate</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/partner/PartnerTranslatorTest.java#partner</include>
+
+`@CsvSource` runs the test once for each pair of code and state.
+
+When you change partners, you only rewrite one class. The personal data of the courier stops at the entrance.
+</Solution>
+</Exercise>

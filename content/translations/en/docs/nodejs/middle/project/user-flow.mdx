@@ -1,0 +1,118 @@
+---
+title: User flow
+seoTitle: User flow of the online auction system
+description: "User flows of the auction system: from the deposit and bidding to paying for the purchase, and the life cycles of an auction and a deposit."
+icon: Workflow
+---
+
+## From viewing an item to bidding
+
+<Uml kind="activity" title="Buyer" caption="The deposit must arrive before a bid is possible. Related to UC-03, UC-04, UC-05." code={`
+dir TB
+start s
+action watch "Open auction, watch live"
+action dep "Pay the 10% deposit"
+action bid "Enter an amount"
+decision ok "Accepted?"
+action lead "Holding the highest bid"
+decision over "Outbid?"
+action won "Won, 24 hours to pay"
+end e
+s -> watch
+watch -> dep
+dep -> bid
+bid -> ok
+ok -> bid : 409, with the minimum bid
+ok -> lead : 201
+lead -> over
+over -> bid : yes, gets OUTBID
+over -> won : no, until time is up
+won -> e
+`} />
+
+The screen can always be a little behind the real state. So `BID_TOO_LOW` is normal, and the answer already contains `minimumNextBid`, so that the user can bid again at once.
+
+## After the auction closes
+
+<Uml kind="activity" title="Who gets to buy" caption="The runner-up is invited only once, at their own price. Related to UC-06, UC-07, UC-08." code={`
+dir TB
+start s
+decision any "Any bids?"
+action win "Winner has 24 hours"
+decision paid "Paid?"
+action lose "Deposit lost to the seller"
+decision next "Is there a runner-up?"
+action invite "Invite runner-up, 24 hours"
+decision paid2 "Paid?"
+action sold "SOLD"
+action unsold "UNSOLD"
+end e
+s -> any
+any -> unsold : no
+any -> win : yes
+win -> paid
+paid -> sold : yes
+paid -> lose : too late
+lose -> next
+next -> unsold : no
+next -> invite : yes
+invite -> paid2
+paid2 -> sold : yes
+paid2 -> unsold : declined, too late
+sold -> e
+unsold -> e
+`} />
+
+## Life cycle of an auction
+
+<Uml kind="state" title="Auction" caption="Opening soon and running are both PUBLISHED, only the time differs. No background job has to open an auction." code={`
+dir TB
+start s
+state draft "DRAFT"
+| only the seller sees it
+state pub "PUBLISHED"
+| opening soon or taking bids
+state wait "AWAITING_PAYMENT"
+| waiting for payment
+state sold "SOLD"
+state unsold "UNSOLD"
+state cancelled "CANCELLED"
+s -> draft : create
+draft -> pub : publish
+draft -> cancelled : cancel
+pub -> wait : close, with bids
+pub -> unsold : close, no bids
+pub -> cancelled : cancel
+wait -> sold : money arrives
+wait -> unsold : nobody pays
+wait -> cancelled : admin cancels
+`} />
+
+## Life cycle of a deposit
+
+<Uml kind="state" title="Deposit" caption="Each HELD deposit ends in exactly one of three places: counted toward the purchase, lost, or refunded." code={`
+dir TB
+start s
+state pending "PENDING"
+| waiting for payment
+state held "HELD"
+| being held
+state expired "EXPIRED"
+| the auction is over
+state applied "APPLIED"
+| counted toward purchase
+state forfeited "FORFEITED"
+| lost to the seller
+state due "REFUND_DUE"
+| being refunded
+state refunded "REFUNDED"
+s -> pending : ask for link
+pending -> held : money arrives
+pending -> expired : auction closed or cancelled
+held -> applied : purchase paid
+held -> forfeited : won but did not pay
+held -> due : lost, or auction cancelled
+due -> refunded : refunded
+`} />
+
+Money that arrives for an `EXPIRED` deposit does not make the deposit active again. The money is refunded, and the deposit keeps its status (BR-28).

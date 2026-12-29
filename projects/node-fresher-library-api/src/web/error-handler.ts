@@ -36,7 +36,7 @@ function toProblem(error: unknown): Problem {
     return { ...problemOf('VALIDATION_FAILED'), errors: firstErrorPerField(error) };
   }
   if (isIntegrityViolation(error)) {
-    // Last line of defence: a constraint caught what two parallel requests both passed.
+    // Last line of defense: a constraint caught what two parallel requests both passed.
     console.warn('Database constraint violated:', error.message);
     return problemOf('DATA_CONFLICT');
   }

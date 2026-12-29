@@ -1,0 +1,180 @@
+---
+title: "Lesson 4: Validation with Zod"
+seoTitle: Validation in Express with Zod and TypeScript
+description: "Validate the data sent to an Express API with Zod: one declaration for both the type and the rules, errors per field, and cross-field rules."
+icon: ShieldCheck
+---
+
+After this lesson, you can say where to stop invalid data, and how to write that rule so that TypeScript knows the type too.
+
+Everything that comes from a client can be wrong: a missing field, a wrong type, a value that is too long, or a deliberate attack. [Lesson 1](/docs/nodejs/fresher/typescript) showed that `as` checks nothing at run time. **Validation** (checking the data) does that job, **once, where the data enters**. The examples in the [exercise project](/downloads/node-fresher-exercises.zip) run with `node`, for example `node src/validation/basics/first-schema.ts`.
+
+## Theory
+
+### Schema and parse
+
+**Zod** is a validation library. You describe valid data with a **schema**, then you pass unknown data through it.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/first-schema.ts</include>
+
+```text title="Output"
+{ drink: 'Iced black coffee', cups: 2 }
+```
+
+- `z.object` is an object, `z.string()` is a string and `z.int()` is a whole number. All fields are required.
+- `parse` returns the data when it is valid, and throws a `ZodError` when it is not.
+- A field that is not declared (`isVip`) is removed. An extra `id` or `isAdmin` sent by a client does not get in either.
+
+Read more: [Zod: Parsing data](https://zod.dev/basics#parsing-data), [Objects](https://zod.dev/api#objects) and [Integers](https://zod.dev/api#integers)
+
+### Rules, error messages and safeParse
+
+You need more limits, and you need to tell the client which field is wrong.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/safe-parse.ts</include>
+
+```text title="Output"
+[ [ 'drink', 'Drink name is required' ], [ 'cups', 'At least 1 cup' ] ]
+```
+
+- The string inside `z.string(...)` or `min(1, ...)` is the message for invalid data.
+- `min` and `max` limit a number or a length. `trim()` removes the spaces at both ends. `optional()` allows the field to be missing.
+- `safeParse` does not throw: it returns `{ success: true, data }` or `{ success: false, error }`.
+- `error.issues` is the list of errors, and `path` says which field each one belongs to.
+
+`z.infer<typeof Order>` takes the TypeScript type from the schema, so you do not write a second `interface` (a type and a schema may have the same name), and the type always matches the rules.
+
+Read more: [Zod: Strings](https://zod.dev/api#strings) and [Optionals](https://zod.dev/api#optionals) for the rules, [Handling errors](https://zod.dev/basics#handling-errors), [Inferring types](https://zod.dev/basics#inferring-types) and [The error param](https://zod.dev/error-customization#the-error-param)
+
+### Turning strings into numbers and dates
+
+In a URL everything is a string, and JSON has no date type. A schema can check a value and convert it at the same time.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/convert.ts</include>
+
+```text title="Output"
+13
+2026-03-01T11:00:00.000Z
+false
+```
+
+- `regex` requires the string to match a **regular expression** (a pattern that describes strings). `^` is the start of the string, `$` is the end, `\d` is one digit, and `+` means one or more times. So `^\d+$` matches a string that has only digits.
+- `{n}` means exactly `n` times, and a character written as it is must appear exactly like that: `^A\d{3}$` matches the letter `A` followed by exactly 3 digits.
+- `transform(Number)` turns the string into a number, so `+ 1` is an addition.
+- `z.iso.datetime` accepts a date and time string in the ISO 8601 standard. `offset: true` allows a time zone offset such as `+07:00`. Without it, only UTC times (the international standard time, 7 hours behind Vietnam time) that end with `Z` are accepted. A string without a date or a time zone, such as `18:00`, is rejected.
+- `pipe` passes the result to the next schema. `z.coerce.date()` turns it into a `Date`, which is printed in UTC, so 18:00 at `+07:00` becomes 11:00.
+
+Read more: [Zod: Strings](https://zod.dev/api#strings), [Transforms](https://zod.dev/api#transforms), [Pipes](https://zod.dev/api#pipes), [ISO datetimes](https://zod.dev/api#iso-datetimes) and [Coercion](https://zod.dev/api#coercion)
+
+### Rules across several fields
+
+"The closing time must be after the opening time" needs to look at both fields. Use `refine` on the whole object.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/refine.ts</include>
+
+```text title="Output"
+true
+Closing time must be after opening time
+```
+
+When the function in `refine` returns `false`, there is an error. `path: ['close']` attaches the error to the `close` field. `?.` reads further only if the part before it is not `undefined`.
+
+Read more: [Zod: refine](https://zod.dev/api#refine)
+
+### Two kinds of rules
+
+| Kind | Example | Where it is checked |
+|---|---|---|
+| The shape of the data | An ISBN (a book number) has 13 digits | Route, returns 400 |
+| Needs to know the state of the system | This ISBN is not used yet | Service, returns 409 |
+
+## How it works
+
+Put the schema at the start of the route, where the data enters:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/basics/order-app.ts</include>
+
+This file does not open a port. The test `test/unit/validation-basics.test.ts` calls it. Run the test with `npx vitest run test/unit/validation-basics.test.ts`. When you send `{"drink":"Iced black coffee","cups":0}`, you get 400 with `{"errors":["At least 1 cup"]}`. When you send `"cups":2`, you get 201.
+
+<Uml kind="sequence" title="POST /api/orders with invalid data" caption="The code that creates an order never runs with invalid data, so it does not have to check the data again." code={`
+actor client "Client"
+boundary route "Route"
+control schema "Order"
+client -> route : POST with JSON
+route -> schema : safeParse(req.body)
+schema --> route : success = false, issues
+route --> client : 400 with the messages
+`} />
+
+The sample project uses `parse` instead of `safeParse`: Express 5 passes the `ZodError` to the error handler, and [lesson 5](/docs/nodejs/fresher/errors) turns it into a 400 in one place for all routes.
+
+## Code explained
+
+This is the schema for a book in the [sample project](/docs/nodejs/fresher/project):
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/dto/book-dto.ts</include>
+
+- `dto` is short for **Data Transfer Object**: an object used to receive and return data through the API. `z.number().int()` is a whole number too, like `z.int()`.
+- `PageQuery.extend({...})` adds fields to an existing schema. `default('')` fills in a value when the client does not send one.
+- `BookResponse` is written separately, instead of returning the object from the database directly. Adding a column to the table does not expose that column in the API.
+
+`requiredText` and `numberParam` are reused in several schemas:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/dto/fields.ts</include>
+
+`requiredText` is a function that returns a schema, and that schema also rejects a string made only of spaces. `numberParam` checks with a regular expression before it converts, because `Number('')` is `0` and `Number('1e3')` is `1000`.
+
+<Callout title="Size is input too">
+`express.json()` rejects a body larger than 100 kB. A list has a `size` of at most 50. Without these two limits, one request could use up all the memory.
+</Callout>
+
+## Practice
+
+<Exercise title="Warm-up: add a phone number">
+In `src/validation/basics/safe-parse.ts`:
+
+1. Add a field `phone`: a string of 10 digits that starts with 0, with the message `Phone number is not valid`. Run the file again.
+2. Change the object passed to `safeParse` so that the program prints the data instead of the errors.
+
+Put the file back when you are done, because a test of the exercise project checks the original output.
+
+<Solution>
+```ts
+phone: z.string().regex(/^0\d{9}$/, 'Phone number is not valid'),
+```
+
+The first run has 3 errors. For `phone`, the message is Zod's default message about the type, because you did not send that field. Your own message is only for a string that does not match the `regex`. A valid object, for example `{ drink: 'Iced black coffee', cups: 2, phone: '0912345678' }`, is printed as it is. `note` may be missing.
+</Solution>
+</Exercise>
+
+<Exercise title="Table reservation">
+Write the schema `ReservationRequest`:
+
+- `phone`: 10 digits that start with 0.
+- `guests`: a whole number from 1 to 20 (the string `"4"` is invalid).
+- `startsAt`, `endsAt`: ISO 8601 strings with a time zone, which become `Date`s after the check.
+- `note`: optional, with the spaces at both ends removed, at most 200 characters.
+- The end time must be after the start time (equal times are invalid), and one reservation lasts at most 3 hours. The error is attached to `endsAt`.
+- Unknown fields are removed. When one field is wrong, only that field gets an error.
+
+The file `src/validation/reservation.ts` contains the solution. Open the file, press `Ctrl+A` then `Delete` before you read it, then write and export both the schema and the type with the same name. Check your work:
+
+```bash
+npx vitest run test/unit/reservation.test.ts
+```
+
+<Hint title="Hint 1: rules across several fields">Use `.refine()` on the whole object, with `path: ['endsAt']`. `date.getTime()` returns a number of milliseconds, so you can subtract one time from the other.</Hint>
+<Hint title="Hint 2: getTime is not a function">Zod may run the `.refine()` of the object even though one field already has the wrong format. Add the option [`abort: true`](https://zod.dev/api#abort) to the `z.iso.datetime({ ... })` of each time field, not to `.refine()`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/validation/reservation.ts</include>
+
+- `error` is the message, and `offset: true` allows time zones. "18:00" does not say which day or which time zone.
+- `abort: true` stops at once when a time has the wrong format. Without it, `refine` receives a string instead of a `Date` and throws, and the client gets 500 instead of 400. We made exactly this mistake when we wrote the solution, and a test found it.
+
+The test uses `test.each`, which runs the same test with several sets of data.
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/reservation.test.ts</include>
+
+Read more: [Zod: abort](https://zod.dev/api#abort)
+</Solution>
+</Exercise>

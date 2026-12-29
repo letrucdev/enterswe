@@ -1,0 +1,233 @@
+---
+title: "Lesson 3: How Spring Boot works"
+seoTitle: What Is Spring Boot and How Does It Work?
+description: "How Spring Boot works: starters, auto-configuration and externalized configuration, so you know what happens behind a single line in main."
+icon: Power
+---
+
+After this lesson, you can answer two questions: why do you get a server just by adding one dependency, and where does a configuration value come from? In [lesson 2](/docs/spring-boot/fresher/dependency-injection), Spring created objects and connected them. **Spring Boot** is a layer on top of Spring Framework, so that you do not have to assemble the application yourself.
+
+## Theory
+
+### @Bean and @Configuration
+
+You cannot put `@Component` on a class from a library, for example the `Clock` class of Java, which gives the current time. In that case, you write a method that creates the object:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ClockConfiguration.java#config</include>
+
+- `@Configuration`: this class says how to create beans.
+- `@Bean`: the object that the method returns becomes a bean.
+- `Clock.systemUTC()`: a real clock, in UTC.
+
+Run a small application that has only this class:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ClockDemo.java#main</include>
+
+```text title="Output"
+Z
+```
+
+`Z` is the symbol for UTC. `SpringApplication.run` creates the `ApplicationContext`, like `new AnnotationConfigApplicationContext` in lesson 2, but it also adds the features of Boot. `app.run(args)` does the same job, but it lets you set options before the run: `WebApplicationType.NONE` says not to start a web server. `try (...)` closes the context when the work is done. A banner and some log lines appear before the line `Z`.
+
+This is useful in tests: a class that needs the time receives a `Clock` through its constructor, and a test passes in a clock that stands still. `Clock.fixed` always returns the same moment (`Instant`):
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/boot/BootExamplesTest.java#fixed-clock</include>
+
+Read more: [Spring Framework: @Bean and @Configuration](https://docs.spring.io/spring-framework/reference/core/beans/java/basic-concepts.html)
+
+### Starters
+
+A web server needs many libraries, and their versions must work together. A **starter** is a dependency that brings in a whole group with versions that were chosen for you. In the `pom.xml` of the exercise project:
+
+```xml
+<artifactId>spring-boot-starter-webmvc</artifactId>
+```
+
+This one line brings in Spring MVC (the part that handles web requests), Tomcat (the web server) and Jackson (which turns Java objects into JSON). The command `mvn dependency:tree` shows you the whole tree of libraries.
+
+Read more: [Spring Boot: Starters](https://docs.spring.io/spring-boot/reference/using/build-systems.html#using.build-systems.starters)
+
+### Externalized configuration
+
+Your computer and the real server use different database addresses. So configuration values live outside the code, and the same jar file (a file that packages the compiled code) runs everywhere. Each value has a **key**, for example `shop.greeting`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/GreetingDemo.java#main</include>
+
+`getProperty` reads a key. The second parameter is used when no place sets the key.
+
+The main configuration file is `src/main/resources/application.yml`, written in **YAML** format: a child key is indented with spaces under its parent key, so `greeting` under `shop` is the key `shop.greeting`. The file `application-weekend.yml` is read only when the **profile** (a named set of configuration) `weekend` is active:
+
+<include cwd lang="yaml">projects/fresher-exercises/src/main/resources/application-weekend.yml</include>
+
+Each row of the table adds to what the rows above have set:
+
+| Run with | Prints |
+|---|---|
+| Nothing extra | `Hello` |
+| `--spring.profiles.active=weekend` | `Happy weekend` |
+| Also the environment variable `SHOP_GREETING=Hi` | `Hi` |
+| Also `--shop.greeting=Welcome` | `Welcome` |
+
+When the same key is set in several places, the place higher in this list wins:
+
+1. Command-line argument: `--server.port=8081`
+2. Environment variable: `SERVER_PORT=8081`
+3. `application-{profile}.yml`
+4. `application.yml`
+5. Default value in the code
+
+This way, the real database password lives in an environment variable, not in Git. In an IDE, you set command-line arguments and environment variables in the Run configuration ("Program arguments", "Environment variables").
+
+Read more: [Spring Boot: Externalized Configuration](https://docs.spring.io/spring-boot/reference/features/external-config.html) and [Profile Specific Files](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.files.profile-specific)
+
+### @ConfigurationProperties
+
+When you read keys one at a time, a typing mistake is easy to make and the values have no types. Instead, collect the keys with the same prefix into a record:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ShopProperties.java#properties</include>
+
+- `@ConfigurationProperties("shop")`: the key `shop.name` goes into `name`, and `shop.seats` goes into `seats` and is converted to `int`.
+- `@DefaultValue`: the value when nobody sets one.
+- `@Validated`: checks the **constraints** (rules that the data must satisfy). `@NotBlank` forbids a blank string, and `@Positive` requires a number greater than 0.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ShopDemo.java#main</include>
+
+`@EnableConfigurationProperties` registers this record as a bean. A real application usually puts `@ConfigurationPropertiesScan` on the main class, as `CafeApplication` does, so that Spring finds every record like this by itself.
+
+```text title="Output with --shop.seats=8"
+ShopProperties[name=Corner Cafe, seats=8]
+```
+
+With `--shop.seats=0`, the application does not start, which is better than running with invalid data:
+
+```text title="Output with --shop.seats=0 (shortened)"
+APPLICATION FAILED TO START
+    Property: shop.seats
+    Value: "0"
+    Reason: must be greater than 0
+```
+
+The way to read a single value is `@Value("${shop.seats}")`, an annotation that puts the value of one key in one place. Compared with that way, `@ConfigurationProperties` keeps related keys together, with types and validation.
+
+Read more: [Spring Boot: Enabling @ConfigurationProperties-annotated Types](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.enabling-annotated-types) and [Validation](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.validation)
+
+### Auto-configuration and conditions
+
+When Tomcat is in the project, Boot creates the beans that are needed to handle web requests. This is **auto-configuration**: Boot looks at the libraries on the classpath (the jars that the application uses), the beans that you have declared and the configuration, then creates the beans that are still missing. Each of these beans comes with a **condition**. Here is an example written by hand:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/MusicDemo.java#main</include>
+
+```text title="Output"
+false
+```
+
+Run it again with `--shop.music=true`, and it prints `true`. `@ConditionalOnProperty` allows the bean to be created only when the key has exactly that value. `MusicDemo` has no `@Configuration`, but `@Bean` still works, because this class is passed straight to `SpringApplication`. `containsBean("music")` asks whether there is a bean named `music`. The name comes from the method name.
+
+| Condition | Question it asks |
+|---|---|
+| `@ConditionalOnClass` | Is this library present? |
+| `@ConditionalOnMissingBean` | Have you declared this bean yourself? It is created only if you have not |
+| `@ConditionalOnProperty` | Does the configuration turn it on? |
+
+`@SpringBootApplication` combines three annotations: `@SpringBootConfiguration` (like `@Configuration`), `@ComponentScan` (the component scan from lesson 2) and `@EnableAutoConfiguration` (turns on auto-configuration).
+
+Read more: [Spring Boot: Condition Annotations](https://docs.spring.io/spring-boot/reference/features/developing-auto-configuration.html#features.developing-auto-configuration.condition-annotations) and [Using the @SpringBootApplication Annotation](https://docs.spring.io/spring-boot/reference/using/using-the-springbootapplication-annotation.html)
+
+## How it works
+
+This is what `SpringApplication.run` does. In `MusicDemo`, the condition is the key `shop.music`:
+
+<Uml kind="activity" title="SpringApplication.run()" caption="Your beans are registered first. Auto-configuration runs after them and does not replace them." code={`
+dir TB
+start s
+action env "Read configuration: files, environment variables, command line"
+action scan "Register your beans"
+action auto "Read the auto-configuration list (if enabled)"
+decision cond "Condition met?"
+action add "Register the bean"
+action skip "Skip"
+action create "Create the beans"
+action server "Web application: open the HTTP port"
+end e
+s -> env
+env -> scan
+scan -> auto
+auto -> cond
+cond -> add : yes
+cond -> skip : no
+add -> create
+skip -> create
+create -> server
+server -> e
+`} />
+
+An application with a database also runs Flyway, a tool that creates and updates tables, before it opens the port. You learn it in [lesson 7](/docs/spring-boot/fresher/jpa).
+
+<Advanced title="See what Boot decided">
+Run the application with `--debug` to print a report that shows, for each condition, whether it was met and why. This is a part of the report for the exercise project:
+
+```text title="Output"
+DispatcherServletAutoConfiguration matched:
+   - @ConditionalOnClass found required class 'org.springframework.web.servlet.DispatcherServlet'
+```
+</Advanced>
+
+## Code explained
+
+The receipt printer below uses the same mechanism as auto-configuration. It has typed configuration, like `ShopProperties`:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/receipt/ReceiptProperties.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/receipt/ReceiptConfiguration.java</include>
+
+`ReceiptPrinter` is an ordinary class: the `print` method returns the line that you pass in, a dividing line that is `width` characters long, then `footer`.
+
+These things are new compared with the small examples:
+
+- `matchIfMissing = true`: if `receipt.enabled` is not set, it counts as turned on.
+- `@ConditionalOnMissingBean`: if you have created another `ReceiptPrinter` yourself, Spring does not create this one. This condition is only reliable in a real auto-configuration, because those run after your beans.
+- The method `receiptPrinter` has a parameter, and Spring passes the `ReceiptProperties` bean into it.
+- `proxyBeanMethods = false`: an option that turns off some processing that is only needed when `@Bean` methods call each other.
+
+The test creates a small container for each set of configuration. `runner` is an `ApplicationContextRunner`, and `withPropertyValues` sets the keys for that run:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/receipt/ReceiptConfigurationTest.java#conditions</include>
+
+## Practice
+
+<Exercise title="Warm-up: add the number of tables">
+In the [exercise project](/downloads/fresher-exercises.zip), add to `ShopProperties` a field `tables` of type `int`, with a default of 5, which must be greater than 0. Run `ShopDemo` three times: with nothing extra, with `--shop.tables=12`, and with the environment variable `SHOP_TABLES=0`. Guess the results first. The test of this example fails after your change, so undo the change when you are done.
+
+<Solution>
+```java
+@Positive @DefaultValue("5") int tables
+```
+
+Run 1: `ShopProperties[name=Corner Cafe, seats=20, tables=5]`. Run 2: `tables=12`. In run 3, the application does not start. The variable `SHOP_TABLES` matches the key `shop.tables`.
+</Solution>
+</Exercise>
+
+<Exercise title="Opening hours of the cafe">
+Put the cafe name, the opening time (07:00) and the closing time (22:00) into `application.yml` under the key `cafe`.
+
+- Read them into the record `CafeProperties(String name, LocalTime opensAt, LocalTime closesAt)` in the package `com.example.cafe.config`.
+- If the name or a time is missing, the application does not start.
+- `boolean isOpenAt(LocalTime time)` returns `true` at exactly the opening time and `false` at exactly the closing time.
+- Change the closing time with an environment variable, without editing the file.
+
+The exercise project already has the solution: delete `config/CafeProperties.java` and the `cafe:` block in `src/main/resources/application.yml`. Check your work with `mvn test -Dtest=CafePropertiesTest`, then run `CafeHoursDemo` in `examples.boot` to see the values that were read. Run it once more with `--cafe.name=` (an empty name): the application must not start. While a class is missing, the project does not compile.
+
+<Hint title="Hint 1: key names">`opens-at` in YAML matches `opensAt` in Java. The name of an environment variable is in capital letters, without the hyphens, with underscores instead of dots.</Hint>
+<Hint title="Hint 2: times">Add `@DateTimeFormat(pattern = "HH:mm")` to the time fields to state the format. `@NotBlank` is only for strings, while the time fields use `@NotNull` (forbids `null`). In YAML, put the times in quotes, because `22:00` without quotes may be read as a number.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/config/CafeProperties.java</include>
+
+<include cwd lang="yaml">projects/fresher-exercises/src/main/resources/application.yml</include>
+
+- The `spring:` part is the address of the database. `${DB_URL:...}` means: take the environment variable `DB_URL`, and if it does not exist, use the part after the colon.
+- `@ConfigurationPropertiesScan` on the main class lets Spring find this record.
+- Set the environment variable `CAFE_CLOSESAT=23:00`, then run `CafeHoursDemo`, and it prints `closesAt=23:00`.
+- `@NotNull` forbids a missing time. `!time.isBefore(opensAt)` includes the exact opening time.
+- This version assumes that the cafe does not stay open past midnight. If a cafe does, you must add a rule to the specification before you change the code.
+</Solution>
+</Exercise>

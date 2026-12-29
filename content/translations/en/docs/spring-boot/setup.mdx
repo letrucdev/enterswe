@@ -1,0 +1,98 @@
+---
+title: Set up your environment
+seoTitle: "Set up Spring Boot: JDK, Maven and Docker"
+description: Install JDK 21, Maven, Docker and Git to learn Spring Boot, then run the exercise project to make sure that everything works.
+icon: Wrench
+---
+
+## What you need
+
+| Tool | Version | Used to | Command to check it |
+|---|---|---|---|
+| JDK | 21 or later | Compile and run Java | `java -version` |
+| Maven | 3.9 or later | Download libraries, build, run tests | `mvn -version` |
+| Docker | With Compose v2 | Run PostgreSQL | `docker compose version` |
+| Git | Any version that is still supported | Keep the history of your code | `git --version` |
+
+Any editor is fine, as long as it supports Java. IntelliJ IDEA and VS Code with the Extension Pack for Java both work well.
+
+If you only review the [Java track](/docs/java), you need the JDK and Maven, but not Docker and Git yet.
+
+## How to install
+
+The **JDK** is the set of tools that compiles and runs Java. Download [Eclipse Temurin 21](https://adoptium.net/temurin/releases/), a free JDK. On Windows, choose the `.msi` file, and in the step where you select features, also turn on the option that sets the `JAVA_HOME` variable: Maven uses this variable to find the JDK. The [Adoptium guide](https://adoptium.net/installation/windows/) has a picture of each step.
+
+**Maven** downloads libraries, compiles the code and runs tests. Download the `-bin.zip` file from the [Maven download page](https://maven.apache.org/download.html), extract it into a folder where it can stay, then add the `bin` folder inside it to the `PATH` variable:
+
+1. On Windows, open Start, type "environment variables", and choose "Edit environment variables for your account".
+2. Select `Path`, click Edit, then New, and paste the path of the `bin` folder.
+3. Close the old terminal, open a new one, and run `mvn -version`.
+
+On macOS and Linux, see the [Maven installation guide](https://maven.apache.org/install.html).
+
+**Docker** runs PostgreSQL in a container, which is a program that comes packaged with everything it needs, so you do not have to install a database on your machine. Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) and open it before you study a lesson that uses a database. Download **Git** from [git-scm.com](https://git-scm.com/downloads).
+
+After the installation, run the check command of each tool that you installed.
+
+`mvn -version` also prints the Java version that Maven uses. If that number is lower than 21, the `JAVA_HOME` variable points to an old JDK.
+
+## The parts that run
+
+<Uml kind="deployment" title="Your machine" caption="The application runs directly on your machine. PostgreSQL runs in a container and opens one port to the outside." code={`
+dir LR
+group dev "Your machine"
+group docker "Docker" @dev
+component client "HTTP client" @dev
+component app "Spring Boot" @dev
+| port 8080
+db pg "PostgreSQL 17" @docker
+client -> app : HTTP
+app -> pg : JDBC
+`} />
+
+## Try it
+
+Download the [exercise project](/downloads/fresher-exercises.zip), extract it and open a terminal in that folder.
+
+<Steps>
+<Step>
+
+### Start the database
+
+```bash
+docker compose up -d --wait
+```
+
+</Step>
+<Step>
+
+### Run all tests
+
+```bash
+mvn verify
+```
+
+The first run takes a long time, because Maven has to download the libraries. You should see `BUILD SUCCESS` at the end.
+
+</Step>
+<Step>
+
+### Run the application
+
+```bash
+mvn spring-boot:run
+```
+
+Open `http://localhost:8080/api/tables`. If the browser shows a JSON list, your environment is ready. The application keeps running until you press `Ctrl+C` in the terminal that runs it.
+
+</Step>
+</Steps>
+
+## Common mistakes
+
+| Message | Cause | How to fix it |
+|---|---|---|
+| `Port 8080 was already in use` | Another program is using the port | Stop that program, or run `mvn spring-boot:run "-Dspring-boot.run.arguments=--server.port=8081"` (keep the quotes, PowerShell needs them) |
+| `Connection to localhost:5433 refused` | PostgreSQL is not running | `docker compose up -d --wait`, then `docker compose ps` |
+| `release version 21 not supported` | Maven is using an old JDK | Correct `JAVA_HOME`, then open a new terminal |
+| `Unsupported Database` from Flyway | The module for PostgreSQL is missing | Keep `flyway-database-postgresql` in `pom.xml` |

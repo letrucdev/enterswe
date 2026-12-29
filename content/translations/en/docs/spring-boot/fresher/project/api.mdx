@@ -1,0 +1,82 @@
+---
+title: API contract
+description: "REST API contract of the library lending project: endpoints, request and response data and error codes, agreed before writing controllers."
+icon: Plug
+---
+
+## Endpoints
+
+| Method | Path | Use case | Success |
+|---|---|---|---|
+| `POST` | `/api/books` | UC-01 | 201 |
+| `PUT` | `/api/books/{id}` | UC-01 | 200 |
+| `GET` | `/api/books/{id}` | UC-02 | 200 |
+| `GET` | `/api/books?keyword=&page=&size=` | UC-02 | 200 |
+| `POST` | `/api/members` | UC-03 | 201 |
+| `GET` | `/api/members/{id}` | UC-03 | 200 |
+| `PUT` | `/api/members/{id}/status` | UC-03 | 200 |
+| `POST` | `/api/loans` | UC-04 | 201 |
+| `POST` | `/api/loans/{id}/return` | UC-05 | 200 |
+| `GET` | `/api/loans?memberId=&overdue=&page=&size=` | UC-06 | 200 |
+
+Returning a book is an action with its own rules, so it has its own path. With `PUT /api/loans/{id}`, a client could also change the borrowing date, which goes against the goal "cannot be edited by hand".
+
+## Example
+
+Borrowing a book:
+
+```json title="POST /api/loans"
+{ "memberId": 1, "bookId": 1 }
+```
+
+```json title="201 Created"
+{
+  "id": 1,
+  "bookId": 1,
+  "bookTitle": "Effective Java",
+  "memberId": 1,
+  "memberName": "Member A",
+  "borrowedAt": "2026-12-27T15:36:38.017582Z",
+  "dueAt": "2027-01-10T15:36:38.017582Z",
+  "returnedAt": null,
+  "overdue": false
+}
+```
+
+When no copy is left:
+
+```json title="409 Conflict"
+{
+  "title": "Conflict",
+  "status": 409,
+  "detail": "All copies of this book are on loan",
+  "code": "BOOK_UNAVAILABLE"
+}
+```
+
+When the data is invalid:
+
+```json title="400 Bad Request"
+{
+  "title": "Bad Request",
+  "status": 400,
+  "detail": "The request is not valid",
+  "code": "VALIDATION_FAILED",
+  "errors": {
+    "isbn": "ISBN must have exactly 13 digits",
+    "title": "Title is required"
+  }
+}
+```
+
+`errors` names each invalid field, here `isbn` and `title`, and says what is wrong with it.
+
+## Error codes
+
+<include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/error/ErrorCode.java</include>
+
+A client relies on `code`, not on `detail`. Errors in URL parameters and JSON with wrong syntax use the default format of Spring, which has no `code`. This limit is recorded in the [plan](/docs/spring-boot/fresher/project/plan).
+
+## OpenAPI
+
+<include cwd lang="yaml">projects/fresher-library-api/specs/001-library-loans/openapi.yaml</include>

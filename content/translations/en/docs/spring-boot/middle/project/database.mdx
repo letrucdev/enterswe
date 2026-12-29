@@ -1,0 +1,87 @@
+---
+title: Database
+description: "Database design of a ticket sales system: ERD, the constraint behind each rule, and how the modules share one database."
+icon: Database
+---
+
+<Uml kind="erd" title="Ticket sales" caption="Ticket inventory is separate from ticket type: the type is read all the time, the inventory is written all the time." code={`
+dir TB
+entity event "event"
+| PK id : bigint
+| -- organizer_id : varchar(64)
+| -- name : varchar(200)
+| -- venue : varchar(200)
+| -- starts_at : timestamptz
+| -- sales_open_at : timestamptz
+| -- status : varchar(10)
+| -- search : tsvector
+entity type "ticket_type"
+| PK id : bigint
+| FK event_id : bigint
+| -- name : varchar(100)
+| -- price : bigint
+| -- capacity : integer
+entity stock "ticket_stock"
+| PK,FK ticket_type_id : bigint
+| -- available : integer
+entity ord "ticket_order"
+| PK id : bigint
+| -- customer_id : varchar(64)
+| FK event_id : bigint
+| FK ticket_type_id : bigint
+| -- quantity : integer
+| -- unit_price : bigint
+| -- status : varchar(10)
+| -- idempotency_key : uuid
+| -- expires_at : timestamptz
+entity pay "payment"
+| PK id : bigint
+| UQ order_id : bigint
+| UQ provider_ref : varchar(64)
+| -- amount : bigint
+| -- status : varchar(10)
+entity ticket "ticket"
+| PK code : varchar(32)
+| FK order_id : bigint
+| -- seat_no : integer
+| -- customer_id : varchar(64)
+event ||--o{ type : has
+type ||--o| stock : "has left"
+type ||--o{ ord : "is ordered in"
+ord ||--o| pay : "is paid by"
+ord ||--o{ ticket : issues
+`} />
+
+Three tables have no foreign key, so they are not drawn: `outbox_message`, `processed_message`, `payment_notification`. They are there for sending, receiving and removing duplicates. `ticket_order` also points to `event`, and this line is left out to keep the diagram simple.
+
+## Decisions
+
+**There is no user table.** The accounts are in the identity provider. `customer_id` and `organizer_id` are the `sub` claim of the token.
+
+**`unit_price` is copied into the order.** This is not duplicated data: the price at the time of purchase and the current price are two different facts.
+
+**`event_id` in `ticket_order` is a column that could be derived**, because the ticket type already knows its event. It is kept so that BR-06 can be counted without a join to a table of the `catalog` module. A ticket type never moves to another event, so the two columns can never disagree.
+
+**The modules share the database but do not read each other's tables.** Each table has one module that owns it, written in a comment in the migration. There are still foreign keys between modules, because the modules are deployed together. To split them into services, you would have to remove those foreign keys first.
+
+## Which rules the database protects
+
+| Rule | Constraint | Does the application check it too? |
+|---|---|---|
+| BR-05 No overselling | `ck_ticket_stock_available` | Yes, in the `WHERE` of the `UPDATE` |
+| BR-08 One key, one order | `uq_ticket_order_key` | Yes, while holding an advisory lock |
+| BR-10 One notification, once | Primary key of `payment_notification` | No, the primary key gives the answer |
+| BR-12 Exact number of tickets | `uq_ticket_order_seat` | Yes, with `processed_message` |
+| One message, once per consumer | Primary key of `processed_message` | No, the primary key gives the answer |
+| BR-06 At most 4 tickets | None, because several rows must be counted | Yes, while holding an advisory lock |
+| BR-04, BR-07 | None, because they depend on the current time | Yes |
+
+Where the right column says "Yes", a constraint is still needed, because code written later can forget the check. A constraint does not forget.
+
+## Indexes that hold only what is searched
+
+Four indexes have a `WHERE`: one for orders that are `PENDING`, one for messages that are not sent, and two for events that are published. The order table grows forever, but the number of orders that wait for payment does not. The background job that runs every 5 seconds looks only at that small part.
+
+## Migration
+
+<include cwd lang="sql">projects/middle-ticket-api/src/main/resources/db/migration/V1__create_ticket_tables.sql</include>

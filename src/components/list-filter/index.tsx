@@ -1,4 +1,5 @@
 import { cn } from '@/lib/cn';
+import { getCurrentSite } from '@/lib/current-site';
 import { getPageNumbers, getQuickRanges, listUrl, type ListFilter } from '@/lib/list-filter';
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import Form from 'next/form';
@@ -41,8 +42,9 @@ interface ListFilterBarProps {
   keep?: Record<string, string | undefined>;
 }
 
-export function ListFilterBar({ path, filter: { q, from, to }, placeholder, keep = {} }: ListFilterBarProps) {
-  const ranges = getQuickRanges().map((range) => {
+export async function ListFilterBar({ path, filter: { q, from, to }, placeholder, keep = {} }: ListFilterBarProps) {
+  const { t } = await getCurrentSite();
+  const ranges = getQuickRanges(t.filter).map((range) => {
     const active = range.from === from && !to;
     return { name: range.name, active, href: listUrl(path, { ...keep, q, from: active ? undefined : range.from }) };
   });
@@ -52,47 +54,48 @@ export function ListFilterBar({ path, filter: { q, from, to }, placeholder, keep
       <Form key={listUrl(path, { ...keep, q, from, to })} action={path} className="grid grid-cols-2 items-end gap-3 text-sm text-fd-muted-foreground md:grid-cols-[minmax(0,1fr)_10rem_10rem_auto]">
         {Object.entries(keep).map(([name, value]) => value && <input key={name} type="hidden" name={name} value={value} />)}
         <label className="col-span-2 md:col-span-1">
-          Tìm kiếm
+          {t.client.search}
           <input type="search" name="q" defaultValue={q} placeholder={placeholder} className={FIELD} />
         </label>
         <label>
-          Từ ngày
+          {t.filter.from}
           <input type="date" name="from" defaultValue={from} className={FIELD} />
         </label>
         <label>
-          Đến ngày
+          {t.filter.to}
           <input type="date" name="to" defaultValue={to} className={FIELD} />
         </label>
         <button type="submit" className="col-span-2 flex h-11 items-center justify-center gap-2 bg-fd-primary px-5 font-medium text-fd-primary-foreground transition-opacity hover:opacity-85 md:col-span-1">
           <Search className="size-4" aria-hidden />
-          Tìm
+          {t.filter.submit}
         </button>
       </Form>
-      <ChipNav label="Khoảng thời gian" chips={ranges} />
+      <ChipNav label={t.filter.period} chips={ranges} />
     </search>
   );
 }
 
-export function ResultCount({ children, clearHref }: { children: ReactNode; clearHref: string }) {
+export async function ResultCount({ children, clearHref }: { children: ReactNode; clearHref: string }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-sm">
       <p role="status" className="text-fd-muted-foreground">{children}</p>
-      <Link href={clearHref} className="underline underline-offset-4">Xóa bộ lọc</Link>
+      <Link href={clearHref} className="underline underline-offset-4">{(await getCurrentSite()).t.filter.clear}</Link>
     </div>
   );
 }
 
 const PAGE_LINK = 'flex h-11 min-w-11 items-center justify-center gap-1.5 border px-3 text-sm';
 
-export function Pagination({ page, pages, getHref }: { page: number; pages: number; getHref: (page: number) => string }) {
+export async function Pagination({ page, pages, getHref }: { page: number; pages: number; getHref: (page: number) => string }) {
+  const { filter } = (await getCurrentSite()).t;
   if (pages === 1) return null;
   return (
-    <nav aria-label="Phân trang">
+    <nav aria-label={filter.pages}>
       <ul className="flex flex-wrap items-center justify-center gap-2">
         {page > 1 && (
           <li>
             <Link href={getHref(page - 1)} rel="prev" className={cn(PAGE_LINK, 'transition-colors hover:bg-fd-accent')}>
-              <ChevronLeft className="size-4" aria-hidden /><span className="max-sm:sr-only">Trước</span>
+              <ChevronLeft className="size-4" aria-hidden /><span className="max-sm:sr-only">{filter.previous}</span>
             </Link>
           </li>
         )}
@@ -103,7 +106,7 @@ export function Pagination({ page, pages, getHref }: { page: number; pages: numb
             <li key={number}>
               <Link
                 href={getHref(number)}
-                aria-label={`Trang ${number}`}
+                aria-label={filter.page(number)}
                 aria-current={number === page ? 'page' : undefined}
                 className={cn(PAGE_LINK, number === page ? SELECTED : 'transition-colors hover:bg-fd-accent')}
               >
@@ -115,7 +118,7 @@ export function Pagination({ page, pages, getHref }: { page: number; pages: numb
         {page < pages && (
           <li>
             <Link href={getHref(page + 1)} rel="next" className={cn(PAGE_LINK, 'transition-colors hover:bg-fd-accent')}>
-              <span className="max-sm:sr-only">Sau</span><ChevronRight className="size-4" aria-hidden />
+              <span className="max-sm:sr-only">{filter.next}</span><ChevronRight className="size-4" aria-hidden />
             </Link>
           </li>
         )}

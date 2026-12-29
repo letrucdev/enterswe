@@ -1,0 +1,199 @@
+---
+title: "Lesson 8: Services and transactions"
+seoTitle: Transactions and @Transactional in Spring Boot
+description: "Transactions in Spring Boot: group operations into one unit that fully succeeds or fails, and see how self-invocation makes a transaction disappear."
+icon: ArrowLeftRight
+---
+
+After this lesson, you can put transactions in the right place, prove that they roll back, and explain why there may be no rollback even with `@Transactional`.
+
+## Theory
+
+A **service** is a class that holds business rules. A public method of a service matches one task of a user, and it is also the natural boundary of a transaction, which is where the transaction starts and ends.
+
+The examples are in the package `examples.menuimport` of the [exercise project](/downloads/fresher-exercises.zip), and they use `Topping` from [lesson 7](/docs/spring-boot/fresher/jpa). The name of an extra is `UNIQUE`, so if you save two extras with the same name, the database rejects the second one. Run:
+
+```bash
+docker compose up -d --wait
+mvn test -Dtest=ToppingImportIT
+```
+
+### Transaction
+
+One task often consists of several writes. If the second write fails, the first one has already been saved and the data is left incomplete. A **transaction** groups operations into one unit. To **commit** is to confirm the whole unit, and to **roll back** is to cancel the whole unit.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#pair</include>
+
+`toppings` is a `ToppingRepository`, and `PRICE` is a price of 5,000 that is declared in the class. Call each method with `"Pudding"` twice:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/menuimport/ToppingImportIT.java#pair</include>
+
+Without `@Transactional`, each `save` is a transaction of its own, so the first extra stays: 1 row is left. With `@Transactional`, both are cancelled together: 0 rows are left.
+
+`assertThatExceptionOfType(X.class).isThrownBy(...)` passes when the code inside throws an exception of type `X`. `DataIntegrityViolationException` is the Spring exception for data that the database rejects.
+
+A transaction has four properties, known by the short name ACID:
+
+| Property | Meaning |
+|---|---|
+| Atomicity | All operations succeed together, or none of them has any effect |
+| Consistency | The constraints of the database always hold at the end |
+| Isolation | Transactions that run in parallel do not see the unfinished data of each other |
+| Durability | What has been committed is not lost |
+
+Read more: [PostgreSQL: Transactions](https://www.postgresql.org/docs/17/tutorial-transactions.html) and [Spring Data JPA: Transactionality](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html), about the transaction of `save`
+
+### Which exceptions cause a rollback?
+
+Java has two kinds of exceptions. **Unchecked** exceptions are `RuntimeException` and its subclasses. **Checked** exceptions are all the other exceptions that extend `Exception`, and the compiler forces you to declare `throws` or to `catch` them. `SupplierClosedException` is a checked exception:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#checked</include>
+
+The result is surprising: 1 row is left. By default, only `RuntimeException` and `Error` cause a rollback, and after a checked exception the transaction still **commits**. If you need something else, write `@Transactional(rollbackFor = SupplierClosedException.class)`.
+
+Read more: [Spring Framework: Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html)
+
+### Swallowing an exception
+
+To **swallow an exception** is to catch it and not throw it again. If the code of the method itself throws the error, the transaction does not know that there was an error:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#swallow</include>
+
+`try` runs a piece of code, and `catch` receives the exception that the code throws. After you call this method, `Pudding` is still saved, because Spring only sees exceptions that leave the method. If you do not want the data to be saved, do not swallow the exception.
+
+An error that `save` throws is different:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#swallow-save</include>
+
+`save` also has `@Transactional` and runs in the same transaction. When the exception leaves `save`, the transaction is marked **rollback-only** (it can only be rolled back). Even though you `catch` the exception, you still get the error below at the end of the method, and no row is saved:
+
+```text title="Output"
+UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
+```
+
+Read more: [Spring Framework: Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html) about exceptions that are not handled, and [Understanding PROPAGATION_REQUIRED](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-propagation.html#tx-propagation-required) about rollback-only
+
+### Self-invocation
+
+**Self-invocation** is when a method calls another method of the same object:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#self</include>
+
+If you call `addPairThroughThis("Pudding", "Pudding")`, 1 row is left, although `addPair` has `@Transactional`. The How it works section gives the reason. There are three ways to fix it, in order of preference:
+
+1. Put `@Transactional` on the method that is called from outside.
+2. Move the method that needs its own transaction to another bean.
+3. Use `TransactionTemplate` when only a small piece of code needs a transaction:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#template</include>
+
+`transaction` is a `TransactionTemplate` bean that Spring Boot creates for you. The code in the lambda runs inside a transaction, and an unchecked exception rolls it back. `status` lets you mark the transaction for rollback yourself, which is not used here.
+
+Read more: [Spring Framework: Using @Transactional](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html), the part about proxy mode, and [TransactionTemplate](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html#tx-prog-template)
+
+### Isolation
+
+The **isolation level** decides what a transaction can see of other transactions. The default of PostgreSQL is `READ COMMITTED`: each statement sees the data that had been committed at the moment when the statement started. This level does not stop two transactions from reading the same number and then both overwriting it. The level project handles that with a row lock: it locks one row so that no other transaction can change it.
+
+Read more: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
+
+## How it works
+
+Spring does not change your class. It creates a **proxy**: an object that takes the place of the bean and is given to every class that needs the bean. The proxy opens the transaction, calls the real method, then commits or rolls back.
+
+<Uml kind="sequence" title="Calling addPair through the proxy" caption="The proxy opens and closes the transaction. The real method knows nothing about it." code={`
+actor caller "ToppingImportIT"
+boundary proxy "Proxy"
+control target "ToppingImport"
+db pg "PostgreSQL"
+caller -> proxy : addPair(a, b)
+proxy -> pg : BEGIN
+proxy -> target : addPair(a, b)
+target -> pg : INSERT, INSERT
+pg --> target : result
+alt completed
+target --> proxy : return
+proxy -> pg : COMMIT
+proxy --> caller : return
+else RuntimeException
+target --> proxy : throw exception
+proxy -> pg : ROLLBACK
+proxy --> caller : rethrow the exception
+end
+`} />
+
+`this.addPair()` goes straight to the real object, not through the proxy, so there is no transaction. That is why `@Transactional` has no effect in a self-invocation.
+
+Read more: [Spring Framework: Declarative Transaction Implementation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-decl-explained.html)
+
+<Callout title="readOnly and slow work">
+`@Transactional(readOnly = true)` on a method that only reads lets Hibernate skip dirty checking ([details](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html)). Do not call an external API or send an email inside a transaction: the database connection stays occupied for the whole waiting time, and an email that has been sent cannot be rolled back.
+</Callout>
+
+## Code explained
+
+A delivery in `examples.supply` has several lines (which ingredient, and how much). If any line is wrong, the whole delivery has to be entered again:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/DeliveryService.java#receive</include>
+
+`DeliveryLine` is a record with `ingredientId` and `quantity`. This is the broken version, which is kept on purpose:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/DeliveryService.java#broken</include>
+
+The test runs both versions on the same data: the first line adds 5 cartons of milk, and the second line has a quantity of 0, so the `receive` method of `Ingredient` rejects it. The stock holds 10 cartons of milk.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#rollback</include>
+
+With the correct version, the milk stays at 10. With the broken version, the milk becomes 15 although the delivery reported an error, because each `save` had its own transaction and had already committed. `assertThatIllegalArgumentException()` is a short form for this type of exception.
+
+## Practice
+
+<Exercise title="Warm-up: change the rollback behavior">
+In `ToppingImport`, make `addThenThrowChecked` roll back when it throws `SupplierClosedException`. In `ToppingImportIT`, change the expected number of rows in `aCheckedExceptionStillCommits`, then run `mvn test -Dtest=ToppingImportIT`. Guess the result before you run it. Undo the change when you are done.
+
+<Solution>
+Change the annotation to:
+
+```java
+@Transactional(rollbackFor = SupplierClosedException.class)
+```
+
+The expected number of rows changes from `isEqualTo(1)` to `isZero()`. The exception still reaches the test as before. The only difference is that `Pudding` is not saved.
+</Solution>
+</Exercise>
+
+<Exercise title="Transfer points between two cards">
+Write `LoyaltyService.transfer(fromId, toId, points)`.
+
+- After a transfer, the points of the sending card go down and the points of the receiving card go up by exactly that number.
+- If there are not enough points, throw `NotEnoughPointsException`, and **neither card changes**.
+- The number of points must be greater than 0, otherwise throw `IllegalArgumentException`. If a card does not exist, throw `NoSuchElementException` (package `java.util`), which is exactly the exception that `orElseThrow()` throws.
+- Prove the rollback with a test that runs on a real database.
+
+Before you start, delete the two solution folders `src/main/java/com/example/cafe/loyalty` and `src/test/java/com/example/cafe/loyalty`. Write the code again there: the entity `LoyaltyAccount` (the table `loyalty_account` already exists, with the columns `id` and `points`), `LoyaltyAccountRepository`, `NotEnoughPointsException`, `LoyaltyService` and the test `LoyaltyServiceIT`. Copy the `import` lines and the top of the test class from `ToppingImportIT`. Import `@Transactional` from `org.springframework.transaction.annotation`, not from `jakarta.transaction`. Check your work with:
+
+```bash
+mvn test -Dtest=LoyaltyServiceIT
+```
+
+<Hint title="Hint 1: where to put the rule">The rule that the points must not become negative belongs to the card itself. Put `deposit` and `withdraw` in the entity.</Hint>
+<Hint title="Hint 2: testing the rollback">For the test to mean something, the addition must run before the subtraction. If you subtract first, it fails when there is nothing to roll back yet. Do not put `@Transactional` on the test method: the service would then run in the same transaction as the test, and nothing would be rolled back yet when the test reads the data again, so the receiving card would still have the added points.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyAccount.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyService.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyAccountRepository.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/NotEnoughPointsException.java</include>
+
+- You do not need to call `save`: both cards are in the Managed state, so dirty checking generates the `UPDATE` by itself.
+- The service adds first and only then subtracts, so that the test below can check a real rollback.
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/loyalty/LoyaltyServiceIT.java</include>
+
+Try removing `@Transactional` and running the test again. The two cards are then Detached (Hibernate no longer tracks them), and the changes exist only in memory. So this test still passes, but a successful transfer is not saved. A test of the successful case on a real database would catch that bug. Add such a test yourself.
+
+One limit remains: two transfers from the same card that run in parallel can overwrite each other. The level project uses a row lock to handle this.
+</Solution>
+</Exercise>

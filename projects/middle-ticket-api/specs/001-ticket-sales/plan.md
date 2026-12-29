@@ -29,7 +29,7 @@
 
 **D-08. The payment gateway is called outside a transaction.** A slow gateway must not hold a database connection.
 
-**D-09. Late money is refunded, the tickets are not taken back.** Taking them again may or may not work, and buyers would get two kinds of results that are hard to explain.
+**D-09. Late money is refunded, and the system does not try to get the tickets again.** Getting them again may or may not work, and buyers would get two kinds of results that are hard to explain.
 
 **D-10. Virtual threads are on.** The application mostly waits for the database and the network. The number of database connections is still the real limit.
 

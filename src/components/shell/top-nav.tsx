@@ -1,21 +1,15 @@
 'use client';
 import { COLUMN, COLUMN_PADDING } from '@/components/home/column';
+import { useSite } from '@/components/site-context';
 import { cn } from '@/lib/cn';
 import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
 import { isActive } from '@/lib/urls';
-import { findTrack, isInTrack, openGroups, type OpenTrack } from '@/lib/tracks';
+import { findTrack, isInTrack, type OpenTrack } from '@/lib/tracks';
 import { NavigationMenu } from '@base-ui/react/navigation-menu';
+import { usePathname } from 'fumadocs-core/framework';
 import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { Brand } from './brand';
-import { ThemeToggle } from './theme-toggle';
-
-/** Next to the tracks in the menu. */
-const PAGES = [
-  { title: 'Blog', href: blogRoute },
-  { title: 'Tin tức', href: newsRoute },
-];
 
 const LINK = 'group relative flex h-full items-center gap-1.5 px-2 text-sm font-medium whitespace-nowrap focus-visible:-outline-offset-8! max-[22rem]:px-1 sm:px-3 lg:px-4';
 const ACTIVE = 'after:absolute after:inset-x-2 after:-bottom-px after:h-px after:bg-fd-foreground max-[22rem]:after:inset-x-1 sm:after:inset-x-3 lg:after:inset-x-4';
@@ -54,18 +48,25 @@ function TrackLink({ track, active }: { track: OpenTrack; active: boolean }) {
 }
 
 function Menu() {
+  const { t, href: toUrl, groups, openGroups } = useSite();
   const pathname = usePathname();
-  const onRoadmap = pathname.startsWith(docsRoute) && !findTrack(pathname);
+  const roadmapUrl = toUrl(docsRoute);
+  const onRoadmap = isActive(roadmapUrl, pathname, true) && !findTrack(groups, pathname);
+  /** Next to the tracks in the menu. */
+  const pages = [
+    { title: t.blog, href: toUrl(blogRoute) },
+    { title: t.news, href: toUrl(newsRoute) },
+  ];
   return (
-    <NavigationMenu.Root aria-label="Điều hướng chính" className="h-full">
+    <NavigationMenu.Root aria-label={t.mainNavigation} className="h-full">
       <NavigationMenu.List className="flex h-full">
         <NavigationMenu.Item>
-          <NavigationMenu.Link active={onRoadmap} render={<Link href={docsRoute} />} className={cn(LINK, onRoadmap && ACTIVE)}>
-            <Label>Lộ trình</Label>
+          <NavigationMenu.Link active={onRoadmap} render={<Link href={roadmapUrl} />} className={cn(LINK, onRoadmap && ACTIVE)}>
+            <Label>{t.roadmap}</Label>
           </NavigationMenu.Link>
         </NavigationMenu.Item>
         {openGroups.map((group) => (
-          <NavigationMenu.Item key={group.title} className="max-md:hidden">
+          <NavigationMenu.Item key={group.id} className="max-md:hidden">
             <NavigationMenu.Trigger className={cn(LINK, group.tracks.some((track) => isInTrack(track, pathname)) && ACTIVE)}>
               <Label>{group.title}</Label>
               <NavigationMenu.Icon className="text-fd-muted-foreground transition-transform data-popup-open:rotate-180 motion-reduce:transition-none">
@@ -81,7 +82,7 @@ function Menu() {
             </NavigationMenu.Content>
           </NavigationMenu.Item>
         ))}
-        {PAGES.map(({ title, href }) => {
+        {pages.map(({ title, href }) => {
           const active = isActive(href, pathname, true);
           return (
             <NavigationMenu.Item key={href}>
@@ -107,13 +108,13 @@ const BAR = 'sticky top-0 z-40 h-(--shell-header) border-b bg-fd-background';
 
 /** Lines up with the centred column of the home page and carries its vertical lines. */
 export function HomeNav() {
+  const { href } = useSite();
   return (
     <header className={BAR}>
       <div className={cn(COLUMN, COLUMN_PADDING, 'flex h-full items-center justify-between border-x')}>
-        <Link href="/"><Brand /></Link>
-        <div className="-me-2.5 flex h-full items-center">
+        <Link href={href('/')}><Brand /></Link>
+        <div className="-me-2 h-full max-[22rem]:-me-1 sm:-me-3 lg:-me-4">
           <Menu />
-          <ThemeToggle />
         </div>
       </div>
     </header>
@@ -122,12 +123,12 @@ export function HomeNav() {
 
 /** Lines up with the sidebar. Phones get the header of Fumadocs instead. */
 export function DocsNav() {
+  const { href } = useSite();
   return (
     <header className={cn(BAR, 'flex max-md:hidden')}>
-      <Link href="/" className="flex w-(--shell-sidebar) shrink-0 items-center border-e px-4"><Brand /></Link>
-      <div className="flex flex-1 items-center justify-end pe-1.5">
+      <Link href={href('/')} className="flex w-(--shell-sidebar) shrink-0 items-center border-e px-4"><Brand /></Link>
+      <div className="flex flex-1 items-center justify-end">
         <Menu />
-        <ThemeToggle />
       </div>
     </header>
   );

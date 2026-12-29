@@ -1,0 +1,227 @@
+---
+title: "Lesson 5: Error handling"
+seoTitle: "Error handling in Express 5: one central error handler"
+description: "Handle errors in Express 5 in one place: business errors, invalid data, unexpected errors, the Problem Details format and what must not leak."
+icon: CircleX
+---
+
+After this lesson, you can write one single place that turns every error into a response, and you know what must not be sent to the client. A **status code** is the number in a response that reports the result, such as 404 or 500.
+
+## Theory
+
+The examples are in `src/errors/tour/` in the [exercise project](/downloads/node-fresher-exercises.zip). In the project folder, run `npm ci` once, then run the test of the examples:
+
+```bash
+npx vitest run test/unit/errors-tour.test.ts
+```
+
+### Error handler
+
+Every server has errors at some point. If each route writes its own `try/catch`, the answers look different from place to place, and some places get forgotten. An **error handler** is a middleware that only receives errors, placed at the end of the application.
+
+The next route always fails, and its error message contains the address of an internal server:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/first-handler.ts</include>
+
+- `app.use(hideDetails)` comes after all the routes. When a route throws, Express passes the error here. The `_` at the start of `_req` says that this parameter is not used.
+- Express recognizes an error handler because it has **all four parameters**. If you remove `next`, it becomes a normal middleware and does not receive errors.
+- `ErrorRequestHandler` is the type that Express provides for this function.
+- `error` has the type `unknown`, because JavaScript lets you throw anything.
+- `res.headersSent` is `true` when part of the response has already been sent. The status code cannot be changed then, so `next(error)` hands the error back to Express, which closes the connection.
+
+The test calls this route with Supertest, a library that sends requests to the app without you having to open a port:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/errors-tour.test.ts#hidden</include>
+
+`vi.spyOn(console, 'error')` watches the function `console.error`, and `mockImplementation` replaces it with an empty function, so that the screen does not fill up with logs. `toHaveBeenCalledOnce` checks that the function was called exactly once. This is what the client receives:
+
+```text title="Output"
+500 {"detail":"Something went wrong"}
+```
+
+The address `10.0.0.5` is only in the server log.
+
+Read more: [Express: Writing error handlers](https://expressjs.com/en/guide/error-handling.html#writing-error-handlers), [headersSent](https://expressjs.com/en/guide/error-handling.html#the-default-error-handler) and [Vitest: vi.spyOn](https://vitest.dev/api/vi#vi-spyon)
+
+### Your own error class
+
+A sold-out drink is not a failure of the system. The client needs to know exactly what happened. So that the error handler can recognize this case, you create your own kind of error:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/order-app.ts#class</include>
+
+- `extends Error`: `SoldOutError` is a kind of `Error`.
+- `constructor` runs when you write `new SoldOutError('latte')`.
+- `super(...)` calls the constructor of `Error`, and sets the `message` of the error.
+- `readonly drink`: a property that is assigned only once, so that the code that catches the error knows which drink it is.
+
+The error handler checks with `instanceof`, which asks "is this error of that kind?":
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/tour/order-app.ts#handler</include>
+
+The route is `POST /orders/:drink` and does only one thing: `throw new SoldOutError(req.params.drink)`. Call `POST /orders/latte`:
+
+```text title="Output"
+409 {"status":409,"code":"SOLD_OUT","detail":"latte is sold out"}
+```
+
+Read more: [MDN: Custom error types](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error#custom_error_types)
+
+### Three kinds of errors
+
+For each error, ask: **what can the client do about it?**
+
+| Kind | Example | Answer |
+|---|---|---|
+| The client sent something wrong | A missing field, broken JSON | 400, and say exactly what is wrong |
+| Against a business rule | No copy of the book is left | 404 or 409, with an error code |
+| Unexpected | Lost database connection, a bug in the code | 500, and the details go only to the log |
+
+A **business rule** is a rule of the work itself, for example that each member may borrow at most 3 books. The third kind must not include the original message, because that message may contain a server address, an SQL statement or a password.
+
+Read more: [RFC 9457: Security considerations](https://www.rfc-editor.org/rfc/rfc9457#name-security-considerations)
+
+### Problem Details
+
+If every API returns errors in its own shape, a client has to write separate code for each one. **Problem Details** (RFC 9457) is a common error format with the content type `application/problem+json`, which the handler above set with `res.type(...)`.
+
+| Field | Content |
+|---|---|
+| `type` | A URI (an address used as a name) that identifies the kind of error. When it is missing, it means `about:blank` |
+| `status` | The status code, the same as in the response |
+| `title` | A short name for the kind of error |
+| `detail` | An explanation of this particular occurrence |
+| `instance` | A URI that points to this particular occurrence |
+
+The examples here do not send `type`. They tell errors apart by a field of their own, `code`. The sample project uses the path of the request as `instance`. No field is required, and you may add your own fields such as `code`. A client should rely on `code`, not on the wording of `detail`, because the wording may change.
+
+Read more: [RFC 9457: Members of a problem details object](https://www.rfc-editor.org/rfc/rfc9457#name-members-of-a-problem-detail) and [Extension members](https://www.rfc-editor.org/rfc/rfc9457#name-extension-members)
+
+## How it works
+
+This is what happens with `POST /orders/latte`. The route only throws an error, and turning the error into HTTP happens in one place.
+
+<Uml kind="sequence" title="An error on its way to toResponse" caption="The route does not answer the error itself. An error that is not recognized is always a 500." code={`
+actor client "Client"
+boundary route "POST /orders/:drink"
+control handler "toResponse"
+client -> route : POST /orders/latte
+route -> handler : throws SoldOutError
+alt error instanceof SoldOutError
+handler --> client : 409, code SOLD_OUT
+else other errors
+handler ->> handler : console.error
+handler --> client : 500, without details
+end
+`} />
+
+An `async` route is no different: since Express 5, an error in it goes to the error handler by itself, as you saw in [lesson 3](/docs/nodejs/fresher/express).
+
+## Code explained
+
+This is the error handling of the [Library lending project](/docs/nodejs/fresher/project). What is new compared with the example: there is only **one** class for all business errors, and `code` tells them apart.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/error/business-error.ts</include>
+
+`ERROR_CODES` is the table of error codes that you saw in [lesson 1](/docs/nodejs/fresher/typescript): each code has a `status` and a `detail`. A service only throws `new BusinessError('BOOK_NOT_FOUND')`, and knows nothing about requests or responses.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/web/error-handler.ts</include>
+
+Read it from top to bottom:
+
+1. `notFoundHandler` returns 404 when no route matches.
+2. `errorHandler` calls `toProblem` to turn the error into an object, then `sendProblem` sends it.
+3. `toProblem` tries each kind, in the order of the diagram below.
+4. `firstErrorPerField` takes the first error of each field from the `ZodError` of [lesson 4](/docs/nodejs/fresher/validation). `??=` assigns only when there is no value there yet. `Record<string, string>` is the type of an object whose keys and values are all strings.
+5. `isIntegrityViolation`: `QueryFailedError` is the error that TypeORM ([lesson 7](/docs/nodejs/fresher/typeorm)) throws when PostgreSQL rejects a statement. A code that starts with `23` is a **constraint** violation. A constraint is a rule of a database table, for example that a value must not appear twice. `error is QueryFailedError` tells TypeScript that when the function returns `true`, `error` has that type.
+6. `clientErrorStatus` keeps the 4xx code that Express has already set, for example for broken JSON.
+7. `sendProblem` adds a `title` taken from the `STATUS_CODES` of Node.js, and sets `instance` to the path without the part after `?`.
+
+<Uml kind="activity" title="How errorHandler decides" caption="An error that is not recognized is always a 500, and is written to the log." code={`
+dir TB
+start s
+decision biz "BusinessError?"
+action a1 "404 or 409 with code"
+decision zod "ZodError?"
+action a2 "400 with errors per field"
+decision db "Constraint violation?"
+action a3 "409 DATA_CONFLICT"
+decision http "4xx error from Express?"
+action a4 "Keep that code"
+action a5 "Log it, return 500"
+s -> biz
+biz -> a1 : yes
+biz -> zod : no
+zod -> a2 : yes
+zod -> db : no
+db -> a3 : yes
+db -> http : no
+http -> a4 : yes
+http -> a5 : no
+`} />
+
+Why can a constraint still be violated when the service has already checked? Two requests can both pass the check and then both write. [Lesson 8](/docs/nodejs/fresher/transaction) explains this.
+
+<Callout title="Do not catch an error and ignore it">
+An empty `catch {}` turns a clear error into wrong data that nobody notices. Catch an error only when you have something specific to do with it. Otherwise let it reach the error handler.
+</Callout>
+
+## Practice
+
+<Exercise title="Warm-up: leak the error message">
+In `src/errors/tour/first-handler.ts`, change the code so that the 500 response contains the `message` of the error. Guess which test will turn red (fail), then run:
+
+```bash
+npx vitest run test/unit/errors-tour.test.ts
+```
+
+<Solution>
+Replace the `res.status(500)...` line with:
+
+```ts
+const detail = error instanceof Error ? error.message : 'unknown';
+res.status(500).json({ detail });
+```
+
+`error` is `unknown`, so you must check it before you read `message`. The first test turns red, because `detail` is now `Cannot read latte from server 10.0.0.5`: the internal address has reached the client. Put the code back when you are done.
+</Solution>
+</Exercise>
+
+<Exercise title="Redeem a coupon">
+Write `POST /api/coupons/:code/redeem`:
+
+| Situation | Result |
+|---|---|
+| The coupon is valid | 200 with `percent`, and the coupon is now used |
+| There is no such coupon | 404 `COUPON_NOT_FOUND` |
+| Already used | 409 `COUPON_USED` |
+| Expired, which starts at exactly the moment `expiresAt` | 409 `COUPON_EXPIRED` |
+| The function that finds the coupon fails | 500, without the original message, and written to the log |
+
+The body of a success has only `percent`. The bodies of the 404 and 409 errors have `status` and `code`. A 500 error is logged with `console.error`.
+
+Open the [exercise project](/downloads/node-fresher-exercises.zip). The file `src/errors/coupon-app.ts` contains the solution. Before you read it, delete everything **except** the `import` lines, `interface Coupon` and `type FindCoupon`. In that file, write a function `createCouponApp(findCoupon, clock)` that returns an Express app. It receives two things from outside, so that a test can choose them:
+
+- `findCoupon(code)`: an `async` function that returns the coupon, or `undefined`. Mark a coupon as used by setting `coupon.used = true` on the same object that this function returns.
+- `clock()`: a function that returns the current time.
+
+Check your work with the test that is already there:
+
+```bash
+npx vitest run test/unit/coupon-app.test.ts
+```
+
+<Hint title="Hint 1">The function that handles the coupon does not receive `req` or `res`. It returns the percentage, or throws an error.</Hint>
+<Hint title="Hint 2: testing the 500 error">Pass in a `findCoupon` that always fails, with a message that contains a fake server address, then check that the response does not contain that address.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/errors/coupon-app.ts</include>
+
+- `COUPON_ERRORS` and `keyof typeof` work like the table of error codes in lesson 1. `...COUPON_ERRORS[error.code]` copies `status` and `detail` into the body.
+- `redeem` checks first whether the coupon is used, then whether it has expired.
+
+The test uses `Promise.resolve(x)` and `Promise.reject(e)` to make a `findCoupon` that succeeds or fails at once. `toMatchObject` compares only the fields that are listed.
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/unit/coupon-app.test.ts</include>
+
+This solution keeps the coupons in memory. When the coupons are in a database, two people who send a request at the same time may both use the same coupon. Come back to this problem after lesson 8.
+</Solution>
+</Exercise>

@@ -1,0 +1,215 @@
+---
+title: "Lesson 3: Authentication with JWT"
+seoTitle: "JWT login and refresh tokens in NestJS"
+description: "JWT login in NestJS: what a token contains, why you need single-use refresh tokens, and how to detect that a token was stolen."
+icon: KeyRound
+---
+
+**Authentication** is finding out who is calling the API. After this lesson, you know what a token contains and what to do when one is stolen. The example uses the official library `@nestjs/authentication`: do not write your own code to create and check tokens.
+
+## Theory
+
+### Hashing passwords
+
+If the database leaks, passwords stored as plain text leak with it. So you store only a **hash**, which cannot be turned back into the password. The hash function must be slow on purpose and use a lot of memory, like scrypt or Argon2, so that guessing is hard.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/password-demo.ts#password</include>
+
+```text title="Output"
+$scrypt$ln=17,r=8,p=1$/FOenPBjCHTJH6WG1SNOFg$KubRQhEvMiO2c+VJohDUuI5QeC4KByU+xaWlYfUmvTA
+true
+false
+```
+
+`hash` creates a new string every time, because of the **salt**: a random string mixed into the password before hashing, so two people with the same password get different strings. The string also records the name of the function and its cost settings. `verify` compares a password with the stored string.
+
+Read more: [OWASP: Password Storage, scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt)
+
+### Tokens and JWT
+
+To avoid sending the password with every request, the client exchanges it for a **token** that expires. A **JWT** (JSON Web Token) is a kind of token with three parts joined by dots: header, payload, signature. These are the first two parts of a token from the login example, read with `Buffer.from(part, 'base64url').toString()`:
+
+```text title="Output"
+header:  { alg: 'HS256', typ: 'JWT' }
+payload: { iss: 'cafe-api', aud: 'cafe-app', jti: 'p_zKaHRKoJXYk1MEZjj7Pw', sub: 'an', iat: 1798546035, exp: 1798546935 }
+```
+
+`alg` is the signing algorithm, and `HS256` means signing with a shared secret key. Each field in the payload is a **claim**: `sub` is who the user is, `iss` is who issued the token, `aud` is who it was issued for, `exp` is when it expires (in seconds since January 1, 1970), `iat` is when it was issued, and `jti` is the id of this token.
+
+<Callout type="warn" title="The payload is not hidden">
+The payload is only written in Base64url, which is another way of writing it, not encryption, so anyone who holds the token can read it. Do not put an email address, a phone number or a password in it.
+</Callout>
+
+The **signature** is calculated from the first two parts and a secret key. If someone changes `sub` to `binh`, the signature no longer matches, and the server returns 401 `invalid signature`.
+
+Read more, RFC 7519: [Overview](https://www.rfc-editor.org/rfc/rfc7519#section-3), [Claims](https://www.rfc-editor.org/rfc/rfc7519#section-4.1), [Privacy](https://www.rfc-editor.org/rfc/rfc7519#section-12)
+
+### Configure the module
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/login.module.ts#module</include>
+
+`accessToken` sets the rules for the token: the signing key, the issuer, the audience and the lifetime. This module sets up a guard for **every** route by itself. So a route that you forget to declare is locked, not left open.
+
+<Callout type="warn" title="The signing key">
+Anyone who has the key can issue a token for anybody. A real application reads the key from an environment variable, has no default value, and does not start without it. The key must be random and at least 32 bytes long, for example one created with `openssl rand -base64 32`.
+</Callout>
+
+Read more, NestJS: [Register the module](https://docs.nestjs.com/security/authentication#register-the-authentication-module) about the global guard, [Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app) about `accessToken`
+
+### Log in and read the caller
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/auth.controller.ts#login</include>
+
+`@Public()` makes the guard let everybody through on this route, and `@HttpCode(200)` changes the default status 201 of a `POST`. `this.tokens.issue(name)` issues a token whose `sub` is `name`. A wrong name and a wrong password get the same answer. `this.tokens` is the `TokenService` of the library, and `this.accounts` holds two sample accounts:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/accounts.ts#verify</include>
+
+For an unknown name, `verify` still hashes a dummy password, so the response time does not reveal which names have an account.
+
+The client sends the token with every request in the header `Authorization: Bearer <token>`. The guard needs to know how to turn that token into a user. That is the job of an **authentication provider**, a special provider that only reads tokens:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/staff-auth.provider.ts#provider</include>
+
+`JwtBearerProvider` checks the signature, `iss`, `aud` and `exp` of the token in the header. Then it calls `validate` with the checked claims, and when `validate` returns `null`, you get 401. `registerProvider` tells the guard that this provider exists.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/auth.controller.ts#me</include>
+
+`@CurrentUser()` passes in the same object that `validate` returned. `GET /me` with the token of `an` returns `{"name":"an","role":"BARISTA"}`, and without a token it returns:
+
+```text title="Output"
+{"message":"Unauthorized","statusCode":401,"errorCode":"missing_credentials"}
+```
+
+Read more, NestJS: [Add sign-up and sign-in](https://docs.nestjs.com/security/authentication#add-sign-up-and-sign-in) about `@Public()`, [Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app) about `JwtBearerProvider`, [Read the current user](https://docs.nestjs.com/security/authentication#read-the-current-user)
+
+### Access tokens and refresh tokens
+
+The server checks a token by its signature, without the database, so it cannot "delete" an issued token. That is why an **access token** must have a short life, usually 5 to 15 minutes. So that users do not have to log in again every 15 minutes, `issue` also issues a **refresh token**, which lives longer, is only used to ask for a new access token, and can be revoked. The result of `issue` is `{ accessToken, refreshToken, expiresIn }`.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/login/auth.controller.ts#refresh</include>
+
+Each refresh token can be used **once**: after the exchange, you receive a new one. If the old one is used again, the answer is:
+
+```text title="Output"
+{"message":"Refresh token reused","error":"Unauthorized","statusCode":401}
+```
+
+The new one stops working too: the whole **session**, meaning every refresh token from one login, is revoked. Two refresh requests sent at the same time also count as reuse, so a client has to wait for the first one. The example keeps refresh tokens in memory, so a restart loses them.
+
+Read more: [RFC 9700: Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) and [NestJS: Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app)
+
+## How it works
+
+Suppose that a thief has copied R1:
+
+<Uml kind="sequence" title="A stolen refresh token" caption="An old token that appears a second time shows that two people hold it, so the whole session is revoked." code={`
+actor u "User"
+actor t "Thief"
+control s "Server"
+db pg "Token store"
+u -> s : POST /refresh R1
+s -> pg : marks R1 as used
+s --> u : new access token, R2
+t -> s : POST /refresh R1
+s -> pg : R1 is already used, revokes the session
+s --> t : 401
+u -> s : POST /refresh R2
+s --> u : 401, log in again
+`} />
+
+The real user can log in again, but the thief cannot. An access token that was already issued still works until it expires.
+
+## Code explained
+
+The clinic project is configured like the example, and adds refresh tokens that live for 7 days:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/auth.module.ts</include>
+
+- `forRootAsync` takes the key from `ConfigService` (environment variables). `now` takes the time from `Clock`, so the tests can move forward by 15 minutes or 7 days.
+- `globalGuard: false` lets the project register the guard itself. The two `APP_GUARD` entries run in declaration order: first identify the caller, then check the role ([lesson 4](/docs/nodejs/junior/authorization)).
+- Without `aud`, a token that was issued for another application and signed with the same key would work here too.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/auth.service.ts</include>
+
+`claims: { role }` puts the role into the token. On a refresh, `currentRole` reads the database again, so that a new role reaches the next token. The `validate` of the project takes `id` and `role` from the claims and does not read the database. So someone whose role was just removed can still use the old role for up to 15 minutes. If you need to block them at once, read the role in `validate`. `findByCredentials` also works like the `verify` above.
+
+### Where refresh tokens are stored
+
+The library handles the process, and you handle the storage. This is the most important method:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/auth/refresh-token.store.ts#use-once</include>
+
+`UPDATE ... WHERE used_at IS NULL` checks and marks in one step. If you split it into a `SELECT` and then an `UPDATE`, two exchanges that run in parallel both succeed, and one token creates two sessions.
+
+<Advanced title="How tokens are stored, and how the store is tested">
+The database keeps only the SHA-256 of a token. A token is 256 random bits and cannot be guessed, so it does not need a slow hash function as a password does.
+
+The library has a ready-made set of tests for people who write a store. With `concurrent: true`, it calls your methods in parallel, so it catches the bug described above:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/refresh-token.store.test.ts</include>
+
+And the test that uses an old token again:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/auth.test.ts#reuse</include>
+</Advanced>
+
+<Advanced title="When the client is a web page">
+If the JavaScript of a page can read the token, then an attacker who uses an XSS bug (a way to insert a script into the page) can take the token too. For a web app on the same domain, a session cookie with `HttpOnly` (JavaScript cannot read it) is usually safer. `@nestjs/authentication` supports both. The project uses tokens because its API serves many kinds of clients.
+
+Read more: [OWASP: HTML5 Security, Local Storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage)
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: read and change a token">
+Open the [exercise project](/downloads/node-junior-exercises.zip), run `npm ci`, then run the test of the example:
+
+```bash
+npx vitest run test/unit/login.test.ts --reporter=default --silent=false
+```
+
+In the output, find the payload of the token. Calculate `exp - iat`: what do you get, and which line in `login.module.ts` does it match? Then change `ttl` to `'1h'` and run the test again.
+
+<Solution>
+`exp - iat` is 900 seconds, which matches `ttl: '15m'`. After the change to `'1h'`, it is 3600. The output also prints `invalid signature` for the token whose `sub` was changed, and `Refresh token reused`.
+</Solution>
+</Exercise>
+
+<Exercise title="Hand in the badge at the end of a shift">
+A staff member calls `POST /shifts/leave` with their token and gets 204. From then on, that token must be rejected at once, without waiting for the 15 minutes to end.
+
+- Other tokens of the same staff member still work.
+- The check is part of the authentication step. It is not repeated in each controller.
+- The list of revoked tokens must not grow forever: `deleteExpired()` deletes the rows that have expired. At the exact second of `exp`, a token already counts as expired, so its row is deleted too.
+
+In the [exercise project](/downloads/node-junior-exercises.zip), keep `src/badge/badge.module.ts`, **delete the other three files** of `src/badge`, then write them again:
+
+- `badge-auth.provider.ts`: `BadgeAuth` reads a token and returns the staff member (name, and the id and expiry of the token), and rejects revoked tokens.
+- `revoked-badges.ts`: `RevokedBadges` with `revoke(tokenId, expiresAt)` and `deleteExpired()`.
+- `shift.controller.ts`: `ShiftController`, where `GET /shifts/me` returns `{ name }` and `POST /shifts/leave` returns 204.
+
+The table `revoked_badge (token_id, expires_at)` is already there.
+
+```bash
+npm run test:integration -- badge
+```
+
+<Hint title="Hint 1: recognizing a token">The claim `jti` is the id of each token. The library adds it by itself.</Hint>
+<Hint title="Hint 2: where to plug in">`validate(claims)` may be `async`. When it returns `null`, the request gets 401. `exp` is in seconds, and `new Date` needs milliseconds.</Hint>
+<Hint title="Hint 3: cleaning up">An expired token is rejected anyway, so its row can be deleted. The condition is `expires_at <= now`. Take the time from `Clock`.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/badge/badge-auth.provider.ts</include>
+
+The `safeParse` method of Zod checks that the claims have the right types.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/badge/revoked-badges.ts</include>
+
+<include cwd lang="ts">projects/node-junior-exercises/src/badge/shift.controller.ts</include>
+
+- Each request costs one more SQL statement. That is the price of revoking at once. Many systems prefer to wait until the access token expires, so that they do not pay this price.
+- By default, the library allows no clock difference (`clockTolerance` is 0): a token is rejected from the exact second of `exp`, so deleting the row at that moment is safe. If you set `clockTolerance`, you must keep the row for that much longer. Otherwise a revoked token can be used again.
+- `deleteExpired` can run on a schedule, in the way shown in [lesson 9](/docs/nodejs/junior/background-jobs).
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/badge.test.ts</include>
+</Solution>
+</Exercise>

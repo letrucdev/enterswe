@@ -1,20 +1,21 @@
 'use client';
+import { format, useSite } from '@/components/site-context';
 import { cn } from '@/lib/cn';
 import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
-import { findTrack, openGroups, type OpenTrack } from '@/lib/tracks';
+import { findTrack, type OpenTrack } from '@/lib/tracks';
+import { usePathname } from 'fumadocs-core/framework';
 import type * as PageTree from 'fumadocs-core/page-tree';
 import { SidebarDrawerContent, SidebarDrawerOverlay, SidebarTrigger } from 'fumadocs-ui/components/sidebar/base';
 import { useSearchContext } from 'fumadocs-ui/contexts/search';
 import { useTreeContext, useTreePath } from 'fumadocs-ui/contexts/tree';
 import { ChevronDown, Search, X } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import { LanguageMenu } from './language-menu';
 import { ThemeToggle } from './theme-toggle';
 
-const openTracks = openGroups.flatMap((group) => group.tracks);
-
 function SearchRow() {
+  const { t } = useSite();
   const { setOpenSearch } = useSearchContext();
   return (
     <button
@@ -23,7 +24,7 @@ function SearchRow() {
       className="flex h-10 w-full shrink-0 items-center gap-2.5 border-b px-4 text-sm text-fd-muted-foreground transition-colors hover:text-fd-foreground"
     >
       <Search className="size-3.5" />
-      Tìm kiếm
+      {t.search}
       <kbd className="ms-auto border px-1.5 font-mono text-[0.6875rem]">Ctrl K</kbd>
     </button>
   );
@@ -89,6 +90,7 @@ function Group({ folder, open, onToggle }: { folder: PageTree.Folder; open: bool
 
 /** The top bar is hidden on phones, so the drawer has its own way to change track. */
 function TrackSwitcher({ current }: { current: OpenTrack | undefined }) {
+  const { t, href, openGroups } = useSite();
   const [open, setOpen] = useState(false);
   return (
     <div className="shrink-0 border-b md:hidden">
@@ -98,18 +100,18 @@ function TrackSwitcher({ current }: { current: OpenTrack | undefined }) {
         onClick={() => setOpen(!open)}
         className="flex h-11 w-full items-center gap-2.5 px-4 text-sm font-medium"
       >
-        {current?.title ?? 'Lộ trình'}
-        <span className="ms-auto text-xs font-normal text-fd-muted-foreground">Đổi mảng</span>
+        {current?.title ?? t.roadmap}
+        <span className="ms-auto text-xs font-normal text-fd-muted-foreground">{t.changeTrack}</span>
         <ChevronDown className={cn('size-3.5 text-fd-muted-foreground transition-transform motion-reduce:transition-none', open && 'rotate-180')} aria-hidden />
       </button>
       {open && (
         <div className="border-t py-1">
-          <SwitchLink href={docsRoute} active={!current}>Lộ trình</SwitchLink>
-          {openTracks.map((track) => (
+          <SwitchLink href={href(docsRoute)} active={!current}>{t.roadmap}</SwitchLink>
+          {openGroups.flatMap(({ tracks }) => tracks).map((track) => (
             <SwitchLink key={track.id} href={track.href} active={track.id === current?.id}>{track.title}</SwitchLink>
           ))}
-          <SwitchLink href={blogRoute} active={false}>Blog</SwitchLink>
-          <SwitchLink href={newsRoute} active={false}>Tin tức</SwitchLink>
+          <SwitchLink href={href(blogRoute)} active={false}>{t.blog}</SwitchLink>
+          <SwitchLink href={href(newsRoute)} active={false}>{t.news}</SwitchLink>
         </div>
       )}
     </div>
@@ -125,9 +127,10 @@ function SwitchLink({ href, active, children }: { href: string; active: boolean;
 }
 
 function Body() {
+  const { t, groups } = useSite();
   const { root } = useTreeContext();
   const path = useTreePath();
-  const track = findTrack(usePathname());
+  const track = findTrack(groups, usePathname());
   const current = root.children.find((node) => node.type === 'folder' && path.some((p) => p.$id === node.$id))?.$id;
   const [state, setState] = useState({ current, open: current });
   // Moving to a page of another group opens that group.
@@ -136,7 +139,7 @@ function Body() {
     <>
       <TrackSwitcher current={track} />
       <SearchRow />
-      <nav aria-label={`Mục lục ${track?.title ?? 'lộ trình'}`} className="flex-1 overflow-y-auto overscroll-contain">
+      <nav aria-label={format(t.contentsOf, { track: track?.title ?? t.roadmap })} className="flex-1 overflow-y-auto overscroll-contain">
         {root.children.map((node, i) =>
           node.type === 'folder' ? (
             <Group
@@ -150,15 +153,16 @@ function Body() {
           ),
         )}
       </nav>
-      <div className={cn('flex min-h-9 shrink-0 items-center justify-between border-t ps-4 pe-2 text-xs text-fd-muted-foreground', !track?.stack && 'md:hidden')}>
-        {track?.stack}
-        <span className="ms-auto md:hidden"><ThemeToggle /></span>
+      <div className="flex min-h-10 shrink-0 items-center justify-between border-t px-2">
+        <LanguageMenu />
+        <ThemeToggle />
       </div>
     </>
   );
 }
 
 export function Sidebar() {
+  const { t } = useSite();
   return (
     <>
       <aside className="sticky top-(--fd-docs-row-1) flex h-[calc(100dvh-var(--fd-docs-row-1))] flex-col border-e bg-fd-background [grid-area:sidebar] max-md:hidden">
@@ -167,8 +171,8 @@ export function Sidebar() {
       <SidebarDrawerOverlay className="fixed inset-0 z-40 bg-black/60 data-[state=closed]:animate-fd-fade-out data-[state=open]:animate-fd-fade-in" />
       <SidebarDrawerContent className="fixed inset-y-0 end-0 z-40 flex w-[85%] max-w-[360px] flex-col border-s bg-fd-background data-[state=closed]:animate-fd-sidebar-out data-[state=open]:animate-fd-sidebar-in">
         <div className="flex h-12 shrink-0 items-center justify-between border-b ps-4 pe-2 text-sm font-semibold">
-          Mục lục
-          <SidebarTrigger aria-label="Đóng mục lục" className="grid size-9 place-items-center">
+          {t.contents}
+          <SidebarTrigger aria-label={t.closeContents} className="grid size-9 place-items-center">
             <X className="size-4" />
           </SidebarTrigger>
         </div>

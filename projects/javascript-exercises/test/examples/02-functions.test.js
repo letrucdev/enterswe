@@ -12,7 +12,7 @@ describe('lesson 2: functions and closures', () => {
   });
 
   it('takes default and rest parameters', async () => {
-    expect(await outputOf(() => import('../../src/examples/02-functions/parameters.js'))).toEqual(['Milk tea (M), 0 topping', 'Milk tea (L), 2 topping', 'Milk tea (M), 1 topping', 'Milk tea (null), 0 topping']);
+    expect(await outputOf(() => import('../../src/examples/02-functions/parameters.js'))).toEqual(['Milk tea (M), toppings: 0', 'Milk tea (L), toppings: 2', 'Milk tea (M), toppings: 1', 'Milk tea (null), toppings: 0']);
   });
 
   it('calls a callback', async () => {

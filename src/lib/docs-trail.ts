@@ -1,5 +1,5 @@
 import { docsRoute } from '@/lib/shared';
-import { source } from '@/lib/source';
+import type { Site } from '@/lib/site';
 import { findTrack } from '@/lib/tracks';
 import { getBreadcrumbItems } from 'fumadocs-core/breadcrumb';
 
@@ -9,8 +9,8 @@ export interface TrailItem {
 }
 
 /** The pages above a page: its track, its level and its project. Empty for the first page of a track. */
-export function getDocsTrail(url: string): TrailItem[] {
-  const track = findTrack(url);
+export function getDocsTrail({ groups, source }: Site, url: string): TrailItem[] {
+  const track = findTrack(groups, url);
   if (!track || track.href === url) return [];
   const folders = getBreadcrumbItems(url, source.getPageTree()).map((item) => ({ name: String(item.name), url: item.url }));
   return [{ name: track.title, url: track.href }, ...folders];
@@ -22,4 +22,4 @@ export function getDocsTitle(title: string, trail: TrailItem[]) {
   return [title, ...projects.map(({ name }) => name), track?.name].filter(Boolean).join(' - ');
 }
 
-export const docsHome: TrailItem = { name: 'Lộ trình', url: docsRoute };
+export const getDocsHome = ({ t, href }: Site) => ({ name: t.client.roadmap, url: href(docsRoute) }) satisfies TrailItem;

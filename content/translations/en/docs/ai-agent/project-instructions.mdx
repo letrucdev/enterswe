@@ -1,0 +1,74 @@
+---
+title: "Lesson 3: AGENTS.md and CLAUDE.md"
+seoTitle: "What are AGENTS.md and CLAUDE.md? How to write them"
+description: "What AGENTS.md and CLAUDE.md are, how they differ, what to write and what to leave out, with a sample file that is used in a real project."
+icon: FileCog
+---
+
+An instruction file is something that the agent reads at the start of every session. It saves you from repeating "run the tests with this command" or "do not edit old migrations".
+
+## Two names
+
+| | `AGENTS.md` | `CLAUDE.md` |
+|---|---|---|
+| Who reads it | Many tools: Codex, Cursor, Gemini CLI and others | Claude Code |
+| Format | Markdown, no required fields | Markdown, plus the `@path` syntax that loads another file |
+| File in a subfolder | The file closest to the edited file wins | Also loaded when the agent works in that folder |
+
+If you use both kinds of tools, write the content in `AGENTS.md`, and give `CLAUDE.md` only one line:
+
+```md title="CLAUDE.md"
+@AGENTS.md
+```
+
+Recent versions of Claude Code read `AGENTS.md` by themselves when there is no `CLAUDE.md`. The line above is still worth keeping, because it also works with older versions and when someone adds a `CLAUDE.md` later.
+
+## What to write and what to leave out
+
+Ask about every line: **would the agent do something wrong without this line?** If not, delete it.
+
+| Write | Leave out |
+|---|---|
+| The test command, above all one that is hard to guess | A list of folders, because the agent can see them itself |
+| Conventions that differ from the usual ones | "Write clean, readable code" |
+| Boundaries: which files must not be edited, when to ask | Rules that the linter already checks |
+| Paths to the specification and the design decisions | A copy of those whole documents |
+
+A long file does harm: it takes up context in every session, and the important rules get lost in it. The Claude Code documentation advises keeping it under 200 lines. By default, Codex reads only 32 KiB in total.
+
+## A real file
+
+This is the `AGENTS.md` of the Library lending project:
+
+<include cwd lang="md">projects/fresher-library-api/AGENTS.md</include>
+
+Each line prevents a specific mistake. Without the line about migrations, an agent may easily edit `V1` directly. The tests still pass on a clean machine, and the application breaks where `V1` has already run.
+
+## Instructions are not a barrier
+
+The agent reads this file as advice and may not follow it. Block what must never happen with a mechanism: permissions, hooks or CI. See [lesson 6](/docs/ai-agent/permissions).
+
+## When to add a line
+
+Add one when the agent makes the same mistake for the second time. Do not write lines in advance for mistakes that never happened. Read the file again from time to time and delete lines that are no longer true, because a wrong instruction is worse than none. The file is in Git, so changes to it are reviewed like code.
+
+Move a long procedure with many steps, such as how to release a version, into a [skill](/docs/agent-skills), so that it is only loaded when needed.
+
+<Exercise title="Write one for your project">
+Write an `AGENTS.md` of at most 15 lines for one of your projects. Then open a new session, give a small task and see whether the agent follows the file.
+
+<Hint>Start with three questions: which command runs the tests, which mistake do new people in the project often make, and which changes need a question first.</Hint>
+<Solution title="Check yourself">
+
+- Delete each line in your head: if the agent still does the right thing, that line is unnecessary.
+- At least one command can be run exactly as written.
+- There are no vague adjectives such as "good", "clean" or "professional".
+- In Claude Code, `/context` shows that the file was loaded.
+</Solution>
+</Exercise>
+
+## References
+
+- [AGENTS.md](https://agents.md)
+- [Claude Code: CLAUDE.md](https://code.claude.com/docs/en/memory)
+- [Codex: AGENTS.md](https://learn.chatgpt.com/codex/agent-configuration/agents-md)

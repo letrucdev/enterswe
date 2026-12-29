@@ -1,11 +1,13 @@
 import { PostDate } from '@/components/blog';
-import { newsTopics, type NewsDay, type NewsItem } from '@/lib/news';
-import { newsCredit } from '@/lib/shared';
+import { getCurrentSite } from '@/lib/current-site';
+import type { NewsDay, NewsItem } from '@/lib/news';
+import { blogAuthor } from '@/lib/shared';
 import ExternalLink from 'fumadocs-core/link';
 import Link from 'next/link';
 
-export function NewsCredit() {
-  return <p className="text-sm text-fd-muted-foreground">{newsCredit}.</p>;
+export async function NewsCredit() {
+  const { t } = await getCurrentSite();
+  return <p className="text-sm text-fd-muted-foreground">{t.news.credit(blogAuthor.name)}.</p>;
 }
 
 /** A story outside the page of its day, where the date has to be shown. */
@@ -13,20 +15,21 @@ export interface DatedNewsItem extends NewsItem {
   day?: NewsDay;
 }
 
-export function NewsItems({ items, headingLevel: Heading = 'h2' }: { items: DatedNewsItem[]; headingLevel?: 'h2' | 'h3' }) {
+export async function NewsItems({ items, headingLevel: Heading = 'h2' }: { items: DatedNewsItem[]; headingLevel?: 'h2' | 'h3' }) {
+  const { t } = await getCurrentSite();
   return (
     <ol className="divide-y border-y">
       {items.map((item) => (
         <li key={`${item.day?.slug} ${item.title}`} className="grid gap-x-8 gap-y-2 py-6 md:grid-cols-[11rem_minmax(0,1fr)] md:px-4">
           <div className="text-sm leading-7 text-fd-muted-foreground">
             {item.day && <Link href={item.day.url} className="block w-fit text-fd-foreground underline underline-offset-4"><PostDate date={item.day.date} /></Link>}
-            <p>{newsTopics[item.topic]}</p>
+            <p>{t.news.topics[item.topic]}</p>
           </div>
           <div className="min-w-0 max-w-2xl">
             <Heading className="text-lg font-medium text-balance">{item.title}</Heading>
             <p className="mt-2 leading-7 text-pretty">{item.summary}</p>
             <p className="mt-3 text-sm text-fd-muted-foreground">
-              Nguồn:{' '}
+              {t.news.sources}{' '}
               {item.sources.map(({ url, name }, index) => (
                 <span key={url}>
                   {index > 0 && ', '}

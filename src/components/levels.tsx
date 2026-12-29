@@ -1,4 +1,6 @@
 import { Mountain, Sprout, TreeDeciduous, Trees, type LucideIcon } from 'lucide-react';
+import { getCurrentSite } from '@/lib/current-site';
+import { resolveContentLink } from '@/lib/site';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
@@ -20,7 +22,9 @@ interface LevelProps {
 }
 
 /** The facts stay in the MDX page, so search and Ask AI read them too. */
-export function Level({ name, href, lessons, topics, project, children }: LevelProps) {
+export async function Level({ name, href, lessons, topics, project, children }: LevelProps) {
+  const site = await getCurrentSite();
+  const { lesson } = site.t;
   const Icon = ICONS[name];
   return (
     <section className="grid gap-x-6 gap-y-4 p-5 md:grid-cols-[9rem_1fr] md:p-6">
@@ -32,8 +36,8 @@ export function Level({ name, href, lessons, topics, project, children }: LevelP
         <div className="text-pretty">{children}</div>
         <p className="mt-2 text-sm text-fd-muted-foreground">{topics}</p>
         <div className="mt-4 flex flex-wrap gap-3">
-          <Link href={href} className={LINK}>{lessons} bài học</Link>
-          <Link href={`${href}/project`} className={LINK}>Dự án {project}</Link>
+          <Link href={resolveContentLink(site, href)} className={LINK}>{lesson.lessons(lessons)}</Link>
+          <Link href={resolveContentLink(site, `${href}/project`)} className={LINK}>{lesson.project(project)}</Link>
         </div>
       </div>
     </section>
