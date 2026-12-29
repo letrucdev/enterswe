@@ -7,9 +7,14 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpMethod;
 
 class EventIT extends IntegrationTest {
+
+    @Autowired
+    private StringRedisTemplate redis;
 
     @Test
     void onlyAnOrganizerCreatesEvents() {
@@ -98,6 +103,20 @@ class EventIT extends IntegrationTest {
         assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Đà Nẵng");
     }
     // #endregion evict
+
+    /** A reader that loads any event locks the whole cache. The edit must wait for it, not leave the old entry. */
+    @Test
+    void anEditEndsAfterItsEntryIsGone() {
+        publishEvent("Đêm nhạc", "Hà Nội", 10);
+        get("/api/v1/events/1", null);
+        assertThat(redis.hasKey("events::1")).isTrue();
+        redis.opsForValue().set("events~lock", "", Duration.ofSeconds(1));
+
+        assertThat(call(HttpMethod.PUT, "/api/v1/my-events/1", organizer(),
+                "{\"name\": \"Đêm nhạc\", \"venue\": \"Đà Nẵng\"}")).hasStatusOk();
+
+        assertThat(redis.hasKey("events::1")).isFalse();
+    }
 
     private List<String> names(String uri) {
         return read(get(uri, null), "$.items[*].name");
