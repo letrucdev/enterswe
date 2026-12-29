@@ -33,7 +33,9 @@ class PromoIT extends IntegrationTest {
             assertThat(redeem(member, "SAI" + i)).hasStatusOk();
         }
 
-        assertThat(redeem(member, "CAPHE2027")).hasStatus(429).hasHeader("Retry-After", "46");
+        assertThat(redeem(member, "CAPHE2027")).hasStatus(429).hasHeader("Retry-After", "45");
+        now = Instant.parse("2027-03-01T03:00:15.800Z");
+        assertThat(redeem(member, "CAPHE2027")).hasStatus(429).hasHeader("Retry-After", "45");
         assertThat(redeem("someone else", "CAPHE2027")).hasStatusOk().bodyText().isEqualTo("true");
 
         now = Instant.parse("2027-03-01T03:01:00Z");
@@ -45,7 +47,8 @@ class PromoIT extends IntegrationTest {
     void everyCounterDisappearsByItself() {
         redeem(member, "SAI");
 
-        assertThat(redis.keys("limit:promo:*")).allSatisfy(key -> assertThat(redis.getExpire(key)).isPositive());
+        assertThat(redis.keys("limit:promo:*")).isNotEmpty()
+                .allSatisfy(key -> assertThat(redis.getExpire(key)).isPositive());
     }
 
     private MvcTestResult redeem(String client, String code) {

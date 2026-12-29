@@ -27,18 +27,18 @@ connect-timeout: 1s
 read-timeout: 2s
 ```
 
-Các công cụ còn lại đều cần có timeout trước: không có nó thì một lời gọi bị treo không bao giờ thành lỗi, nên không có gì để thử lại hay để đếm.
+Các công cụ còn lại đều cần timeout: không có nó, một lời gọi bị treo không bao giờ thành lỗi để thử lại hay để đếm.
 
-Đọc kỹ hơn: [Spring Boot: Global HTTP Client Configuration](https://docs.spring.io/spring-boot/reference/io/rest-client.html#io.rest-client.clienthttprequestfactory.configuration)
+Đọc kỹ hơn: [Spring Boot: Applying Global Configuration to All HTTP Clients](https://docs.spring.io/spring-boot/reference/io/rest-client.html#io.rest-client.global-configuration)
 
 ### Retry có backoff và jitter
 
-Mạng chập chờn một giây rồi hết, nên gọi lại là được. Đó là **retry**. Nhưng gọi lại ngay thì dễ gặp đúng lỗi cũ, và làm service đang mệt càng thêm mệt. Vì vậy cần:
+Mạng chập chờn một giây rồi hết, nên gọi lại là được, gọi là **retry**. Nhưng gọi lại ngay thì dễ gặp đúng lỗi cũ, và làm service đang mệt càng thêm mệt. Vì vậy cần:
 
 - **Backoff**: nghỉ giữa các lần thử, lần sau lâu hơn lần trước.
 - **Jitter**: thêm một phần ngẫu nhiên vào khoảng nghỉ. Không có nó thì nghìn client cùng lỗi một lúc sẽ cùng thử lại vào đúng một lúc.
 
-Ví dụ đặt sữa này luôn lỗi ở ba lần đầu:
+Ví dụ này luôn lỗi ở ba lần đầu:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/steady/MilkOrder.java#retry</include>
 
@@ -50,14 +50,15 @@ Lần 4 sau 1310 ms
 Đã đặt sữa
 ```
 
-- `includes`: chỉ thử lại với lỗi này, tức là không kết nối được.
+- `includes`: chỉ thử lại với lỗi này, tức là không kết nối được, hoặc đợi câu trả lời quá lâu.
 - `maxRetries = 3`: tối đa ba lần **thêm**, tổng cộng bốn lần gọi.
 - `delay = 200`, `multiplier = 2`: nghỉ khoảng 200, 400, rồi 800 ms.
 - `jitter = 50`: phần ngẫu nhiên, cũng nhân đôi mỗi lần. Vì vậy con số của bạn sẽ khác.
+- Class có `@EnableResilientMethods`, đã gặp ở level Junior. Thiếu nó thì `@Retryable` bị bỏ qua.
 
 Hai điều phải nhớ:
 
-- Chỉ thử lại việc **idempotent**, tức làm hai lần cũng như một lần. Service có thể đã làm xong và chỉ câu trả lời bị mất.
+- Chỉ thử lại việc **idempotent**, tức làm hai lần cũng như một lần. Service có thể đã làm xong, chỉ câu trả lời bị mất.
 - Chỉ thử lại ở **một** tầng. Ba tầng, mỗi tầng gọi ba lần thì service cuối nhận 3 x 3 x 3 = 27 request.
 
 Đọc kỹ hơn: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable) về cách viết, [Google SRE: Retries](https://sre.google/sre-book/addressing-cascading-failures/#retires) về việc thử lại ở nhiều tầng
@@ -98,16 +99,20 @@ Muốn giới hạn thì phải đếm. Đếm trong bộ nhớ thì mỗi serve
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/steady/TastingCounter.java#count</include>
 
 - `StringRedisTemplate` gửi lệnh tới Redis, `opsForValue()` là nhóm lệnh cho giá trị đơn.
-- `setIfAbsent`: khóa chưa có thì tạo với giá trị 0 và hạn dùng 10 phút, có rồi thì không làm gì.
+- `setIfAbsent`: key chưa có thì tạo với giá trị 0 và hạn dùng 10 phút, có rồi thì không làm gì.
 - `increment`: cộng 1 rồi trả về số mới, bằng lệnh `INCR`. Redis làm trọn việc này trong một bước, nên hai server cùng gọi không bị đếm sót.
 
 Hai object dưới đây đóng vai hai server:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/steady/TastingCounterIT.java#servers</include>
 
-Hạn dùng được đặt ngay trong lệnh tạo khóa. Nếu tạo trước rồi đặt hạn bằng lệnh thứ hai, ứng dụng tắt ở giữa sẽ để lại một bộ đếm sống mãi.
+Hạn dùng được đặt ngay trong lệnh tạo key. Nếu tạo trước rồi đặt hạn bằng lệnh thứ hai, ứng dụng tắt ở giữa sẽ để lại một bộ đếm sống mãi.
 
 Đọc kỹ hơn: [Redis: Pattern: rate limiter](https://redis.io/docs/latest/commands/incr/#pattern-rate-limiter)
+
+<Advanced title="Kẽ hở còn lại của TastingCounter">
+Key hết hạn đúng giữa hai lệnh thì `increment` tạo lại nó mà không có hạn dùng. Bài thực hành tránh được: key chứa số thứ tự của phút và sống hai phút, nên không hết hạn khi còn đang được đếm.
+</Advanced>
 
 ## Cơ chế hoạt động
 
@@ -147,7 +152,7 @@ Test gọi 20 lần, nhưng nhà cung cấp giả chỉ chấp nhận 5 request:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/supplier/BeanPricesTest.java#open</include>
 
-Resilience4j có thêm bản dùng annotation. Gọi thẳng như trên thì thấy rõ thứ tự chạy, và test không cần Spring.
+Resilience4j có thêm bản dùng annotation. Gọi thẳng như trên thì test không cần Spring.
 
 ### Dùng chung với retry
 
@@ -164,25 +169,27 @@ Cổng thanh toán của dự án bán vé còn tính cả lời gọi **chậm*
 <Exercise title="Chặn dò mã khuyến mãi">
 Ai đó thử hàng nghìn mã khuyến mãi mỗi phút. Hãy giới hạn mỗi thành viên 5 lần mỗi phút cho `POST /promos/{code}`. Header `Member-Id` cho biết ai đang gọi.
 
-- Lần thứ 6 nhận 429 và header `Retry-After` cho biết phải đợi bao nhiêu giây.
+- Đếm theo phút trên đồng hồ: sang phút mới thì đếm lại từ đầu.
+- Khi được phép, trả 200 với nội dung `true` nếu mã là `CAPHE2027`, ngược lại là `false`.
+- Lần thứ 6 nhận 429 và header `Retry-After` cho biết phải đợi bao nhiêu giây. Làm tròn lên: còn 44,2 giây hay đúng 45 giây thì đều trả `45`.
 - Hai server dùng chung một bộ đếm.
-- Bộ đếm cũ tự biến mất.
+- Bộ đếm cũ tự biến mất. Key trong Redis bắt đầu bằng `limit:promo:`, vì test tìm theo tên đó.
 
 Mở [bộ bài tập](/downloads/middle-exercises.zip), package `promo`. Xóa phần thân của `RequestLimit.check` và `PromoController.redeem` rồi viết lại. `check` trả về thời gian phải đợi, hoặc `Optional.empty()` khi được phép. Lấy giờ từ `clock.millis()`, vì test tự chỉnh giờ. Project biên dịch được khi cả hai method đã trả về một giá trị. Bật Docker và kiểm tra:
 
 ```bash
-mvn test -Dtest=PromoIT
+mvn test "-Dtest=PromoIT"
 ```
 
-<Hint title="Gợi ý 1">Bộ đếm giống `TastingCounter`. Đặt khóa bắt đầu bằng `limit:promo:`, vì test tìm theo tên đó.</Hint>
-<Hint title="Gợi ý 2">Số thứ tự của phút là `clock.millis() / 60000`. Đưa nó vào khóa thì mỗi phút là một bộ đếm mới.</Hint>
-<Hint title="Gợi ý 3">Thời gian phải đợi là lúc phút sau bắt đầu trừ đi lúc này.</Hint>
+<Hint title="Gợi ý 1">Bộ đếm giống `TastingCounter`, chỉ khác key và hạn dùng.</Hint>
+<Hint title="Gợi ý 2">Số thứ tự của phút là `clock.millis() / 60000`. Đưa nó vào key thì mỗi phút là một bộ đếm mới.</Hint>
+<Hint title="Gợi ý 3">Thời gian phải đợi là lúc phút sau bắt đầu trừ đi lúc này. `Math.ceilDiv(a, b)` chia rồi làm tròn lên.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/promo/RequestLimit.java#limit</include>
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/promo/PromoController.java#endpoint</include>
 
-`+ 1` để làm tròn lên: còn 45,2 giây mà bảo khách đợi 45 giây thì khách quay lại quá sớm.
+Phải làm tròn lên: còn 44,2 giây mà bảo khách đợi 44 giây thì khách quay lại quá sớm. `WINDOW.multipliedBy(2)` là hạn dùng hai phút, để key không hết hạn trong lúc còn được đếm.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/promo/PromoIT.java#limit</include>
 

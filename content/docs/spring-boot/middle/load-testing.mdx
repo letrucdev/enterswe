@@ -1,7 +1,7 @@
 ---
 title: "Bài 11: Load testing"
 seoTitle: Load test ứng dụng Spring Boot với Gatling
-description: "Kiểm thử tải với Gatling: đặt mục tiêu bằng con số, đọc percentile, tìm nút cổ chai, sửa rồi đo lại."
+description: "Load test với Gatling: đặt mục tiêu bằng con số, đọc percentile, tìm nút cổ chai, sửa rồi đo lại."
 icon: Gauge
 ---
 
@@ -31,7 +31,7 @@ p100: 5000
 
 Trung bình khoảng 60 ms nghe rất ổn, nhưng không request nào mất 60 ms cả, và nó giấu mất người phải đợi 5 giây.
 
-**Percentile** cho biết trải nghiệm của phần lớn người dùng. Xếp mọi kết quả từ nhanh tới chậm, p95 là giá trị mà 95% request nhanh hơn hoặc bằng. Ở đây p95 là 10 ms, còn p100, tức request chậm nhất, là 5.000 ms. Vì vậy hãy xem vài percentile cùng lúc, thường là p50, p95 và p99.
+**Percentile** cho biết trải nghiệm của phần lớn người dùng. Xếp mọi kết quả từ nhanh tới chậm, p95 là giá trị mà 95% request nhanh hơn hoặc bằng. Ở đây p95 là 10 ms, còn p100, tức request chậm nhất, là 5.000 ms. Vì vậy hãy xem vài percentile cùng lúc, thường là p50, p95, p99 và giá trị lớn nhất. Ở ví dụ này p99 vẫn là 10 ms, chỉ giá trị lớn nhất cho thấy 5 giây.
 
 Đọc kỹ hơn: [Google SRE: Worrying About Your Tail](https://sre.google/sre-book/monitoring-distributed-systems/#worrying-about-your-tail-or-instrumentation-and-performance-Yms9Ck)
 
@@ -41,7 +41,7 @@ Công cụ đo tạo ra **người dùng ảo**. Có hai cách quyết định l
 
 | Cách tạo tải | Nghĩa | Giống với |
 |---|---|---|
-| Open model | Mỗi giây có N người **tới**, bất kể hệ thống nhanh hay chậm | Người mua vé, khách vào web |
+| Open model | Mỗi giây có N người **tới**, bất kể hệ thống nhanh hay chậm | Khách vào web đọc tin, xem hàng |
 | Closed model | Luôn có N người, xong việc này mới làm việc khác | Nhân viên dùng phần mềm nội bộ |
 
 Giả sử hệ thống chỉ trả lời được 550 request mỗi giây. Với open model 1.000 người mỗi giây, cứ mỗi giây có thêm 450 người phải xếp hàng, và thời gian chờ tăng mãi. Với closed model 50 người, hệ thống chậm lại thì 50 người đó cũng gửi chậm lại, nên hàng không bao giờ dài quá 50. Bạn sẽ không thấy được cảnh quá tải. Web công khai hãy dùng open model.
@@ -50,10 +50,10 @@ Giả sử hệ thống chỉ trả lời được 550 request mỗi giây. Vớ
 
 ### Nút cổ chai
 
-**Nút cổ chai** là phần chậm nhất, quyết định tốc độ của cả hệ thống. Dấu hiệu của nó là **hàng đợi**: việc tới nhanh hơn việc xong. Thứ tự nên xem:
+**Nút cổ chai** là phần chậm nhất, quyết định tốc độ của cả hệ thống. Dấu hiệu của nó là một **queue**, tức hàng đợi: việc tới nhanh hơn việc xong. Thứ tự nên xem:
 
 1. **Connection pool**: số kết nối database mà ứng dụng dùng chung. Hết kết nối thì request phải đợi.
-2. Câu truy vấn chậm.
+2. Câu query chậm.
 3. CPU.
 4. Service bên ngoài.
 
@@ -89,14 +89,18 @@ x -> m
 
 Khóa học đo bằng **Gatling**. Kịch bản là một class Java, nằm trong `src/test`. Đọc nó theo bốn phần:
 
-1. **Người dùng làm gì**: `scenario` đặt tên, `exec` thêm một việc. Việc ở đây là một request `GET`, và `check` yêu cầu mã 200.
+1. **Người dùng làm gì**: `scenario` đặt tên, `exec` thêm một việc. Việc ở đây là một request `GET`, và `check` yêu cầu status code 200.
 2. **Bao nhiêu người**: `injectOpen` là open model. `rampUsersPerSec` tăng dần từ 1 lên `PER_SECOND` trong 5 giây, rồi `constantUsersPerSec` giữ nguyên 15 giây.
 3. **Gửi tới đâu**: `baseUrl` là địa chỉ của ứng dụng. `shareConnections` cho mọi người dùng ảo dùng chung kết nối.
 4. **Mục tiêu**: `slos`. Không lỗi nào, và p95 dưới 100 ms. Không đạt thì lệnh `mvn gatling:test` thất bại.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/load/SalesSimulation.java#simulation</include>
 
-`KEYSET` chọn một trong hai cách phân trang ở [bài 5](/docs/spring-boot/middle/query-performance).
+`KEYSET` chọn một trong hai cách pagination ở [bài 5](/docs/spring-boot/middle/query-performance). Nó và `PER_SECOND` lấy giá trị từ lệnh chạy, mặc định là offset và 100 mỗi giây. Lệnh này đo keyset ở 1.000 mỗi giây, sau khi đã chuẩn bị ứng dụng và dữ liệu như ở phần Thực hành:
+
+```bash
+mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.SalesSimulation" "-DperSecond=1000" "-Dkeyset=true"
+```
 
 Đọc kỹ hơn: [Gatling: Injection](https://docs.gatling.io/concepts/injection/#open-model) về phần 2, [Acceptance criteria](https://docs.gatling.io/concepts/simulation/#acceptance-criteria) về phần 4
 
@@ -119,11 +123,15 @@ GET /actuator/metrics/hikaricp.connections.active     10
 GET /actuator/metrics/hikaricp.connections.pending    190
 ```
 
-Cả 10 kết nối đều bận, 190 request đợi kết nối. Phản xạ đầu tiên là tăng pool. Nhưng mỗi câu truy vấn vẫn đọc 150.000 dòng, nên tăng pool chỉ chuyển hàng đợi sang database. `EXPLAIN` ở bài 5 chỉ ra nguyên nhân thật, và đổi sang keyset thì hàng đợi biến mất.
+Cả 10 kết nối đều bận, 190 request đợi kết nối. Khi quá tải, chính request hỏi metric cũng phải xếp hàng. Đặt `management.server.port` thì Actuator có cổng riêng, không chung hàng với API.
+
+Phản xạ đầu tiên là tăng pool. Nhưng mỗi câu query vẫn đọc 150.000 dòng, nên tăng pool chỉ chuyển queue sang database. `EXPLAIN` ở bài 5 chỉ ra nguyên nhân thật, và đổi sang keyset thì queue biến mất.
+
+Đọc kỹ hơn: [Spring Boot: Customizing the Management Server Port](https://docs.spring.io/spring-boot/reference/actuator/monitoring.html#actuator.monitoring.customizing-management-server-port)
 
 ### Ba cách đo sai
 
-- **Đo máy lạnh:** JVM cần vài giây để biên dịch code nóng, tức code chạy nhiều. Vì vậy kịch bản tăng tải dần rồi mới giữ nguyên.
+- **Đo khi JVM còn nguội:** JVM cần vài giây để biên dịch code nóng, tức code chạy nhiều. Vì vậy kịch bản tăng tải dần rồi mới giữ nguyên.
 - **Máy phát tải là nút cổ chai:** bản đầu của kịch bản này mở một kết nối mới cho mỗi người dùng ảo, hết cổng mạng và báo lỗi `Address already in use`, trong khi API không hề sao. `shareConnections` sửa việc đó. Hãy đọc loại lỗi trước khi đổ cho hệ thống.
 - **Dữ liệu quá ít:** bảng 100 dòng thì câu nào cũng nhanh.
 
@@ -143,26 +151,26 @@ Mở [bộ bài tập](/downloads/middle-exercises.zip). Lời giải là `MenuS
 Chuẩn bị ứng dụng, trong terminal thứ nhất:
 
 ```bash
-docker compose up -d
-mvn spring-boot:run
+docker compose up -d --wait
+mvn spring-boot:run "-Dspring-boot.run.optimizedLaunch=false"
 ```
 
-Lần chạy đầu tạo các bảng. Mở terminal thứ hai, thêm dữ liệu, rồi đo:
+Mặc định, `spring-boot:run` ưu tiên khởi động nhanh và bớt tối ưu code nóng. Tắt việc đó thì số đo gần với lúc chạy thật hơn. Lần chạy đầu tạo các bảng. Mở terminal thứ hai, thêm dữ liệu, rồi đo:
 
 ```bash
-docker compose cp sql/seed.sql postgres:/tmp/seed.sql
-docker compose exec postgres psql -U cafe -d cafe -f /tmp/seed.sql
+docker compose cp sql/seed.sql postgres:tmp
+docker compose exec postgres psql -U cafe -d cafe -f tmp/seed.sql
 mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.MenuSimulation"
 ```
 
-Gatling in p95 và từng mục tiêu ra terminal, kèm đường dẫn tới báo cáo HTML.
+Gatling in p95 và từng mục tiêu ra terminal, kèm đường dẫn tới báo cáo HTML. Chạy lệnh cuối hai lần và chỉ lấy kết quả lần hai, vì ở lần đầu phần chạy trước gặp JVM còn nguội. Sau đó đổi thứ tự hai phần và đo lại, để chắc rằng thứ tự không làm lệch kết quả.
 
 <Hint title="Gợi ý 1">`a.andThen(b)` cho kịch bản `b` chạy khi `a` xong. `a` và `b` là kết quả của `injectOpen`.</Hint>
 <Hint title="Gợi ý 2">Đặt mục tiêu riêng cho từng request theo tên: `slo.request("cached")`.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/load/MenuSimulation.java#simulation</include>
 
-Trên máy của khóa học, cả hai đều có p95 là 1 ms. Tìm một dòng theo khóa chính đã nhanh như hỏi Redis, nên cache ở đây chỉ thêm chỗ để sai. Cache có ích khi câu truy vấn nặng, hoặc khi database là nơi quá tải và bạn muốn bớt việc cho nó.
+Trên máy của khóa học, cả hai đều có p95 là 1 ms. Tìm một dòng theo primary key đã nhanh như hỏi Redis, nên cache ở đây chỉ thêm chỗ để sai. Cache có ích khi câu query nặng, hoặc khi database là nơi quá tải và bạn muốn bớt việc cho nó.
 
 Kết quả của bạn có thể khác. Điều quan trọng là quyết định dựa trên số đo, không dựa trên cảm giác.
 
