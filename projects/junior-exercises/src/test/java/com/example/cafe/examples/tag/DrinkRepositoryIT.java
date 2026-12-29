@@ -25,19 +25,19 @@ class DrinkRepositoryIT {
 
     @BeforeEach
     void createDrinks() {
-        Tag cold = tags.save(new Tag("lạnh"));
-        Tag decaf = tags.save(new Tag("không caffeine"));
-        drinks.save(new Drink("Trà đào", Set.of(cold, decaf)));
-        drinks.save(new Drink("Cà phê đá", Set.of(cold)));
+        Tag cold = tags.save(new Tag("cold"));
+        Tag decaf = tags.save(new Tag("no caffeine"));
+        drinks.save(new Drink("Peach tea", Set.of(cold, decaf)));
+        drinks.save(new Drink("Iced coffee", Set.of(cold)));
         drinks.flush();
     }
 
     @Test
     void findsTheDrinksThatHaveEveryTag() {
-        assertThat(drinks.findWithAllTags(List.of("lạnh"))).extracting(Drink::getName)
-                .containsExactlyInAnyOrder("Trà đào", "Cà phê đá");
-        assertThat(drinks.findWithAllTags(List.of("lạnh", "không caffeine"))).extracting(Drink::getName)
-                .containsExactly("Trà đào");
+        assertThat(drinks.findWithAllTags(List.of("cold"))).extracting(Drink::getName)
+                .containsExactlyInAnyOrder("Peach tea", "Iced coffee");
+        assertThat(drinks.findWithAllTags(List.of("cold", "no caffeine"))).extracting(Drink::getName)
+                .containsExactly("Peach tea");
     }
 }
 // #endregion slice

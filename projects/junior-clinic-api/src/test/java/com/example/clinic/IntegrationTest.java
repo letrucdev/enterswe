@@ -84,7 +84,7 @@ public abstract class IntegrationTest {
     }
 
     protected Long book(TestUser patient, Long slotId) {
-        return jdbc.sql("INSERT INTO appointment (slot_id, patient_id, reason) VALUES (?, ?, 'Đau đầu') RETURNING id")
+        return jdbc.sql("INSERT INTO appointment (slot_id, patient_id, reason) VALUES (?, ?, 'Headache') RETURNING id")
                 .params(slotId, patient.id())
                 .query(Long.class)
                 .single();

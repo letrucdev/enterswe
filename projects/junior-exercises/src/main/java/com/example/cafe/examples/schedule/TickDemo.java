@@ -14,7 +14,7 @@ public class TickDemo {
         @Scheduled(fixedRate = 200)
         public void remind() {
             if (threeTimes.getCount() > 0) {
-                System.out.println("Nhắc ủ trà");
+                System.out.println("Time to brew tea");
                 threeTimes.countDown();
             }
         }

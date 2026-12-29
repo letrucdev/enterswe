@@ -10,7 +10,7 @@ import org.springframework.web.client.RestClient;
 
 public class HttpReminderGateway implements ReminderGateway {
 
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm 'ngày' dd/MM/yyyy");
+    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm 'on' dd/MM/yyyy");
 
     private final RestClient client;
     private final ZoneId clinicZone;
@@ -39,7 +39,7 @@ public class HttpReminderGateway implements ReminderGateway {
     }
 
     private String textFor(Reminder reminder) {
-        return "Bạn có lịch khám lúc " + TIME.format(reminder.startsAt().atZone(clinicZone));
+        return "You have an appointment at " + TIME.format(reminder.startsAt().atZone(clinicZone));
     }
 
     record Message(String to, String text) {

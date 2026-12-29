@@ -21,7 +21,7 @@ public class VersionCheck {
         int version = row.version;                        // An and Binh both read this
         System.out.println(row.save(milk - 3, version));  // An
         System.out.println(row.save(milk - 5, version));  // Binh
-        System.out.println("Còn " + row.milk);
+        System.out.println("Left: " + row.milk);
     }
     // #endregion save
 }

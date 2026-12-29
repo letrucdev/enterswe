@@ -1,54 +1,54 @@
 # Clinic API
 
-Dự án thực hành level Junior: REST API đặt lịch khám, có đăng nhập, phân quyền và nhắc lịch.
+Practice project of the Junior level: a REST API for booking clinic appointments, with login, authorization and reminders.
 
-## Yêu cầu
+## Requirements
 
-JDK 21 trở lên, Maven 3.9 trở lên, Docker.
+JDK 21 or later, Maven 3.9 or later, Docker.
 
-## Chạy
+## Run
 
-Ứng dụng cần một khóa ký token và không có khóa mặc định. Tạo khóa rồi đặt vào biến môi trường.
+The application needs a key to sign tokens and has no default key. Create one and put it in an environment variable.
 
 ```bash
 docker compose up -d --wait
 export CLINIC_JWT_SECRET=$(openssl rand -base64 32)
-export CLINIC_FIRSTRECEPTIONIST_EMAIL=letan@example.com
-export CLINIC_FIRSTRECEPTIONIST_PASSWORD=doi-mat-khau-nay
+export CLINIC_FIRSTRECEPTIONIST_EMAIL=reception@example.com
+export CLINIC_FIRSTRECEPTIONIST_PASSWORD=change-this-password
 mvn spring-boot:run
 ```
 
-Trên PowerShell:
+In PowerShell:
 
 ```powershell
 $bytes = New-Object byte[] 32
 [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
 $env:CLINIC_JWT_SECRET = [Convert]::ToBase64String($bytes)
-$env:CLINIC_FIRSTRECEPTIONIST_EMAIL = "letan@example.com"
-$env:CLINIC_FIRSTRECEPTIONIST_PASSWORD = "doi-mat-khau-nay"
+$env:CLINIC_FIRSTRECEPTIONIST_EMAIL = "reception@example.com"
+$env:CLINIC_FIRSTRECEPTIONIST_PASSWORD = "change-this-password"
 mvn spring-boot:run
 ```
 
-API chạy tại http://localhost:8080. Hai biến `FIRSTRECEPTIONIST` tạo tài khoản lễ tân đầu tiên, chỉ cần cho lần chạy đầu.
+The API runs at http://localhost:8080. The two `FIRSTRECEPTIONIST` variables create the first receptionist account and are needed only for the first run.
 
-## Kiểm thử
+## Tests
 
 ```bash
-mvn test      # unit test, không cần database
-mvn verify    # thêm integration test, Testcontainers tự tạo PostgreSQL trong Docker
+mvn test      # unit tests, no database needed
+mvn verify    # also integration tests, Testcontainers creates PostgreSQL in Docker
 ```
 
-Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `clinic_test` và tài khoản `clinic`:
+On a machine without Docker, use an installed PostgreSQL with the database `clinic_test` and the account `clinic`:
 
 ```bash
 SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://localhost:5432/clinic_test mvn verify
 ```
 
-Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
+A variable written in front of a command, as above, works in Git Bash, macOS and Linux. In PowerShell, set each variable first and then run the command, for example `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
 
-## Tài liệu đặc tả
+## Specification
 
-- `specs/001-appointments/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu
-- `specs/001-appointments/plan.md`: công nghệ và quyết định thiết kế
-- `specs/001-appointments/tasks.md`: danh sách việc theo thứ tự
-- `specs/001-appointments/openapi.yaml`: hợp đồng API
+- `specs/001-appointments/spec.md`: requirements, business rules, acceptance criteria
+- `specs/001-appointments/plan.md`: technology and design decisions
+- `specs/001-appointments/tasks.md`: the tasks in order
+- `specs/001-appointments/openapi.yaml`: the API contract

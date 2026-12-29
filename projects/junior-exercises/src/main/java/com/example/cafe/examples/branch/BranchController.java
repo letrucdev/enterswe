@@ -13,12 +13,12 @@ public class BranchController {
     /** Old clients read the address as one text. */
     @GetMapping(version = "1")
     List<BranchV1> listV1() {
-        return List.of(new BranchV1("Quận 1", "12 Lê Lợi, Quận 1"));
+        return List.of(new BranchV1("District 1", "12 Le Loi, District 1"));
     }
 
     @GetMapping(version = "2")
     List<BranchV2> listV2() {
-        return List.of(new BranchV2("Quận 1", new Address("12 Lê Lợi", "Quận 1")));
+        return List.of(new BranchV2("District 1", new Address("12 Le Loi", "District 1")));
     }
     // #endregion versions
 

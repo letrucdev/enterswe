@@ -22,7 +22,7 @@ public class VerifyToken {
     static void check(String token) {
         JwtDecoder decoder = Tokens.decoder();
         try {
-            System.out.println("Nhận " + decoder.decode(token).getSubject());
+            System.out.println("Accepted " + decoder.decode(token).getSubject());
         } catch (JwtException ex) {
             System.out.println(ex.getMessage());
         }

@@ -17,7 +17,7 @@ class BestSellerReportIT extends IntegrationTest {
 
     @BeforeEach
     void createSales() {
-        jdbc.sql("INSERT INTO drink (name) VALUES ('Latte'), ('Trà đào'), ('Cacao')").update();
+        jdbc.sql("INSERT INTO drink (name) VALUES ('Latte'), ('Peach tea'), ('Cacao')").update();
         // Midnight on 1 February at the cafe is still January in UTC.
         addLine(insertSale("2027-02-01T00:00", "PAID", 90_000), 1, 2, 45_000);
         addLine(insertSale("2027-02-28T23:59", "PAID", 40_000), 1, 1, 40_000);
@@ -29,12 +29,12 @@ class BestSellerReportIT extends IntegrationTest {
     @Test
     void ranksThePaidSalesOfTheMonth() {
         assertThat(report.top(FEBRUARY, 10))
-                .containsExactly(new BestSeller("Trà đào", 5, 175_000), new BestSeller("Latte", 3, 130_000));
+                .containsExactly(new BestSeller("Peach tea", 5, 175_000), new BestSeller("Latte", 3, 130_000));
     }
 
     @Test
     void returnsNoMoreThanTheLimit() {
-        assertThat(report.top(FEBRUARY, 1)).extracting(BestSeller::name).containsExactly("Trà đào");
+        assertThat(report.top(FEBRUARY, 1)).extracting(BestSeller::name).containsExactly("Peach tea");
     }
 
     private void addLine(Long saleId, long drinkId, int quantity, long unitPrice) {

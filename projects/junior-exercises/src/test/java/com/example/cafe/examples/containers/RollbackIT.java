@@ -20,13 +20,13 @@ class RollbackIT {
     // #region rollback
     @Test
     void savesOneTag() {
-        tags.save(new Tag("nóng"));
+        tags.save(new Tag("hot"));
         assertThat(tags.count()).isEqualTo(1);
     }
 
     @Test
     void savesTheSameTagAgain() {
-        tags.save(new Tag("nóng"));
+        tags.save(new Tag("hot"));
         assertThat(tags.count()).isEqualTo(1);
     }
     // #endregion rollback

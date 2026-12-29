@@ -32,8 +32,8 @@ class WarehouseSecurityTest {
 
     @Test
     void onlyTheManagerAddsAnItem() {
-        assertThat(mvc.post().uri(ITEMS).content("Sữa").with(BARISTA)).hasStatus(HttpStatus.FORBIDDEN);
-        assertThat(mvc.post().uri(ITEMS).content("Sữa").with(MANAGER)).hasStatus(HttpStatus.CREATED);
+        assertThat(mvc.post().uri(ITEMS).content("Milk").with(BARISTA)).hasStatus(HttpStatus.FORBIDDEN);
+        assertThat(mvc.post().uri(ITEMS).content("Milk").with(MANAGER)).hasStatus(HttpStatus.CREATED);
     }
 
     @Test

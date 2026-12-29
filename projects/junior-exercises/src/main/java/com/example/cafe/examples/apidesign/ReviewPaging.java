@@ -17,7 +17,7 @@ public final class ReviewPaging {
         Page<Review> page = reviews.findAll(request);
 
         page.getContent().forEach(review -> System.out.println(review.getContent()));
-        System.out.println("Tổng: " + page.getTotalElements() + " đánh giá, " + page.getTotalPages() + " trang");
+        System.out.println("Total: " + page.getTotalElements() + " reviews, " + page.getTotalPages() + " pages");
     }
     // #endregion page
 }

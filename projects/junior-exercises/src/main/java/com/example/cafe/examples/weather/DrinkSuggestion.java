@@ -16,9 +16,9 @@ public class DrinkSuggestion {
     // #region fallback
     public String forCity(String city) {
         return weather.temperatureIn(city).stream()
-                .mapToObj(degrees -> degrees >= HOT_FROM_DEGREES ? "Trà đào đá" : "Cà phê nóng")
+                .mapToObj(degrees -> degrees >= HOT_FROM_DEGREES ? "Iced peach tea" : "Hot coffee")
                 .findFirst()
-                .orElse("Cà phê sữa");
+                .orElse("Milk coffee");
     }
     // #endregion fallback
 }

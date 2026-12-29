@@ -16,7 +16,7 @@ class TokenIT extends IntegrationTest {
 
     @Test
     void aTokenReplacesThePassword() throws Exception {
-        assertThat(myShift(login())).hasStatusOk().hasBodyTextEqualTo("Ca làm của barista");
+        assertThat(myShift(login())).hasStatusOk().hasBodyTextEqualTo("Shift of barista");
         assertThat(mvc.get().uri("/shifts/mine").with(httpBasic("barista", "barista-pass")))
                 .hasStatus(HttpStatus.UNAUTHORIZED);
     }

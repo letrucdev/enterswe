@@ -18,19 +18,19 @@ class ReportExamplesIT extends IntegrationTest {
 
     @BeforeEach
     void createDrinks() {
-        jdbc.sql("INSERT INTO drink (name) VALUES ('Trà đào'), ('Cà phê đá')").update();
-        jdbc.sql("INSERT INTO tag (name) VALUES ('lạnh'), ('ít đường')").update();
+        jdbc.sql("INSERT INTO drink (name) VALUES ('Peach tea'), ('Iced coffee')").update();
+        jdbc.sql("INSERT INTO tag (name) VALUES ('cold'), ('less sugar')").update();
         jdbc.sql("INSERT INTO drink_tag (drink_id, tag_id) VALUES (1, 1), (1, 2), (2, 1)").update();
     }
 
     @Test
     void countsTheDrinksOfEachTag() {
-        assertThat(perTag.atLeast(2)).containsExactly(new TagCount("lạnh", 2));
-        assertThat(perTag.atLeast(1)).containsExactly(new TagCount("lạnh", 2), new TagCount("ít đường", 1));
+        assertThat(perTag.atLeast(2)).containsExactly(new TagCount("cold", 2));
+        assertThat(perTag.atLeast(1)).containsExactly(new TagCount("cold", 2), new TagCount("less sugar", 1));
     }
 
     @Test
     void findsTheNamesByTag() {
-        assertThat(names.withTag("lạnh")).containsExactly("Cà phê đá", "Trà đào");
+        assertThat(names.withTag("cold")).containsExactly("Iced coffee", "Peach tea");
     }
 }

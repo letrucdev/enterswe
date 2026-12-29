@@ -23,7 +23,7 @@ class BranchControllerTest {
         assertThat(mvc.get().uri("/branches"))
                 .bodyJson()
                 .extractingPath("$[0].address")
-                .isEqualTo("12 Lê Lợi, Quận 1");
+                .isEqualTo("12 Le Loi, District 1");
     }
 
     @Test
@@ -31,7 +31,7 @@ class BranchControllerTest {
         assertThat(mvc.get().uri("/branches").header("API-Version", "2"))
                 .bodyJson()
                 .extractingPath("$[0].address.district")
-                .isEqualTo("Quận 1");
+                .isEqualTo("District 1");
     }
 
     @Test

@@ -5,8 +5,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public record BookingRequest(
-        @NotNull(message = "Khung giờ là bắt buộc") Long slotId,
-        @NotBlank(message = "Lý do khám là bắt buộc")
-                @Size(max = Appointment.REASON_MAX, message = "Lý do khám quá dài")
+        @NotNull(message = "Time slot is required") Long slotId,
+        @NotBlank(message = "Reason is required")
+                @Size(max = Appointment.REASON_MAX, message = "Reason is too long")
                 String reason) {
 }

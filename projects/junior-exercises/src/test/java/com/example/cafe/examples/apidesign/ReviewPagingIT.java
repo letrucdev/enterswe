@@ -19,12 +19,12 @@ class ReviewPagingIT extends IntegrationTest {
 
     @Test
     void printsTheNewestTwoAndTheTotals(CapturedOutput output) {
-        reviews.save(new Review("an", "Ngon"));
-        reviews.save(new Review("binh", "Hơi ngọt"));
-        reviews.save(new Review("chi", "Sẽ quay lại"));
+        reviews.save(new Review("an", "Tasty"));
+        reviews.save(new Review("binh", "A bit sweet"));
+        reviews.save(new Review("chi", "Will come back"));
 
         ReviewPaging.printNewestTwo(reviews);
 
-        assertThat(output).contains("Tổng: 3 đánh giá, 2 trang").containsSubsequence("Sẽ quay lại", "Hơi ngọt");
+        assertThat(output).contains("Total: 3 reviews, 2 pages").containsSubsequence("Will come back", "A bit sweet");
     }
 }

@@ -38,24 +38,24 @@ class DeliveryClientTest {
 
     @Test
     void succeedsOnTheThirdTry() {
-        server.expect(times(2), requestToUriTemplate(URL, "Quận 3")).andRespond(withServerError());
-        server.expect(once(), requestToUriTemplate(URL, "Quận 3"))
+        server.expect(times(2), requestToUriTemplate(URL, "District 3")).andRespond(withServerError());
+        server.expect(once(), requestToUriTemplate(URL, "District 3"))
                 .andRespond(withSuccess("{\"fee\": 15000}", MediaType.APPLICATION_JSON));
 
-        assertThat(client.quote("Quận 3")).isEqualTo(15_000);
+        assertThat(client.quote("District 3")).isEqualTo(15_000);
     }
 
     @Test
     void givesUpAfterThreeTries() {
-        server.expect(times(3), requestToUriTemplate(URL, "Quận 3")).andRespond(withServerError());
+        server.expect(times(3), requestToUriTemplate(URL, "District 3")).andRespond(withServerError());
 
-        assertThatThrownBy(() -> client.quote("Quận 3")).isInstanceOf(HttpServerErrorException.class);
+        assertThatThrownBy(() -> client.quote("District 3")).isInstanceOf(HttpServerErrorException.class);
     }
 
     @Test
     void doesNotRetryADistrictThatIsNotServed() {
-        server.expect(once(), requestToUriTemplate(URL, "Cần Giờ")).andRespond(withResourceNotFound());
+        server.expect(once(), requestToUriTemplate(URL, "Can Gio")).andRespond(withResourceNotFound());
 
-        assertThatThrownBy(() -> client.quote("Cần Giờ")).isInstanceOf(DistrictNotServedException.class);
+        assertThatThrownBy(() -> client.quote("Can Gio")).isInstanceOf(DistrictNotServedException.class);
     }
 }

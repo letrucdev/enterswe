@@ -75,7 +75,7 @@ class HttpReminderGatewayTest {
     void sendsTheTimeAtTheClinic() {
         withGateway(gateway -> gateway.send(REMINDER));
 
-        assertThat(bodies).singleElement().asString().contains("patient@example.com", "09:00 ngày 02/03/2027");
+        assertThat(bodies).singleElement().asString().contains("patient@example.com", "09:00 on 02/03/2027");
     }
 
     @Test

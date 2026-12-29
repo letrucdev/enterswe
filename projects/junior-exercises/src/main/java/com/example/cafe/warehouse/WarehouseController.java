@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/warehouse/items")
 public class WarehouseController {
 
-    private final List<String> items = new CopyOnWriteArrayList<>(List.of("Hạt cà phê"));
+    private final List<String> items = new CopyOnWriteArrayList<>(List.of("Coffee beans"));
 
     @GetMapping
     List<String> list() {

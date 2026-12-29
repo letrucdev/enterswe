@@ -29,7 +29,7 @@ class FirstReceptionist implements ApplicationRunner {
             @Value("${clinic.first-receptionist.password}") String password) {
         this.accounts = accounts;
         this.creator = creator;
-        this.request = new StaffRequest(email, password, "Lễ tân", StaffRole.RECEPTIONIST);
+        this.request = new StaffRequest(email, password, "Receptionist", StaffRole.RECEPTIONIST);
     }
 
     @Override

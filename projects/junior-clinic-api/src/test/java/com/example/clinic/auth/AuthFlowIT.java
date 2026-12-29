@@ -20,7 +20,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 class AuthFlowIT extends IntegrationTest {
 
     private static final String REGISTER = """
-            {"email": "An@Example.com", "password": "mat-khau-dai", "fullName": "An"}
+            {"email": "An@Example.com", "password": "long-password", "fullName": "An"}
             """;
 
     @Test
@@ -62,16 +62,16 @@ class AuthFlowIT extends IntegrationTest {
 
     @Test
     void aConstraintErrorDoesNotLogTheEmail(CapturedOutput output) {
-        user("trung", Role.PATIENT);
+        user("twin", Role.PATIENT);
 
-        assertThatThrownBy(() -> user("trung", Role.PATIENT)).hasMessageContaining("uq_account_email");
+        assertThatThrownBy(() -> user("twin", Role.PATIENT)).hasMessageContaining("uq_account_email");
 
-        assertThat(output).contains("uq_account_email").doesNotContain("trung@example.com");
+        assertThat(output).contains("uq_account_email").doesNotContain("twin@example.com");
     }
 
     @Test
     void aPasswordOver72BytesIsInvalid() {
-        String longPassword = REGISTER.replace("mat-khau-dai", "ậ".repeat(25));
+        String longPassword = REGISTER.replace("long-password", "ậ".repeat(25));
 
         assertThat(postAnonymously("/api/v1/auth/register", longPassword))
                 .hasStatus(HttpStatus.BAD_REQUEST)
@@ -85,8 +85,10 @@ class AuthFlowIT extends IntegrationTest {
     void wrongPasswordAndUnknownEmailGiveTheSameAnswer() throws Exception {
         postAnonymously("/api/v1/auth/register", REGISTER);
 
-        MvcTestResult wrongPassword = postAnonymously("/api/v1/auth/login", loginBody("an@example.com", "sai-mat-khau"));
-        MvcTestResult unknownEmail = postAnonymously("/api/v1/auth/login", loginBody("b@example.com", "sai-mat-khau"));
+        MvcTestResult wrongPassword =
+                postAnonymously("/api/v1/auth/login", loginBody("an@example.com", "wrong-password"));
+        MvcTestResult unknownEmail =
+                postAnonymously("/api/v1/auth/login", loginBody("b@example.com", "wrong-password"));
 
         assertThat(wrongPassword).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(unknownEmail).hasStatus(HttpStatus.UNAUTHORIZED);
@@ -143,7 +145,7 @@ class AuthFlowIT extends IntegrationTest {
 
     @Test
     void aMalformedRefreshTokenIsRejected() {
-        assertThat(refresh("khong-phai-token")).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(refresh("not-a-token")).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
     @Test
@@ -161,7 +163,7 @@ class AuthFlowIT extends IntegrationTest {
     @Test
     void onlyAReceptionistCreatesStaff() {
         String doctor = """
-                {"email": "bs@example.com", "password": "mat-khau-dai", "fullName": "Bác sĩ", "role": "DOCTOR"}
+                {"email": "dr@example.com", "password": "long-password", "fullName": "Doctor", "role": "DOCTOR"}
                 """;
 
         assertThat(user("patient", Role.PATIENT).post("/api/v1/staff", doctor)).hasStatus(HttpStatus.FORBIDDEN);
@@ -169,7 +171,7 @@ class AuthFlowIT extends IntegrationTest {
         assertThat(user("other", Role.PATIENT).get("/api/v1/doctors"))
                 .bodyJson()
                 .extractingPath("$[0].fullName")
-                .isEqualTo("Bác sĩ");
+                .isEqualTo("Doctor");
     }
 
     @Test
@@ -180,7 +182,7 @@ class AuthFlowIT extends IntegrationTest {
     }
 
     private MvcTestResult login() {
-        return postAnonymously("/api/v1/auth/login", loginBody("an@example.com", "mat-khau-dai"));
+        return postAnonymously("/api/v1/auth/login", loginBody("an@example.com", "long-password"));
     }
 
     private MvcTestResult refresh(String token) {

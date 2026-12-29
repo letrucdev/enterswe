@@ -12,11 +12,11 @@ public class RetryDemo {
 
         @Retryable(maxRetries = 2, delay = 50)
         public String print() {
-            System.out.println("Lần gọi " + ++calls);
+            System.out.println("Call " + ++calls);
             if (calls < 3) {
-                throw new IllegalStateException("Máy in đang kẹt");
+                throw new IllegalStateException("The printer is jammed");
             }
-            return "Đã in";
+            return "Printed";
         }
     }
     // #endregion bean

@@ -35,7 +35,7 @@ public class RefreshSession {
         RefreshSession session = new RefreshSession();
         String first = session.rotate();       // login: the user gets R1
         String second = session.use(first);    // the user trades R1 for R2
-        System.out.println("R2 khác R1: " + !second.equals(first));
+        System.out.println("R2 differs from R1: " + !second.equals(first));
         System.out.println(session.use(first));   // a thief sends the copied R1
         System.out.println(session.use(second));  // the user sends R2
     }

@@ -1,36 +1,36 @@
-## Công nghệ
+## Technology
 
-| Phần | Lựa chọn | Lý do |
+| Part | Choice | Reason |
 |---|---|---|
-| Nền | Java 21, Spring Boot 4.2.1, PostgreSQL 17, Flyway | Giữ như dự án Fresher |
-| Đăng nhập | Spring Security, OAuth2 Resource Server | Kiểm tra JWT bằng thư viện, không tự viết |
-| Gọi dịch vụ nhắn tin | `RestClient`, `@Retryable` | Có sẵn trong Spring Framework 7 |
-| Kiểm thử | Testcontainers | Test tự tạo database, không cần cài trước |
-| Theo dõi | Actuator, log dạng ECS | Có sẵn trong Spring Boot |
+| Base | Java 21, Spring Boot 4.2.1, PostgreSQL 17, Flyway | Same as the Fresher project |
+| Login | Spring Security, OAuth2 Resource Server | A library checks the JWT, we do not write that ourselves |
+| Calling the messaging service | `RestClient`, `@Retryable` | Built into Spring Framework 7 |
+| Testing | Testcontainers | The tests create their own database, nothing to install first |
+| Monitoring | Actuator, logs in ECS format | Built into Spring Boot |
 
-## Quyết định thiết kế
+## Design decisions
 
-**D-01. Chia package theo chức năng.** `auth`, `account`, `slot`, `appointment`, `reminder`. Sửa một chức năng thì chỉ mở một package. Dự án Fresher chia theo tầng vì chỉ có một chức năng chính.
+**D-01. Packages follow features.** `auth`, `account`, `slot`, `appointment`, `reminder`. A change to one feature opens one package. The Fresher project is split by layer because it has only one main feature.
 
-**D-02. Access token là JWT ký HS256, sống 15 phút.** Cùng một ứng dụng vừa phát vừa kiểm tra token, nên một khóa bí mật là đủ. Khi có service thứ hai cần kiểm tra token thì chuyển sang khóa bất đối xứng.
+**D-02. The access token is a JWT signed with HS256 that lives 15 minutes.** The same application issues and checks the token, so one secret key is enough. When a second service needs to check it, move to asymmetric keys.
 
-**D-03. Refresh token là chuỗi ngẫu nhiên, lưu dạng băm SHA-256.** Chuỗi dài 256 bit ngẫu nhiên không đoán được, nên không cần hàm băm chậm như với mật khẩu. Mỗi phiên là một dòng trong `login_session`. Đổi token là một câu `UPDATE` có điều kiện trên dòng đó, nên hai lần đổi song song không cùng thành công.
+**D-03. The refresh token is a random string, stored as a SHA-256 hash.** A random 256-bit string cannot be guessed, so it does not need the slow hash that passwords need. Each session is one row in `login_session`. Exchanging a token is one conditional `UPDATE` of that row, so two exchanges at the same time cannot both succeed.
 
-**D-04. Hủy phiên không hủy access token đã phát.** Token cũ còn dùng được tối đa 15 phút. Đánh đổi này giúp mỗi request không phải tra database để kiểm tra phiên.
+**D-04. Ending a session does not revoke access tokens already issued.** An old token still works for at most 15 minutes. The trade-off saves a database lookup of the session on every request.
 
-**D-05. Quyền theo vai trò đặt ở controller, quyền theo dữ liệu đặt trong truy vấn.** Mọi thao tác trên lịch khám đều đọc qua `AppointmentAccess.visibleTo`. Không có đường nào đọc lịch mà quên kiểm tra chủ sở hữu.
+**D-05. Rights by role sit on the controller, rights by data sit in the query.** Every operation on appointments reads through `AppointmentAccess.visibleTo`. No path reads an appointment and forgets to check the owner.
 
-**D-06. Constraint quyết định, service chỉ báo lỗi sớm.** `uq_appointment_active_slot` giữ BR-06, `ex_time_slot_overlap` giữ BR-05. `ApiExceptionHandler` đổi tên constraint thành mã lỗi, nên người thua trong cuộc đua vẫn nhận đúng `SLOT_TAKEN`.
+**D-06. The constraint decides, the service only reports early.** `uq_appointment_active_slot` keeps BR-06, `ex_time_slot_overlap` keeps BR-05. `ApiExceptionHandler` turns the constraint name into an error code, so the loser of a race still gets `SLOT_TAKEN`.
 
-**D-07. `@Version` trên lịch khám.** Bệnh nhân hủy đúng lúc bác sĩ ghi kết quả thì một trong hai nhận 409 `DATA_CONFLICT`, không ai ghi đè lên ai.
+**D-07. `@Version` on appointments.** When a patient cancels just as the doctor records the result, one of the two gets 409 `DATA_CONFLICT`, and nobody overwrites the other.
 
-**D-08. Nhắc lịch theo kiểu nhận việc trước, gửi sau.** Câu `UPDATE` đánh dấu `reminded_at` rồi commit, sau đó mới gọi dịch vụ nhắn tin. Ứng dụng chết giữa hai bước thì mất một lời nhắc, đổi lại không ai bị nhắc hai lần. Gửi lỗi thì bỏ đánh dấu để lần sau gửi lại.
+**D-08. Reminders claim the work first and send after.** One `UPDATE` marks `reminded_at` and commits, then the messaging service is called. If the application dies between the two steps, one reminder is lost, and in return nobody is reminded twice. When sending fails, the mark is removed so that the next run sends again.
 
-**D-09. Không có `/api/v2` nên không có cơ chế versioning.** Đường dẫn bắt đầu bằng `/api/v1` để chừa chỗ.
+**D-09. There is no `/api/v2`, so there is no versioning mechanism.** Paths start with `/api/v1` to leave room.
 
-## Điều chưa giải quyết
+## Open points
 
-- Chưa giới hạn số lần đăng nhập sai. Trước khi mở ra internet cần có, thường đặt ở gateway.
-- Dòng `login_session` hết hạn chưa được dọn.
-- Phản hồi 401 và 403 của Spring Security không có thân, chỉ có header `WWW-Authenticate`.
-- Khi dịch vụ nhắn tin đã nhận nhưng phản hồi bị mất, ứng dụng gửi lại với cùng `Idempotency-Key`. Dịch vụ phải hỗ trợ header này thì mới không gửi trùng.
+- Failed logins are not limited. This is needed before opening to the internet, and is often done at the gateway.
+- Expired `login_session` rows are not cleaned up.
+- The 401 and 403 answers of Spring Security have no body, only the `WWW-Authenticate` header.
+- When the messaging service has accepted a message but the answer is lost, the application sends again with the same `Idempotency-Key`. Only a service that supports this header avoids a duplicate.

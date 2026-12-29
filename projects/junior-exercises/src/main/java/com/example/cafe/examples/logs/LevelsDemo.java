@@ -15,10 +15,10 @@ public class LevelsDemo {
         app.setWebApplicationType(WebApplicationType.NONE);
         app.setLogStartupInfo(false);
         try (var context = app.run(args)) {
-            log.debug("Đang đọc đơn {}", 42);
-            log.info("Đơn {} đã thanh toán", 42);
-            log.warn("Máy in trả lời chậm");
-            log.error("Không in được đơn {}", 42);
+            log.debug("Reading order {}", 42);
+            log.info("Order {} was paid", 42);
+            log.warn("The printer answers slowly");
+            log.error("Could not print order {}", 42);
         }
     }
     // #endregion levels

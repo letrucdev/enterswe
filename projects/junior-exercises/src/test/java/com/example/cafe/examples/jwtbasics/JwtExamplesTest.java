@@ -21,8 +21,8 @@ class JwtExamplesTest {
     void onlyTheUntouchedAndUnexpiredTokenPasses(CapturedOutput output) {
         VerifyToken.main(new String[0]);
 
-        assertThat(output).contains("Nhận barista", "Invalid signature", "Jwt expired at 2020-01-01T00:00:00Z")
-                .doesNotContain("Nhận manager");
+        assertThat(output).contains("Accepted barista", "Invalid signature", "Jwt expired at 2020-01-01T00:00:00Z")
+                .doesNotContain("Accepted manager");
     }
 
     @Test
@@ -36,7 +36,7 @@ class JwtExamplesTest {
     void theDemoTradesATokenAndThenRefusesTheOldOne(CapturedOutput output) {
         RefreshSession.main(new String[0]);
 
-        assertThat(output).contains("R2 khác R1: true", "401");
+        assertThat(output).contains("R2 differs from R1: true", "401");
     }
 
     @Test

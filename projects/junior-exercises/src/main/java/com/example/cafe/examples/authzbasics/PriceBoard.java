@@ -8,14 +8,14 @@ public class PriceBoard {
     // #region role
     @PreAuthorize("hasRole('MANAGER')")
     public String changePrices() {
-        return "Đã đổi bảng giá";
+        return "Price board updated";
     }
     // #endregion role
 
     // #region owner
     @PreAuthorize("#owner == authentication.name")
     public String readTips(String owner) {
-        return "Tiền tip của " + owner;
+        return "Tips of " + owner;
     }
     // #endregion owner
 }

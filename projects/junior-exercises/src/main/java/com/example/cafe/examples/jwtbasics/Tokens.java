@@ -16,7 +16,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 final class Tokens {
 
     private static final SecretKey KEY = new SecretKeySpec(
-            "khoa-chi-de-hoc-khong-dung-that-nhe".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            "key-for-lessons-only-never-use-it-for-real".getBytes(StandardCharsets.UTF_8), "HmacSHA256");
 
     private Tokens() {
     }

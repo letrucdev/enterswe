@@ -17,7 +17,7 @@ class BirthdayCouponsIT extends IntegrationTest {
     void createCustomers() {
         jdbc.sql("""
                 INSERT INTO customer (name, birthday)
-                VALUES ('An', '1999-03-01'), ('Bình', '2001-03-01'), ('Chi', '2000-03-02')
+                VALUES ('An', '1999-03-01'), ('Binh', '2001-03-01'), ('Chi', '2000-03-02')
                 """).update();
     }
 
