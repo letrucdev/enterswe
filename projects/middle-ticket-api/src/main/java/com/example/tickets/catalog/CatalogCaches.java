@@ -41,10 +41,15 @@ class CatalogCaches implements CachingConfigurer {
     /**
      * With this writer, sync = true lets one server load a missing value while the others wait. The default writer
      * ignores sync. The lock covers a whole cache, so loading must be fast. It ends by itself when a server dies.
+     * Without immediateWrites an edit ends before Redis has removed the old entry, so the next read may still see it.
      */
     private static RedisCacheWriter lockingWriter(RedisConnectionFactory redis) {
-        return RedisCacheWriter.lockingRedisCacheWriter(
-                redis, Duration.ofMillis(10), TtlFunction.just(Duration.ofSeconds(5)), BatchStrategies.scan(1000));
+        return RedisCacheWriter.create(redis, writer -> writer
+                .immediateWrites()
+                .batchStrategy(BatchStrategies.scan(1000))
+                .enableLocking(lock -> lock
+                        .sleepTime(Duration.ofMillis(10))
+                        .lockTimeout(TtlFunction.just(Duration.ofSeconds(5)))));
     }
 
     private static <T> RedisCacheConfiguration storing(Class<T> type, JsonMapper json) {

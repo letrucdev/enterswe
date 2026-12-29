@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.http.HttpMethod;
 
 @Import(RedisDownIT.NoRedis.class)
 class RedisDownIT extends IntegrationTest {
@@ -29,6 +30,15 @@ class RedisDownIT extends IntegrationTest {
         assertThat(get("/api/v1/events/1/availability", null))
                 .bodyJson().extractingPath("$.ticketTypes[0].available").isEqualTo(10);
         assertThat(order("an", ticketType, 1)).hasStatus(201);
+    }
+
+    @Test
+    void anEventCanStillBeEdited() {
+        publishEvent("Đêm nhạc", "Hà Nội", 10);
+
+        assertThat(call(HttpMethod.PUT, "/api/v1/my-events/1", organizer(),
+                "{\"name\": \"Đêm nhạc\", \"venue\": \"Đà Nẵng\"}")).hasStatusOk();
+        assertThat(get("/api/v1/events/1", null)).bodyJson().extractingPath("$.venue").isEqualTo("Đà Nẵng");
     }
 
     @TestConfiguration(proxyBeanMethods = false)
