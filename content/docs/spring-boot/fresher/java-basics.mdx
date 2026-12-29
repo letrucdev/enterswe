@@ -5,82 +5,217 @@ description: "Java cần cho Spring Boot: record, interface, stream và Optional
 icon: Coffee
 ---
 
+Học xong bài này, bạn đọc được bốn thứ xuất hiện khắp code Spring: record, lambda, stream và `Optional`. Class, interface và collection xem ở mảng Java: [Class và object](/docs/java/classes), [Interface và inheritance](/docs/java/interfaces), [Collection và generic](/docs/java/collections).
+
 ## Lý thuyết
 
-**Record** là class chỉ để chứa dữ liệu. Compiler sinh sẵn constructor, hàm đọc, `equals`, `hashCode` và `toString`. Các trường là `final`, nên object không đổi sau khi tạo và dùng chung giữa nhiều thread mà không sợ bị sửa. Spring dùng record tốt nhất cho dữ liệu vào và ra của API.
+### Record
 
-**Interface** mô tả việc cần làm, không nói cách làm. Code gọi interface thì thay được phần thực hiện phía sau. Đây là nền của Dependency Injection ở bài sau.
+Một món đã bán chỉ cần giữ tên và giá. Viết class thường thì phải tự viết constructor, hàm đọc, `equals` và `toString`. **Record** là class chỉ để chứa dữ liệu, compiler viết sẵn những thứ đó:
 
-**Stream** mô tả một chuỗi biến đổi trên tập dữ liệu: lọc, đổi, gom. Stream không sửa danh sách gốc.
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/Cup.java#record</include>
 
-**`Optional`** nói thẳng trong kiểu trả về rằng kết quả có thể không có. Người gọi buộc phải nghĩ tới trường hợp đó, khác với `null` là thứ rất dễ quên. Dùng nó cho kiểu trả về, không dùng cho trường hay tham số.
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/RecordDemo.java#main</include>
+
+```text title="Kết quả"
+Cup[drink=Trà đào, price=45000]
+45000
+true
+```
+
+- `(String drink, long price)` khai báo hai trường. Chúng là `final`, nên tạo xong không đổi được. Nhiều thread dùng chung được nếu bản thân giá trị trong trường cũng không đổi, như `String` hay số.
+- `cup.price()` là hàm đọc, tên trùng tên trường.
+- `equals` so giá trị các trường, nên hai object khác nhau vẫn bằng nhau.
+- `45_000` là 45000, dấu `_` chỉ để dễ đọc.
+- Khối `public Cup { ... }` là **compact constructor**: nó chạy trước khi các trường được gán. Nhờ vậy không bao giờ có một `Cup` giá 0.
+
+Spring dùng record rất nhiều cho dữ liệu vào và ra của API.
+
+Đọc kỹ hơn: [dev.java: The Class of a Record](https://dev.java/learn/language/oop/records/#type) và [Using the Compact Constructor](https://dev.java/learn/language/oop/records/#compact)
+
+### Lambda và method reference
+
+Interface nói cần làm gì, không nói làm thế nào, nên code gọi interface thay được phần thực hiện phía sau. Đây là nền của Dependency Injection ở bài 2. Với interface chỉ có **một** method, viết cả một class để thực hiện nó thì dài. **Lambda** là cách viết ngắn:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/LambdaDemo.java#lambda</include>
+
+```text title="Kết quả"
+20000
+36000
+```
+
+- `price -> price / 2`: bên trái là tham số, bên phải là giá trị trả về.
+- `LambdaDemo::tenPercentOff` là **method reference**: dùng một method đã có làm cách thực hiện.
+- Dạng `Cup::drink` mà bạn sắp gặp nghĩa là `cup -> cup.drink()`.
+
+Đọc kỹ hơn: [dev.java: Writing Your First Lambda Expression](https://dev.java/learn/language/fp/lambdas/first-lambdas/) và [Method References](https://dev.java/learn/language/fp/lambdas/method-references/#writing)
+
+### Stream
+
+Bạn cần tên các món giá không quá 30.000. **Stream** mô tả một chuỗi bước biến đổi trên một tập dữ liệu:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/StreamDemo.java#main</include>
+
+```text title="Kết quả"
+[Đen đá, Bạc xỉu]
+3
+```
+
+- `List.of(...)` tạo danh sách không sửa được. `stream()` mở một stream trên đó.
+- `filter` giữ phần tử làm lambda trả `true`. `map` đổi mỗi phần tử thành thứ khác, ở đây là tên.
+- `toList()` gom kết quả thành danh sách mới. Danh sách gốc vẫn đủ 3 món.
+
+`filter` và `map` là bước trung gian, chúng chưa chạy gì khi được khai báo. Chỉ **bước kết thúc** như `toList()` mới làm cả chuỗi chạy. Phần Cơ chế hoạt động cho bạn thấy điều đó.
+
+Đọc kỹ hơn: [dev.java: Creating a Pipeline with Intermediate Operations](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#intermediate-operations)
+
+### Cộng, gom nhóm, tìm lớn nhất
+
+Với `sold` là ba ly đã bán (hai Đen đá 25.000, một Trà đào 45.000):
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/TotalsDemo.java#totals</include>
+
+```text title="Kết quả"
+95000
+{Trà đào=45000, Đen đá=50000}
+Đen đá
+```
+
+- `mapToLong` đổi stream thành stream số `long`, nên có sẵn `sum()`.
+- `collect` là bước kết thúc gom theo ý bạn. `groupingBy(Cup::drink, ...)` chia ly theo tên, `summingLong(Cup::price)` cộng giá trong mỗi nhóm. Thay bằng `counting()` thì đếm số ly.
+- `TreeMap::new` chọn loại map xếp theo mã ký tự của tên (nên `T` đứng trước `Đ`), để lần nào in cũng cùng thứ tự. Có thể bỏ tham số này.
+- `entrySet()` là các cặp tên và tổng. `max` lấy cặp lớn nhất theo `comparingLong(Map.Entry::getValue)`, `map` lấy tên của cặp đó. `orElse` được giải thích ngay dưới đây.
+
+Đọc kỹ hơn: [dev.java: Collecting in a Map with Grouping By](https://dev.java/learn/api/collections-and-streams/streams/using-collectors/#groupingBy) và [Extracting the Maximum](https://dev.java/learn/api/collections-and-streams/streams/terminal-operations/#max-min)
+
+### Optional
+
+Tìm một món có thể không thấy. Trả về `null` thì người gọi dễ quên kiểm tra. **`Optional`** nói ngay trong kiểu trả về rằng kết quả có thể không có:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/OptionalDemo.java#main</include>
+
+```text title="Kết quả"
+Optional[25000]
+Optional.empty
+0
+Đen đá
+```
+
+- `findFirst()` trả `Optional` chứa phần tử đầu tiên, hoặc rỗng.
+- `map` biến đổi giá trị nếu có. `orElse` đưa giá trị thay thế khi rỗng.
+- `orElseThrow()` lấy giá trị, ném exception khi rỗng. Dùng khi bắt buộc phải có.
+
+Đừng gọi thẳng `get()`, vì nó làm bạn quên trường hợp rỗng. `Optional` dành cho kiểu trả về, không dùng cho trường hay tham số.
+
+Đọc kỹ hơn: [dev.java: Using Optionals](https://dev.java/learn/api/collections-and-streams/streams/optionals/#intro)
+
+### Giờ, khoảng thời gian và enum
+
+Phần Giải thích code cần thêm ba thứ:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/TimeDemo.java#main</include>
+
+```text title="Kết quả"
+true
+PT5H
+PT11H
+BAR
+```
+
+- `enum` là kiểu chỉ có vài giá trị định sẵn.
+- `LocalTime` là giờ trong ngày, `Duration` là một khoảng thời gian. `PT5H` nghĩa là 5 giờ.
+- `reduce` bắt đầu từ `Duration.ZERO` rồi cộng dồn từng phần tử, nên danh sách rỗng cho kết quả 0.
+
+Đọc kỹ hơn: [dev.java: What are enums?](https://dev.java/learn/language/oop/classes-objects/enums/#intro) và [The Date Time API](https://dev.java/learn/api/date-time-regex/date-time/)
 
 ## Cơ chế hoạt động
 
-Một stream gồm nguồn, các bước trung gian và một bước kết thúc. Các bước trung gian chưa chạy gì khi được khai báo. Bước kết thúc mới kéo từng phần tử đi qua cả chuỗi.
+Đoạn sau in ra tên mỗi món lúc `filter` xét nó:
 
-<Uml kind="activity" title="shifts.stream().filter().map().toList()" caption="Từng phần tử đi hết chuỗi rồi mới tới phần tử sau, không tạo danh sách tạm ở giữa." code={`
-dir TB
-start s
-action pull "toList() kéo một phần tử"
-decision f "filter: đang trong ca?"
-action m "map: lấy tên nhân viên"
-action add "Thêm vào kết quả"
-decision more "Còn phần tử?"
-end e
-s -> pull
-pull -> f
-f -> m : đúng
-m -> add
-add -> more
-f -> more : sai
-more -> pull : còn
-more -> e : hết
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/LazyDemo.java#main</include>
+
+```text title="Kết quả"
+chưa có gì chạy
+filter Đen đá
+filter Trà đào
+[Trà đào]
+```
+
+`Stream.of` tạo stream từ các giá trị, `startsWith` kiểm tra chuỗi bắt đầu bằng gì. Dòng "chưa có gì chạy" in ra trước, dù `filter` được viết ở trên nó.
+
+<Uml kind="sequence" title="LazyDemo" caption="Khai báo filter chưa làm gì. toList() mới kéo từng phần tử đi qua chuỗi." code={`
+control main "main"
+entity stream "Stream"
+control filter "lambda của filter"
+main -> stream : filter(...)
+note stream : chỉ ghi nhớ bước này
+main ->> main : in "chưa có gì chạy"
+main -> stream : toList()
+loop mỗi món
+stream -> filter : xét món
+filter --> stream : true hoặc false
+end
+stream --> main : [Trà đào]
 `} />
 
 ## Giải thích code
 
-Ca làm việc của quán là một record có kiểm tra dữ liệu:
+Quán xếp ca cho nhân viên. Một ca là một record có enum `Role` gồm `BARISTA` và `CASHIER`:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/basics/Shift.java#record</include>
 
-Khối `public Shift { ... }` là compact constructor. Nó chạy trước khi các trường được gán, nên không bao giờ tồn tại một `Shift` có giờ kết thúc trước giờ bắt đầu.
+Mới so với `Cup`: record cũng có method riêng, như `length()`. Compact constructor ở đây chặn ca kết thúc trước giờ bắt đầu. `Duration.between` tính khoảng cách giữa hai giờ.
 
-Bảng phân ca dùng stream để trả lời ba câu hỏi:
+Bảng phân ca giữ `List<Shift> shifts` và dùng stream để trả lời: ai đang làm lúc `time`, mỗi vai trò có mấy người, tổng số giờ.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/basics/ShiftBoard.java#streams</include>
 
-- `Shift::employee` là method reference, viết gọn của `shift -> shift.employee()`.
-- `groupingBy` chia theo vai trò, `counting` đếm trong từng nhóm.
-- `reduce` bắt đầu từ `Duration.ZERO` rồi cộng dồn, nên danh sách rỗng cho kết quả 0.
+`!time.isBefore(shift.start())` nghĩa là "từ giờ bắt đầu trở đi". Đúng giờ kết thúc thì không còn tính là đang làm.
 
-Tìm một người có thể không thấy, nên kiểu trả về là `Optional`:
+Tìm một người theo tên thì có thể không thấy, nên trả về `Optional`:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/basics/ShiftBoard.java#optional</include>
 
-Người gọi chọn cách xử lý: `orElseThrow()` khi bắt buộc phải có, `map(...)` khi muốn biến đổi tiếp, `orElse(...)` khi có giá trị thay thế. Gọi thẳng `get()` là bỏ mất lợi ích của `Optional`.
-
 ## Thực hành
 
+<Exercise title="Khởi động: lọc món đắt hơn">
+Tải [bộ bài tập](/downloads/fresher-exercises.zip), giải nén và mở bằng IDE (xem [Cài môi trường](/docs/spring-boot/setup)). Mở `StreamDemo` trong package `examples.menuboard`, bấm Run cạnh `main`.
+
+Sửa để chương trình in tên các món giá **trên** 25.000, rồi in thêm tổng giá của chúng. Test của ví dụ này sẽ đỏ sau khi bạn sửa, nên làm xong thì hoàn tác.
+
+<Solution>
+Đổi điều kiện thành `cup.price() > 25_000`, rồi thêm một stream nữa:
+
+```java
+System.out.println(menu.stream().filter(cup -> cup.price() > 25_000).mapToLong(Cup::price).sum());
+```
+
+Kết quả là `[Trà đào, Bạc xỉu]`, `3` và `75000`. Phải gọi `stream()` lần nữa vì mỗi stream chỉ chạy được một lần.
+</Solution>
+</Exercise>
+
 <Exercise title="Báo cáo doanh thu">
-Viết record `SaleItem(drink, quantity, unitPrice)` và class `SalesReport` nhận một danh sách `SaleItem`.
+Viết record `SaleItem(String drink, int quantity, long unitPrice)` và class `SalesReport` có constructor nhận `List<SaleItem>`.
 
 - Số lượng nhỏ hơn 1 thì ném `IllegalArgumentException`.
-- `revenue()` trả tổng doanh thu.
-- `revenueByDrink()` trả doanh thu theo từng món.
-- `bestSeller()` trả tên món có doanh thu cao nhất, và không lỗi khi chưa bán gì.
+- `long revenue()` trả tổng doanh thu.
+- `Map<String, Long> revenueByDrink()` trả doanh thu theo từng món.
+- `Optional<String> bestSeller()` trả tên món có doanh thu cao nhất, và không lỗi khi chưa bán gì.
 - Sửa danh sách gốc sau khi tạo báo cáo không làm báo cáo đổi theo.
 
-<Hint title="Gợi ý 1: gom theo món">`groupingBy` nhận tham số thứ hai cho biết làm gì với mỗi nhóm. Tìm collector cộng số `long`.</Hint>
-<Hint title="Gợi ý 2: món bán chạy">Dùng lại `revenueByDrink()`, duyệt `entrySet()` và tìm `max`. Hàm `max` của stream vốn đã trả về `Optional`.</Hint>
+Hai file trong `src/main/java/com/example/cafe/basics` là lời giải: xóa chúng rồi tự viết lại đúng tên trên. Kiểm tra bằng `mvn test -Dtest=SalesReportTest`. Trong lúc thiếu class, project chưa compile được, đó là bình thường.
+
+<Hint title="Gợi ý 1: gom theo món">Tham số thứ hai của `groupingBy` cho biết làm gì với mỗi nhóm.</Hint>
+<Hint title="Gợi ý 2: danh sách gốc">`List.copyOf(items)` tạo một bản sao không sửa được.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/basics/SaleItem.java</include>
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/basics/SalesReport.java</include>
 
-- `List.copyOf` tạo bản sao không sửa được, đáp ứng yêu cầu cuối.
+- `List.copyOf` đáp ứng yêu cầu cuối.
 - `mapToLong(...).sum()` tránh tạo object `Long` cho từng phần tử.
 - Tiền dùng `long` vì đồng Việt Nam không có phần lẻ. Không dùng `double` cho tiền, vì nó không biểu diễn chính xác được các số như 0,1.
+- `bestSeller` trả `Optional` rỗng khi chưa bán gì, vì `max` vốn đã trả `Optional`.
 
 Test đi kèm:
 
