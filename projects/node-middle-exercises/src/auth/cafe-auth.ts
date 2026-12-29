@@ -15,6 +15,7 @@ export interface Customer {
 
 const Claims = z.object({ sub: z.string().min(1).max(64), preferred_username: z.string().min(1).max(80) });
 
+// #region auth
 @Injectable()
 export class CafeAuth extends JwtBearerProvider<Customer> {
   constructor(registry: AuthenticationRegistry) {
@@ -28,6 +29,7 @@ export class CafeAuth extends JwtBearerProvider<Customer> {
     return data ? { id: data.sub, username: data.preferred_username } : null;
   }
 }
+// #endregion auth
 
 @Module({ imports: [AuthenticationModule.forRoot({ globalGuard: true })], providers: [CafeAuth] })
 export class CafeAuthModule {}

@@ -51,12 +51,14 @@ export class CreateAuctionTables1767225600000 implements MigrationInterface {
       );
 
       CREATE INDEX ix_auction_seller ON auction (seller_id, id DESC);
+      -- #region phases
       -- Each one serves a phase of the search, in the order of its pages.
       CREATE INDEX ix_auction_upcoming ON auction (starts_at, id) WHERE status = 'PUBLISHED';
       -- Also finds the auctions that should be closed by now.
       CREATE INDEX ix_auction_live ON auction (ends_at, id) WHERE status = 'PUBLISHED';
       CREATE INDEX ix_auction_ended ON auction (closed_at DESC, id DESC)
           WHERE status IN ('AWAITING_PAYMENT', 'SOLD', 'UNSOLD', 'CANCELLED') AND published_at IS NOT NULL;
+      -- #endregion phases
       CREATE INDEX ix_auction_search ON auction USING gin (search) WHERE published_at IS NOT NULL;
 
       -- Module payment

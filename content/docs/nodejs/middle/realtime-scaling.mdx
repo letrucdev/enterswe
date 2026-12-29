@@ -5,20 +5,125 @@ description: "Chạy Socket.IO trên nhiều server NestJS với Redis adapter, 
 icon: Network
 ---
 
+Học xong bài này, bạn làm cho hai người ở hai server cùng thấy một tin, và màn hình của họ vẫn đúng khi có tin bị mất.
+
 ## Lý thuyết
 
-Một server giữ danh sách phòng trong bộ nhớ của nó. Có hai server thì An ở server 1, Bình ở server 2, cùng xem một phiên. Server 2 gửi vào phòng thì chỉ Bình nhận được.
+### Mỗi server chỉ biết phòng của mình
 
-**Adapter** của Socket.IO giải quyết việc đó: mỗi lần gửi vào phòng, nó chuyển thêm một bản cho các server khác, qua Redis pub/sub.
+Một server không đủ thì bạn chạy hai, và đặt một **load balancer** phía trước để chia khách vào từng server. An vào server 1, Bình vào server 2, cả hai theo dõi đơn 12. `openBell` và `ring` là hai hàm ở [bài 4](/docs/nodejs/middle/websocket):
 
-Pub/sub **không lưu gì cả**. Ai đang nghe thì nhận, ai vắng mặt thì mất. Vì vậy bài này có hai nửa: làm cho tin tới được mọi server, và sống được khi tin không tới.
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/two-servers.ts#main</include>
+
+```text title="Kết quả"
+Bình nhận: Đơn 12 đã xong
+```
+
+An không nhận được gì. Danh sách phòng nằm trong **bộ nhớ của từng server**: phòng `order:12` của server 2 chỉ có Bình. Trong Socket.IO, phần giữ danh sách phòng và gửi tin cho cả phòng gọi là **adapter**. Adapter mặc định chỉ làm việc trong bộ nhớ.
+
+Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): `npm ci`, rồi `node src/examples/scaling/two-servers.ts`.
+
+Đọc kỹ hơn: [Socket.IO: Rooms, Implementation details](https://socket.io/docs/v4/rooms/#implementation-details)
+
+### Redis pub/sub
+
+Hai server cần một chỗ để nhắn cho nhau. **Redis** là một server giữ dữ liệu trong bộ nhớ, và có sẵn chức năng **pub/sub**: một bên `publish` tin vào một kênh, mọi bên đang `subscribe` kênh đó nhận được. `ioredis` là thư viện gọi Redis từ Node.js.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/pub-sub.ts#main</include>
+
+```text title="Kết quả"
+Số nơi nhận: 0
+Số nơi nhận: 1
+Nhận: Đơn 12 đã xong
+```
+
+- `new Redis(url)` mở một kết nối. `publish` trả về số nơi vừa nhận tin.
+- `on('message', ...)`: hàm chạy khi có tin tới. Tham số đầu là tên kênh, ở đây không dùng.
+
+Tin về đơn 11 gửi lúc chưa ai nghe, nên **mất hẳn**. Pub/sub không lưu gì cả: ai đang nghe thì nhận, ai vắng mặt thì thôi. Vì vậy bài này có hai nửa: đưa tin tới mọi server, và sống được khi tin không tới.
+
+Ví dụ này cần Redis. Bật nó trong một cửa sổ khác: `docker run --rm -p 6379:6379 redis:8-alpine`.
+
+Đọc kỹ hơn: [Redis: Pub/Sub, Delivery semantics](https://redis.io/docs/latest/develop/pubsub/#delivery-semantics) và [ioredis: Pub/Sub](https://github.com/redis/ioredis#user-content-pubsub)
+
+### Nối các server bằng Redis
+
+Cho mỗi server nghe Redis, rồi tự gửi cho người của mình:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/relay.ts#relay</include>
+
+Gọi `listen` cho cả hai server, rồi `publish('ready', '12')` một lần:
+
+```text title="Kết quả"
+Bình nhận: Đơn 12 đã xong
+An nhận: Đơn 12 đã xong
+```
+
+**Redis adapter** của Socket.IO làm việc này thay bạn, nên code nghiệp vụ vẫn chỉ gọi `server.to(...).emit(...)`. Nó khác ví dụ trên một điểm: người ở cùng server được gửi thẳng, Redis chỉ chuyển tin cho các server còn lại. Nhờ vậy, khi Redis ngừng thì người cùng server vẫn nhận được tin.
+
+Đọc kỹ hơn: [Socket.IO: Redis adapter, How it works](https://socket.io/docs/v4/redis-adapter/#how-it-works)
+
+### Sticky session
+
+Mặc định, Socket.IO bắt đầu bằng **HTTP long polling**: client gửi request, server giữ lại cho tới khi có tin mới trả lời, rồi client hỏi tiếp. Sau đó nó mới nâng lên WebSocket.
+
+Long polling gồm nhiều request, và mọi request của một client phải về **cùng một server**. Load balancer làm được việc đó thì gọi là có **sticky session**. Chia lần lượt cho từng server thì hỏng.
+
+Chúng tôi đã thử với hai server sau một load balancer chia lần lượt:
+
+| Cấu hình của client | Kết nối được |
+|---|---|
+| Mặc định, long polling trước | 0 trên 6 lần |
+| `transports: ['websocket']` | 6 trên 6 lần |
+
+WebSocket là một kết nối duy nhất, đã vào server nào thì ở yên đó. Vì vậy dự án chỉ dùng `websocket`.
+
+Đọc kỹ hơn: [Socket.IO: Sticky sessions](https://socket.io/docs/v4/using-multiple-nodes/#sticky-sessions) và [Disabling HTTP long-polling](https://socket.io/docs/v4/using-multiple-nodes/#disabling-http-long-polling)
+
+### Số phiên bản
+
+Tin có thể tới trễ: "đang pha" tới sau "đã xong". Cho mỗi trạng thái một `version` chỉ tăng, thì client biết tin nào cũ:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/cup-screen.ts#screen</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/cup-screen.ts#main</include>
+
+```text title="Kết quả"
+đã xong
+```
+
+Tin nên chứa **cả trạng thái**, không phải phần thay đổi. Với giá, hãy gửi "giá là 510.000", đừng gửi "tăng thêm 10.000". Mất một tin thì tin sau vẫn đủ để hiện đúng.
+
+Đọc kỹ hơn: [Socket.IO: Delivery guarantees](https://socket.io/docs/v4/delivery-guarantees/#at-most-once) về việc tin có thể mất
 
 ## Cơ chế hoạt động
 
-<Uml kind="component" title="Từ một lượt trả giá tới mọi màn hình" caption="Kafka giao mỗi message cho đúng một server. Redis chuyển nó tới các server còn lại." code={`
+<Uml kind="sequence" title="Một tin tới hai server" caption="Mỗi server chỉ gửi cho những kết nối nó đang giữ." code={`
+control p "Nơi báo đơn xong"
+db r "Redis"
+control s1 "Server 1"
+control s2 "Server 2"
+boundary a "An"
+boundary b "Bình"
+s1 ->> r : subscribe ready
+s2 ->> r : subscribe ready
+p -> r : publish ready, 12
+r --> p : 2 nơi nhận
+r ->> s1 : 12
+r ->> s2 : 12
+s1 ->> a : Đơn 12 đã xong
+s2 ->> b : Đơn 12 đã xong
+`} />
+
+## Giải thích code
+
+### Adapter của dự án
+
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), giá mới đi qua **Kafka**, một server chuyển message sẽ học ở [bài 10](/docs/nodejs/middle/kafka). Lúc này chỉ cần biết: Kafka giao mỗi giá mới cho đúng **một** server. Redis lo phần còn lại.
+
+<Uml kind="component" title="Từ một lượt trả giá tới mọi màn hình" caption="An và Bình ở hai server khác nhau, nhưng cùng thấy giá mới." code={`
 dir TB
 db pg "PostgreSQL"
-| outbox
 artifact k "Kafka"
 | topic auction-state
 component s1 "Server 1"
@@ -26,7 +131,7 @@ component s2 "Server 2"
 db r "Redis pub/sub"
 actor a "An"
 actor b "Bình"
-pg -> k : relay gửi
+pg -> k : giá mới
 k -> s2 : một server nhận
 s2 -> b : cùng server
 s2 -> r : phát cho nơi khác
@@ -34,38 +139,31 @@ r -> s1
 s1 -> a
 `} />
 
-### Vì sao chỉ dùng `websocket`
-
-Mặc định Socket.IO bắt đầu bằng HTTP long polling rồi mới nâng lên WebSocket. Long polling là nhiều request, và mọi request của một client phải về **cùng một server**. Load balancer chia đều thì hỏng.
-
-Chúng tôi đã thử với hai server sau một load balancer chia lần lượt: polling lỗi 6 trên 6 lần, `transports: ['websocket']` đạt 6 trên 6. WebSocket là một kết nối duy nhất, đã vào server nào thì ở yên đó.
-
-## Giải thích code
-
-### Adapter
+Adapter này đưa Redis vào giữa các server:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#adapter</include>
 
-- Kết nối đang `subscribe` không chạy được lệnh khác, nên cần hai kết nối.
-- Hai bên cần hai cách cư xử khi Redis ngừng. Bên gửi bỏ luôn (`enableOfflineQueue: false`): giá cũ gửi muộn thì vô ích. Bên nhận thử lại mãi, để tự nghe tiếp khi Redis trở lại.
+- `IoAdapter` là nơi NestJS tạo server Socket.IO. `createIOServer` gắn thêm Redis adapter vào server đó.
+- Adapter cần hai kết nối: một để gửi, một để nghe.
+- Hai bên cư xử khác nhau khi Redis ngừng. Bên gửi bỏ luôn (`enableOfflineQueue: false`): giá cũ gửi muộn thì vô ích. Bên nghe thử lại mãi, để tự nghe tiếp khi Redis trở lại.
 
 ### Redis ngừng thì ứng dụng không được chết theo
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#publisher</include>
 
-Adapter gọi `publish()` mà không đợi và không bắt lỗi. Promise bị từ chối mà không ai bắt thì Node.js **dừng cả tiến trình**. Lớp trên nuốt đúng lỗi đó.
+Adapter gọi `publish()` mà không đợi và không bắt lỗi. Một Promise bị từ chối mà không ai bắt thì Node.js **dừng cả tiến trình**. Lớp trên bắt đúng lỗi đó và bỏ tin đi.
 
-Chúng tôi cũng đã thử client `redis` thay cho `ioredis` ở chỗ này: dừng Redis là tiến trình chết. Đừng tin rằng thư viện tự lo, hãy tắt Redis thật rồi xem.
+Chúng tôi cũng đã thử package `redis` với adapter này: dừng Redis đúng lúc đang gửi là tiến trình chết. Đừng tin rằng thư viện tự lo, hãy tắt Redis thật rồi xem.
+
+Đọc kỹ hơn: [Node.js: unhandledRejection](https://nodejs.org/api/process.html#event-unhandledrejection) và [ioredis: Offline Queue](https://github.com/redis/ioredis#user-content-offline-queue)
 
 ### Client chịu trách nhiệm phần còn lại
 
-Mỗi trạng thái của phiên mang một `version` chỉ tăng. Client có ba việc:
+Trang web của dự án làm ba việc:
 
-1. Bỏ qua tin có `version` không lớn hơn số đang có. Tin tới trễ không làm giá lùi lại.
+1. Bỏ qua tin có `version` không lớn hơn số đang có, như `CupScreen`.
 2. Kết nối lại thì gửi `watch` và nhận trạng thái mới nhất.
 3. Mỗi 30 giây đọc lại bằng REST, để bù tin bị mất mà không ai hay.
-
-Tin gửi đi là **cả trạng thái**, không phải "tăng thêm 10.000". Mất một tin thì tin sau vẫn đủ để hiện đúng.
 
 ## Thực hành
 
@@ -77,8 +175,15 @@ Màn hình trên quầy hiện số các đơn đã xong. Viết `OrderBoard` ch
 - Đơn được lấy trong lúc mất mạng phải biến mất khỏi bảng.
 - Tin tới **trong khi** `load` đang chạy không được bị câu trả lời cũ hơn đè lên.
 
-<Hint title="Gợi ý 1">Đơn đã lấy không có trong câu trả lời của `load`. Nhưng một đơn vừa xong, tới bằng tin trong lúc đó, cũng không có. Làm sao phân biệt?</Hint>
-<Hint title="Gợi ý 2">Đừng xóa đơn `PICKED_UP` khỏi bộ nhớ ngay. Xóa rồi thì một tin `READY` tới trễ sẽ dựng nó dậy.</Hint>
+Mở `src/pickup/order-board.ts` trong bộ bài tập, xóa class `OrderBoard` và giữ lại kiểu `OrderState`. Class mới cần thêm getter `ready`, trả về mảng mã của các đơn `READY`. Kiểm tra, không cần Docker:
+
+```bash
+npx vitest run --project unit test/unit/order-board.test.ts
+```
+
+<Hint title="Gợi ý 1">`CupScreen` nhớ một trạng thái. Ở đây có nhiều đơn, nên cần một `Map` từ mã đơn tới trạng thái.</Hint>
+<Hint title="Gợi ý 2">Đơn đã lấy không có trong câu trả lời của `load`. Một đơn vừa xong, tới bằng tin trong lúc đó, cũng không có. Muốn phân biệt, hãy nhớ những đơn đã có tin tới từ lúc `load` bắt đầu.</Hint>
+<Hint title="Gợi ý 3">Đừng xóa đơn `PICKED_UP` khỏi bộ nhớ ngay. Xóa rồi thì một tin `READY` tới trễ sẽ dựng nó dậy.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/pickup/order-board.ts</include>
 
@@ -87,10 +192,3 @@ Màn hình trên quầy hiện số các đơn đã xong. Viết `OrderBoard` ch
 Test thứ ba gọi `receive` ngay bên trong `load`, nên tình huống khó xảy ra ở mọi lần chạy, không phải nhờ may mắn.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [Socket.IO: Redis adapter](https://socket.io/docs/v4/redis-adapter/)
-- [Socket.IO: Using multiple nodes](https://socket.io/docs/v4/using-multiple-nodes/)
-- [NestJS: WebSocket adapters](https://docs.nestjs.com/websockets/adapter)
-- [Redis: Pub/Sub](https://redis.io/docs/latest/develop/pubsub/)
