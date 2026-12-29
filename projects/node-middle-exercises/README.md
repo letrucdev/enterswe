@@ -12,13 +12,13 @@ npm run event-loop          # đo event loop bị chặn bao lâu (bài 14)
 
 | Bài | Thư mục |
 |---|---|
-| 1. Authentication bằng OIDC | `src/auth`, `src/profile` |
-| 2. Module boundary | `src/ordering`, `src/loyalty`, `eslint.config.js` |
-| 3. DDD cơ bản | `src/reservation` |
-| 4. WebSocket với Socket.IO | `src/pickup/pickup.gateway.ts` |
-| 5. Realtime trên nhiều server | `src/pickup/order-board.ts` |
-| 6. Cache với Redis | `src/opening-hours` |
-| 7. Query performance | `sql/explain.sql` (ví dụ trong bài), `src/review` |
+| 1. Authentication bằng OIDC | `src/examples/oidc`, `src/auth`, `src/profile` |
+| 2. Module boundary | `src/examples/modules`, `src/ordering`, `src/loyalty`, `eslint.config.js` |
+| 3. DDD cơ bản | `src/examples/ddd`, `src/reservation` |
+| 4. WebSocket với Socket.IO | `src/examples/websocket`, `src/pickup/pickup.gateway.ts` |
+| 5. Realtime trên nhiều server | `src/examples/scaling`, `src/pickup/order-board.ts` |
+| 6. Cache với Redis | `src/examples/cache`, `src/opening-hours` |
+| 7. Query performance | `sql/examples`, `sql/explain.sql` (ví dụ trong bài), `src/review` |
 | 8. Locking và isolation level | `src/examples/isolation`, `src/roster` |
 | 9. Delayed job với BullMQ | `src/examples/wake-up`, `src/unclaimed` |
 | 10. Kafka | `src/examples/kafka`, `src/beans` |
