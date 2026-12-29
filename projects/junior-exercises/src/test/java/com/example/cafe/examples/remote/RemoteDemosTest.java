@@ -25,6 +25,13 @@ class RemoteDemosTest {
     }
 
     @Test
+    void onStatusThrowsItsOwnException(CapturedOutput output) {
+        StatusDemo.main(new String[0]);
+
+        assertThat(output.getOut()).contains("Không có loại hạt này");
+    }
+
+    @Test
     void givesUpOnASlowAnswer(CapturedOutput output) {
         TimeoutDemo.main(new String[0]);
 

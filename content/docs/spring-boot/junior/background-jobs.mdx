@@ -1,7 +1,7 @@
 ---
 title: "Bài 8: Background job"
-seoTitle: Chạy job theo lịch và bất đồng bộ trong Spring Boot
-description: "Việc nền trong Spring Boot: chạy theo lịch, chạy ở thread khác, và giữ cho việc không bị làm hai lần khi có hai server."
+seoTitle: Chạy job theo lịch và ở thread khác trong Spring Boot
+description: "Background job trong Spring Boot: chạy theo lịch, chạy ở thread khác, và giữ cho việc không bị làm hai lần khi có hai server."
 icon: CalendarClock
 ---
 
@@ -45,7 +45,7 @@ Nhắc ủ trà
 
 `next(now)` trả lần chạy kế tiếp sau 09:15 thứ Hai 01/03: 8 giờ hôm sau, 9 giờ rưỡi, và 8 giờ thứ Hai tuần sau.
 
-Viết `@Scheduled(cron = "0 0 8 * * *", zone = "Asia/Ho_Chi_Minh")` và luôn ghi `zone`. Server trong container thường chạy theo UTC, và 8 giờ UTC là 15 giờ ở Việt Nam. Đặt cron là `-` để tắt, tiện cho test.
+Viết `@Scheduled(cron = "0 0 8 * * *", zone = "Asia/Ho_Chi_Minh")` và luôn ghi `zone`. Server trong container (bài 9 và 11) thường chạy theo UTC, và 8 giờ UTC là 15 giờ ở Việt Nam. Đặt cron là `-` để tắt, tiện cho test.
 
 Đọc kỹ hơn: [Spring Framework: Cron Expressions](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-cron-expression)
 
@@ -86,15 +86,20 @@ Dọn bàn 3
 
 ### Chạy trùng
 
-Hai server cùng có `@Scheduled` thì cùng chạy lúc 8 giờ. Ai đó khởi động lại giữa chừng thì việc chạy lại từ đầu. Vì vậy hãy viết việc nền sao cho **chạy hai lần cũng không sao**. Database là nơi duy nhất mọi server cùng nhìn thấy, nên để nó quyết định.
+Hai server cùng có `@Scheduled` thì cùng chạy lúc 8 giờ. Ai đó khởi động lại giữa chừng thì việc chạy lại từ đầu. Vì vậy hãy viết background job sao cho **chạy hai lần cũng không sao**. Database là nơi duy nhất mọi server cùng nhìn thấy, nên để nó quyết định.
 
-Hai ví dụ SQL nằm trong `sql/jobs/once.sql`, chỉ dùng bảng tạm. Chạy bằng `docker compose up -d` rồi:
+Hai ví dụ SQL nằm trong `sql/jobs/once.sql`, chỉ dùng bảng tạm. Chạy `docker compose up -d --wait`, rồi:
 
 ```bash
 docker compose exec -T postgres psql -U cafe -d cafe < sql/jobs/once.sql
 ```
 
-Trên PowerShell, chép file vào container bằng `docker compose cp` rồi chạy `psql -f`, như [bài 6](/docs/spring-boot/junior/queries).
+Trên PowerShell:
+
+```powershell
+docker compose cp sql/jobs/once.sql postgres:/tmp/once.sql
+docker compose exec postgres psql -U cafe -d cafe -f /tmp/once.sql
+```
 
 Cách một là `UPDATE` có điều kiện trạng thái. Trong bảng ví dụ có một hóa đơn `UNPAID` (chưa trả):
 
@@ -107,7 +112,7 @@ UPDATE 0
 
 Lần thứ hai không còn dòng nào `UNPAID` nên không đổi gì.
 
-Cách hai dùng khóa chính hoặc `UNIQUE`. Bảng `gift` có khóa chính `(member_id, year)`, và một người sinh ngày 01/03:
+Cách hai dùng primary key (cột định danh, không cho trùng) hoặc `UNIQUE`. Bảng `gift` có primary key `(member_id, year)`, và một người sinh ngày 01/03:
 
 <include cwd lang="sql">projects/junior-exercises/sql/jobs/once.sql#on-conflict</include>
 
@@ -118,20 +123,20 @@ INSERT 0 0
 
 - `INSERT ... SELECT` thêm mỗi dòng mà `SELECT` tìm được, không cần vòng lặp.
 - `extract(MONTH FROM birthday)` lấy tháng của một ngày.
-- `ON CONFLICT DO NOTHING`: trùng khóa thì bỏ qua thay vì báo lỗi.
+- `ON CONFLICT DO NOTHING`: trùng primary key thì bỏ qua thay vì báo lỗi.
 - Số cuối trong `INSERT 0 1` là số dòng được thêm.
 
 Đọc kỹ hơn: [PostgreSQL: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
 <Callout title="Việc không được phép mất">
-`@Scheduled` và `@Async` chạy trong bộ nhớ. Ứng dụng tắt thì việc đang chờ cũng mất. Việc **không được phép mất** cần được ghi vào database hoặc hàng đợi trước, sẽ học ở level Middle. Cách ba để chống chạy trùng, mỗi server nhận một phần việc bằng `FOR UPDATE SKIP LOCKED`, có trong [dự án cuối level](/docs/spring-boot/junior/project).
+`@Scheduled` và `@Async` chạy trong bộ nhớ. Ứng dụng tắt thì việc đang chờ cũng mất. Việc **không được phép mất** cần được ghi vào database hoặc queue (hàng chờ xử lý) trước, sẽ học ở level Middle. Cách ba để chống chạy trùng, mỗi server nhận một phần việc bằng `FOR UPDATE SKIP LOCKED`, có trong [dự án cuối level](/docs/spring-boot/junior/project).
 </Callout>
 
 ## Cơ chế hoạt động
 
 Hai server cùng chạy câu `INSERT` ở trên:
 
-<Uml kind="sequence" title="Hai server cùng tặng quà" caption="Cả hai đều cố thêm. Khóa chính chỉ cho một bên thêm được." code={`
+<Uml kind="sequence" title="Hai server cùng tặng quà" caption="Cả hai đều cố thêm. Primary key chỉ cho một bên thêm được." code={`
 control a "Server A"
 control b "Server B"
 db pg "bảng gift"
@@ -151,11 +156,11 @@ pg --> b : thêm 0 dòng
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/UnpaidSales.java#expire</include>
 
-`cron` lấy từ cấu hình bằng `${...}`. Giá trị trả về dùng cho test, lịch bỏ qua nó. Test gọi method hai lần cùng lúc bằng `twice` (hàm có sẵn trong class cha `IntegrationTest`):
+`cron` lấy từ cấu hình bằng `${...}`. Lịch này chạy mỗi phút (`0 * * * * *`) nên không cần `zone`. Dấu `?` là tham số theo thứ tự: `param` đầu tiên điền vào dấu `?` đầu tiên. Giá trị trả về dùng cho test, lịch bỏ qua nó. Test gọi method hai lần cùng lúc bằng `twice` (hàm có sẵn trong class cha `IntegrationTest`):
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/expiry/UnpaidSalesIT.java#expire</include>
 
-Chỉ đơn lúc 07:29 bị hủy, bởi đúng một trong hai lần gọi.
+Trong test, đồng hồ đứng ở 08:00 ngày 01/03/2027, nên hạn 30 phút là 07:30. Chỉ đơn lúc 07:29 bị hủy, bởi đúng một trong hai lần gọi.
 
 ### Gửi biên nhận sau khi thanh toán
 
@@ -185,17 +190,18 @@ Mỗi ngày lúc 8 giờ sáng theo giờ của quán, tặng một phiếu cho 
 - Chạy hai lần trong ngày, hoặc hai server cùng chạy, thì mỗi khách vẫn chỉ có một phiếu.
 - Năm sau khách được phiếu mới.
 - Method trả về số phiếu vừa tặng.
+- Sau mỗi lần chạy, `lastRun()` trả về giờ của lần đó (theo `clock`). Bài 10 cần nó.
 
-Lời giải có sẵn trong `src/main/java/com/example/cafe/birthday/BirthdayCoupons.java`. Trước khi làm, xóa phần thân `giveToday` và viết `return 0;`. Giữ `lastRun`, bài 10 dùng nó. Kiểm tra bằng `mvn test -Dtest=BirthdayCouponsIT` (cần Docker đang chạy).
+Lời giải có sẵn trong `src/main/java/com/example/cafe/birthday/BirthdayCoupons.java`. Trước khi làm, thay toàn bộ phần thân `giveToday` bằng `return 0;`, giữ field `lastRun` và method `lastRun()`, rồi tự viết lại. Kiểm tra bằng `mvn test -Dtest=BirthdayCouponsIT` (cần Docker đang chạy).
 
-<Hint title="Gợi ý 1">Khóa chính của `birthday_coupon` gồm khách và năm.</Hint>
+<Hint title="Gợi ý 1">Primary key của `birthday_coupon` gồm khách và năm.</Hint>
 <Hint title="Gợi ý 2">Một câu `INSERT ... SELECT` là đủ. Lấy "hôm nay" bằng `LocalDate.now(clock)`, và chạy SQL bằng `JdbcClient` như bài 6. `update()` trả số dòng.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/birthday/BirthdayCoupons.java#give</include>
 
 - Không có bước "kiểm tra khách đã có phiếu chưa". Bước đó đúng khi chạy một mình và sai khi chạy song song.
 - Khách sinh ngày 29/02 chỉ được tặng bốn năm một lần. Đây là câu hỏi nghiệp vụ: hãy hỏi người ra yêu cầu, đừng tự quyết.
-- `lastRun` ghi thời điểm chạy cuối, dùng cho [bài 10](/docs/spring-boot/junior/observability). Nó là `volatile` để thread khác đọc thấy giá trị mới nhất.
+- `lastRun = clock.instant();` ghi thời điểm chạy cuối, dùng cho [bài 10](/docs/spring-boot/junior/observability). Nó là `volatile` để thread khác đọc thấy giá trị mới nhất.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/birthday/BirthdayCouponsIT.java</include>
 </Solution>

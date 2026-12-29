@@ -30,9 +30,9 @@ Trà đào 39.000
 - `FROM`: bắt đầu từ image có sẵn Java 21 (chỉ phần chạy, gọi là JRE).
 - `WORKDIR`: thư mục làm việc bên trong image. `COPY`: chép file từ máy bạn vào.
 - `CMD`: lệnh chạy khi container khởi động.
-- `-t menu` đặt tên image. `docker-demo` là thư mục Docker được đọc file. `--rm` xóa container khi nó dừng.
+- `-t menu` đặt tên image. `docker-demo` là thư mục mà Docker được phép lấy file để `COPY`. `--rm` xóa container khi nó dừng.
 
-Đọc kỹ hơn: [Docker: What an image is](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-an-image/#what-an-image-is) và [What a Dockerfile is](https://docs.docker.com/get-started/docker-concepts/building-images/writing-a-dockerfile/#what-a-dockerfile-is)
+Đọc kỹ hơn: [Docker: What an image is](https://docs.docker.com/learn/content/what-is-a-container/#what-an-image-is) và [What a Dockerfile is](https://docs.docker.com/learn/content/write-your-first-dockerfile/#what-a-dockerfile-is)
 
 ### Lớp và cache
 
@@ -94,9 +94,17 @@ docker run -e DB_PASSWORD ...
 - `jobs`: các việc. `hello` là tên một việc, `runs-on` là loại máy.
 - `steps`: các bước chạy lần lượt. `uses` gọi một **action** viết sẵn (`checkout` tải code về), `run` chạy lệnh.
 
+Muốn chạy khi push vào `main` và ở mọi **pull request** (đề nghị gộp một branch vào branch khác, để người khác xem trước):
+
+```yaml
+on:
+  push: { branches: [main] }
+  pull_request:
+```
+
 GitHub chỉ đọc workflow trong thư mục `.github/workflows` ở gốc repo. File trên nằm ngoài đó, nên chỉ để đọc.
 
-Đọc kỹ hơn: [GitHub: About continuous integration](https://docs.github.com/en/actions/get-started/continuous-integration#about-continuous-integration) và [About workflows](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#about-workflows)
+Đọc kỹ hơn: [GitHub: About continuous integration](https://docs.github.com/en/actions/get-started/continuous-integration#about-continuous-integration) và [About workflows](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflows#about-workflows). Cách lọc branch: [on.push](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore)
 
 ## Cơ chế hoạt động
 
@@ -108,16 +116,13 @@ box base "Lớp nền: JRE"
 | dùng lại
 box deps "Thư viện, khoảng 62 MB"
 | dùng lại
-box load "Loader của Spring Boot"
-| dùng lại
 box app "Code của bạn, khoảng 120 KB"
 | làm lại
 base -> deps
-deps -> load
-load -> app
+deps -> app
 `} />
 
-Chép cả file jar vào một lớp thì sửa một dòng cũng phải đẩy lại hàng chục MB.
+Chép cả file jar vào một lớp thì sửa một dòng cũng phải gửi lại hàng chục MB mỗi lần đưa image lên **registry** (kho chứa image).
 
 ## Giải thích code
 
@@ -128,19 +133,21 @@ Chép cả file jar vào một lớp thì sửa một dòng cũng phải đẩy 
 - Giai đoạn `build` có Maven và JDK (bộ công cụ có trình biên dịch). Image cuối chỉ có JRE và kết quả, không chứa source hay Maven.
 - `COPY pom.xml` đứng trước `COPY src`. Chưa đổi `pom.xml` thì `dependency:go-offline` (tải sẵn thư viện) được dùng lại.
 - `-Djarmode=tools ... extract --layers` là lệnh có sẵn trong jar của Spring Boot, tách jar theo mức độ hay đổi.
+- Trong image này hai lớp `spring-boot-loader` và `snapshot-dependencies` trống.
 - `-DskipTests` vì test chạy ở CI trước đó. Testcontainers cũng không chạy được bên trong bước build image.
 - `USER` chuyển sang tài khoản thường. Mặc định container chạy bằng `root`, và kẻ xấu chiếm được ứng dụng thì có luôn quyền đó.
 - `EXPOSE` ghi chú ứng dụng nghe cổng 8080.
-- `ENTRYPOINT` dạng mảng để Java nhận trực tiếp tín hiệu dừng. Nhờ vậy ứng dụng làm nốt request đang dở rồi mới tắt.
+- `ENTRYPOINT` dạng array (danh sách trong `[...]`) để Java nhận trực tiếp tín hiệu dừng. Nhờ vậy ứng dụng làm nốt request đang dở rồi mới tắt.
 
-Chạy image với một database có sẵn, `-p` mở cổng 8080 của container ra máy bạn:
+Chạy image với PostgreSQL của project (cổng 5435). `-p` mở cổng 8080 của container ra máy bạn, `-e` đưa biến môi trường vào:
 
 ```bash
+docker compose up -d --wait
 docker build -t cafe-junior .
-docker run -p 8080:8080 -e DB_URL -e DB_USERNAME -e DB_PASSWORD cafe-junior
+docker run --rm -p 8080:8080 -e DB_URL=jdbc:postgresql://host.docker.internal:5435/cafe cafe-junior
 ```
 
-Trong container, `localhost` là chính container đó. Với PostgreSQL chạy trên máy bạn qua `docker compose` (cổng 5435), Docker Desktop cho dùng tên `host.docker.internal`: `DB_URL=jdbc:postgresql://host.docker.internal:5435/cafe`.
+Trong container, `localhost` là chính container đó, nên Docker Desktop cho tên `host.docker.internal` để gọi về máy bạn. User và password mặc định đều là `cafe`. Nhấn Ctrl+C để dừng.
 
 Đọc kỹ hơn: [Spring Boot: Dockerfiles](https://docs.spring.io/spring-boot/reference/packaging/container-images/dockerfiles.html), [Docker: USER](https://docs.docker.com/reference/dockerfile/#user) và [ENTRYPOINT](https://docs.docker.com/reference/dockerfile/#entrypoint)
 
@@ -176,7 +183,7 @@ Lời giải có sẵn là `.github/workflows/ci.yml` trong project. Xóa file �
 - `permissions: contents: read` giới hạn token của pipeline. Một thư viện bị cài mã độc cũng không sửa được repo.
 - `timeout-minutes` chặn test bị treo chạy hàng giờ.
 
-Sau đó bật branch protection để không ai merge được khi pipeline đỏ.
+Sau đó bật **branch protection** (quy tắc GitHub đặt cho một branch) để không ai merge được khi pipeline đỏ. Cách bật: [GitHub: About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging).
 
 Đọc kỹ hơn: [GitHub: Workflow syntax, permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#permissions) và [Caching dependencies](https://docs.github.com/en/actions/tutorials/build-and-test-code/java-with-maven#caching-dependencies)
 </Solution>

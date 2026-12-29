@@ -94,7 +94,7 @@ Tìm trong hàng triệu dòng chữ tự do rất khó. **Structured log** ghi 
 
 ### Health
 
-Ai đó phải biết tủ lạnh, database, hay một việc nào đó còn ổn không. `HealthIndicator` là một method trả lời câu đó:
+Ai đó phải biết tủ lạnh, database, hay một background job nào đó còn ổn không. `HealthIndicator` là interface có một method `health()` trả lời câu đó. Vì chỉ có một method nên ví dụ viết nó bằng lambda:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/logs/HealthDemo.java#health</include>
 
@@ -109,7 +109,11 @@ DOWN {degrees=12}
 
 ### Actuator
 
-**Actuator** mở sẵn các địa chỉ HTTP để hỏi ứng dụng. Thêm `spring-boot-starter-actuator` là có `/actuator/health`. Các địa chỉ khác phải khai báo mới mở, và nên giữ như vậy: `/actuator/env` hay `/actuator/heapdump` có thể lộ bí mật. Project này mở `health,metrics`.
+**Actuator** mở sẵn các địa chỉ HTTP để hỏi ứng dụng. Thêm `spring-boot-starter-actuator` là có `/actuator/health`. Các địa chỉ khác phải khai báo mới mở, và nên giữ như vậy: `/actuator/env` hay `/actuator/heapdump` có thể lộ bí mật. Project này mở `health` và `metrics`:
+
+```yaml title="application.yml"
+management.endpoints.web.exposure.include: health,metrics
+```
 
 Ứng dụng đang chạy trả:
 
@@ -171,7 +175,7 @@ Dòng `DEBUG ... Đang đọc đơn 42`. `logging.level.<package>` đặt mức 
 </Solution>
 </Exercise>
 
-<Exercise title="Phát hiện việc nền đã ngừng">
+<Exercise title="Phát hiện background job đã ngừng">
 Phiếu sinh nhật ở bài 8 chạy mỗi ngày. Nếu nó ngừng chạy thì không có lỗi nào xuất hiện, chỉ là khách không nhận được phiếu.
 
 - Thêm một mục `birthdayCoupons` vào `/actuator/health` báo `DOWN` khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối (`BirthdayCoupons.lastRun()`).
@@ -180,7 +184,7 @@ Phiếu sinh nhật ở bài 8 chạy mỗi ngày. Nếu nó ngừng chạy thì
 Lời giải có sẵn là `src/main/java/com/example/cafe/birthday/BirthdayCouponsHealthIndicator.java`. Xóa file đó rồi tự viết lại. Kiểm tra bằng `mvn test -Dtest=BirthdayCouponsIT` (cần Docker đang chạy).
 
 <Hint title="Gợi ý 1">Bean nào hiện thực `HealthIndicator` thì tự có mặt trong `/actuator/health`. Tên mục lấy từ tên bean, bỏ đuôi `HealthIndicator`.</Hint>
-<Hint title="Gợi ý 2">Lấy "bây giờ" từ bean `Clock`, để test chỉnh được giờ.</Hint>
+<Hint title="Gợi ý 2">Lấy "bây giờ" từ bean `Clock`, để test chỉnh được giờ. Class cần `@Component`, nằm trong package `com.example.cafe.birthday`, và import `Health`, `HealthIndicator` từ `org.springframework.boot.health.contributor`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/birthday/BirthdayCouponsHealthIndicator.java</include>
 
