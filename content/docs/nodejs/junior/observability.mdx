@@ -13,6 +13,8 @@ Trên máy của bạn có debugger. Trên server chỉ có những gì ứng d�
 
 Một dòng chữ như `Don 7 cham` khó tìm khi có hàng triệu dòng. **Log có cấu trúc** là mỗi dòng một object JSON, nên máy tìm theo trường được.
 
+Hai ví dụ log và ví dụ mã request chạy bằng `node` kèm đường dẫn ghi trên khung code.
+
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/logs/json-log.ts#json</include>
 
 ```text title="Kết quả, rút gọn"
@@ -27,6 +29,8 @@ Một dòng chữ như `Don 7 cham` khó tìm khi có hàng triệu dòng. **Log
 | Log | Chuyện gì đã xảy ra với request này? |
 | Metric (số đếm theo thời gian) | Đang xảy ra bao nhiêu lần, nhanh hay chậm? |
 | Health check | Ứng dụng có nhận được request không? |
+
+Bài này làm log và health check.
 
 Mỗi dòng log có một mức: `error` khi cần người xử lý, `warn` khi bất thường nhưng ứng dụng tự lo được, `info` (Nest gọi là `log`) cho mốc nghiệp vụ, `debug` cho chi tiết khi tìm lỗi, bình thường tắt.
 
@@ -45,11 +49,11 @@ Mỗi dòng log có một mức: `error` khi cần người xử lý, `warn` khi
 
 `Object.assign` gắn thêm trường `detail` như lỗi thật của PostgreSQL. Ghi nguyên object lỗi là ghi luôn email. Chỉ chọn ra những trường cần thiết. `({ name, message })` lấy hai trường đó từ tham số.
 
-Đọc kỹ hơn: [Pino: Redaction](https://github.com/pinojs/pino/blob/main/docs/redaction.md) để che trường, và [Pino: API, mục serializers](https://github.com/pinojs/pino/blob/main/docs/api.md) để tự chọn trường được ghi
+Đọc kỹ hơn: [Pino: Redaction](https://github.com/pinojs/pino/blob/main/docs/redaction.md) để che trường, và [Pino: API, mục serializers](https://github.com/pinojs/pino/blob/main/docs/api.md#serializers-object) để tự chọn trường được ghi
 
 ### Mã của request
 
-Nhiều request chạy xen kẽ trên một luồng, nên các dòng log của chúng lẫn vào nhau. Mỗi request cần một **mã**, và mọi dòng log của nó phải mang mã đó. Truyền mã qua từng hàm thì quá phiền. `AsyncLocalStorage` của Node.js giữ một giá trị đi theo chuỗi `await`:
+Nhiều request chạy xen kẽ trên một thread, nên các dòng log của chúng lẫn vào nhau. Mỗi request cần một **mã**, và mọi dòng log của nó phải mang mã đó. Truyền mã qua từng hàm thì quá phiền. `AsyncLocalStorage` của Node.js giữ một giá trị đi theo chuỗi `await`:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/logs/request-id.ts#storage</include>
 
@@ -117,9 +121,11 @@ p --> c : 409, X-Request-Id: K
 
 `pingCheck` hỏi thử database, `withTimeout('1s')` không đợi quá 1 giây. `@Public()` cho gọi mà không cần token. Đừng đưa database vào `live`: database chết thì khởi động lại ứng dụng không giúp gì, chỉ làm mọi server khởi động lại cùng lúc.
 
+Đọc kỹ hơn: [NestJS: Health checks, Liveness and readiness](https://docs.nestjs.com/reliability/terminus)
+
 ### Dừng cho êm
 
-Khi triển khai bản mới, hệ điều hành gửi tín hiệu `SIGTERM` để bảo ứng dụng dừng. `app.enableShutdownHooks()` trong `main.ts` làm ứng dụng nghe tín hiệu đó: ngừng nhận request mới, làm nốt request đang chạy, rồi đóng kết nối database. Không có nó, mỗi lần triển khai là một loạt request bị cắt ngang. Windows không gửi được `SIGTERM`, nên hãy thử việc này trong container Linux.
+Khi **deploy** (đưa bản mới lên server), hệ điều hành gửi tín hiệu `SIGTERM` để bảo ứng dụng dừng. `app.enableShutdownHooks()` trong `main.ts` làm ứng dụng nghe tín hiệu đó: ngừng nhận request mới, làm nốt request đang chạy, rồi đóng kết nối database. Không có nó, mỗi lần deploy là một loạt request bị cắt ngang. Windows không gửi được `SIGTERM`, nên hãy thử việc này trong container Linux.
 
 Đọc kỹ hơn: [NestJS: Lifecycle events, Application shutdown](https://docs.nestjs.com/fundamentals/lifecycle-events)
 
@@ -140,10 +146,10 @@ Không đạt. Tủ ở 4 độ đã vượt ngưỡng 2, nên request đầu tr
 <Exercise title="Phát hiện job đã ngừng">
 Phiếu sinh nhật ở [bài 9](/docs/nodejs/junior/background-jobs) chạy mỗi ngày. Nếu nó ngừng chạy thì không có lỗi nào xuất hiện, chỉ là khách không nhận được phiếu.
 
-- `GET /health` trả 503 khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối.
+- `GET /health` trả 503 khi lần chạy cuối cách đây hơn 25 giờ, kèm thời điểm chạy cuối trong trường `lastRunAt`, tức truyền `{ lastRunAt }` cho `up` và `down`.
 - `GET /health/ready` phải vẫn là 200, vì server này vẫn phục vụ khách bình thường.
 
-Bộ bài tập đã có lời giải. Mở `src/birthday/birthday.health.ts`, thay thân hàm `check` bằng `return this.indicators.check(key).up();` rồi tự viết. `this.coupons.lastRunAt` là lần chạy cuối, `this.clock.now()` là bây giờ. Kiểm tra bằng:
+Bộ bài tập đã có lời giải. Mở `src/birthday/birthday.health.ts`, thay thân hàm `check` bằng `return this.indicators.check(key).up();` rồi tự viết. `this.coupons.lastRunAt` là lần chạy cuối, do `giveToday` của bài 9 gán sau mỗi lần chạy, `this.clock.now()` là bây giờ. Kiểm tra bằng:
 
 ```bash
 npx vitest run --project integration test/integration/birthday.test.ts -t stopped
@@ -165,5 +171,5 @@ npx vitest run --project integration test/integration/birthday.test.ts -t stoppe
 ## Tài liệu
 
 - [NestJS: Health checks](https://docs.nestjs.com/reliability/terminus)
-- [Pino: API, mục serializers](https://github.com/pinojs/pino/blob/main/docs/api.md)
+- [Pino: API, mục serializers](https://github.com/pinojs/pino/blob/main/docs/api.md#serializers-object)
 - [Node.js: Asynchronous context tracking](https://nodejs.org/api/async_context.html)

@@ -1,6 +1,6 @@
 ---
 title: "Bài 10: Testing ứng dụng NestJS"
-seoTitle: "Kiểm thử NestJS với Vitest và Testcontainers"
+seoTitle: "Testing NestJS với Vitest và Testcontainers"
 description: "Integration test cho NestJS: thay provider bằng đồ giả, tự tạo PostgreSQL bằng Testcontainers, và dựng lại race condition cho chắc."
 icon: FlaskConical
 ---
@@ -13,6 +13,8 @@ Học xong bài này, bạn viết được integration test tự tạo database
 
 Integration test ở [Fresher](/docs/nodejs/fresher/testing) cần bạn chạy `docker compose up -d` trước. Quên thì test đỏ, và dữ liệu cũ còn sót có thể làm test lúc đạt lúc không. **Testcontainers** khởi động container ngay trong lúc chạy test và xóa nó khi xong.
 
+`Client` của gói `pg` là một kết nối tới PostgreSQL, thứ TypeORM dùng bên dưới: `connect` mở, `query` chạy SQL, `end` đóng.
+
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/examples/first-container.test.ts#container</include>
 
 Test đạt, và không còn container nào sau đó.
@@ -23,11 +25,11 @@ Test đạt, và không còn container nào sau đó.
 
 | Cách có database cho test | Ưu điểm | Nhược điểm |
 |---|---|---|
-| Database giả trong bộ nhớ | Nhanh | Thiếu exclusion constraint, khóa chạy khác: test đạt mà chạy thật lỗi |
+| Database giả trong bộ nhớ | Nhanh | Thiếu exclusion constraint (constraint cấm hai khoảng giờ chồng nhau), lock chạy khác: test đạt mà chạy thật lỗi |
 | `docker compose` chạy sẵn | Database thật | Phải nhớ chạy, dữ liệu dùng chung |
 | Testcontainers | Database thật, sạch, tự động | Cần Docker |
 
-Đọc kỹ hơn: [Testcontainers for Node.js: PostgreSQL](https://node.testcontainers.org/modules/postgresql/)
+Đọc kỹ hơn: [Testcontainers for Node.js: PostgreSQL](https://node.testcontainers.org/modules/postgresql/#execute-a-query)
 
 ### Thay provider
 
@@ -35,7 +37,7 @@ Lời chào của quán phụ thuộc giờ hiện tại, nên test không biế
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/testing/greeter.ts#greeter</include>
 
-`Greeter` nhận `Clock` qua constructor, nên test đưa vào một đồng hồ đứng yên:
+`getUTCHours()` là giờ UTC, và trước 5 giờ UTC là trước 12 giờ trưa ở Việt Nam. `Greeter` nhận `Clock` qua constructor, nên test đưa vào một đồng hồ đứng yên:
 
 <include cwd lang="ts">projects/node-junior-exercises/test/unit/examples/greeter.test.ts#override</include>
 
@@ -46,6 +48,16 @@ Lời chào của quán phụ thuộc giờ hiện tại, nên test không biế
 1 giờ UTC là 8 giờ ở Việt Nam, nên test đạt dù chạy lúc nào.
 
 Thay càng nhiều thì test càng xa thực tế. Chỉ thay thứ bạn không điều khiển được (giờ hiện tại, service của người khác) hoặc cố ý chậm (băm mật khẩu).
+
+Đọc kỹ hơn: [NestJS: Testing, End-to-end testing](https://docs.nestjs.com/fundamentals/testing)
+
+### Gửi request HTTP vào ứng dụng test
+
+`testingModule.get` gọi thẳng vào class, nên không chạy qua route. Muốn test cả route thì tạo ứng dụng từ module đó rồi gửi request bằng supertest, như ở [Fresher](/docs/nodejs/fresher/testing). `GreetingController` trả `{ text }` cho `GET /greeting`, với `text` lấy từ `Greeter`:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/unit/examples/greeting.test.ts#http</include>
+
+Test đạt: response là `{ "text": "Chào buổi sáng" }`. `createNestApplication()` tạo ứng dụng, `init()` khởi động nó mà không mở cổng, `getHttpServer()` là server để supertest gọi vào, `close()` dọn dẹp.
 
 Đọc kỹ hơn: [NestJS: Testing, End-to-end testing](https://docs.nestjs.com/fundamentals/testing)
 
@@ -72,13 +84,13 @@ Câu `SELECT` cuối trả về `Đen đá`: bản sao có cả bảng lẫn d�
 
 Đọc kỹ hơn: [PostgreSQL 17: Template Databases](https://www.postgresql.org/docs/17/manage-ag-templatedbs.html)
 
-### Đợi đúng lúc request bị khóa
+### Đợi đúng lúc request bị lock
 
-[Fresher](/docs/nodejs/fresher/testing) đã cho thấy `Promise.all` có thể đạt dù code thiếu khóa. Muốn chắc chắn hai bên chồng lên nhau, hãy giữ khóa, gửi bên thứ hai, đợi tới khi PostgreSQL cho biết nó **đang chờ**, rồi mới commit. Ở đây `first` và `second` là hai kết nối:
+[Fresher](/docs/nodejs/fresher/testing) đã cho thấy `Promise.all` có thể đạt dù code thiếu lock. Muốn chắc chắn hai bên chồng lên nhau, hãy giữ lock, gửi bên thứ hai, đợi tới khi PostgreSQL cho biết nó **đang chờ**, rồi mới commit. Ở đây `first` và `second` là hai kết nối:
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/examples/waiting.test.ts#waiting</include>
 
-- `pg_stat_activity` là view liệt kê mọi kết nối. `wait_event_type = 'Lock'` là đang chờ khóa.
+- `pg_stat_activity` là view liệt kê mọi kết nối. `wait_event_type = 'Lock'` là đang chờ lock.
 - `late` chưa có `await`, nên câu lệnh đã gửi mà code chạy tiếp.
 - `expect.poll` gọi lại hàm cho tới khi giá trị đúng, thay vì `sleep` rồi hy vọng.
 - `rowCount` 0: sau khi chờ, người đến sau thấy ghế đã có chủ.
@@ -118,13 +130,13 @@ v -> tc : dừng container
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/support/clinic.ts#replace</include>
 
-Test nhập đúng `AppModule` của ứng dụng thật. Guard, pipe, filter, migration đều là thật. `clock` và `gateway` là đồ giả để chỉnh giờ và ghi lại tin đã gửi. `PasswordHasher` chỉ được giảm độ khó, vì băm ở mức thật thì mỗi lần đăng nhập trong test đều chậm.
+Test nhập đúng `AppModule` của ứng dụng thật. Guard, pipe, filter, migration đều là thật. `clock` và `gateway` là đồ giả để chỉnh giờ và ghi lại tin đã gửi. `PasswordHasher` chỉ bị giảm độ tốn kém, vì băm ở mức thật thì mỗi lần đăng nhập trong test đều chậm.
 
 ### Dựng lại race condition
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/support/clinic.ts#request-during</include>
 
-Giống ví dụ ghế ngồi, nhưng bên thứ hai là một request HTTP. `write` chạy trong transaction chưa commit, `countWaiting` đếm kết nối đang chờ khóa. Dùng nó cho mọi luật do database giữ:
+Giống ví dụ ghế ngồi, nhưng bên thứ hai là một request HTTP. `write` chạy trong transaction chưa commit, `countWaiting` đếm kết nối đang chờ lock. Dùng nó cho mọi luật do database giữ:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#stale</include>
 
@@ -160,7 +172,7 @@ Bộ bài tập đã có lời giải và chạy song song sẵn. Để tự là
 1. Trong `test/support/start-postgres.ts`, thay hai dòng `await execute(...)` bằng `await execute(serverUrl, await readFile('sql/schema.sql', 'utf8'));`.
 2. Trong `test/support/cafe.ts`, thay thân hàm `createDatabase` bằng `return inject('serverUrl');`.
 
-Giờ chạy `npm run test:integration`: `own-database.test.ts` đỏ, vì dòng ghi ở "database" thứ nhất xuất hiện cả ở thứ hai. Sửa hai file đó cho tới khi mọi test xanh.
+Giờ chạy `npm run test:integration`: `own-database.test.ts` đỏ, vì dòng ghi ở "database" thứ nhất xuất hiện cả ở thứ hai. Vài file khác cũng có thể đỏ, mỗi lượt một khác, vì chúng xóa và ghi chung bảng. Sửa hai file đó cho tới khi mọi test xanh.
 
 <Hint title="Gợi ý 1">PostgreSQL sao chép được cả một database: `CREATE DATABASE moi TEMPLATE mau`.</Hint>
 <Hint title="Gợi ý 2">Không ai được kết nối tới database mẫu trong lúc sao chép. `execute` đóng kết nối ngay sau khi chạy xong.</Hint>

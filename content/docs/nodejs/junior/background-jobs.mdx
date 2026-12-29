@@ -23,7 +23,7 @@ Reng, lần 2
 Không ai gọi `ring()`, mỗi giây nó tự chạy một lần.
 
 - `ScheduleModule.forRoot()` bật bộ hẹn giờ. `@Cron` đánh dấu method cần chạy.
-- Cron ở đây có **sáu** phần: giây, phút, giờ, ngày trong tháng, tháng, ngày trong tuần. `*` là mọi giá trị. `0 0 8 * * *` là 8 giờ mỗi ngày. `0 0 9-18 * * *` là đầu mỗi giờ từ 9 tới 18 giờ.
+- Cron ở đây có **sáu** phần: giây, phút, giờ, ngày trong tháng, tháng, ngày trong tuần. `*` là mọi giá trị, `*/2` là cứ 2 đơn vị một lần. `0 0 8 * * *` là 8 giờ mỗi ngày. `0 0 9-18 * * *` là đầu mỗi giờ từ 9 tới 18 giờ.
 - `timeZone`: lịch tính theo múi giờ này. Hãy luôn ghi. Container thường chạy theo UTC, và 9 giờ UTC là 16 giờ ở Việt Nam.
 
 Đọc kỹ hơn: [NestJS: Task scheduling, Declarative cron jobs](https://docs.nestjs.com/application/task-scheduling)
@@ -37,18 +37,18 @@ Bộ hẹn giờ nằm trong ứng dụng, nên:
 
 Vì vậy hãy viết job sao cho chạy hai lần cũng không sao, và lần sau làm nốt phần lần trước bỏ sót.
 
-Đọc kỹ hơn: [NestJS: Task scheduling, Running on several instances](https://docs.nestjs.com/application/task-scheduling)
+Đọc kỹ hơn: [NestJS: Task scheduling, Running on several instances](https://docs.nestjs.com/application/task-scheduling) về nhiều server, và [Knowing a cron job actually ran](https://docs.nestjs.com/application/task-scheduling) về job ngừng chạy mà không ai biết
 
-### Để khóa chính chặn lần thứ hai
+### Để primary key chặn lần thứ hai
 
-Mỗi khách chỉ được một phiếu mỗi năm. Kiểm tra "đã có chưa" rồi mới `INSERT` thì hai server cùng kiểm tra, cùng thấy chưa có. Hãy để khóa chính quyết định:
+Mỗi khách chỉ được một phiếu mỗi năm. Kiểm tra "đã có chưa" rồi mới `INSERT` thì hai server cùng kiểm tra, cùng thấy chưa có. Hãy để **primary key** (cột hoặc nhóm cột định danh mỗi dòng) quyết định:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/examples/once.sql#insert</include>
 
-Lần đầu trả về khách 1 và 2. Lần hai không trả về dòng nào, và cũng không báo lỗi.
+Các file `sql` của bài chạy bằng `psql` như trong phần khởi động của [bài 7](/docs/nodejs/junior/queries). Lần đầu trả về khách 1 và 2. Lần hai không trả về dòng nào, và cũng không báo lỗi.
 
 - `INSERT ... SELECT` chèn mọi dòng mà câu `SELECT` trả về, không cần vòng lặp. `VALUES (1), (2)` ở đây đóng vai danh sách khách.
-- `ON CONFLICT DO NOTHING`: dòng trùng khóa thì bỏ qua.
+- `ON CONFLICT DO NOTHING`: dòng trùng primary key thì bỏ qua.
 - `RETURNING`: trả về những dòng **thật sự** được chèn.
 
 Đọc kỹ hơn: [PostgreSQL 17: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
@@ -67,7 +67,7 @@ Hai server chạy câu này cùng lúc cũng vậy: câu đến sau đợi, rồ
 
 ### SKIP LOCKED
 
-Gửi 80 lời nhắc thì hai server nên chia nhau. [`FOR UPDATE`](/docs/nodejs/fresher/transaction) khóa các dòng đã chọn, và người khác phải đợi. Thêm `SKIP LOCKED` thì người khác **bỏ qua** dòng đang bị khóa và lấy dòng tiếp theo.
+Gửi 80 lời nhắc thì hai server nên chia nhau. [`FOR UPDATE`](/docs/nodejs/fresher/transaction) đặt **lock** (khóa giữ tới hết transaction) lên các dòng đã chọn, và người khác phải đợi. Thêm `SKIP LOCKED` thì người khác **bỏ qua** dòng đang bị lock và lấy dòng tiếp theo.
 
 ```sql
 SELECT id FROM ticket ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED
@@ -94,13 +94,13 @@ control a "Server A"
 control b "Server B"
 db pg "ticket"
 a -> pg : TAKE_TWO
-pg --> a : 1, 2 (đang khóa)
+pg --> a : 1, 2 (đang lock)
 b -> pg : TAKE_TWO
 pg --> b : 3, 4
 a -> pg : COMMIT
 `} />
 
-Khóa mất khi commit. Vì vậy job thật **đánh dấu** dòng đã nhận trước khi nhả khóa. Đánh dấu trước hay gửi trước? Không có thứ tự nào hoàn hảo:
+Lock mất khi commit. Vì vậy job thật **đánh dấu** dòng đã nhận trước khi nhả lock. Đánh dấu trước hay gửi trước? Không có thứ tự nào hoàn hảo:
 
 | Thứ tự | Ứng dụng chết ở giữa thì |
 |---|---|
@@ -111,31 +111,31 @@ Khóa mất khi commit. Vì vậy job thật **đánh dấu** dòng đã nhận 
 
 ## Giải thích code
 
-Phòng khám nhắc trước các lịch của ngày mai. Mới so với ví dụ nhỏ: chọn, khóa và đánh dấu nằm trong một câu lệnh.
+Phòng khám nhắc trước các lịch của ngày mai. Mới so với ví dụ nhỏ: chọn, lock và đánh dấu nằm trong một câu lệnh.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder-claims.ts#claim</include>
 
-- Câu `SELECT` bên trong chọn và khóa dòng (`OF due`: chỉ khóa bảng `appointment`). Câu `UPDATE` bên ngoài đánh dấu `reminded_at`. Một câu lệnh tự nó là một transaction.
+- Câu `SELECT` bên trong chọn và lock dòng (`OF due`: chỉ lock bảng `appointment`). Câu `UPDATE` bên ngoài đánh dấu `reminded_at`. Một câu lệnh tự nó là một transaction.
 - `UPDATE ... FROM` nối thêm bảng để `RETURNING` lấy được email và giờ khám. Với `UPDATE`, `dataSource.query` trả `[các dòng, số dòng]`, nên code chỉ lấy phần đầu.
 - `version + 1` để ai đang giữ bản cũ không ghi đè được.
-- `LIMIT` giữ cho mỗi lượt nhỏ. Service nhắn tin chậm thì số lời nhắc "đã nhận mà chưa gửi" không bao giờ quá 50.
+- `LIMIT` giữ cho mỗi lượt nhỏ: mỗi server chỉ nhận trước tối đa 50 lời nhắc chưa thử gửi. Những lời nhắc gửi lỗi vẫn được giữ tới cuối vòng lặp rồi mới trả lại.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder.job.ts#loop</include>
 
 - Lấy từng lô cho tới khi hết. `trySend` gửi một lời nhắc và trả `false` nếu lỗi.
-- `waitForCompletion` bỏ qua lượt mới khi lượt cũ chưa xong. Nó chỉ có tác dụng trong **một** tiến trình, không thay được khóa ở database.
+- `waitForCompletion` bỏ qua lượt mới khi lượt cũ chưa xong. Nó chỉ có tác dụng trong **một** tiến trình, không thay được lock ở database.
 - Lời nhắc lỗi được trả lại (`release`) **sau** vòng lặp. Trả lại ngay thì vòng sau nhận đúng nó, và lặp mãi khi service nhắn tin đang hỏng. `finally` chạy cả khi có lỗi giữa chừng.
 
-Test giữ khóa một dòng, rồi kiểm tra job lấy dòng còn lại mà không đứng chờ:
+Test giữ lock một dòng, rồi kiểm tra job lấy dòng còn lại mà không đứng chờ:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/reminder.test.ts#skip-locked</include>
 
 <Advanced title="Chỉ một server chạy job">
-NestJS 12 có `@OnOneInstance()` của gói `@nestjs/locks`, đặt cạnh `@Cron`, để mỗi lượt chỉ một server chạy. Các server phối hợp qua một kho khóa dùng chung như PostgreSQL hoặc Redis. Xem [NestJS: Task scheduling, Running on several instances](https://docs.nestjs.com/application/task-scheduling). Dự án ở đây không dùng.
+NestJS 12 có `@OnOneInstance()` của gói `@nestjs/locks`, đặt cạnh `@Cron`, để mỗi lượt chỉ một server chạy. Các server phối hợp qua một kho lock dùng chung như PostgreSQL hoặc Redis. Xem [NestJS: Task scheduling, Running on several instances](https://docs.nestjs.com/application/task-scheduling). Dự án ở đây không dùng.
 </Advanced>
 
-<Callout title="Khi nào cần hàng đợi">
-Việc không được phép mất, hoặc cần chạy ngay khi có yêu cầu, thì cần hàng đợi. Phần đó thuộc level Middle.
+<Callout title="Khi nào cần queue">
+Việc không được phép mất, hoặc cần chạy ngay khi có yêu cầu, thì cần **queue** (nơi việc xếp hàng chờ được xử lý). Phần đó thuộc level Middle.
 </Callout>
 
 ## Thực hành
@@ -158,6 +158,7 @@ Mỗi ngày lúc 8 giờ sáng theo giờ của quán, tặng một phiếu cho 
 - Chạy hai lần trong ngày, hoặc hai server cùng chạy, thì mỗi khách vẫn chỉ có một phiếu.
 - Năm sau khách được phiếu mới.
 - Hàm trả về số phiếu vừa tặng.
+- Chạy xong thì gán `this.lastRunAt = this.clock.now()`. Bài 11 dùng giá trị này.
 
 Bộ bài tập đã có lời giải. Mở `src/birthday/birthday-coupons.ts`, thay thân hàm `giveToday` bằng `throw new Error('TODO');` rồi tự viết. `this.clock.today()` trả ngày ở quán, có `year`, `month`, `day`. Kiểm tra bằng:
 
@@ -167,7 +168,7 @@ npx vitest run --project integration test/integration/birthday.test.ts -t coupon
 
 `-t coupon` chỉ chạy test có chữ đó trong tên. Test còn lại trong file thuộc bài 11.
 
-<Hint title="Gợi ý 1">Khóa chính của `birthday_coupon` gồm khách và năm.</Hint>
+<Hint title="Gợi ý 1">Primary key của `birthday_coupon` gồm khách và năm.</Hint>
 <Hint title="Gợi ý 2">Một câu `INSERT ... SELECT` là đủ. `extract(MONTH FROM birthday)` lấy tháng của một ngày.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/birthday/birthday-coupons.ts#give</include>

@@ -11,7 +11,7 @@ Gọi một service của người khác (**external service**) không giống g
 
 ### HttpClient
 
-Quán hỏi nhà cung cấp giá hạt cà phê qua HTTP. NestJS có gói `@nestjs/http-client` để làm **client**, tức bên gửi request. Để có chỗ gọi tới, ví dụ dùng một server giả chạy ngay trên máy bạn, do `startServer` tạo: nó in mỗi request nhận được, và trả `{"price":30000}`.
+Quán hỏi nhà cung cấp giá hạt cà phê qua HTTP. NestJS có gói `@nestjs/http-client` để làm **client**, tức bên gửi request. Để có chỗ gọi tới, ví dụ dùng một server giả chạy ngay trên máy bạn, do `startServer` tạo: nó in mỗi request nhận được, và trả `{"price":30000}`. Mỗi ví dụ của bài chạy bằng `node` kèm đường dẫn ghi trên khung code.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/first-call.ts#first</include>
 
@@ -22,13 +22,13 @@ server: GET /beans -> 200
 
 - `createHttp` là hàm phụ của ví dụ. Nó đăng ký `HttpClientModule.register(...)` và lấy ra một `HttpClient`. Trong ứng dụng thật, bạn đặt `register` vào `imports` của module, rồi nhận `HttpClient` qua constructor.
 - `baseUrl`: phần đầu chung của mọi địa chỉ, nên lời gọi chỉ cần `/beans`.
-- `http.get` trả về `status` là mã HTTP và `data` là body đã đọc từ JSON. Mã không phải 2xx thì nó ném `HttpResponseError`, trong đó có `status`.
+- `http.get` trả về `status` là status code (mã kết quả của HTTP) và `data` là body đã đọc từ JSON. Status code không phải 2xx thì nó ném `HttpResponseError`, trong đó có `status`.
 
 Đọc kỹ hơn: [NestJS: HTTP client, Getting started và Handling errors](https://docs.nestjs.com/application/http-client)
 
 ### Timeout
 
-Service treo mà bạn cứ đợi thì request của khách cũng treo theo, giữ bộ nhớ và kết nối, và khách chỉ thấy trang quay mãi. **Timeout** là thời gian tối đa bạn chịu đợi. Ở đây server đợi 1 giây mới trả lời:
+Service treo mà bạn cứ đợi thì trong Node.js, việc đợi đó không chiếm thread (luồng chạy code), nhưng request của khách vẫn treo theo, giữ bộ nhớ và kết nối, và khách chỉ thấy trang quay mãi. **Timeout** là thời gian tối đa bạn chịu đợi. Ở đây server đợi 1 giây mới trả lời:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/timeout.ts#timeout</include>
 
@@ -36,18 +36,18 @@ Service treo mà bạn cứ đợi thì request của khách cũng treo theo, gi
 HttpTimeoutError
 ```
 
-`startServer([], 1000)`: không có mã lỗi nào định sẵn, và chậm 1000 ms. `timeout: '200ms'` hết trước, nên lời gọi thất bại. `retry: false` là không thử lại. Mặc định không có timeout nào, nên hãy luôn đặt.
+`startServer([], 1000)`: không định sẵn status code lỗi nào, và chậm 1000 ms. `timeout: '200ms'` hết trước, nên lời gọi thất bại. `retry: false` là không thử lại. Mặc định không có timeout nào, nên hãy luôn đặt.
 
 Đọc kỹ hơn: [NestJS: HTTP client, Timeouts and cancellation](https://docs.nestjs.com/application/http-client)
 
 ### Retry
 
-Có lỗi tự hết sau một lúc. **Retry** là gửi lại request, và chỉ đúng với những lỗi như vậy:
+Một số lỗi tự hết sau một lúc. **Retry** là gửi lại request, và chỉ đúng với những lỗi như vậy:
 
 | Kết quả | Thử lại không | Vì sao |
 |---|---|---|
 | Không kết nối được, hết thời gian chờ | Có | Có thể do mạng chập chờn |
-| 5xx, 429 | Có | Lỗi tạm thời phía họ, hoặc họ bảo gọi chậm lại |
+| 500, 502, 503, 504, 429, 408 | Có | Lỗi tạm thời phía họ, họ bảo gọi chậm lại, hoặc họ đợi request quá lâu |
 | 4xx khác | Không | Request của bạn sai, gửi lại vẫn sai |
 
 Server giả dưới đây trả 503 hai lần rồi mới trả 200:
@@ -137,7 +137,7 @@ Dự án phòng khám gửi lời nhắc lịch qua một service nhắn tin. M�
 <include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/http-reminder.gateway.ts</include>
 
 - `POST` được bật thử lại cho đúng request này, và chỉ vì đã có `idempotency-key`.
-- Khóa gồm mã lịch và giờ khám. Gửi lại thì khóa giữ nguyên. Chuyển lịch thì khóa đổi, vì đó là một lời nhắc khác.
+- Key gồm mã lịch và giờ khám. Gửi lại thì key giữ nguyên. Chuyển lịch thì key đổi, vì đó là một lời nhắc khác.
 
 Test dùng một HTTP server thật trong cùng tiến trình, như ví dụ. Giả lập `HttpClient` thì không kiểm tra được timeout, cũng không đếm được số lần gọi thật:
 
@@ -166,9 +166,9 @@ Server nhận hai request, cả hai 503. Hết lượt, `get` ném `HttpResponse
 <Exercise title="Báo giá giao hàng">
 Viết `DeliveryClient.quote(district)` gọi `GET /quotes?district=...`, nhận `{ "fee": 15000 }`.
 
-- Lỗi 5xx hoặc lỗi mạng: thử tối đa 3 lần.
+- Lỗi 500, 502, 503, 504 hoặc lỗi mạng: thử tối đa 3 lần. Hết 3 lần vẫn lỗi thì ném tiếp lỗi của `HttpClient`.
 - 404 nghĩa là không giao tới quận đó: ném `DistrictNotServedError`, **không** thử lại.
-- Phản hồi thiếu `fee` là lỗi, không phải `undefined`.
+- Phản hồi thiếu `fee` là lỗi, không phải `undefined`, và thông báo lỗi nhắc tới `fee` (lỗi của Zod có sẵn điều đó).
 - Test phải chứng minh đúng số lần gọi.
 
 Bộ bài tập đã có lời giải. Mở `src/delivery/delivery.client.ts`, thay thân hàm `quote` bằng `throw new Error('TODO');` rồi tự viết. Phần còn lại của file đã cấu hình timeout và 3 lần thử. Kiểm tra bằng:
@@ -184,7 +184,7 @@ npx vitest run test/unit/delivery.client.test.ts
 
 - `HttpResponseError` không rời khỏi class này khi nó có nghĩa nghiệp vụ. Nơi gọi chỉ cần biết "không giao tới đó".
 - Không có giá trị mặc định khi lỗi. Báo sai phí giao hàng thì quán chịu lỗ, nên để nơi gọi quyết định.
-- Thư viện thử lại 500, 502, 503, 504, không phải mọi mã 5xx. Đó là các mã thường tự hết.
+- Thư viện thử lại 500, 502, 503, 504, không phải mọi status code 5xx. Đó là các lỗi thường tự hết.
 
 <include cwd lang="ts">projects/node-junior-exercises/test/unit/delivery.client.test.ts</include>
 </Solution>
