@@ -12,19 +12,19 @@ npm run event-loop          # đo event loop bị chặn bao lâu (bài 14)
 
 | Bài | Thư mục |
 |---|---|
-| 1. Đăng nhập bằng OIDC | `src/auth`, `src/profile` |
-| 2. Ranh giới module | `src/ordering`, `src/loyalty`, `eslint.config.js` |
+| 1. Authentication bằng OIDC | `src/auth`, `src/profile` |
+| 2. Module boundary | `src/ordering`, `src/loyalty`, `eslint.config.js` |
 | 3. DDD cơ bản | `src/reservation` |
 | 4. WebSocket với Socket.IO | `src/pickup/pickup.gateway.ts` |
-| 5. Thời gian thực trên nhiều server | `src/pickup/order-board.ts` |
+| 5. Realtime trên nhiều server | `src/pickup/order-board.ts` |
 | 6. Cache với Redis | `src/opening-hours` |
-| 7. Hiệu năng truy vấn | `sql/explain.sql` (ví dụ trong bài), `src/review` |
-| 8. Khóa và isolation | `src/roster` |
-| 9. Hẹn giờ với BullMQ | `src/unclaimed` |
+| 7. Query performance | `sql/explain.sql` (ví dụ trong bài), `src/review` |
+| 8. Locking và isolation level | `src/roster` |
+| 9. Delayed job với BullMQ | `src/unclaimed` |
 | 10. Kafka | `src/beans` |
 | 11. Outbox và inbox | `src/welcome` |
 | 12. Resilience và rate limit | `src/promo` |
 | 13. Observability | `src/telemetry` |
-| 14. Thử tải và event loop | `event-loop/blocking.ts` (ví dụ trong bài), `src/report` |
+| 14. Load testing và event loop | `event-loop/blocking.ts` (ví dụ trong bài), `src/report` |
 
 Các bảng nằm trong `sql/schema.sql`.

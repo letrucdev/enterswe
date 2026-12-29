@@ -8,10 +8,10 @@ Code của level Fresher. Package `examples` là code được giải thích tro
 | `notify` | IoC và Dependency Injection |
 | `config` | Spring Boot hoạt động thế nào |
 | `menu` | REST API |
-| `member` | Validation và xử lý lỗi |
-| `sql/` | SQL và thiết kế bảng |
+| `member` | Validation và error handling |
+| `sql/` | SQL và database design |
 | `order` | Spring Data JPA |
-| `loyalty` | Service và Transaction, Kiểm thử |
+| `loyalty` | Service và Transaction, Testing |
 
 ```bash
 docker compose up -d

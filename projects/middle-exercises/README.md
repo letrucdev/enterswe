@@ -5,16 +5,16 @@ Code của level Middle. Package `examples` là code được giải thích tron
 | Bài học | Code trong bài | Lời giải |
 |---|---|---|
 | OAuth 2.0 và OIDC | `examples/login` | `profile` |
-| Kiến trúc module | `examples/tangled`, `examples/modular` | `examples/modular/loyalty` |
+| Modular monolith | `examples/tangled`, `examples/modular` | `examples/modular/loyalty` |
 | DDD cơ bản | `examples/tab` | `reservation` |
 | Cache | `examples/menu`, `CacheConfig` | `hours` |
-| Hiệu năng truy vấn | `examples/history`, `sql/explain.sql` | `review` |
-| Transaction và khóa nâng cao | `examples/wallet`, `examples/queue` | `roster` |
+| Query performance | `examples/history`, `sql/explain.sql` | `review` |
+| Isolation level và locking | `examples/wallet`, `examples/queue` | `roster` |
 | Message broker | `examples/sales`, `KafkaConfig` | `beans` |
 | Transactional outbox | `examples/outbox` | `member` |
 | Resilience | `examples/supplier` | `promo` |
 | Observability | `examples/roast` | `outboxlag` |
-| Kiểm thử tải | `load/SalesSimulation` | `load/MenuSimulation` |
+| Load testing | `load/SalesSimulation` | `load/MenuSimulation` |
 | Virtual thread | `examples/dashboard` | `pricecheck` |
 
 ```bash
