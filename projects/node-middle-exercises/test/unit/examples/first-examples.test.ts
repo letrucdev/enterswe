@@ -37,10 +37,12 @@ test('money cannot be negative or have a fraction', () => {
   expect(() => new Money(0.5)).toThrow('MONEY_INVALID');
 });
 
-test('only the import that goes around index.ts is reported', async () => {
+test('only the two wrong imports are reported', async () => {
   const eslint = new ESLint({ overrideConfigFile: 'src/examples/modules/boundaries.config.js' });
-  const results = await eslint.lintFiles('src/examples/modules/menu');
-  const complaints = results.filter(({ errorCount }) => errorCount > 0);
-  expect(complaints.map(({ filePath }) => filePath)).toEqual([expect.stringMatching(/shortcut\.ts$/)]);
-  expect(complaints[0]!.messages[0]!.message).toContain('Import from stock/index.ts.');
+  const results = await eslint.lintFiles('src/examples/modules');
+  const complaints = results.flatMap(({ filePath, messages }) => messages.map(({ message }) => [filePath, message]));
+  expect(complaints).toEqual([
+    [expect.stringMatching(/shortcut\.ts$/), expect.stringContaining('Import from stock/index.ts.')],
+    [expect.stringMatching(/peek\.ts$/), expect.stringContaining('The stock must not know the menu.')],
+  ]);
 });

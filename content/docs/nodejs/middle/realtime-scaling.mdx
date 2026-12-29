@@ -9,7 +9,7 @@ Học xong bài này, bạn làm cho hai người ở hai server cùng thấy m�
 
 ## Lý thuyết
 
-### Mỗi server chỉ biết phòng của mình
+### Mỗi server chỉ biết room của mình
 
 Một server không đủ thì bạn chạy hai, và đặt một **load balancer** phía trước để chia khách vào từng server. An vào server 1, Bình vào server 2, cả hai theo dõi đơn 12. `openBell` và `ring` là hai hàm ở [bài 4](/docs/nodejs/middle/websocket):
 
@@ -19,7 +19,7 @@ Một server không đủ thì bạn chạy hai, và đặt một **load balance
 Bình nhận: Đơn 12 đã xong
 ```
 
-An không nhận được gì. Danh sách phòng nằm trong **bộ nhớ của từng server**: phòng `order:12` của server 2 chỉ có Bình. Trong Socket.IO, phần giữ danh sách phòng và gửi tin cho cả phòng gọi là **adapter**. Adapter mặc định chỉ làm việc trong bộ nhớ.
+An không nhận được gì. Danh sách room nằm trong **bộ nhớ của từng server**: room `order:12` của server 2 chỉ có Bình. Trong Socket.IO, phần giữ danh sách room và gửi tin cho cả room gọi là **adapter**. Adapter mặc định chỉ làm việc trong bộ nhớ.
 
 Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): `npm ci`, rồi `node src/examples/scaling/two-servers.ts`.
 
@@ -37,14 +37,20 @@ Số nơi nhận: 1
 Nhận: Đơn 12 đã xong
 ```
 
+Hai dòng cuối đến từ hai kết nối, nên trên máy bạn thứ tự có thể khác.
+
 - `new Redis(url)` mở một kết nối. `publish` trả về số nơi vừa nhận tin.
 - `on('message', ...)`: hàm chạy khi có tin tới. Tham số đầu là tên kênh, ở đây không dùng.
 
 Tin về đơn 11 gửi lúc chưa ai nghe, nên **mất hẳn**. Pub/sub không lưu gì cả: ai đang nghe thì nhận, ai vắng mặt thì thôi. Vì vậy bài này có hai nửa: đưa tin tới mọi server, và sống được khi tin không tới.
 
-Ví dụ này cần Redis. Bật nó trong một cửa sổ khác: `docker run --rm -p 6379:6379 redis:8-alpine`.
+Ví dụ này cần Redis. Bật nó trong một cửa sổ khác: `docker run --rm -p 6379:6379 redis:8-alpine`. Rồi chạy `node src/examples/scaling/pub-sub.ts`.
 
-Đọc kỹ hơn: [Redis: Pub/Sub, Delivery semantics](https://redis.io/docs/latest/develop/pubsub/#delivery-semantics) và [ioredis: Pub/Sub](https://github.com/redis/ioredis#user-content-pubsub)
+Đọc kỹ hơn: [Redis: Pub/Sub, Delivery semantics](https://redis.io/docs/latest/develop/pubsub/#delivery-semantics) về việc tin có thể mất, và [ioredis: Pub/Sub](https://github.com/redis/ioredis#pubsub) về cách viết
+
+<Advanced title="Một kết nối đang subscribe có chạy được lệnh khác không?">
+README của `ioredis` ở mục trên ngụ ý là không. Điều đó đúng với RESP2, giao thức cũ của Redis. `ioredis` bản 6 mặc định dùng RESP3 ([RESP3 Protocol](https://github.com/redis/ioredis#resp3-protocol)). Chúng tôi đã thử: với RESP3, kết nối đang `subscribe` vẫn chạy được lệnh khác. Có một lý do khác để tách hai kết nối, nằm ở phần Giải thích code.
+</Advanced>
 
 ### Nối các server bằng Redis
 
@@ -58,6 +64,8 @@ Gọi `listen` cho cả hai server, rồi `publish('ready', '12')` một lần:
 Bình nhận: Đơn 12 đã xong
 An nhận: Đơn 12 đã xong
 ```
+
+Hai dòng này cũng có thể đổi chỗ cho nhau. Chạy thử: `node src/examples/scaling/relay.ts`, khi Redis đang bật.
 
 **Redis adapter** của Socket.IO làm việc này thay bạn, nên code nghiệp vụ vẫn chỉ gọi `server.to(...).emit(...)`. Nó khác ví dụ trên một điểm: người ở cùng server được gửi thẳng, Redis chỉ chuyển tin cho các server còn lại. Nhờ vậy, khi Redis ngừng thì người cùng server vẫn nhận được tin.
 
@@ -151,11 +159,11 @@ Adapter này đưa Redis vào giữa các server:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#publisher</include>
 
-Adapter gọi `publish()` mà không đợi và không bắt lỗi. Một Promise bị từ chối mà không ai bắt thì Node.js **dừng cả tiến trình**. Lớp trên bắt đúng lỗi đó và bỏ tin đi.
+Adapter gọi `publish()` mà không đợi và không bắt lỗi. Một Promise bị từ chối mà không ai bắt thì Node.js **dừng cả tiến trình**. Class `LossyPublisher` ở trên bắt đúng lỗi đó và bỏ tin đi.
 
-Chúng tôi cũng đã thử package `redis` với adapter này: dừng Redis đúng lúc đang gửi là tiến trình chết. Đừng tin rằng thư viện tự lo, hãy tắt Redis thật rồi xem.
+Chúng tôi cũng đã thử package `redis` với adapter này: dừng Redis trong lúc đang gửi, hoặc gửi khi Redis đã ngừng, thì tiến trình chết. Đừng tin rằng thư viện tự lo, hãy tắt Redis thật rồi xem.
 
-Đọc kỹ hơn: [Node.js: unhandledRejection](https://nodejs.org/api/process.html#event-unhandledrejection) và [ioredis: Offline Queue](https://github.com/redis/ioredis#user-content-offline-queue)
+Đọc kỹ hơn: [Node.js: unhandledRejection](https://nodejs.org/api/process.html#event-unhandledrejection) và [ioredis: Offline Queue](https://github.com/redis/ioredis#offline-queue) về `enableOfflineQueue`
 
 ### Client chịu trách nhiệm phần còn lại
 
@@ -172,17 +180,17 @@ Màn hình trên quầy hiện số các đơn đã xong. Viết `OrderBoard` ch
 
 - `receive(state)` nhận tin từ server. Tin có thể trễ hoặc lặp.
 - `reload(load)` chạy sau mỗi lần kết nối lại. `load` hỏi REST và trả về mọi đơn đang mở.
-- Đơn được lấy trong lúc mất mạng phải biến mất khỏi bảng.
+- Đơn mà khách đã nhận trong lúc mất mạng phải biến mất khỏi bảng.
 - Tin tới **trong khi** `load` đang chạy không được bị câu trả lời cũ hơn đè lên.
 
-Mở `src/pickup/order-board.ts` trong bộ bài tập, xóa class `OrderBoard` và giữ lại kiểu `OrderState`. Class mới cần thêm getter `ready`, trả về mảng mã của các đơn `READY`. Kiểm tra, không cần Docker:
+Mở `src/pickup/order-board.ts` trong bộ bài tập, xóa class `OrderBoard` và giữ lại kiểu `OrderState`. Class mới cần thêm getter `ready`, trả về array mã của các đơn `READY`. Kiểm tra, không cần Docker:
 
 ```bash
 npx vitest run --project unit test/unit/order-board.test.ts
 ```
 
 <Hint title="Gợi ý 1">`CupScreen` nhớ một trạng thái. Ở đây có nhiều đơn, nên cần một `Map` từ mã đơn tới trạng thái.</Hint>
-<Hint title="Gợi ý 2">Đơn đã lấy không có trong câu trả lời của `load`. Một đơn vừa xong, tới bằng tin trong lúc đó, cũng không có. Muốn phân biệt, hãy nhớ những đơn đã có tin tới từ lúc `load` bắt đầu.</Hint>
+<Hint title="Gợi ý 2">Đơn mà khách đã nhận không có trong câu trả lời của `load`. Một đơn vừa xong, tới bằng tin trong lúc đó, cũng không có. Muốn phân biệt, hãy nhớ những đơn đã có tin tới từ lúc `load` bắt đầu.</Hint>
 <Hint title="Gợi ý 3">Đừng xóa đơn `PICKED_UP` khỏi bộ nhớ ngay. Xóa rồi thì một tin `READY` tới trễ sẽ dựng nó dậy.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/pickup/order-board.ts</include>

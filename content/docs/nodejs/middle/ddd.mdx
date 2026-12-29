@@ -76,11 +76,11 @@ Hai lần thêm phạm luật đều bị từ chối, nên đơn vẫn có 4 ly
 
 ### Aggregate lớn bao nhiêu
 
-Sửa một aggregate thì phải khóa cả cụm. Vì vậy câu hỏi là: **để giữ đúng luật, phải khóa bao nhiêu là đủ?** Câu trả lời là ít nhất có thể.
+Sửa một aggregate thì phải lock cả cụm. Vì vậy câu hỏi là: **để giữ đúng luật, phải lock bao nhiêu là đủ?** Câu trả lời là ít nhất có thể.
 
 Luật 10 ly chỉ cần **tổng số ly**, nên `Order` giữ một con số, không cần danh sách từng ly.
 
-Dữ liệu ngoài cụm thì trỏ tới bằng mã số. Đơn hàng giữ `customerId`, không giữ object `customer`. Nhờ vậy, sửa đơn không kéo theo việc tải và khóa khách hàng.
+Dữ liệu ngoài cụm thì trỏ tới bằng mã số. Đơn hàng giữ `customerId`, không giữ object `customer`. Nhờ vậy, sửa đơn không kéo theo việc tải và lock dòng của khách hàng.
 
 Đọc kỹ hơn: hai quy tắc trong sách của Vaughn Vernon, [Design Small Aggregates](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=3) và [Reference Other Aggregates by Identity](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=4)
 
@@ -111,24 +111,24 @@ dir LR
 class svc "BiddingService" <<service>>
 | + place(caller, bid)
 class locked "LockedAuctions" <<service>>
-| + change(id, work)
+| + changePublished(id, work)
 class auction "Auction" <<aggregate root>>
-| - currentPrice : number
-| - endsAt : Date
-| - status : AuctionStatus
+| + currentPrice : number
+| + endsAt : Date
+| + status : AuctionStatus
 | ---
 | + requireBiddingOpen(bidderId, now)
 | + accept(bidder, amount, now)
 | + close(now)
 class bid "Bid" <<entity>>
-| - amount : number
+| + amount : number
 svc -> locked : mở
-locked -> auction : khóa dòng
+locked -> auction : lock dòng
 svc -> auction : accept
 svc -> bid : ghi thêm
 `} />
 
-`Bid` là một lượt trả giá. `Auction` không chứa mảng `bids`: một phiên có thể có hàng nghìn lượt, và để nhận lượt mới chỉ cần biết giá hiện tại. `Bid` trỏ về phiên bằng `auctionId`.
+`Bid` là một lượt trả giá. `Auction` không chứa array `bids`: một phiên có thể có hàng nghìn lượt, và để nhận lượt mới chỉ cần biết giá hiện tại. `Bid` trỏ về phiên bằng `auctionId`.
 
 ### Quy tắc nằm trong entity
 
@@ -136,14 +136,14 @@ svc -> bid : ghi thêm
 
 - Tên method là lời của nghiệp vụ: `accept`, `close`, `giveUp`. Không có `setStatus`.
 - `extend` kéo dài phiên khi có người trả giá trong 2 phút cuối. Nó là `private`, vì đó là hệ quả của một lượt trả giá hợp lệ, không phải việc ai cũng gọi được.
-- `now` là tham số. Entity không tự hỏi giờ, nên unit test thử được đúng ranh giới 2 phút mà không cần database.
+- `now` là tham số. Entity không tự hỏi giờ, nên unit test thử được đúng mốc 2 phút mà không cần database.
 - Lỗi mang theo `minimumNextBid`, để người dùng biết phải trả ít nhất bao nhiêu.
 
 ### Service chỉ điều phối
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/bidding/bidding.service.ts#place</include>
 
-Đọc phần từ `const now`: hỏi giờ, xem phiên có đang mở không, xem người này đã đặt cọc chưa, nhận giá, ghi lượt trả giá, báo cho người vừa bị vượt. `changePublished` khóa dòng của phiên và mở transaction. `findReplay` trả lại kết quả cũ khi client gửi lại cùng một request, bằng idempotency key đã học ở [bài 5 Junior](/docs/nodejs/junior/api-design).
+Đọc phần từ `const now`: hỏi giờ, xem phiên có đang mở không, xem người này đã đặt cọc chưa, nhận giá, ghi lượt trả giá, báo cho người vừa bị vượt. `changePublished` lock dòng của phiên và mở transaction. `findReplay` trả lại kết quả cũ khi client gửi lại cùng một request, bằng idempotency key đã học ở [bài 5 Junior](/docs/nodejs/junior/api-design).
 
 <Advanced title="Chỗ dự án chưa làm đúng DDD">
 Các cột của entity TypeORM vẫn là thuộc tính công khai, nên không gì cản ai đó viết `auction.status = 'SOLD'`. DDD thuần sẽ tách class nghiệp vụ khỏi class lưu trữ. Dự án không tách, vì phải thêm một lớp chuyển đổi cho mỗi entity, và lợi ích chưa đáng. Bài tập dưới đây không có database, nên giữ được trọn vẹn.
@@ -162,8 +162,9 @@ Viết class `Reservation` không dùng database, không dùng NestJS:
 
 - Số khách không quá số ghế. Giờ bắt đầu phải ở tương lai. Mỗi lượt giữ bàn 90 phút.
 - Khách hủy được tới đúng 2 giờ trước giờ bắt đầu.
-- Khách ngồi vào bàn được sớm nhất 15 phút trước giờ. Quá giờ 15 phút mà chưa tới thì bàn được nhường cho người khác.
-- `blocks(period)` cho biết đơn này có chiếm bàn trong khoảng đó không. Đơn đã hủy thì không.
+- Khách ngồi vào bàn được sớm nhất 15 phút trước giờ. Từ đúng 15 phút sau giờ hẹn mà khách chưa tới thì bàn được nhường cho người khác.
+- `blocks(period)` cho biết đơn này có chiếm bàn trong khoảng đó không. Đơn đã hủy hoặc đã nhường bàn thì không. Đơn này kết thúc đúng lúc khoảng kia bắt đầu thì cũng không.
+- Hủy, ngồi vào bàn và nhường bàn chỉ làm được khi đơn còn ở trạng thái đã đặt.
 
 Không ai bên ngoài đổi được trạng thái, trừ khi gọi đúng method.
 
@@ -174,7 +175,17 @@ Tải [bộ bài tập](/downloads/node-middle-exercises.zip), chạy `npm ci`, 
 | `period.ts` | `new Period(start, minutes)` |
 | `reservation.ts` | `Reservation.book(table, guests, start, now)`, `cancel(now)`, `seat(now)`, `giveAway(now)`, `blocks(period)`, `status` |
 
-`table` có `id` và `seats`. `status` là `BOOKED`, `SEATED`, `CANCELLED` hoặc `NO_SHOW`. Lỗi có `message` là `TABLE_TOO_SMALL`, `TIME_IN_THE_PAST`, `TOO_LATE_TO_CANCEL`, `TOO_EARLY` hoặc `NOT_BOOKED`. Kiểm tra, không cần Docker:
+`table` có `id` và `seats`. `giveAway` là nhường bàn. `status` là `BOOKED`, `SEATED`, `CANCELLED` hoặc `NO_SHOW` (đã nhường bàn). Lỗi có `message` như sau:
+
+| `message` | Khi nào |
+|---|---|
+| `TABLE_TOO_SMALL` | Nhiều khách hơn số ghế |
+| `TIME_IN_THE_PAST` | Giờ bắt đầu không ở tương lai |
+| `TOO_LATE_TO_CANCEL` | Hủy khi còn ít hơn 2 giờ |
+| `TOO_EARLY` | Ngồi vào bàn hoặc nhường bàn quá sớm |
+| `NOT_BOOKED` | Đơn không còn ở trạng thái đã đặt |
+
+Kiểm tra, không cần Docker:
 
 ```bash
 npx vitest run --project unit test/unit/reservation.test.ts
@@ -192,6 +203,6 @@ npx vitest run --project unit test/unit/reservation.test.ts
 
 <include cwd lang="ts">projects/node-middle-exercises/test/unit/reservation.test.ts</include>
 
-Test thử hai phía của mỗi ranh giới: 17:00 hủy được, 17:01 thì không. Đổi `<` thành `<=` trong code là có test đỏ ngay.
+Test thử hai phía của mỗi mốc giờ: 17:00 hủy được, 17:01 thì không. Đổi `<` thành `<=` trong code là có test đỏ ngay.
 </Solution>
 </Exercise>
