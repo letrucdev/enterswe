@@ -11,12 +11,12 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-public class CupController {
+public class CupPriceController {
 
     private final CupPrice price;
     private final CupOrders orders;
 
-    public CupController(CupPrice price, CupOrders orders) {
+    public CupPriceController(CupPrice price, CupOrders orders) {
         this.price = price;
         this.orders = orders;
     }

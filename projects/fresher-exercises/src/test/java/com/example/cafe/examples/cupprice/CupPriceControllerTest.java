@@ -16,8 +16,8 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.server.ResponseStatusException;
 
 // #region get
-@WebMvcTest(CupController.class)
-class CupControllerTest {
+@WebMvcTest(CupPriceController.class)
+class CupPriceControllerTest {
 
     @Autowired
     private MockMvcTester mvc;

@@ -17,11 +17,11 @@ npm run verify              # lint, kiểm tra kiểu và mọi test
 | 4. Authorization | `src/gift-card` |
 | 5. API design | `src/top-up` (ví dụ trong bài), `src/sale/sale.controller.ts` |
 | 6. Concurrency | `src/menu` |
-| 7. Query và index | `sql/explain.sql` (ví dụ trong bài), `src/sale/sale-history.ts` |
-| 8. Gọi external service | `src/delivery` |
-| 9. Background job | `src/birthday/birthday-coupons.ts` |
-| 10. Testing ứng dụng NestJS | `test/support` |
-| 11. Logging và health check | `src/birthday/birthday.health.ts` |
-| 12. Docker và CI | `smoke-test.sh` |
+| 7. Query và index | `src/examples/queries`, `sql/examples/index.sql`, `sql/examples/composite-index.sql`, `sql/explain.sql` (ví dụ trong bài), `src/sale/sale-history.ts` |
+| 8. Gọi external service | `src/examples/calls`, `src/delivery` |
+| 9. Background job | `src/examples/jobs`, `sql/examples/once.sql`, `src/birthday/birthday-coupons.ts` |
+| 10. Testing ứng dụng NestJS | `src/examples/testing`, `sql/examples/template.sql`, `test/integration/examples`, `test/support` |
+| 11. Logging và health check | `src/examples/logs`, `src/birthday/birthday.health.ts` |
+| 12. Docker và CI | `examples/docker`, `examples/ci`, `smoke-test.sh` |
 
 Các bảng nằm trong `sql/schema.sql`.

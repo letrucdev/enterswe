@@ -9,12 +9,12 @@ Code của level Junior. Package `examples` là code được giải thích tron
 | Authentication bằng JWT | `examples/jwtbasics`, `examples/token` | `badge` |
 | Authorization | `examples/authzbasics`, `examples/review` | `giftcard` |
 | JPA nâng cao | `examples/jpabasics`, `examples/lot` | `menu` |
-| Relation và query phức tạp | `examples/tag`, `examples/revenue`, `sql/explain.sql` | `bestseller` |
-| Gọi external service | `examples/weather` | `delivery` |
-| Background job | `examples/expiry` | `birthday` |
-| Testcontainers | `TestcontainersConfiguration`, `examples/tag` | `TestCafeApplication` |
-| Logging và Actuator | `examples/trace` | `birthday` |
-| Docker và CI | `Dockerfile` | `.github/workflows/ci.yml` |
+| Relation và query phức tạp | `examples/report`, `examples/tag`, `examples/revenue`, `sql/report`, `sql/explain.sql` | `bestseller` |
+| Gọi external service | `examples/remote`, `examples/weather` | `delivery` |
+| Background job | `examples/schedule`, `examples/expiry`, `sql/jobs` | `birthday` |
+| Testcontainers | `examples/containers`, `TestcontainersConfiguration`, `examples/tag` | `TestCafeApplication` |
+| Logging và Actuator | `examples/logs`, `examples/trace` | `birthday` |
+| Docker và CI | `docker-demo`, `Dockerfile` | `.github/workflows/ci.yml` |
 
 ```bash
 docker compose up -d
