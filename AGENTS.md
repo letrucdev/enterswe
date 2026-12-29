@@ -15,6 +15,8 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 - Every feature, fix or refactor follows the `research-first-workflow` skill. Decisions listed in `HANDOFF.md` are already confirmed.
 - Lesson content is Vietnamese, technical terms stay in English. No emoji.
 - Every lesson, in every track and at every level, is written and checked with the `write-lesson` skill, including its reading as a beginner.
+- Everything in `projects/` is English (strings, tests, READMEs, specifications), because all languages of the site share it. Use the words of `i18n/glossary/en.md`.
+- A specification that is the content of a page is written in the page, in the language of the page, and in English in the project. Change both.
 - Code shown in lessons is included from `projects/`. Only one to three lines that show syntax may be pasted.
 - A link to another site opens in a new tab, a link inside this site does not. Markdown links do this by themselves; in components use `Link` from `fumadocs-core/link`.
 - Each track is a root folder in `content/docs`. `src/lib/tracks.ts` is the only list of tracks.

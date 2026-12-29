@@ -70,6 +70,9 @@ not here, so that every project uses the same words.
 | X tối đa N ký tự, X dài tối đa N ký tự | X can have at most N characters |
 | Tối thiểu N, tối đa N | At least N, at most N |
 | Cần ít nhất 1 ly | At least 1 cup is needed |
+| Số lượng phải là số nguyên dương | Quantity must be a positive whole number |
+| X đã xong | X is ready |
+| X quá dài | X is too long |
 | Email không đúng định dạng | Email is not valid |
 | Email đã được đăng ký | Email is already registered |
 | Không tìm thấy X | X not found |
@@ -89,4 +92,7 @@ not here, so that every project uses the same words.
 | Lịch khám, bệnh nhân, bác sĩ, lễ tân | Appointment, patient, doctor, receptionist |
 | Đơn hàng, giữ chỗ, tồn vé, loại vé | Order, hold, ticket inventory, ticket type |
 | Phiên đấu giá, lượt trả giá, quyền mua | Auction, bid, right to buy |
-| Đơn giao, tài xế, mã theo dõi | Delivery, driver, tracking code |
+| Đơn giao, tài xế, mã theo dõi, khu vực | Delivery, courier, tracking code, zone |
+| Khung giờ, lời nhắc | Time slot, reminder |
+| Hóa đơn, ca làm | Receipt, shift |
+| Câu hỏi còn mở | Open questions |
