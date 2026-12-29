@@ -37,7 +37,11 @@ Beginners stopped at these gaps in the first drafts of the two model lessons, so
 - A solution, or project code, with a method that the theory did not teach. Teach it with a small example first.
 - A result printed without a word on why it matters, or data in a result that the page did not introduce.
 - An exercise without how to open the project, where to write the code, and the command that checks it. When the download
-  already has the solution, say what to delete first.
+  already has the solution, say what to delete first, before the reader opens the file.
+- A requirement that only the test or the solution knows: trimming, an unmodifiable list, the text of an error message, a
+  parameter that is a function. Compare the text of the exercise with every assertion of its test.
+- A warm-up that edits an example whose test then fails, without a word about it.
+- A new file whose name, folder, `package` line or import the reader has to guess, because the included region hides them.
 
 Keep the page within 1,200 visible words. Depth that a first reading can skip goes into `<Advanced title="...">`. Never
 drop a correct fact or warning of the old lesson without a reason: shorten it, or move it into `<Advanced>`.
