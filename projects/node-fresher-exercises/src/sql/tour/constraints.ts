@@ -11,9 +11,9 @@ await db.query(`CREATE TEMP TABLE drink (
   price INTEGER NOT NULL CHECK (price > 0))`);
 
 const insert = 'INSERT INTO drink (name, price) VALUES';
-await db.query(`${insert} ('Đen đá', 25000)`);
-await db.query(`${insert} ('Đen đá', 30000)`).catch(print);
-await db.query(`${insert} ('Nước lọc', 0)`).catch(print);
+await db.query(`${insert} ('Iced black coffee', 25000)`);
+await db.query(`${insert} ('Iced black coffee', 30000)`).catch(print);
+await db.query(`${insert} ('Water', 0)`).catch(print);
 // #endregion table
 // #region foreign
 await db.query('CREATE TEMP TABLE sale (drink_id BIGINT NOT NULL REFERENCES drink (id))');

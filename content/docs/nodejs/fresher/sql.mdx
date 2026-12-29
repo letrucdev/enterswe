@@ -45,21 +45,21 @@ docker compose cp src/sql/tour/basics.sql postgres:/tmp/basics.sql
 docker compose exec postgres psql -U cafe -d cafe -f /tmp/basics.sql
 ```
 
-```text title="Kết quả"
-  name   | price 
----------+-------
- Đen đá  | 25000
- Bạc xỉu | 35000
+```text title="Kết quả (Iced black coffee: cà phê đen đá, White coffee: bạc xỉu, Peach tea: trà đào)"
+       name        | price 
+-------------------+-------
+ Iced black coffee | 25000
+ White coffee      | 35000
 
-  name  | price 
---------+-------
- Đen đá | 30000
+       name        | price 
+-------------------+-------
+ Iced black coffee | 30000
 
-  name   | category 
----------+----------
- Đen đá  | Cà phê
- Bạc xỉu | Cà phê
- Trà đào | Trà
+       name        | category 
+-------------------+----------
+ Iced black coffee | Coffee
+ White coffee      | Coffee
+ Peach tea         | Tea
 ```
 
 Đây là ba bảng kết quả của ba câu `SELECT`, đã bỏ dòng báo lệnh. Xem thêm [bài SQL bên Spring Boot](/docs/spring-boot/fresher/sql).
@@ -107,7 +107,7 @@ Mở kết nối tới PostgreSQL tốn thời gian. Vì vậy server giữ sẵ
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/pool.ts</include>
 
 ```text title="Kết quả"
-[ { id: '1', name: 'Đen đá', price: 25000 } ]
+[ { id: '1', name: 'Iced black coffee', price: 25000 } ]
 ```
 
 - `connectionString`: địa chỉ database, dạng `postgres://user:password@host:port/database`.
@@ -133,13 +133,13 @@ Bạn cần tìm món theo tên mà người dùng gõ. Đoạn này cố ý vi�
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/integration/sql.test.ts#injection</include>
 
-Test đầu cho thấy bản sai trả về cả món `Thử nghiệm` giá 900.000, dù câu lệnh chỉ lấy món dưới 100.000. Bản đúng tìm món có tên đúng là `' OR 1=1 --`, không có, nên trả mảng rỗng. Parameter chỉ thay được giá trị. Tên bảng, tên cột hay `ASC`, `DESC` thì không, nên hãy chọn chúng từ một danh sách cho phép.
+Test đầu cho thấy bản sai trả về cả món `Test drink` giá 900.000, dù câu lệnh chỉ lấy món dưới 100.000. Bản đúng tìm món có tên đúng là `' OR 1=1 --`, không có, nên trả mảng rỗng. Parameter chỉ thay được giá trị. Tên bảng, tên cột hay `ASC`, `DESC` thì không, nên hãy chọn chúng từ một danh sách cho phép.
 
 Đọc kỹ hơn: [node-postgres: Parameterized query](https://node-postgres.com/features/queries#parameterized-query), [PostgreSQL: Comments](https://www.postgresql.org/docs/17/sql-syntax-lexical.html#SQL-SYNTAX-COMMENTS) và [Operator precedence](https://www.postgresql.org/docs/17/sql-syntax-lexical.html#SQL-PRECEDENCE)
 
 ### LEFT JOIN: ON khác WHERE
 
-Báo cáo bán hàng phải có cả món chưa bán được. `LEFT JOIN` ghép hai bảng và giữ mọi dòng bên trái, kể cả khi bên phải không có dòng nào khớp. Ví dụ có món Đen đá với hai lần bán (2 ly và 1 ly), và món Bạc xỉu chưa bán:
+Báo cáo bán hàng phải có cả món chưa bán được. `LEFT JOIN` ghép hai bảng và giữ mọi dòng bên trái, kể cả khi bên phải không có dòng nào khớp. Ví dụ có món `Iced black coffee` với hai lần bán (2 ly và 1 ly), và món `White coffee` chưa bán:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/join.ts#join</include>
 
@@ -147,13 +147,13 @@ Báo cáo bán hàng phải có cả món chưa bán được. `LEFT JOIN` ghép
 
 ```text title="Kết quả"
 [
-  { name: 'Đen đá', quantity: 2 },
-  { name: 'Bạc xỉu', quantity: null }
+  { name: 'Iced black coffee', quantity: 2 },
+  { name: 'White coffee', quantity: null }
 ]
-[ { name: 'Đen đá', quantity: 2 } ]
+[ { name: 'Iced black coffee', quantity: 2 } ]
 ```
 
-Điều kiện trong `ON` chỉ quyết định dòng bán nào được ghép, nên Bạc xỉu còn lại với `null`. Điều kiện trong `WHERE` lọc sau khi ghép: `null > 1` không đúng, nên Bạc xỉu biến mất.
+Điều kiện trong `ON` chỉ quyết định dòng bán nào được ghép, nên `White coffee` còn lại với `null`. Điều kiện trong `WHERE` lọc sau khi ghép: `null > 1` không đúng, nên `White coffee` biến mất.
 
 Đọc kỹ hơn: [PostgreSQL: Joined tables](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-JOIN)
 
@@ -164,7 +164,10 @@ Báo cáo cần mỗi món một dòng, không phải mỗi lần bán một dò
 <include cwd lang="ts">projects/node-fresher-exercises/src/sql/tour/join.ts#group</include>
 
 ```text title="Kết quả"
-[ { name: 'Đen đá', cups: 3 }, { name: 'Bạc xỉu', cups: 0 } ]
+[
+  { name: 'Iced black coffee', cups: 3 },
+  { name: 'White coffee', cups: 0 }
+]
 ```
 
 - `GROUP BY d.id` gom các dòng của cùng một món. Vì `id` là primary key, bạn được chọn thêm `d.name`.
@@ -237,7 +240,7 @@ Trong `src/sql/tour/join.ts`, đoán mảng cuối đổi thế nào trong hai t
 
 <Solution>
 1. `cups: '3'` và `cups: '0'`: thành chuỗi, vì `bigint`.
-2. `[ { name: 'Bạc xỉu', cups: null }, { name: 'Đen đá', cups: '3' } ]`. Không có `coalesce` thì món chưa bán là `null`, và `ORDER BY ... DESC` của PostgreSQL xếp `NULL` lên đầu.
+2. `[ { name: 'White coffee', cups: null }, { name: 'Iced black coffee', cups: '3' } ]`. Không có `coalesce` thì món chưa bán là `null`, và `ORDER BY ... DESC` của PostgreSQL xếp `NULL` lên đầu.
 
 Xong thì sửa lại như cũ.
 </Solution>

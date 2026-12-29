@@ -3,15 +3,15 @@ import { MEMBER_STATUSES, type Member, type MemberStatus } from '../domain/membe
 import { requiredText } from './fields.ts';
 
 export const MemberRequest = z.object({
-  fullName: requiredText('Họ tên', 120),
+  fullName: requiredText('Full name', 120),
   email: z
-    .email({ error: ({ input }) => (input ? 'Email không đúng định dạng' : 'Email là bắt buộc') })
-    .max(254, 'Email tối đa 254 ký tự'),
+    .email({ error: ({ input }) => (input ? 'Email is not valid' : 'Email is required') })
+    .max(254, 'Email can have at most 254 characters'),
 });
 export type MemberRequest = z.infer<typeof MemberRequest>;
 
 export const MemberStatusRequest = z.object({
-  status: z.enum(MEMBER_STATUSES, 'Trạng thái phải là ACTIVE hoặc LOCKED'),
+  status: z.enum(MEMBER_STATUSES, 'Status must be ACTIVE or LOCKED'),
 });
 
 export interface MemberResponse {

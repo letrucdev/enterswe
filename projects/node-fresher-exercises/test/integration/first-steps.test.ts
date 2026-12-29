@@ -11,8 +11,8 @@ let blackCoffee: Drink;
 beforeAll(async () => {
   dataSource = await openDatabase();
   const { manager } = dataSource;
-  const coffee = await manager.save(Category, { name: 'Cà phê' });
-  blackCoffee = await manager.save(Drink, { name: 'Đen đá', price: 25_000, category: coffee });
+  const coffee = await manager.save(Category, { name: 'Coffee' });
+  blackCoffee = await manager.save(Drink, { name: 'Iced black coffee', price: 25_000, category: coffee });
   await manager.save(Drink, { name: 'Cold brew', price: 55_000, category: coffee });
 });
 
@@ -25,16 +25,16 @@ test('the data source of the lesson connects and reads', async () => {
 });
 
 test('a repository writes a row, changes it and reads it back', async () => {
-  expect(await renameCategory(dataSource)).toBe('Trà trái cây');
+  expect(await renameCategory(dataSource)).toBe('Fruit tea');
 });
 
 test('a relation is loaded only when it is asked for', async () => {
-  expect(await readCategoryOfDrink(dataSource, blackCoffee.id)).toEqual([undefined, 'Cà phê']);
+  expect(await readCategoryOfDrink(dataSource, blackCoffee.id)).toEqual([undefined, 'Coffee']);
 });
 
 test('the query builder keeps the drinks within the price', async () => {
   const drinks = await findCheapDrinks(dataSource, 30_000);
-  expect(drinks.map(({ name }) => name)).toEqual(['Đen đá']);
+  expect(drinks.map(({ name }) => name)).toEqual(['Iced black coffee']);
 });
 
 test('grouping returns one plain row with numbers for each category', async () => {

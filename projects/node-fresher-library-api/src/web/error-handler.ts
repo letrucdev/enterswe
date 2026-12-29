@@ -16,7 +16,7 @@ interface Problem {
 }
 
 export const notFoundHandler: RequestHandler = (req, res) => {
-  sendProblem(req, res, { status: 404, detail: 'Không có địa chỉ này' });
+  sendProblem(req, res, { status: 404, detail: 'This address does not exist' });
 };
 
 // Express recognises an error handler by its four parameters.
@@ -42,10 +42,10 @@ function toProblem(error: unknown): Problem {
   }
   const status = clientErrorStatus(error);
   if (status !== undefined) {
-    return { status, detail: 'Không đọc được nội dung gửi lên' };
+    return { status, detail: 'Could not read the request body' };
   }
   console.error(error);
-  return { status: 500, detail: 'Hệ thống gặp lỗi, hãy thử lại sau' };
+  return { status: 500, detail: 'Something went wrong, try again later' };
 }
 
 function problemOf(code: ErrorCode): Problem {

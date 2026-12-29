@@ -7,10 +7,10 @@ test.each([
   ['15:59:59', 40_000],
   ['16:00:00', 50_000],
   ['03:00:00', 50_000],
-])('at %s in Vietnam a 50.000 drink costs %i', (time, expected) => {
+])('at %s in Vietnam a 50,000 drink costs %i', (time, expected) => {
   expect(priceAt(50_000, new Date(`2026-03-01T${time}+07:00`))).toBe(expected);
 });
 
-test('rounds to a whole dong', () => {
+test('rounds to a whole VND', () => {
   expect(priceAt(33_333, new Date('2026-03-01T14:00:00+07:00'))).toBe(26_666);
 });

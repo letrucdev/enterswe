@@ -5,8 +5,8 @@ import { Category, Drink } from './entities.ts';
 export async function renameCategory(dataSource: DataSource): Promise<string> {
   const categories = dataSource.getRepository(Category);
 
-  const saved = await categories.save({ name: 'Trà' });
-  await categories.update(saved.id, { name: 'Trà trái cây' });
+  const saved = await categories.save({ name: 'Tea' });
+  await categories.update(saved.id, { name: 'Fruit tea' });
 
   const found = await categories.findOneByOrFail({ id: saved.id });
   return found.name;

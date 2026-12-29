@@ -1,7 +1,7 @@
 type OrderStatus = 'NEW' | 'PAID';
 
 function label(status: OrderStatus, note: string | null): string {
-  const text = status === 'PAID' ? 'đã trả tiền' : 'chờ trả tiền';
+  const text = status === 'PAID' ? 'paid' : 'waiting for payment';
   if (note === null) {
     return text;
   }
@@ -9,4 +9,4 @@ function label(status: OrderStatus, note: string | null): string {
 }
 
 console.log(label('NEW', null));
-console.log(label('PAID', 'mang đi'));
+console.log(label('PAID', 'takeaway'));

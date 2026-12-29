@@ -19,11 +19,11 @@ let dataSource: DataSource;
 beforeAll(async () => {
   dataSource = await openDatabase(logger);
   const { manager } = dataSource;
-  const [coffee, tea] = await manager.save(Category, [{ name: 'Cà phê' }, { name: 'Trà' }, { name: 'Bánh' }]);
+  const [coffee, tea] = await manager.save(Category, [{ name: 'Coffee' }, { name: 'Tea' }, { name: 'Cake' }]);
   await manager.save(Drink, [
-    { name: 'Đen đá', price: 25_000, category: coffee },
-    { name: 'Bạc xỉu', price: 35_000, category: coffee },
-    { name: 'Trà đào', price: 45_000, category: tea },
+    { name: 'Iced black coffee', price: 25_000, category: coffee },
+    { name: 'White coffee', price: 35_000, category: coffee },
+    { name: 'Peach tea', price: 45_000, category: tea },
   ]);
 });
 
@@ -33,7 +33,7 @@ beforeEach(() => {
   queries = [];
 });
 
-const MENU = ['Cà phê: Đen đá', 'Cà phê: Bạc xỉu', 'Trà: Trà đào'];
+const MENU = ['Coffee: Iced black coffee', 'Coffee: White coffee', 'Tea: Peach tea'];
 
 // #region counting
 test('both versions return the same menu, but not with the same number of queries', async () => {
@@ -48,9 +48,9 @@ test('both versions return the same menu, but not with the same number of querie
 
 test('the summary needs one query and keeps the empty category', async () => {
   expect(await summarizeCategories(dataSource.manager)).toEqual([
-    { name: 'Bánh', drinks: 0, cheapest: null },
-    { name: 'Cà phê', drinks: 2, cheapest: 25_000 },
-    { name: 'Trà', drinks: 1, cheapest: 45_000 },
+    { name: 'Cake', drinks: 0, cheapest: null },
+    { name: 'Coffee', drinks: 2, cheapest: 25_000 },
+    { name: 'Tea', drinks: 1, cheapest: 45_000 },
   ]);
   expect(queries).toHaveLength(1);
 });

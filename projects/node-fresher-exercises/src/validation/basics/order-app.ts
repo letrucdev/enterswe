@@ -1,7 +1,7 @@
 import express from 'express';
 import { z } from 'zod';
 
-const Order = z.object({ drink: z.string(), cups: z.int().min(1, 'Tối thiểu 1 ly') });
+const Order = z.object({ drink: z.string(), cups: z.int().min(1, 'At least 1 cup') });
 
 export const app = express();
 app.use(express.json());

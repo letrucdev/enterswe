@@ -12,8 +12,8 @@ beforeAll(async () => {
   dataSource = await openDatabase();
   pool = new Pool({ connectionString: DATABASE_URL });
   await pool.query(`
-    INSERT INTO category (name) VALUES ('Cà phê');
-    INSERT INTO drink (category_id, name, price) VALUES (1, 'Đen đá', 25000), (1, 'Bạc xỉu', 35000), (1, 'Thử nghiệm', 900000);
+    INSERT INTO category (name) VALUES ('Coffee');
+    INSERT INTO drink (category_id, name, price) VALUES (1, 'Iced black coffee', 25000), (1, 'White coffee', 35000), (1, 'Test drink', 900000);
     INSERT INTO sale (drink_id, quantity, sold_at) VALUES
       (1, 2, '2026-03-01T00:00:00Z'), (1, 1, '2026-03-01T23:59:59Z'), (1, 9, '2026-03-02T00:00:00Z')`);
 });
@@ -27,20 +27,20 @@ afterAll(async () => {
 const ATTACK = "' OR 1=1 --";
 
 test('text glued into SQL can change the query', async () => {
-  expect((await findDrinksUnsafe(pool, ATTACK)).map((drink) => drink.name)).toContain('Thử nghiệm');
+  expect((await findDrinksUnsafe(pool, ATTACK)).map((drink) => drink.name)).toContain('Test drink');
 });
 
 test('a parameter stays a value', async () => {
   expect(await findDrinks(pool, ATTACK)).toEqual([]);
-  expect(await findDrinks(pool, 'Đen đá')).toHaveLength(1);
+  expect(await findDrinks(pool, 'Iced black coffee')).toHaveLength(1);
 });
 // #endregion injection
 
 test('the report includes drinks without sales and leaves out the end of the range', async () => {
   const report = await salesByDrink(pool, new Date('2026-03-01T00:00:00Z'), new Date('2026-03-02T00:00:00Z'));
   expect(report).toEqual([
-    { name: 'Đen đá', cups: 3, revenue: 75_000 },
-    { name: 'Bạc xỉu', cups: 0, revenue: 0 },
-    { name: 'Thử nghiệm', cups: 0, revenue: 0 },
+    { name: 'Iced black coffee', cups: 3, revenue: 75_000 },
+    { name: 'Test drink', cups: 0, revenue: 0 },
+    { name: 'White coffee', cups: 0, revenue: 0 },
   ]);
 });

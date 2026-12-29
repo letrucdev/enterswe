@@ -9,6 +9,6 @@ app.get('/stock/:drink', (req) => {
 const hideDetails: ErrorRequestHandler = (error: unknown, _req, res, next) => {
   if (res.headersSent) return next(error);
   console.error(error);
-  res.status(500).json({ detail: 'Hệ thống gặp lỗi' });
+  res.status(500).json({ detail: 'Something went wrong' });
 };
 app.use(hideDetails);

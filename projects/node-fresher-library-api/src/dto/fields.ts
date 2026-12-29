@@ -6,11 +6,11 @@ const WHOLE_NUMBER = /^\d{1,15}$/;
 /** Text that must contain more than spaces. */
 export const requiredText = (label: string, maxLength: number) =>
   z
-    .string(`${label} là bắt buộc`)
-    .refine((value) => value.trim() !== '', `${label} là bắt buộc`)
-    .max(maxLength, `${label} tối đa ${maxLength} ký tự`);
+    .string(`${label} is required`)
+    .refine((value) => value.trim() !== '', `${label} is required`)
+    .max(maxLength, `${label} can have at most ${maxLength} characters`);
 
 /** A whole number in the URL, where every value arrives as text. */
-export const numberParam = z.string().regex(WHOLE_NUMBER, 'Phải là số nguyên không âm').transform(Number);
+export const numberParam = z.string().regex(WHOLE_NUMBER, 'Must be a whole number, 0 or more').transform(Number);
 
 export const IdParams = z.object({ id: numberParam });
