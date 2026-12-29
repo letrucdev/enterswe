@@ -4,12 +4,12 @@ Code của level Middle. Package `examples` là code được giải thích tron
 
 | Bài học | Code trong bài | Lời giải |
 |---|---|---|
-| OAuth 2.0 và OIDC | `examples/login` | `profile` |
-| Modular monolith | `examples/tangled`, `examples/modular` | `examples/modular/loyalty` |
-| DDD cơ bản | `examples/tab` | `reservation` |
-| Cache | `examples/menu`, `CacheConfig` | `hours` |
-| Query performance | `examples/history`, `sql/explain.sql` | `review` |
-| Isolation level và locking | `examples/wallet`, `examples/queue` | `roster` |
+| OAuth 2.0 và OIDC | `examples/pkce`, `examples/login` | `profile` |
+| Modular monolith | `examples/border`, `examples/bell`, `examples/tangled`, `examples/modular` | `examples/modular/loyalty` |
+| DDD cơ bản | `examples/tray`, `examples/tab` | `reservation` |
+| Cache | `examples/firstcache`, `examples/menu`, `CacheConfig` | `hours` |
+| Query performance | `sql/first-index.sql`, `sql/first-pages.sql`, `sql/first-search.sql`, `examples/history`, `sql/explain.sql` | `review` |
+| Isolation level và locking | `sql/two-windows.sql`, `examples/wallet`, `examples/queue` | `roster` |
 | Message broker | `examples/calls`, `examples/sales`, `KafkaConfig` | `beans` |
 | Transactional outbox | `examples/handover`, `sql/outbox.sql`, `examples/outbox` | `member` |
 | Resilience | `examples/steady`, `examples/supplier` | `promo` |
