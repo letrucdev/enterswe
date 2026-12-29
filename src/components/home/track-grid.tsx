@@ -1,6 +1,6 @@
 import { CardSpotlight } from '@/components/aceternity/card-spotlight';
 import { cn } from '@/lib/cn';
-import { trackGroups } from '@/lib/tracks';
+import { getCurrentSite } from '@/lib/current-site';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
@@ -8,12 +8,13 @@ import Link from 'next/link';
 const FIRST_ROW = 3;
 
 /** One cell per field, and the whole cell is the link. Three cells then two on wide screens close the grid without gaps. */
-export function TrackGrid() {
+export async function TrackGrid() {
+  const { groups } = await getCurrentSite();
   return (
     <ul className="mt-8 grid border-s border-t sm:grid-cols-2 lg:grid-cols-6">
-      {trackGroups.map((group, index) => (
+      {groups.map((group, index) => (
         <li
-          key={group.title}
+          key={group.id}
           className={cn('reveal border-e border-b sm:last:col-span-2', index < FIRST_ROW ? 'lg:col-span-2' : 'lg:col-span-3 lg:last:col-span-3')}
         >
           <CardSpotlight className="h-full">

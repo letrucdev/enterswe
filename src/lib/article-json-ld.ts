@@ -1,9 +1,11 @@
+import { languages, type Lang } from '@/lib/languages';
 import { appName, blogAuthor } from '@/lib/shared';
 import { absoluteUrl, siteUrl } from '@/lib/site-url';
 
 interface ArticleInfo {
   /** Google reads these types, but not `TechArticle`: https://developers.google.com/search/docs/appearance/structured-data/article */
   type: 'Article' | 'BlogPosting';
+  lang: Lang;
   title: string;
   description?: string;
   path: string;
@@ -12,7 +14,7 @@ interface ArticleInfo {
   dateModified?: Date;
 }
 
-export function getArticleJsonLd({ type, title, description, path, image, datePublished, dateModified }: ArticleInfo) {
+export function getArticleJsonLd({ type, lang, title, description, path, image, datePublished, dateModified }: ArticleInfo) {
   return {
     '@type': type,
     headline: title,
@@ -23,6 +25,6 @@ export function getArticleJsonLd({ type, title, description, path, image, datePu
     publisher: { '@type': 'Organization', name: appName, url: siteUrl },
     image: absoluteUrl(image),
     url: absoluteUrl(path),
-    inLanguage: 'vi',
+    inLanguage: languages[lang].tag,
   };
 }

@@ -1,7 +1,8 @@
 // Adapted from the blog of the Fumadocs CLI: https://fumadocs.dev/docs/integrations/blog
+import { localizePath, type Lang } from '@/lib/languages';
 import { blogRoute } from '@/lib/shared';
-import { allTracks, type Track } from '@/lib/tracks';
-import { createGetUrl, type Page } from 'fumadocs-core/source';
+import { trackIds, type TrackId } from '@/lib/tracks';
+import type { Page } from 'fumadocs-core/source';
 import { pageSchema } from 'fumadocs-core/source/schema';
 import { z } from 'zod';
 
@@ -13,7 +14,7 @@ export const blogPageSchema = pageSchema.extend({
   /** Posts with the same series name link to each other, oldest first. */
   series: z.string().optional(),
   /** Tracks to go on with after the post. */
-  tracks: z.array(z.enum(allTracks.map((track) => track.id))).default([]),
+  tracks: z.array(z.enum(trackIds)).default([]),
   /** Hidden on production. */
   draft: z.boolean().default(false),
 });
@@ -32,20 +33,18 @@ export interface BlogPost {
   draft: boolean;
   series?: string;
   tags: BlogTag[];
-  tracks: Track[];
+  tracks: TrackId[];
 }
 
 type BlogPage = Pick<Page<undefined, z.output<typeof blogPageSchema>>, 'url' | 'data'>;
 
-const getBlogUrl = createGetUrl(blogRoute);
-
-function toTag(name: string): BlogTag {
+function toTag(lang: Lang, name: string): BlogTag {
   const slug = name.toLowerCase().replace(/\s+/g, '-');
-  return { name, slug, url: getBlogUrl(['tags', slug]) };
+  return { name, slug, url: localizePath(lang, `${blogRoute}/tags/${slug}`) };
 }
 
 /** Newest first. */
-export function getPosts(pages: BlogPage[]): BlogPost[] {
+export function getPosts(lang: Lang, pages: BlogPage[]): BlogPost[] {
   return pages
     .map(({ url, data }) => ({
       url,
@@ -54,8 +53,8 @@ export function getPosts(pages: BlogPage[]): BlogPost[] {
       date: data.date,
       draft: data.draft,
       series: data.series,
-      tags: data.tags.map(toTag),
-      tracks: allTracks.filter((track) => data.tracks.includes(track.id)),
+      tags: data.tags.map((name) => toTag(lang, name)),
+      tracks: data.tracks,
     }))
     .sort((a, b) => b.date.getTime() - a.date.getTime());
 }

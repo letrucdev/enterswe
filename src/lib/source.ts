@@ -1,6 +1,7 @@
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
 import { llms, loader } from 'fumadocs-core/source';
 import { blogPageSchema, getPosts } from './blog';
+import { localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from './languages';
 import { getNewsDays, newsFileSchema } from './news';
 import { blogRoute, docsRoute } from './shared';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
@@ -14,52 +15,80 @@ const docsPageSchema = pageSchema.extend({
 
 const docs = defineDocs({
   dir: 'content/docs',
-  docs: {
-    schema: docsPageSchema,
-    lastModified: true,
-  },
-  meta: {
-    schema: metaSchema,
-  },
+  docs: { schema: docsPageSchema, lastModified: true },
+  meta: { schema: metaSchema },
 });
 
-// See https://fumadocs.dev/docs/headless/source-api for more info
-export const source = loader(docs.toFumadocsSource(), {
-  baseUrl: docsRoute,
-  plugins: [lucideIconsPlugin()],
-});
-
-const blog = defineCollections({
-  type: 'doc',
-  dir: 'content/blog',
-  schema: blogPageSchema,
-});
-
-const showDrafts = process.env.VERCEL_ENV !== 'production';
-const blogFiles = blog.toFumadocsSource().files.filter((file) => file.type !== 'page' || showDrafts || !file.data.draft);
-
-export const blogSource = loader({ files: blogFiles }, { baseUrl: blogRoute });
-export const blogPosts = getPosts(blogSource.getPages());
-
-export async function getPostText(url: string) {
-  const page = blogSource.getPages().find((other) => other.url === url);
-  return page ? page.data.getText('processed') : '';
-}
+const blog = defineCollections({ type: 'doc', dir: 'content/blog', schema: blogPageSchema });
 
 // Data instead of MDX: the text comes from the web, so it must not be able to run code.
-const news = defineCollections({
-  type: 'meta',
-  dir: 'content/news',
-  files: ['*.yaml'],
-  schema: newsFileSchema,
+const news = defineCollections({ type: 'meta', dir: 'content/news', files: ['*.yaml'], schema: newsFileSchema });
+
+// A translation has the same path as its Vietnamese file, below `content/translations/<language>`.
+const translatedDocs = defineCollections({
+  type: 'doc',
+  dir: 'content/translations',
+  files: ['*/docs/**/*.mdx'],
+  schema: docsPageSchema,
+  lastModified: true,
 });
+const translatedMeta = defineCollections({ type: 'meta', dir: 'content/translations', files: ['*/docs/**/meta.json'], schema: metaSchema });
+const translatedBlog = defineCollections({ type: 'doc', dir: 'content/translations', files: ['*/blog/**/*.mdx'], schema: blogPageSchema });
+const translatedNews = defineCollections({ type: 'meta', dir: 'content/translations', files: ['*/news/*.yaml'], schema: newsFileSchema });
 
-export const newsDays = getNewsDays(news.entries.map(({ info, items }) => ({ path: info.path, items })));
+/** The files of one language, with the paths they have in Vietnamese. */
+function inLanguage<File extends { path: string }>(files: File[], lang: Lang, section: 'docs' | 'blog' | 'news'): File[] {
+  const folder = `${lang}/${section}/`;
+  return files.filter(({ path }) => path.startsWith(folder)).map((file) => ({ ...file, path: file.path.slice(folder.length) }));
+}
 
-export const docsLlms = llms(source, {
-  renderPage: async (page) => `# ${page.data.title} (${page.url})
+type DocsFile = ReturnType<typeof docs.toFumadocsSource>['files'][number];
+
+function getDocsFiles(lang: Lang): DocsFile[] {
+  if (lang === sourceLanguage) return docs.toFumadocsSource().files;
+  const metas = translatedMeta.entries.map((data) => ({ type: 'meta', path: data.info.path, absolutePath: data.info.fullPath, data }) satisfies DocsFile);
+  const pages = translatedDocs.toFumadocsSource().files.filter((file) => file.type === 'page');
+  return inLanguage<DocsFile>([...pages, ...metas], lang, 'docs');
+}
+
+const showDrafts = process.env.VERCEL_ENV !== 'production';
+
+function getBlogFiles(lang: Lang) {
+  const files = lang === sourceLanguage ? blog.toFumadocsSource().files : inLanguage(translatedBlog.toFumadocsSource().files, lang, 'blog');
+  return files.filter((file) => file.type !== 'page' || showDrafts || !file.data.draft);
+}
+
+function getNewsFiles(lang: Lang) {
+  const entries = lang === sourceLanguage ? news.entries : translatedNews.entries;
+  const files = entries.map(({ info, items }) => ({ path: info.path, items }));
+  return lang === sourceLanguage ? files : inLanguage(files, lang, 'news');
+}
+
+// One loader for each language: the menu, the search index and llms.txt then only hold what exists in it.
+function createContent(lang: Lang) {
+  // See https://fumadocs.dev/docs/headless/source-api for more info
+  const source = loader({ files: getDocsFiles(lang) }, { baseUrl: localizePath(lang, docsRoute), plugins: [lucideIconsPlugin()] });
+  const blogSource = loader({ files: getBlogFiles(lang) }, { baseUrl: localizePath(lang, blogRoute) });
+
+  return {
+    source,
+    blogSource,
+    blogPosts: getPosts(lang, blogSource.getPages()),
+    newsDays: getNewsDays(lang, getNewsFiles(lang)),
+    docsLlms: llms(source, {
+      renderPage: async (page) => `# ${page.data.title} (${page.url})
 
 ${await page.data.getText('processed')}`,
-  // link to the files under `/llms.mdx`
-  renderUrl: (item) => (/^\/.*\.(md|txt)$/.test(item.url) ? `/llms.mdx${item.url}` : item.url),
-});
+      // link to the files under `/llms.mdx`
+      renderUrl: (item) => {
+        if (!/^\/.*\.(md|txt)$/.test(item.url)) return item.url;
+        const { path } = splitPath(item.url);
+        return localizePath(lang, `/llms.mdx${path}`);
+      },
+    }),
+  };
+}
+
+export type Content = ReturnType<typeof createContent>;
+
+export const contents = new Map<Lang, Content>(openLanguages.map((lang) => [lang, createContent(lang)]));

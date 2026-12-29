@@ -1,4 +1,6 @@
 import catalog from '@/data/agent-skills.json';
+import { getCurrentSite } from '@/lib/current-site';
+import { formatDate } from '@/lib/dates';
 import Link from 'fumadocs-core/link';
 import { Children, isValidElement, type ReactNode } from 'react';
 
@@ -12,7 +14,8 @@ function getSkillUrl(name: string) {
 }
 
 /** The names come from the repository, the introductions from the page. The build fails when they do not match. */
-export function Skills({ children }: { children: ReactNode }) {
+export async function Skills({ children }: { children: ReactNode }) {
+  const { lang, t } = await getCurrentSite();
   const introduced = Children.toArray(children).flatMap((child) =>
     isValidElement<Partial<SkillProps>>(child) && child.props.name ? [child.props.name] : [],
   );
@@ -23,21 +26,22 @@ export function Skills({ children }: { children: ReactNode }) {
     <>
       <div className="not-prose my-6 divide-y border">{children}</div>
       <p className="text-sm text-fd-muted-foreground">
-        Đọc từ <Link href={`${catalog.repository}/tree/${catalog.commit}`}>commit {catalog.commit.slice(0, 7)}</Link>, ngày{' '}
-        {catalog.updated.split('-').reverse().join('/')}.
+        {t.skills.readFrom} <Link href={`${catalog.repository}/tree/${catalog.commit}`}>commit {catalog.commit.slice(0, 7)}</Link>
+        {t.skills.readOn(formatDate(lang, new Date(catalog.updated)))}
       </p>
     </>
   );
 }
 
-export function Skill({ name, children }: SkillProps) {
+export async function Skill({ name, children }: SkillProps) {
+  const texts = (await getCurrentSite()).t.skills;
   const skill = catalog.skills.find((candidate) => candidate.name === name);
   if (!skill) throw new Error(`Unknown skill: ${name}`);
   const facts = [
-    skill.onRequest ? 'Chỉ chạy khi được gọi' : 'Agent tự gọi khi cần',
-    `SKILL.md ${skill.lines} dòng`,
-    skill.references > 0 && `${skill.references} file tham khảo`,
-    skill.scripts > 0 && `${skill.scripts} script`,
+    skill.onRequest ? texts.onRequest : texts.automatic,
+    texts.lines(skill.lines),
+    skill.references > 0 && texts.references(skill.references),
+    skill.scripts > 0 && texts.scripts(skill.scripts),
   ].filter(Boolean);
 
   return (

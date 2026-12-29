@@ -1,21 +1,20 @@
 import type { BlogPost, BlogTag, getTags } from '@/lib/blog';
 import { cn } from '@/lib/cn';
+import { getCurrentSite } from '@/lib/current-site';
+import { formatDate } from '@/lib/dates';
 import { blogRoute } from '@/lib/shared';
-import { getTrackUrl, type Track } from '@/lib/tracks';
+import { getTracks, getTrackUrl, type TrackId } from '@/lib/tracks';
 import Link from 'next/link';
 import { LinkCell, LinkGrid } from '../lesson';
 import { CHIP, ChipNav } from '../list-filter';
 
-const dateFormat = new Intl.DateTimeFormat('vi', { dateStyle: 'long', timeZone: 'UTC' });
-
-export const formatDate = (date: Date) => dateFormat.format(date);
-
-export function PostDate({ date, className }: { date: Date; className?: string }) {
-  return <time dateTime={date.toISOString()} className={className}>{formatDate(date)}</time>;
+export async function PostDate({ date, className }: { date: Date; className?: string }) {
+  return <time dateTime={date.toISOString()} className={className}>{formatDate((await getCurrentSite()).lang, date)}</time>;
 }
 
-export function DraftMark() {
-  return <span className="border border-dashed px-1.5 py-0.5 text-xs font-normal text-fd-muted-foreground">Bản nháp</span>;
+export async function DraftMark() {
+  const { t } = await getCurrentSite();
+  return <span className="border border-dashed px-1.5 py-0.5 text-xs font-normal text-fd-muted-foreground">{t.blog.draft}</span>;
 }
 
 export function PostTags({ tags }: { tags: BlogTag[] }) {
@@ -34,13 +33,14 @@ interface TagFilterProps {
   getHref: (url: string) => string;
 }
 
-export function TagFilter({ tags, current, getHref }: TagFilterProps) {
+export async function TagFilter({ tags, current, getHref }: TagFilterProps) {
+  const { t, href } = await getCurrentSite();
   if (tags.length === 0) return null;
   return (
     <ChipNav
-      label="Lọc theo nhãn"
+      label={t.blog.filterByTag}
       chips={[
-        { name: 'Tất cả', href: getHref(blogRoute), active: !current },
+        { name: t.filter.all, href: getHref(href(blogRoute)), active: !current },
         ...tags.map(({ name, slug, url, count }) => ({ name, href: getHref(url), active: slug === current, count })),
       ]}
     />
@@ -66,10 +66,11 @@ export function PostList({ posts, headingLevel: Heading = 'h2' }: { posts: BlogP
   );
 }
 
-export function SeriesList({ name, posts, current }: { name: string; posts: BlogPost[]; current: string }) {
+export async function SeriesList({ name, posts, current }: { name: string; posts: BlogPost[]; current: string }) {
+  const title = (await getCurrentSite()).t.blog.series(name);
   return (
-    <nav aria-label={`Chuỗi bài ${name}`} className="border p-5">
-      <p className="font-medium">Chuỗi bài: {name}</p>
+    <nav aria-label={title} className="border p-5">
+      <p className="font-medium">{title}</p>
       <ol className="mt-3 list-decimal space-y-1.5 ps-5 text-sm text-fd-muted-foreground">
         {posts.map((post) => (
           <li key={post.url}>
@@ -85,26 +86,29 @@ export function SeriesList({ name, posts, current }: { name: string; posts: Blog
   );
 }
 
-export function RelatedTracks({ tracks }: { tracks: Track[] }) {
+export async function RelatedTracks({ tracks: ids }: { tracks: TrackId[] }) {
+  const { t, groups } = await getCurrentSite();
+  const tracks = getTracks(groups).filter(({ id }) => ids.includes(id));
   if (tracks.length === 0) return null;
   return (
     <section>
-      <h2 className="text-lg font-medium">Học tiếp</h2>
+      <h2 className="text-lg font-medium">{t.blog.learnNext}</h2>
       <LinkGrid>
         {tracks.map((track) => (
-          <LinkCell key={track.id} href={getTrackUrl(track)} title={track.title}>{track.summary}</LinkCell>
+          <LinkCell key={track.id} href={getTrackUrl(groups, track)} title={track.title}>{track.summary}</LinkCell>
         ))}
       </LinkGrid>
     </section>
   );
 }
 
-export function PostNav({ newer, older }: { newer?: BlogPost; older?: BlogPost }) {
+export async function PostNav({ newer, older }: { newer?: BlogPost; older?: BlogPost }) {
+  const { t } = await getCurrentSite();
   if (!newer && !older) return null;
   return (
-    <nav aria-label="Bài khác" className="grid gap-3 sm:grid-cols-2">
-      {older && <PostNavLink post={older} label="Bài cũ hơn" />}
-      {newer && <PostNavLink post={newer} label="Bài mới hơn" className="sm:col-start-2" />}
+    <nav aria-label={t.blog.otherPosts} className="grid gap-3 sm:grid-cols-2">
+      {older && <PostNavLink post={older} label={t.blog.older} />}
+      {newer && <PostNavLink post={newer} label={t.blog.newer} className="sm:col-start-2" />}
     </nav>
   );
 }

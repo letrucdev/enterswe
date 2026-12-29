@@ -2,11 +2,23 @@
 // Usage: node scripts/check-lessons.mjs [--links] <file or folder>...
 import { readFileSync, statSync, globSync } from 'node:fs';
 
-const SECTIONS = ['## Lý thuyết', '## Cơ chế hoạt động', '## Giải thích code', '## Thực hành'];
-const READ_MORE = 'Đọc kỹ hơn: ';
-const WARM_UP = '<Exercise title="Khởi động';
+/** The fixed texts of a lesson. Translations are in `content/translations/<language>`. */
+const TEXTS = {
+  vi: {
+    sections: ['## Lý thuyết', '## Cơ chế hoạt động', '## Giải thích code', '## Thực hành'],
+    readMore: 'Đọc kỹ hơn: ',
+    warmUp: '<Exercise title="Khởi động',
+  },
+  en: {
+    sections: ['## Theory', '## How it works', '## Code explained', '## Practice'],
+    readMore: 'Read more: ',
+    warmUp: '<Exercise title="Warm-up',
+  },
+};
 const WARM_UP_LEVELS = /\/(fresher|junior|java|javascript)\//;
 const MAX_WORDS = 1200;
+/** The same content takes more words in some languages. Nothing is left out to fit. */
+const TRANSLATION_FACTOR = 1.125;
 /** Lessons that also teach something the reader has not met anywhere else, here SQL itself. */
 const LONGER_LESSONS = { 'nodejs/fresher/sql.mdx': 1500 };
 const MAX_INLINE_LINES = 3;
@@ -38,10 +50,12 @@ function countWords(body) {
 
 function checkLesson(path, text) {
   const problems = [];
+  const translatedTo = path.replaceAll('\\', '/').match(/content\/translations\/([^/]+)\//)?.[1];
+  const { sections, readMore, warmUp } = TEXTS[translatedTo ?? 'vi'];
   const body = text.replace(/^---[\s\S]*?\n---\n/, '');
-  const positions = SECTIONS.map((section) => body.indexOf(`\n${section}\n`));
+  const positions = sections.map((section) => body.indexOf(`\n${section}\n`));
   if (positions.some((position, index) => position === -1 || position < (positions[index - 1] ?? 0))) {
-    return [`needs these sections in order: ${SECTIONS.join(', ')}`];
+    return [`needs these sections in order: ${sections.join(', ')}`];
   }
 
   const theory = body.slice(positions[0], positions[1]);
@@ -54,9 +68,9 @@ function checkLesson(path, text) {
     const lines = countLines(readIncluded(file, region));
     if (lines > MAX_FIRST_EXAMPLE_LINES) problems.push(`the first example has ${lines} lines, at most ${MAX_FIRST_EXAMPLE_LINES}`);
   }
-  if (!theory.includes(READ_MORE)) problems.push(`the theory needs a "${READ_MORE.trim()}" line with the official docs`);
+  if (!theory.includes(readMore)) problems.push(`the theory needs a "${readMore.trim()}" line with the official docs`);
   if (!body.includes('<Uml ')) problems.push('needs a diagram');
-  if (WARM_UP_LEVELS.test(path) && !body.includes(WARM_UP)) problems.push('needs a warm-up exercise');
+  if (WARM_UP_LEVELS.test(path) && !body.includes(warmUp)) problems.push('needs a warm-up exercise');
 
   for (const [, language, code] of body.matchAll(FENCE)) {
     if (TESTED_LANGUAGES.has(language) && countLines(code) > MAX_INLINE_LINES) {
@@ -64,7 +78,8 @@ function checkLesson(path, text) {
     }
   }
   const words = countWords(body);
-  const limit = Object.entries(LONGER_LESSONS).find(([lesson]) => path.replaceAll('\\', '/').endsWith(lesson))?.[1] ?? MAX_WORDS;
+  const sourceLimit = Object.entries(LONGER_LESSONS).find(([lesson]) => path.replaceAll('\\', '/').endsWith(lesson))?.[1] ?? MAX_WORDS;
+  const limit = translatedTo ? sourceLimit * TRANSLATION_FACTOR : sourceLimit;
   if (words > limit) problems.push(`${words} words, at most ${limit}`);
   return problems;
 }

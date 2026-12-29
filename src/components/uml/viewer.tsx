@@ -1,8 +1,10 @@
 'use client';
+import { format, useSite } from '@/components/site-context';
 import { Maximize2, X } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
 export function UmlViewer({ children, caption, title, width }: { children: ReactNode; caption: string; title: string; width: number }) {
+  const { t } = useSite();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   return (
@@ -10,7 +12,7 @@ export function UmlViewer({ children, caption, title, width }: { children: React
       <div className="uml-canvas relative border">
         <button
           type="button"
-          aria-label={`Phóng to sơ đồ: ${title}`}
+          aria-label={format(t.enlargeDiagram, { title })}
           onClick={() => {
             setOpen(true);
             dialog.current?.showModal();
@@ -19,7 +21,7 @@ export function UmlViewer({ children, caption, title, width }: { children: React
         >
           <Maximize2 className="size-3.5" />
         </button>
-        <div className="uml-scroll overflow-x-auto p-3 pt-12" tabIndex={0} role="group" aria-label={`Sơ đồ ${title}`}>
+        <div className="uml-scroll overflow-x-auto p-3 pt-12" tabIndex={0} role="group" aria-label={format(t.diagram, { title })}>
           <div className="mx-auto" style={{ width: '100%', maxWidth: width, minWidth: Math.min(width, Math.max(560, width * 0.72)) }}>{children}</div>
         </div>
       </div>
@@ -27,7 +29,7 @@ export function UmlViewer({ children, caption, title, width }: { children: React
       <dialog ref={dialog} onClose={() => setOpen(false)} aria-label={title} className="uml-dialog">
         <div className="flex h-12 items-center justify-between border-b px-4">
           <p className="text-sm font-medium">{title}</p>
-          <button type="button" aria-label="Đóng" onClick={() => dialog.current?.close()} className="grid size-9 place-items-center text-fd-muted-foreground hover:text-fd-foreground">
+          <button type="button" aria-label={t.close} onClick={() => dialog.current?.close()} className="grid size-9 place-items-center text-fd-muted-foreground hover:text-fd-foreground">
             <X className="size-4" />
           </button>
         </div>

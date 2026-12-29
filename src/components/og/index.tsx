@@ -1,6 +1,6 @@
 import { Logo } from '@/components/shell/logo';
 import { appName } from '@/lib/shared';
-import { trackGroups } from '@/lib/tracks';
+import type { TrackGroup } from '@/lib/tracks';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { OgIcon } from './icon';
@@ -25,22 +25,20 @@ function Frame({ children }: { children: ReactNode }) {
   );
 }
 
-export function SiteImage() {
+export function SiteImage({ lines, groups }: { lines: string[]; groups: TrackGroup[] }) {
   return (
     <Frame>
       <div style={{ display: 'flex', flexDirection: 'column', height: 496, padding: `92px ${PADDING}px 0` }}>
         <div style={{ fontSize: 30, fontWeight: 600, letterSpacing: -0.6, color: COLORS.muted }}>{appName}</div>
         <div style={{ display: 'flex', flexDirection: 'column', marginTop: 34, fontSize: 72, fontWeight: 600, letterSpacing: -2.6, lineHeight: 1.14 }}>
-          <span>Bước vào thế giới</span>
-          <span>Software</span>
-          <span>Engineering</span>
+          {lines.map((line) => <span key={line}>{line}</span>)}
         </div>
       </div>
       <div style={{ display: 'flex', position: 'absolute', right: 10, top: 44 }}>
         <Logo width={410} height={410} />
       </div>
       <div style={{ display: 'flex', flex: 1, borderTop: BORDER }}>
-        {trackGroups.map(({ title, icon }, index) => (
+        {groups.map(({ title, icon }, index) => (
           <div key={title} style={{ display: 'flex', flex: 1, flexDirection: 'column', justifyContent: 'center', gap: 12, paddingLeft: 24, borderLeft: index > 0 ? BORDER : 'none' }}>
             <OgIcon icon={icon} size={30} color={COLORS.text} strokeWidth={1.5} />
             <div style={{ fontSize: 23, fontWeight: 600 }}>{title}</div>
