@@ -2,8 +2,8 @@
 export function brew(drink) {
   return new Promise((resolve, reject) => {
     setTimeout(() => {
-      if (drink === 'Trà vải') reject(new Error('Hết vải'));
-      else resolve(`${drink} đã xong`);
+      if (drink === 'Lychee tea') reject(new Error('Out of lychee'));
+      else resolve(`${drink} is ready`);
     }, 50);
   });
 }

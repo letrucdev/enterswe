@@ -1,4 +1,4 @@
-const name = 'Cà phê sữa';
+const name = 'Milk coffee';
 const price = 29000;
 const inStock = true;
 const tags = ['coffee', 'milk'];

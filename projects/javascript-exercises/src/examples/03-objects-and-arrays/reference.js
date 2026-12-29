@@ -1,4 +1,4 @@
-const original = { name: 'Trà đào', price: 35000 };
+const original = { name: 'Peach tea', price: 35000 };
 const same = original;
 same.price = 1000;
 console.log(original.price);

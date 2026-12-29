@@ -1,6 +1,6 @@
-const drink = { name: 'Trà sữa', price: 30000, toppings: ['trân châu'] };
+const drink = { name: 'Milk tea', price: 30000, toppings: ['tapioca pearls'] };
 const copy = { ...drink, price: 32000 };
-copy.toppings.push('thạch');
+copy.toppings.push('jelly');
 
 console.log(drink.price, copy.price);
 console.log(drink.toppings);

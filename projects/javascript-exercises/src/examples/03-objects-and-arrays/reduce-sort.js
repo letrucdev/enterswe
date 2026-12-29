@@ -5,5 +5,5 @@ console.log(prices.toSorted());
 console.log(prices.toSorted((a, b) => a - b));
 console.log(prices);
 
-const names = ['Trà', 'Đen'];
-console.log(names.toSorted((a, b) => a.localeCompare(b, 'vi')));
+const names = ['Zoe', 'Émile'];
+console.log(names.toSorted((a, b) => a.localeCompare(b, 'en')));

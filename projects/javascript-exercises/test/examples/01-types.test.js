@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { splitBill } from '../../src/cafe/split-bill.js';
 import { outputOf } from '../helpers/output-of.js';
 
-describe('bài 1: kiểu dữ liệu', () => {
+describe('lesson 1: data types', () => {
   it('prints the type of each value', async () => {
     expect(await outputOf(() => import('../../src/examples/01-types/values.js'))).toEqual(['string number boolean', 'object object object', 'true']);
   });
@@ -24,15 +24,15 @@ describe('bài 1: kiểu dữ liệu', () => {
   });
 
   it('combines conditions with &&, || and !', async () => {
-    expect(await outputOf(() => import('../../src/examples/01-types/logic.js'))).toEqual(['true', 'true', 'false', 'Không ghi chú', '']);
+    expect(await outputOf(() => import('../../src/examples/01-types/logic.js'))).toEqual(['true', 'true', 'false', 'No note', '']);
   });
 
   it('gives defaults with ?? and ?.', async () => {
-    expect(await outputOf(() => import('../../src/examples/01-types/defaults.js'))).toEqual(['1', '0', 'undefined', 'Khách lẻ']);
+    expect(await outputOf(() => import('../../src/examples/01-types/defaults.js'))).toEqual(['1', '0', 'undefined', 'Walk-in customer']);
   });
 
-  it('counts money in whole đồng', async () => {
-    expect(await outputOf(() => import('../../src/examples/01-types/money.js'))).toEqual(['0.30000000000000004', 'false', '73950', '73.950', '9007199254740991']);
+  it('counts money in whole VND', async () => {
+    expect(await outputOf(() => import('../../src/examples/01-types/money.js'))).toEqual(['0.30000000000000004', 'false', '73950', '73,950', '9007199254740991']);
   });
 
   it('turns text into a number', async () => {
@@ -40,10 +40,10 @@ describe('bài 1: kiểu dữ liệu', () => {
   });
 
   it('builds strings with template literals', async () => {
-    expect(await outputOf(() => import('../../src/examples/01-types/template.js'))).toEqual(['2 x Bạc xỉu: 64000đ', 'Cảm ơn bạn,\nhẹn gặp lại!']);
+    expect(await outputOf(() => import('../../src/examples/01-types/template.js'))).toEqual(['2 x White coffee: 64000 VND', 'Thank you,\nsee you again!']);
   });
 
-  it('splits a bill without losing a đồng', () => {
+  it('splits a bill without losing 1 VND', () => {
     expect(splitBill(100000, 3)).toEqual({ share: 33333, firstPays: 33334 });
     expect(splitBill(100000, 0)).toBeNull();
     expect(splitBill(1000.5, 2)).toBeNull();

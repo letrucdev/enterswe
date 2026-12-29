@@ -1,3 +1,3 @@
-console.log('1. Nhận order');
-setTimeout(() => console.log('3. Pha xong'), 100);
-console.log('2. Nhận khách tiếp theo');
+console.log('1. Take the order');
+setTimeout(() => console.log('3. The drink is ready'), 100);
+console.log('2. Greet the next customer');

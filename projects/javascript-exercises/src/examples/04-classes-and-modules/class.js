@@ -4,13 +4,13 @@ class Drink {
     this.price = price;
   }
   label() {
-    return `${this.name}: ${this.price}đ`;
+    return `${this.name}: ${this.price} VND`;
   }
   static free(name) {
     return new Drink(name, 0);
   }
 }
 
-const tea = new Drink('Trà đào', 35000);
+const tea = new Drink('Peach tea', 35000);
 console.log(tea.label());
-console.log(tea instanceof Drink, typeof Drink, Drink.free('Nước lọc').price);
+console.log(tea instanceof Drink, typeof Drink, Drink.free('Water').price);

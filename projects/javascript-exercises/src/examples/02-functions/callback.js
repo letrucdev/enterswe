@@ -1,8 +1,8 @@
 function serve(drink, onReady) {
-  onReady(`${drink} đã xong`);
+  onReady(`${drink} is ready`);
 }
 
 const shout = (message) => console.log(message.toUpperCase());
 
-serve('Đen đá', (message) => console.log(message));
-serve('Trà đào', shout);
+serve('Iced black coffee', (message) => console.log(message));
+serve('Peach tea', shout);

@@ -4,8 +4,8 @@ interface Order {
 }
 
 function describe({ drink, note }: Order): string {
-  return `${drink}, ${note?.toLowerCase() ?? 'không ghi chú'}`;
+  return `${drink}, ${note?.toLowerCase() ?? 'no note'}`;
 }
 
-console.log(describe({ drink: 'Đen đá', note: 'Ít Đá' }));
-console.log(describe({ drink: 'Trà đào' }));
+console.log(describe({ drink: 'Iced black coffee', note: 'Less Ice' }));
+console.log(describe({ drink: 'Peach tea' }));

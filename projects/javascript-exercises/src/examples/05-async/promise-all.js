@@ -1,10 +1,10 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
 async function make(drink, ms) {
-  console.log('bắt đầu', drink);
+  console.log('start', drink);
   await sleep(ms);
-  console.log('xong', drink);
+  console.log('done', drink);
   return drink;
 }
 
-console.log(await Promise.all([make('Trà đào', 100), make('Đen đá', 20)]));
+console.log(await Promise.all([make('Peach tea', 100), make('Iced black coffee', 20)]));

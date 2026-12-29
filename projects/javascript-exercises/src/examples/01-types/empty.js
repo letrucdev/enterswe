@@ -1,4 +1,4 @@
-const order = { drink: 'Trà đào', note: null };
+const order = { drink: 'Peach tea', note: null };
 let table;
 
 console.log(order.note);

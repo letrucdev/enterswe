@@ -1,9 +1,9 @@
-const shop = 'Quán Gió';
+const shop = 'Breeze Cafe';
 
 function greet() {
   const guest = 'An';
   if (shop) {
-    const text = `${shop} chào ${guest}`;
+    const text = `${shop} welcomes ${guest}`;
     console.log(text);
   }
   console.log(typeof text);
