@@ -68,8 +68,9 @@ export function PageImage({ trail, title, description, icon, note }: PageImagePr
       <div style={{ display: 'flex', flexDirection: 'column', height: 530, padding: `64px ${PADDING}px 0` }}>
         <div style={{ fontFamily: MONO, fontSize: 26, color: COLORS.muted }}>{trail.join(' / ')}</div>
         <div style={{ marginTop: 28, fontSize, fontWeight: 600, letterSpacing: -2.4, lineHeight: 1.16, textWrap: 'balance' }}>{title}</div>
+        {/* Not balanced: with `lineClamp`, `next/og` narrows the text until it is cut off. */}
         {description && (
-          <div style={{ display: 'block', lineClamp: 4, marginTop: 28, width: 680, fontSize: 31, lineHeight: 1.45, color: COLORS.description, textWrap: 'balance' }}>{description}</div>
+          <div style={{ display: 'block', lineClamp: 4, marginTop: 28, width: 680, fontSize: 31, lineHeight: 1.45, color: COLORS.description }}>{description}</div>
         )}
       </div>
       <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: 'space-between', padding: `0 ${PADDING}px`, borderTop: BORDER }}>
