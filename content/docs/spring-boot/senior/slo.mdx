@@ -5,15 +5,31 @@ description: "SLI, SLO và SLA là gì: đặt mục tiêu đo được, cảnh 
 icon: Gauge
 ---
 
+"Hệ thống phải ổn định" không đo được. Học xong bài này, bạn trả lời được bằng con số: ổn định tới mức nào là đủ, khi nào phải gọi người dậy lúc 3 giờ sáng, và làm gì sau đó.
+
 ## Lý thuyết
 
-"Hệ thống phải ổn định" không đo được. Ba từ sau thì đo được:
+### SLI, SLO và SLA
 
-- **SLI:** con số đo trải nghiệm của khách. Ví dụ: tỷ lệ đặt đơn không gặp lỗi 5xx.
-- **SLO:** mục tiêu cho con số đó. Ví dụ: 99,9% trong 28 ngày.
-- **SLA:** hợp đồng với khách, vi phạm thì đền tiền. Luôn đặt thấp hơn SLO.
+Khách chỉ quan tâm đặt món có thành công không. Ba từ sau biến điều đó thành con số:
 
-**Error budget** là phần được phép hỏng: 100% trừ SLO.
+| Từ | Nghĩa | Ví dụ |
+|---|---|---|
+| **SLI** (service level indicator) | Con số đo trải nghiệm của khách | Tỉ lệ đặt đơn không gặp lỗi 5xx |
+| **SLO** (service level objective) | Mục tiêu cho con số đó | 99,9% trong 28 ngày |
+| **SLA** (service level agreement) | Cam kết với khách, vi phạm thì có hậu quả, thường là đền tiền | 99,5% mỗi tháng |
+
+Hãy đặt SLA thấp hơn SLO. Nhờ vậy, đội biết mình trượt mục tiêu trước khi phải đền tiền.
+
+Đọc kỹ hơn: [Site Reliability Engineering: Service Level Terminology](https://sre.google/sre-book/service-level-objectives/#service-level-terminology-2ksJcd)
+
+### Error budget
+
+SLO 99,9% cũng có nghĩa là 0,1% được phép hỏng. Phần đó là **error budget**. Tính ra thời gian thì dễ hình dung hơn:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/budget/ErrorBudget.java#budget</include>
+
+`of(0.999, Duration.ofDays(28))` trả về 40 phút: hệ thống được sập hoàn toàn 40 phút trong 28 ngày. Thêm một số 9 thì chia cho mười:
 
 | SLO | Được hỏng hoàn toàn trong 28 ngày |
 |---|---|
@@ -21,17 +37,73 @@ icon: Gauge
 | 99,9% | 40 phút |
 | 99,99% | 4 phút |
 
-Error budget biến cuộc cãi nhau "ra tính năng hay sửa ổn định" thành một con số. Còn ngân sách thì cứ triển khai. Hết ngân sách thì dừng tính năng mới và lo ổn định. SLO 100% là sai: nó cấm mọi thay đổi.
+Con số này quyết định thay cho cuộc cãi nhau "ra tính năng hay sửa ổn định". Còn ngân sách thì cứ triển khai. Hết ngân sách thì dừng tính năng mới và lo ổn định.
 
-**Cảnh báo theo triệu chứng, không theo nguyên nhân.** "CPU 90%" chưa chắc có ai khổ. "Khách không đặt được đơn" thì chắc chắn. Mỗi lần gọi người dậy phải có việc cần làm ngay.
+SLO 100% là mục tiêu sai. Thay đổi là nguồn gây lỗi lớn nhất, nên không được phép hỏng nghĩa là không được phép thay đổi.
 
-**Burn rate** là tốc độ tiêu ngân sách. Bằng 1 thì vừa hết vào cuối kỳ. Bằng 14,4 thì một giờ tiêu mất 2%.
+Đọc kỹ hơn: [Site Reliability Workbook: Reliability Targets and Error Budgets](https://sre.google/workbook/implementing-slos/#reliability-targets-and-error-budgets)
+
+### Burn rate
+
+Cùng là "đang có lỗi", nhưng 0,1% lỗi thì không sao, còn 50% lỗi thì hết ngân sách trong chưa tới một giờ rưỡi. **Burn rate** là tốc độ tiêu ngân sách so với mức cho phép:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/budget/ErrorBudget.java#burn</include>
+
+Với SLO 99,9% và 10.000 request:
+
+| Số request lỗi | Tỉ lệ lỗi | Burn rate | Nghĩa là |
+|---|---|---|---|
+| 10 | 0,1% | 1 | Vừa hết ngân sách vào cuối kỳ |
+| 200 | 2% | 20 | Hết sau 1/20 kỳ, tức 1,4 ngày |
+
+Con số hay gặp nhất là 14,4: cứ một giờ như vậy thì mất 2% ngân sách của cả kỳ. Chừng đó đủ nghiêm trọng để gọi người.
+
+Đọc kỹ hơn: [Site Reliability Workbook: Alert on Burn Rate](https://sre.google/workbook/alerting-on-slos/#4-alert-on-burn-rate)
+
+### Đo SLI bằng PromQL
+
+**Prometheus** là hệ thống lưu metric: cứ vài chục giây nó gọi `/actuator/prometheus` của từng ứng dụng và ghi lại các con số. **PromQL** là ngôn ngữ để hỏi nó. Tỉ lệ lỗi của trang thực đơn trong 5 phút qua:
+
+<include cwd lang="yaml">projects/senior-exercises/ops/menu/alerts.yaml#ratio</include>
+
+- `http_server_requests_seconds_count` là số request Spring Boot đã nhận. Nó chỉ tăng, nên gọi là **counter**.
+- `{uri="/menu", outcome="SERVER_ERROR"}` lọc theo nhãn: chỉ trang thực đơn, chỉ lỗi 5xx.
+- `rate(...[5m])` là mức tăng trung bình mỗi giây trong 5 phút qua. `sum` cộng mọi pod.
+- `record` lưu kết quả dưới một tên mới, để cảnh báo bên dưới dùng lại.
+
+Với 1.000 request mỗi phút và 20 request lỗi, kết quả là `0.02`, tức 2%.
+
+Đọc kỹ hơn: [Prometheus: rate()](https://prometheus.io/docs/prometheus/latest/querying/functions/#rate) và [Recording rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/#recording-rules)
+
+### Cảnh báo theo triệu chứng
+
+"CPU 90%" là nguyên nhân có thể có, và chưa chắc có ai khổ. "Khách không đặt được đơn" là triệu chứng, và chắc chắn có người khổ. Hãy cảnh báo theo **triệu chứng**. Mỗi lần gọi người dậy phải có việc cần làm ngay.
+
+<include cwd lang="yaml">projects/senior-exercises/ops/menu/alerts.yaml#alert</include>
+
+`expr` là điều kiện. 0,001 là tỉ lệ lỗi cho phép, nhân 14,4 là burn rate. `severity: page` nghĩa là gọi người trực ngay. Tỉ lệ 2% ở trên lớn hơn 1,44%, nên `MenuFails` kêu.
+
+Cảnh báo này còn quá nhạy: vài phút lỗi cũng gọi người. Cảnh báo thật dùng **hai khoảng thời gian**. Khoảng dài, 1 giờ, cho biết vấn đề **đủ lớn**. Khoảng ngắn, 5 phút, cho biết nó **vẫn đang xảy ra**, để cảnh báo tắt sớm sau khi đã sửa.
+
+Đọc kỹ hơn: [Site Reliability Engineering: Symptoms Versus Causes](https://sre.google/sre-book/monitoring-distributed-systems/#symptoms-versus-causes-g0sEi4) và [Multiwindow, Multi-Burn-Rate Alerts](https://sre.google/workbook/alerting-on-slos/#6-multiwindow-multi-burn-rate-alerts)
+
+### Runbook và postmortem
+
+Mỗi cảnh báo dẫn tới một **runbook**: trang ghi ảnh hưởng gì, xem ở đâu, làm gì trước. Viết cho người vừa bị đánh thức lúc 3 giờ sáng.
+
+Sau mỗi sự cố đáng kể, đội viết **postmortem**, bản ghi lại chuyện đã xảy ra và cách ngăn nó lặp lại. Phần cần có: tóm tắt, ảnh hưởng bằng số, diễn biến theo giờ, vì sao xảy ra, điều làm tốt, việc cần làm có người lo và có hạn.
+
+Postmortem **không đổ lỗi**. Câu hỏi là "vì sao hệ thống cho phép điều này xảy ra", không phải "ai làm". Người sợ bị phạt sẽ giấu thông tin, và sự cố sẽ lặp lại.
+
+Đọc kỹ hơn: [Site Reliability Engineering: Google's Postmortem Philosophy](https://sre.google/sre-book/postmortem-culture/#googles-postmortem-philosophy)
 
 ## Cơ chế hoạt động
 
+Khi `MenuFails` kêu:
+
 <Uml kind="activity" title="Từ cảnh báo tới bài học" caption="Dừng thiệt hại trước. Tìm nguyên nhân sau." code={`
 dir TB
-action fire "Burn rate cao trong 1 giờ và 5 phút"
+action fire "Tỉ lệ lỗi vượt ngưỡng"
 action page "Gọi người trực"
 decision deploy "Vừa triển khai gì không?"
 action back "Quay lui"
@@ -47,43 +119,53 @@ book -> ok
 ok -> post
 `} />
 
-Hai cửa sổ thời gian có hai việc. Cửa sổ dài nói vấn đề **đủ lớn**. Cửa sổ ngắn nói nó **vẫn đang xảy ra**, để cảnh báo tắt sớm sau khi đã sửa.
-
 ## Giải thích code
 
-Code của bài này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project), viết cho Prometheus.
+Code của phần này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project). So với `MenuFails`, mỗi cảnh báo có hai khoảng thời gian, nối bằng `and`:
 
 <include cwd lang="yaml">projects/senior-delivery-platform/ops/alerts.yaml#burn</include>
 
-| Mức | Burn rate | Cửa sổ | Đã tiêu |
+`order:place_errors:ratio1h` và các tên tương tự là `record` như ở trên, tính cho 1 giờ, 6 giờ và hai khoảng ngắn.
+
+Tỉ lệ lỗi có một điểm mù: service chết hẳn thì **không báo lỗi nào**. Biểu thức rỗng, và cảnh báo im lặng đúng lúc tệ nhất. `absent` trả về 1 khi không còn số đo nào, nên dùng nó cho trường hợp này:
+
+<include cwd lang="yaml">projects/senior-delivery-platform/ops/alerts.yaml#missing</include>
+
+`for: 2m` đợi điều kiện đúng liên tục 2 phút rồi mới kêu.
+
+Cảnh báo viết sai tên metric cũng rơi vào điểm mù đó: nó **không bao giờ kêu và cũng không báo lỗi**. Test so tên trong file với metric thật của ứng dụng đang chạy:
+
+<include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#alerts</include>
+
+Biểu thức chính quy trong test gom mọi tên đứng trước dấu `{` trong `alerts.yaml`. Mỗi tên phải có trong kết quả của `/actuator/prometheus`.
+
+Runbook của hai cảnh báo đầu:
+
+<include cwd lang="md">projects/senior-delivery-platform/ops/runbooks/orders-fail.md</include>
+
+Đọc kỹ hơn: [Prometheus: absent()](https://prometheus.io/docs/prometheus/latest/querying/functions/#absent) và [Defining alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/#defining-alerting-rules) về `for`
+
+<Advanced title="Ba mức cảnh báo">
+Lỗi nhỏ mà kéo dài không chạm mức 14,4, nhưng vẫn ăn hết ngân sách. Vì vậy cần thêm các mức thấp hơn:
+
+| Mức | Burn rate | Hai khoảng thời gian | Đã tiêu |
 |---|---|---|---|
 | Gọi dậy | 14,4 | 1 giờ và 5 phút | 2% |
 | Gọi dậy | 6 | 6 giờ và 30 phút | 5% |
 | Tạo việc | 1 | 3 ngày và 6 giờ | 10% |
 
-Bảng này là khuyến nghị trong Site Reliability Workbook của Google, tính cho kỳ 30 ngày. Kỳ 28 ngày thì gần như vậy.
+Bảng này là khuyến nghị trong Site Reliability Workbook, tính cho kỳ 30 ngày. Kỳ 28 ngày thì gần như vậy.
 
-Tỉ lệ lỗi có một điểm mù: service chết hẳn thì **không báo lỗi nào**. Tử số và mẫu số cùng biến mất, biểu thức rỗng, và cảnh báo im lặng đúng lúc tệ nhất. Vì vậy cần thêm một cảnh báo cho việc thiếu số đo:
+Đọc kỹ hơn: [Site Reliability Workbook: Multiwindow, Multi-Burn-Rate Alerts](https://sre.google/workbook/alerting-on-slos/#6-multiwindow-multi-burn-rate-alerts)
+</Advanced>
 
-<include cwd lang="yaml">projects/senior-delivery-platform/ops/alerts.yaml#missing</include>
-
-Cùng lý do đó, tiền hoàn bị kẹt được đo ở `order-service`, nơi vẫn chạy, chứ không phải ở `dispatch-service`, nơi có thể đang chết:
+<Advanced title="Đo ở nơi vẫn còn sống">
+Tiền hoàn bị kẹt cũng là một triệu chứng mà tỉ lệ lỗi không thấy. Dự án đo nó ở `order-service`, nơi vẫn chạy, chứ không phải ở `dispatch-service`, nơi có thể đang chết:
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/DeliveryMetrics.java#oldest</include>
 
-Cảnh báo viết sai tên metric thì **không bao giờ kêu và cũng không báo lỗi**. Test so tên trong file với metric thật của ứng dụng đang chạy:
-
-<include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#alerts</include>
-
-Mỗi cảnh báo dẫn tới một **runbook**: ảnh hưởng gì, xem ở đâu, làm gì trước. Viết cho người vừa bị đánh thức lúc 3 giờ sáng.
-
-<include cwd lang="md">projects/senior-delivery-platform/ops/runbooks/orders-fail.md</include>
-
-### Postmortem
-
-Viết sau mỗi sự cố đáng kể. **Không đổ lỗi**: câu hỏi là "vì sao hệ thống cho phép điều này xảy ra", không phải "ai làm". Người sợ bị phạt sẽ giấu thông tin, và sự cố sẽ lặp lại.
-
-Phần cần có: tóm tắt, ảnh hưởng bằng số, diễn biến theo giờ, vì sao xảy ra, điều làm tốt, việc cần làm có người lo và có hạn.
+`Gauge` gọi câu truy vấn mỗi khi Prometheus hỏi, như ở [bài Observability](/docs/spring-boot/middle/observability). Kết quả là số giây mà yêu cầu hủy lâu nhất đã đợi.
+</Advanced>
 
 ## Thực hành
 
@@ -95,16 +177,43 @@ API đặt món có SLO 99,5% trong 28 ngày.
 3. Viết code mô phỏng cảnh báo đó. Sập hoàn toàn thì sau mấy phút nó kêu? Trục trặc một phút có kêu không?
 4. Hôm 20/11, bản 3.8 gọi service gợi ý món bên trong transaction. Service đó chậm 2 giây, connection pool cạn, 61% yêu cầu lỗi trong 38 phút. Người trực mất 20 phút nghi ngờ database rồi mới quay lui. Viết postmortem.
 
+Tải [bộ bài tập](/downloads/senior-exercises.zip). Lời giải đã nằm trong đó, nên hãy xóa trước:
+
+- Câu 2: phần giữa `#region alerts` và `#endregion alerts` trong `ops/alerts.yaml`.
+- Câu 3: thân của `fires` và `burnRate` trong class `BurnAlert`, package `slo`. Tạm cho chúng `return false` và `return 0`. Mỗi `Minute` là số request và số request lỗi của một phút.
+- Câu 4: `docs/postmortem.md`.
+
+Kiểm tra câu 2 bằng `promtool` của Prometheus, có sẵn trong image Grafana của level Middle:
+
+```bash
+docker run --rm -v "$PWD/ops:/ops" --entrypoint /otel-lgtm/prometheus/promtool grafana/otel-lgtm:0.44.0 check rules /ops/alerts.yaml
+```
+
+Kết quả cần thấy là `SUCCESS: 1 rules found`. Lệnh này chỉ kiểm tra cú pháp.
+
+Kiểm tra câu 3 bằng test có sẵn:
+
+```bash
+mvn test -pl lessons -am -Dtest=BurnAlertTest -Dsurefire.failIfNoSpecifiedTests=false
+```
+
 <Hint title="Gợi ý 1">Với SLO 99,5%, burn rate 14,4 tương ứng bao nhiêu phần trăm lỗi?</Hint>
-<Hint title="Gợi ý 2">Trong postmortem, đừng dừng ở "do gọi HTTP trong transaction". Vì sao test và review không thấy?</Hint>
+<Hint title="Gợi ý 2">Câu 3 dùng lại công thức `burnRate` trong bài, tính trên các phút cuối cùng của danh sách: 60 phút và 5 phút.</Hint>
+<Hint title="Gợi ý 3">Trong postmortem, đừng dừng ở "do gọi HTTP trong transaction". Vì sao test và review không thấy?</Hint>
 <Solution>
-Ngân sách: 28 × 24 × 60 × 0,5% = 201,6 phút.
+**Câu 1.** 28 × 24 × 60 × 0,5% = 201,6 phút.
+
+**Câu 2.** Tỉ lệ lỗi cho phép là 0,005, nên ngưỡng là 14,4 × 0,005 = 7,2%.
 
 <include cwd lang="yaml">projects/senior-exercises/ops/alerts.yaml#alerts</include>
+
+**Câu 3.** Khi sập hoàn toàn, sau 5 phút thì khoảng 1 giờ có 5/65 số phút hỏng.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/slo/BurnAlert.java#fires</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/slo/BurnAlertTest.java#alert</include>
+
+**Câu 4.**
 
 <include cwd lang="md">projects/senior-exercises/docs/postmortem.md</include>
 </Solution>
