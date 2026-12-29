@@ -5,11 +5,34 @@ description: "Transaction trong Spring Boot: gộp nhiều thao tác thành mộ
 icon: ArrowLeftRight
 ---
 
+Học xong bài này, bạn đặt transaction đúng chỗ, chứng minh được nó rollback, và giải thích được vì sao có `@Transactional` mà vẫn không rollback.
+
 ## Lý thuyết
 
-**Service** chứa quy tắc nghiệp vụ. Một method công khai của service ứng với một việc của người dùng, và cũng là ranh giới tự nhiên của một transaction.
+**Service** là class chứa quy tắc nghiệp vụ. Một method công khai của service ứng với một việc của người dùng, và cũng là ranh giới tự nhiên của một transaction.
 
-**Transaction** có bốn tính chất, viết tắt là ACID:
+Ví dụ nằm trong package `examples.menuimport` của [bộ bài tập](/downloads/fresher-exercises.zip), dùng `Topping` của [bài 7](/docs/spring-boot/fresher/jpa). Tên món là `UNIQUE`, nên lưu hai món trùng tên thì lần thứ hai bị database từ chối. Chạy:
+
+```bash
+docker compose up -d
+mvn test -Dtest=ToppingImportIT
+```
+
+### Transaction
+
+Một việc thường gồm nhiều lần ghi. Nếu lần thứ hai lỗi, lần đầu đã lưu rồi và dữ liệu dở dang. **Transaction** gộp các thao tác thành một khối. **Commit** là xác nhận cả khối, **rollback** là hủy cả khối.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#pair</include>
+
+`toppings` là `ToppingRepository`, `PRICE` là giá 5.000 khai báo sẵn trong class. Gọi mỗi method với hai lần `"Pudding"`:
+
+<include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/menuimport/ToppingImportIT.java#pair</include>
+
+Không có `@Transactional`, mỗi `save` tự là một transaction, nên món đầu ở lại: còn 1 dòng. Có `@Transactional` thì cả hai cùng bị hủy: còn 0 dòng.
+
+`assertThatExceptionOfType(X.class).isThrownBy(...)` đạt khi đoạn code bên trong ném exception loại `X`. `DataIntegrityViolationException` là exception của Spring khi database từ chối dữ liệu.
+
+Transaction có bốn tính chất, viết tắt là ACID:
 
 | Tính chất | Nghĩa |
 |---|---|
@@ -18,69 +41,116 @@ icon: ArrowLeftRight
 | Isolation | Transaction chạy song song không thấy dữ liệu dở dang của nhau |
 | Durability | Đã commit thì không mất |
 
-Isolation có nhiều mức. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Dự án cuối level sẽ xử lý chuyện đó bằng khóa dòng.
+Đọc kỹ hơn: [PostgreSQL: Transactions](https://www.postgresql.org/docs/17/tutorial-transactions.html) và [Spring Data JPA: Transactionality](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html), về transaction của `save`
+
+### Exception nào gây rollback
+
+Java có hai loại exception. **Unchecked** là `RuntimeException` và lớp con. **Checked** là các exception còn lại kế thừa `Exception`, compiler bắt bạn khai báo `throws` hoặc `catch`. `SupplierClosedException` (nhà cung cấp đóng cửa) là checked:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#checked</include>
+
+Kết quả bất ngờ: còn 1 dòng. Mặc định chỉ `RuntimeException` và `Error` gây rollback, checked exception vẫn **commit**. Cần khác thì ghi `@Transactional(rollbackFor = SupplierClosedException.class)`.
+
+Đọc kỹ hơn: [Spring Framework: Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html)
+
+### Nuốt exception
+
+**Nuốt exception** là bắt nó rồi không ném lại. Transaction không biết có lỗi:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#swallow</include>
+
+`try` chạy đoạn code, `catch` nhận exception ném ra từ đó. Gọi method này xong, `Pudding` vẫn được lưu, vì Spring chỉ thấy exception bay ra khỏi method. Đã không muốn lưu thì đừng nuốt.
+
+Đọc kỹ hơn: [Spring Framework: Rolling Back a Declarative Transaction](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/rolling-back.html), đoạn đầu về exception chưa được xử lý
+
+### Self-invocation
+
+**Self-invocation** là method gọi một method khác của chính object đó:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#self</include>
+
+Gọi `addPairThroughThis("Pudding", "Pudding")` thì còn 1 dòng, dù `addPair` có `@Transactional`. Lý do ở phần Cơ chế. Cách sửa, theo thứ tự nên dùng:
+
+1. Đặt `@Transactional` ở method được gọi từ ngoài.
+2. Tách method cần transaction riêng sang một bean khác.
+3. Dùng `TransactionTemplate` khi chỉ một đoạn nhỏ cần transaction:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#template</include>
+
+`transaction` là bean `TransactionTemplate` Spring Boot tạo sẵn. Đoạn code trong lambda chạy trong một transaction, exception unchecked thì rollback. `status` cho phép tự đánh dấu rollback, ở đây không dùng.
+
+Đọc kỹ hơn: [Spring Framework: Using @Transactional](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html), đoạn về proxy mode, và [TransactionTemplate](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html#tx-prog-template)
+
+### Isolation
+
+**Isolation level** quyết định transaction nhìn thấy gì của transaction khác. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Dự án cuối level xử lý chuyện đó bằng khóa dòng (chặn transaction khác sửa dòng đang dùng).
+
+Đọc kỹ hơn: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
 
 ## Cơ chế hoạt động
 
-Spring không sửa class của bạn. Nó tạo một **proxy** đứng trước bean và đưa proxy đó cho những nơi cần bean. Proxy mở transaction, gọi method thật, rồi commit hoặc rollback.
+Spring không sửa class của bạn. Nó tạo một **proxy**: object đứng thay bean, được đưa cho những nơi cần bean. Proxy mở transaction, gọi method thật, rồi commit hoặc rollback.
 
-<Uml kind="sequence" title="Gọi method có @Transactional" caption="Transaction do proxy mở và đóng, method thật không biết gì về nó." code={`
-actor caller "Controller"
+<Uml kind="sequence" title="Gọi addPair qua proxy" caption="Transaction do proxy mở và đóng, method thật không biết gì về nó." code={`
+actor caller "ToppingImportIT"
 boundary proxy "Proxy"
-control target "DeliveryService"
+control target "ToppingImport"
 db pg "PostgreSQL"
-caller -> proxy : receive(lines)
+caller -> proxy : addPair(a, b)
 proxy -> pg : BEGIN
-pg --> proxy : ok
-proxy -> target : receive(lines)
-target -> pg : SELECT, UPDATE
-pg --> target : ok
+proxy -> target : addPair(a, b)
+target -> pg : INSERT, INSERT
+pg --> target : kết quả
 alt chạy xong
 target --> proxy : trả về
 proxy -> pg : COMMIT
-pg --> proxy : ok
 proxy --> caller : trả về
 else RuntimeException
 target --> proxy : ném exception
 proxy -> pg : ROLLBACK
-pg --> proxy : ok
 proxy --> caller : ném lại exception
 end
 `} />
 
-Từ cơ chế này suy ra ba điều hay gây lỗi:
+`this.addPair()` đi thẳng tới object thật, không qua proxy, nên không có transaction. Đó là lý do self-invocation hỏng.
 
-1. **Self-invocation:** gọi `this.receive()` từ trong cùng class đi thẳng tới object thật, bỏ qua proxy, nên không có transaction.
-2. **Checked exception không rollback.** Mặc định chỉ `RuntimeException` và `Error` gây rollback. Cần khác thì ghi `rollbackFor`.
-3. **Nuốt exception.** Bắt exception bên trong method rồi không ném lại thì proxy tưởng mọi việc ổn và commit.
+Đọc kỹ hơn: [Spring Framework: Declarative Transaction Implementation](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/tx-decl-explained.html)
+
+<Callout title="readOnly và việc chậm">
+`@Transactional(readOnly = true)` cho method chỉ đọc giúp Hibernate bỏ dirty checking ([chi tiết](https://docs.spring.io/spring-data/jpa/reference/jpa/transactions.html)). Đừng gọi API bên ngoài hay gửi email trong transaction: kết nối database bị giữ suốt thời gian chờ, và email đã gửi thì không rollback được.
+</Callout>
 
 ## Giải thích code
 
-Một chuyến giao hàng có nhiều dòng. Dòng nào sai thì cả chuyến phải được nhập lại:
+Một chuyến giao hàng của `examples.supply` có nhiều dòng (nguyên liệu nào, bao nhiêu). Dòng nào sai thì cả chuyến phải được nhập lại:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/DeliveryService.java#receive</include>
 
-Còn đây là phiên bản hỏng, cố ý giữ lại để bạn thấy kết quả:
+`DeliveryLine` là record gồm `ingredientId` và `quantity`. Còn đây là phiên bản hỏng, cố ý giữ lại:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/supply/DeliveryService.java#broken</include>
 
-Cả hai chạy trên cùng dữ liệu: dòng đầu nhập 5 hộp sữa, dòng sau có số lượng 0 nên bị từ chối.
+Test chạy cả hai trên cùng dữ liệu: dòng đầu nhập 5 hộp sữa, dòng sau có số lượng 0 nên `receive` của `Ingredient` từ chối. Kho đang có 10 sữa.
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#rollback</include>
 
-Bản đúng: sữa vẫn là 10. Bản hỏng: sữa đã thành 15 dù cả chuyến báo lỗi, vì mỗi lần `save` tự có transaction riêng và đã commit.
-
-Cách sửa self-invocation, theo thứ tự nên dùng:
-
-1. Đặt `@Transactional` ở method được gọi từ ngoài.
-2. Tách method cần transaction riêng sang một bean khác.
-3. Dùng `TransactionTemplate` khi chỉ một đoạn nhỏ cần transaction.
-
-<Callout title="readOnly và việc chậm">
-`@Transactional(readOnly = true)` cho method chỉ đọc giúp Hibernate bỏ dirty checking. Đừng gọi API bên ngoài hay gửi email trong transaction: kết nối database bị giữ suốt thời gian chờ, và email đã gửi thì không rollback được.
-</Callout>
+Bản đúng: sữa vẫn là 10. Bản hỏng: sữa đã thành 15 dù cả chuyến báo lỗi, vì mỗi lần `save` có transaction riêng và đã commit. `assertThatIllegalArgumentException()` là cách viết tắt cho loại exception này.
 
 ## Thực hành
+
+<Exercise title="Khởi động: đổi cách rollback">
+Trong `ToppingImport`, làm cho `addThenThrowChecked` rollback khi ném `SupplierClosedException`. Trong `ToppingImportIT`, sửa số dòng mong đợi của `aCheckedExceptionStillCommits`, rồi chạy `mvn test -Dtest=ToppingImportIT`. Đoán kết quả trước khi chạy.
+
+<Solution>
+Đổi annotation thành:
+
+```java
+@Transactional(rollbackFor = SupplierClosedException.class)
+```
+
+Số dòng mong đợi đổi từ `isEqualTo(1)` thành `isZero()`. Exception vẫn tới test như cũ, chỉ khác là `Pudding` không được lưu.
+</Solution>
+</Exercise>
 
 <Exercise title="Chuyển điểm giữa hai thẻ">
 Viết `LoyaltyService.transfer(fromId, toId, points)`.
@@ -90,12 +160,22 @@ Viết `LoyaltyService.transfer(fromId, toId, points)`.
 - Số điểm phải lớn hơn 0. Thẻ không tồn tại thì báo lỗi.
 - Chứng minh rollback bằng một test chạy trên database thật.
 
+Trước khi làm, xóa hai thư mục lời giải `src/main/java/com/example/cafe/loyalty` và `src/test/java/com/example/cafe/loyalty`. Viết lại ở đó: entity `LoyaltyAccount` (bảng `loyalty_account` có sẵn, cột `id` và `points`), `LoyaltyAccountRepository`, `NotEnoughPointsException`, `LoyaltyService` và test `LoyaltyServiceIT`. Test đặt `@SpringBootTest` như ở bài 7. Kiểm tra bằng:
+
+```bash
+mvn test -Dtest=LoyaltyServiceIT
+```
+
 <Hint title="Gợi ý 1: quy tắc đặt ở đâu">Việc điểm không được âm thuộc về chính cái thẻ. Đặt `deposit` và `withdraw` trong entity.</Hint>
 <Hint title="Gợi ý 2: test rollback">Để test có ý nghĩa, thao tác cộng phải chạy trước thao tác trừ. Nếu trừ trước, nó thất bại khi chưa có gì để rollback. Đừng đặt `@Transactional` trên method test.</Hint>
 <Solution>
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyAccount.java</include>
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyService.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/LoyaltyAccountRepository.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/loyalty/NotEnoughPointsException.java</include>
 
 - Không cần gọi `save`: hai thẻ đang ở trạng thái Managed nên dirty checking tự sinh `UPDATE`.
 - Service cộng trước rồi mới trừ, để test dưới đây kiểm được rollback thật.
