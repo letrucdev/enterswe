@@ -7,7 +7,7 @@ icon: Send
 
 Lưu vào database xong mà chưa kịp gửi message thì server tắt. Học xong bài này, bạn gửi message không mất bằng outbox, và xử lý mỗi message đúng một lần bằng inbox.
 
-Các ví dụ nhỏ nằm trong `src/examples/outbox` của [bộ bài tập](/downloads/node-middle-exercises.zip). Bật Docker, chạy `npm ci`, rồi `npx vitest run test/integration/outbox-examples.test.ts`.
+Các ví dụ nằm trong `src/examples/outbox` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, bật Docker, chạy `npm ci`, rồi `npx vitest run test/integration/outbox-examples.test.ts`.
 
 ## Lý thuyết
 
@@ -74,7 +74,7 @@ Vì sao phải cùng transaction? Ghi mã trước rồi mới làm việc, tắ
 
 ### Dùng thư viện
 
-`@nestjs/outbox` có sẵn cả bảng, relay và inbox. Quầy thu tiền ghi message bằng `Outbox`:
+`@nestjs/outbox` có sẵn cả bảng, relay và inbox. Module bật nó là `OutboxModule`, cấu hình mẫu nằm ở `src/welcome/welcome.module.ts`. Quầy thu tiền ghi message bằng `Outbox`:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/labels.ts#pay</include>
 
@@ -97,7 +97,7 @@ In nhãn cho đơn 1
 
 Trong [dự án Đấu giá](/docs/nodejs/middle/project), bên nhận nằm sau Kafka. Các bước vẫn như ví dụ:
 
-<Uml kind="sequence" title="Từ lượt trả giá tới tin báo" caption="Tắt ở bất kỳ mũi tên nào thì bước đó chạy lại." code={`
+<Uml kind="sequence" title="Từ lượt trả giá tới tin báo" caption="Sau COMMIT đầu tiên, tắt ở bước nào thì relay hoặc Kafka cũng làm lại bước đó." code={`
 control b "BiddingService"
 db pg "PostgreSQL"
 control r "Relay"
@@ -130,7 +130,7 @@ Nơi gọi là `LockedAuctions.change` ở [bài 8](/docs/nodejs/middle/locking)
 
 ### Khi Kafka ngừng lâu
 
-Mặc định, message lỗi quá 20 lần thì được chuyển sang bảng **dead letter**, nơi chứa message đã bỏ cuộc. Với dự án này, điều đó sai: các message sau của cùng phiên sẽ vượt lên trước. Vì vậy cấu hình cho thử lại hơn một ngày, mỗi lần cách nhau không quá 15 giây.
+Mặc định, message lỗi đủ 20 lần thì được chuyển sang bảng **dead letter**, nơi chứa message đã bỏ cuộc. Với dự án này, điều đó sai: các message sau của cùng phiên sẽ vượt lên trước. Vì vậy cấu hình cho thử lại hơn một ngày, mỗi lần cách nhau không quá 15 giây.
 
 Đừng chép con số này. Hãy tự hỏi: message này bị bỏ lại thì có sao không? Có sao thì cho thử lại lâu hơn lần ngừng dài nhất bạn dự tính.
 
@@ -163,7 +163,7 @@ Người đăng ký thành viên được tặng một phiếu giảm giá. Vi�
 
 Quán chỉ có một ứng dụng, nên không cần Kafka: `@nestjs/outbox` giao message ngay trong tiến trình. Bảng `member` có `id` và `email`, bảng `welcome_coupon` có `member_id`.
 
-Trong `src/welcome` của bộ bài tập, xóa phần thân của `join` (file `members.ts`) và `give` (file `welcome-coupons.ts`), rồi viết lại. `join` trả về mã thành viên. File `welcome.module.ts` giữ nguyên. Kiểm tra bằng:
+Trong `src/welcome` của bộ bài tập, xóa phần thân của `join` (file `members.ts`) và `give` (file `welcome-coupons.ts`), rồi viết lại. `join` trả về mã thành viên. Cứ để lỗi trùng email của PostgreSQL đi ra ngoài `join`: test tìm tên constraint `uq_member_email` trong lỗi đó. File `welcome.module.ts` giữ nguyên. Kiểm tra bằng:
 
 ```bash
 npx vitest run test/integration/welcome.test.ts
@@ -184,6 +184,6 @@ npx vitest run test/integration/welcome.test.ts
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/welcome.test.ts</include>
 
-Test thứ hai xóa phiếu trước khi giao lại message. Nếu không xóa, khóa chính của bảng phiếu cũng chặn được lần hai, và test không cho biết inbox có làm việc hay không.
+Test thứ hai xóa phiếu trước khi giao lại message. Nếu không xóa, primary key của bảng phiếu cũng chặn được lần hai, và test không cho biết inbox có làm việc hay không.
 </Solution>
 </Exercise>

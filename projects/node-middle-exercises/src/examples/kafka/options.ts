@@ -1,6 +1,7 @@
 import { type KafkaOptions, Transport } from '@nestjs/microservices';
 import { logLevel } from 'kafkajs';
 
+// #region options
 export function kafkaOptions(broker: string, groupId: string): KafkaOptions {
   return {
     transport: Transport.KAFKA,
@@ -11,3 +12,4 @@ export function kafkaOptions(broker: string, groupId: string): KafkaOptions {
     },
   };
 }
+// #endregion options

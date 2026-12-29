@@ -7,7 +7,7 @@ icon: Activity
 
 Một lượt trả giá chậm, mà nó đi qua HTTP, PostgreSQL, Kafka và có khi hai server. Học xong bài này, bạn tìm được nó chậm ở chỗ nào, và đo được điều mà log không nói ra.
 
-Các ví dụ nhỏ nằm trong `src/examples/metrics` của [bộ bài tập](/downloads/node-middle-exercises.zip). Chạy `npm ci`, rồi `npx vitest run test/unit/metrics-examples.test.ts`.
+Các ví dụ nằm trong `src/examples/metrics` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, chạy `npm ci`, rồi `npx vitest run test/unit/metrics-examples.test.ts`.
 
 ## Lý thuyết
 
@@ -31,7 +31,7 @@ Các ví dụ nhỏ nằm trong `src/examples/metrics` của [bộ bài tập](/
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/metrics/brewing.ts#histogram</include>
 
-- `meter` là object tạo ra các metric, lấy bằng `metrics.getMeter('cafe-api')`.
+- `meter` là object tạo ra các metric, lấy bằng `metrics.getMeter('cafe-api')`. Lấy nó trước khi OpenTelemetry được cấu hình thì số liệu mất hết, không báo lỗi.
 - `explicitBucketBoundaries` là các mốc chia khoảng: tới 30 giây, tới 60, tới 120, và trên 120.
 - `record(giá trị, attribute)` ghi một lần đo. **Attribute** là nhãn để tách số liệu, ở đây là loại đồ uống.
 
@@ -47,19 +47,19 @@ Loại thứ hai là **gauge**: con số của lúc này, như số khách đang
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/metrics/brewing.ts#gauge</include>
 
-Với `length` là hàm đếm hàng đợi, lần gửi đầu ghi `3`, khi hàng đã hết thì lần sau ghi `0`. Histogram chỉ có số mới khi có việc xong. Gauge thì luôn có số, kể cả khi mọi thứ đứng yên.
+Với `length` là hàm đếm khách đang xếp hàng, lần gửi đầu ghi `3`, khi hàng đã hết thì lần sau ghi `0`. Histogram chỉ có số mới khi có việc xong. Gauge thì luôn có số, kể cả khi mọi thứ đứng yên.
 
 Đọc kỹ hơn: [OpenTelemetry JS: Using Histograms](https://opentelemetry.io/docs/languages/js/instrumentation/#using-histograms) và [Using Observable Gauges](https://opentelemetry.io/docs/languages/js/instrumentation/#using-observable-async-gauges)
 
 ### Cardinality
 
-Mỗi tổ hợp giá trị của attribute là một chuỗi số liệu riêng, như cà phê và trà ở trên. Số chuỗi đó gọi là **cardinality**. Chúng tôi thử lấy mã đơn làm attribute, với 3.000 đơn. Thư viện giữ tối đa 2.000 chuỗi, rồi gộp phần thừa vào một chuỗi tên `otel.metric.overflow`:
+Mỗi tổ hợp giá trị của attribute là một dãy số liệu riêng, gọi là một **series**. Ở trên có hai series: cà phê và trà. Số series của một metric gọi là **cardinality**. Chúng tôi thử lấy mã đơn làm attribute, với 3.000 đơn. Thư viện giữ tối đa 2.000 series, và series cuối, có attribute `otel.metric.overflow`, gộp mọi phần thừa:
 
 ```text title="Kết quả"
-2.000 chuỗi, chuỗi cuối gộp 1.001 đơn
+2000 series, series cuối gộp 1001 đơn
 ```
 
-Vậy là tốn bộ nhớ cho 2.000 chuỗi, mà từ đơn thứ 2.000 trở đi thì không phân biệt được gì. Nếu nâng giới hạn, hệ thống lưu metric phải gánh hết. **Mã số thuộc về trace và log**, attribute của metric chỉ nên có vài giá trị.
+Vậy là tốn bộ nhớ, mà từ đơn thứ 2.000 trở đi thì không phân biệt được gì. Nếu nâng giới hạn, hệ thống lưu metric phải gánh hết. **Mã số thuộc về trace và log**, attribute của metric chỉ nên có vài giá trị.
 
 Đọc kỹ hơn: [OpenTelemetry: Cardinality limits](https://opentelemetry.io/docs/concepts/signals/metrics/#cardinality-limits)
 
@@ -121,23 +121,21 @@ Lúc ghi message, dự án gọi `inject` để chép `traceparent` vào cột `
 
 BullMQ cũng bị đứt như vậy, và package `bullmq-otel` đã lo sẵn. Truyền nó cho cả queue lẫn `@Processor`.
 
-Đọc kỹ hơn: [BullMQ: Telemetry](https://docs.bullmq.io/guide/telemetry)
+Đọc kỹ hơn: [BullMQ: Telemetry, Getting started](https://docs.bullmq.io/guide/telemetry/getting-started)
 
 ### Nạp trước mọi thứ
 
 OpenTelemetry sửa các thư viện **trong lúc chúng được import**. Ứng dụng import `pg` trước thì đã muộn. Vì vậy phần cấu hình nằm ở file riêng và chạy bằng cờ của Node.js:
 
 ```bash
-node --experimental-loader=@opentelemetry/instrumentation/hook.mjs \
-  --import ./dist/telemetry/register.js dist/main.js
+node "--experimental-loader=@opentelemetry/instrumentation/hook.mjs" --import ./dist/telemetry/register.js dist/main.js
 ```
 
 `--import` chạy file cấu hình trước ứng dụng. Dự án dùng ES module, nên cần cả cờ thứ nhất. Chúng tôi đã thử bỏ nó: ứng dụng vẫn chạy, không báo lỗi gì, chỉ là thiếu span và consumer Kafka không có trace.
 
-Đọc kỹ hơn: [OpenTelemetry JS: ESM support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md)
+Đọc kỹ hơn: [OpenTelemetry JS: ESM support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md#instrumentation-hook-required-for-esm)
 
-### Bớt tiếng ồn
-
+<Advanced title="Bớt tiếng ồn bằng sampler">
 Relay hỏi database mỗi giây. Không lọc thì phần lớn trace là những câu hỏi rỗng đó. **Sampler** quyết định trace nào được ghi:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/telemetry/register.ts#sampler</include>
@@ -145,6 +143,7 @@ Relay hỏi database mỗi giây. Không lọc thì phần lớn trace là nhữ
 `kind` cho biết span bắt đầu từ đâu: `SERVER` là nhận request, `CONSUMER` là nhận message hoặc job. Trace bắt đầu bằng thứ khác, như câu hỏi của relay, thì bị bỏ.
 
 Đọc kỹ hơn: [OpenTelemetry: Sampling](https://opentelemetry.io/docs/concepts/sampling/) và [Span Kind](https://opentelemetry.io/docs/concepts/signals/traces/#span-kind)
+</Advanced>
 
 ### Metric của nghiệp vụ
 
@@ -152,17 +151,17 @@ CPU và RAM không cho biết phiên có đóng đúng giờ hay không. Đặc 
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/telemetry/close-metrics.ts</include>
 
-BullMQ hỏng thì lượt quét ở [bài 9](/docs/nodejs/middle/bullmq) vẫn đóng phiên, chỉ là trễ tới 30 giây. Không có lỗi nào trong log. Metric này là thứ duy nhất cho bạn biết.
+Redis mất dữ liệu thì lượt quét ở [bài 9](/docs/nodejs/middle/bullmq) vẫn đóng phiên, chỉ là trễ tới 30 giây, và log không có lỗi nào. Metric này là thứ duy nhất cho bạn biết.
 
 ### Xem thử
 
 Trong thư mục [source của dự án](/downloads/node-middle-auction-api.zip), chạy:
 
 ```bash
-docker compose --profile observability up -d
+docker compose --profile observability up -d --wait
 ```
 
-Lệnh này bật thêm Grafana, nơi xem số liệu, và Tempo, nơi lưu trace. Bật `OTEL_EXPORTER_OTLP_ENDPOINT` trong `.env`, trả giá một lần, lấy `trace_id` trong log rồi tìm nó trong Tempo ở Grafana.
+Lệnh này bật Grafana, nơi xem số liệu, và Tempo, nơi lưu trace. Làm theo README để có `.env`, bỏ dấu `#` trước `OTEL_EXPORTER_OTLP_ENDPOINT`, rồi chạy `npm start`. Lệnh `npm run dev` không nạp phần trace. Trả giá một lần, lấy `trace_id` trong log, rồi tìm nó trong Tempo ở Grafana, http://localhost:3000, tài khoản và mật khẩu đều là `admin`.
 
 ## Thực hành
 
@@ -171,12 +170,14 @@ Quán muốn biết khách đợi đồ uống bao lâu, theo ba nhóm: cà phê
 
 - Đo thời gian từ lúc trả tiền tới lúc xong, xem được p95 của từng nhóm.
 - Máy pha hỏng, không đơn nào xong nữa: phải có một con số cho thấy điều đó.
-- Một trăm đơn không được tạo ra một trăm chuỗi số liệu.
+- Một trăm đơn không được tạo ra một trăm series.
 
 Trong `src/telemetry/bar-metrics.ts` của bộ bài tập, giữ kiểu `DrinkKind` và class `OpenOrders`, xóa nội dung của `BarMetrics` rồi viết lại. Test cần các tên sau:
 
-- Metric `order.wait` và `order.oldest_wait`, đều tính bằng giây.
+- Metric `order.wait` và `order.oldest_wait`, đều tính bằng giây. Attribute của `order.wait` tên là `kind`.
+- Không có đơn nào đang đợi thì `order.oldest_wait` ghi 0.
 - `constructor(open: OpenOrders)`, `onModuleInit()` và `finished(kind, paidAt, finishedAt)`.
+- Lấy `meter` trong một field của class, vì test cấu hình OpenTelemetry sau khi import file này.
 
 `open.oldestSince()` trả về giờ trả tiền của đơn đang đợi lâu nhất, hoặc `null` khi không có đơn nào. Kiểm tra bằng:
 

@@ -19,7 +19,8 @@ test('READ COMMITTED sees the change of others, REPEATABLE READ does not', async
   const committed = await readTwice(cafe.dataSource, 'READ COMMITTED');
   await cafe.dataSource.query('UPDATE bean_stock SET grams = 1000');
   const repeatable = await readTwice(cafe.dataSource, 'REPEATABLE READ');
-  console.log(committed, repeatable);
+  console.log('READ COMMITTED: ', committed);
+  console.log('REPEATABLE READ:', repeatable);
   expect(committed).toEqual([1000, 600]);
   expect(repeatable).toEqual([1000, 1000]);
 });
@@ -36,7 +37,7 @@ test('two people take beans at once: REPEATABLE READ allows both, SERIALIZABLE o
     ]);
     const [stock] = await cafe.dataSource.query<{ total: number }[]>('SELECT sum(grams)::int AS total FROM bean_stock');
     const errors = results.flatMap((result) => (result.status === 'rejected' ? [String(result.reason)] : []));
-    console.log(level, stock!.total, errors);
+    console.log(`${level}: còn ${stock!.total} g, ${errors.length} người bị lỗi`, ...errors);
     expect(stock!.total).toBe(left);
     expect(errors).toHaveLength(level === 'SERIALIZABLE' ? 1 : 0);
   }
@@ -48,7 +49,8 @@ test('one statement gives the same ticket twice, two statements do not', async (
   const same = await twoGuests(lockAndRead);
   await cafe.dataSource.query('DELETE FROM ticket WHERE number > 7');
   const different = (await twoGuests(lockThenRead)).sort();
-  console.log(same, different);
+  console.log('lockAndRead: ', same);
+  console.log('lockThenRead:', different);
   expect(same).toEqual([8, 8]);
   expect(different).toEqual([8, 9]);
 });

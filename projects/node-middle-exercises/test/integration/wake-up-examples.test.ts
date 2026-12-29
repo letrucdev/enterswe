@@ -2,6 +2,7 @@ import { Queue, Worker } from 'bullmq';
 import { afterAll, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { BillReminders } from '../../src/examples/wake-up/bill-reminders.ts';
 import { Oven } from '../../src/examples/wake-up/oven.ts';
+import { Receipts } from '../../src/examples/wake-up/receipts.ts';
 import { addTwice } from '../../src/examples/wake-up/same-id.ts';
 import { WakeUpModule } from '../../src/examples/wake-up/wake-up.module.ts';
 import { type Cafe, startCafe } from '../support/cafe.ts';
@@ -20,6 +21,33 @@ const lines = () => log.mock.calls.flat() as string[];
 test('a job runs after its delay', async () => {
   await cafe.app.get(BillReminders).remind(5, 1_000);
   await expect.poll(lines, { timeout: 5_000 }).toEqual(['bring-bill: bàn 5, sau 1 giây']);
+});
+
+test('a job that fails is tried again, after a longer pause each time', async () => {
+  await cafe.app.get(Receipts).print(5);
+  const started = Date.now();
+  await expect
+    .poll(lines, { timeout: 5_000 })
+    .toEqual(['lần 1: máy in hết giấy', 'lần 2: máy in hết giấy', 'lần 3: đã in hóa đơn bàn 5']);
+  // 500 ms, then 1,000 ms.
+  expect(Date.now() - started).toBeGreaterThanOrEqual(1_400);
+});
+
+test('without attempts, a failed job stays failed and keeps its id', async () => {
+  const queue = new Queue('once', { connection: connection() });
+  let runs = 0;
+  const fail = () => {
+    runs++;
+    return Promise.reject(new Error('broken'));
+  };
+  const worker = new Worker('once', fail, { connection: connection() });
+  await queue.add('print', {}, { jobId: 'one' });
+  await expect.poll(() => queue.getJobCounts('failed'), { timeout: 5_000 }).toEqual({ failed: 1 });
+  await queue.add('print', {}, { jobId: 'one' });
+  await expect(queue.getJobCounts('waiting', 'active', 'failed')).resolves.toEqual({ waiting: 0, active: 0, failed: 1 });
+  expect(runs).toBe(1);
+  await worker.close();
+  await queue.close();
 });
 
 test('a second job with the same id is ignored', async () => {

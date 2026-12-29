@@ -7,13 +7,13 @@ icon: ShieldCheck
 
 Service của nhà cung cấp treo, và cả API của bạn chậm theo. Học xong bài này, bạn biết khi nào nên thôi gọi một nơi đang hỏng, trả lời gì thay thế, và chặn người gọi bạn quá nhiều.
 
-Các ví dụ nhỏ nằm trong `src/examples/resilience` của [bộ bài tập](/downloads/node-middle-exercises.zip). Chạy `npm ci`, rồi `npx vitest run test/unit/resilience-examples.test.ts`. Bài này không cần Docker.
+Các ví dụ nằm trong `src/examples/resilience` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, chạy `npm ci`, rồi `npx vitest run test/unit/resilience-examples.test.ts`. Bài này không cần Docker.
 
 ## Lý thuyết
 
 ### Timeout và retry là chưa đủ
 
-[Bài 8 Junior](/docs/nodejs/junior/external-services) có timeout và retry. Khi service ngoài hỏng **lâu**, hai thứ đó chưa đủ: mỗi request của bạn vẫn đợi hết timeout, và retry gửi gấp ba lần tải vào một nơi đang gục.
+[Bài 8 Junior](/docs/nodejs/junior/external-services) có timeout và retry. Khi service ngoài hỏng **lâu**, mỗi request của bạn vẫn đợi hết timeout, và retry gửi gấp ba lần tải vào một nơi đang gục.
 
 | Công cụ | Trả lời câu hỏi |
 |---|---|
@@ -23,7 +23,7 @@ Các ví dụ nhỏ nằm trong `src/examples/resilience` của [bộ bài tập
 | Fallback | Không có câu trả lời thì làm gì? |
 | Rate limit | Một người được gọi bao nhiêu lần? |
 
-Bốn cái đầu bảo vệ bạn khỏi **nơi bạn gọi**. Cái cuối bảo vệ bạn khỏi **người gọi bạn**.
+Bốn cái đầu bảo vệ bạn khỏi **nơi bạn gọi**, cái cuối khỏi **người gọi bạn**.
 
 ### Circuit breaker
 
@@ -31,10 +31,10 @@ Bốn cái đầu bảo vệ bạn khỏi **nơi bạn gọi**. Cái cuối bả
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/resilience/supplier.ts#supplier</include>
 
-- `create(tùy chọn, tên)` tạo một **policy**: bộ quy tắc bọc quanh lời gọi. `execute` chạy lời gọi trong bộ quy tắc đó.
+- `create(tùy chọn, tên)` tạo một **policy**: bộ quy tắc bọc quanh lời gọi. `execute` chạy lời gọi trong bộ quy tắc đó. `ResilienceService` có sẵn khi module gốc import `ResilienceModule.forRoot({})`.
 - `minimumCalls: 3` và `failureRateThreshold: 50`: ngắt khi đã có ít nhất 3 lần gọi, và từ 50% số đó bị lỗi. Breaker chỉ nhìn 20 lần gọi gần nhất, đổi bằng `slidingWindow`.
 - `openDuration: '1s'`: ngắt trong một giây, rồi cho gọi thử.
-- `signal` là một `AbortSignal`. Hết 300 ms, policy báo hủy qua nó. Hãy truyền nó cho HTTP client: thiếu nó, bạn thôi đợi nhưng request vẫn chạy và vẫn giữ kết nối.
+- `signal` là một `AbortSignal`. Hết 300 ms, policy báo hủy qua nó. Hãy truyền nó cho HTTP client: thiếu nó, request vẫn chạy và vẫn giữ kết nối.
 
 Test gọi năm lần tới một nơi im lặng, nghỉ một giây, rồi gọi lần nữa khi nơi đó đã khỏe:
 
@@ -56,7 +56,7 @@ Breaker chỉ đếm lời gọi đã kết thúc. Thiếu timeout thì lời g�
 
 ### Fallback
 
-Có khi bạn trả lời được mà không cần service kia: khuyến mãi của hôm qua, hoặc danh sách rỗng. Câu trả lời thay thế đó gọi là **fallback**. Trang nhập hàng luôn phải hiện một chữ:
+Có khi bạn trả lời được mà không cần service kia: khuyến mãi của hôm qua, hoặc danh sách rỗng. Câu trả lời thay thế đó gọi là **fallback**. Trang nhập hàng luôn hiện một chữ:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/resilience/stock-label.ts#label</include>
 
@@ -82,8 +82,7 @@ Mỗi người được gửi tối đa 10 lượt trong 10 giây. Cách dễ nh
 `times` là lúc gửi của từng lượt, tính bằng mili giây. Hàm trả về số lượt được nhận. Hãy thử một người gửi 10 lượt ở giây 9,9 và 10 lượt ở giây 10,1:
 
 ```text title="Kết quả"
-fixed window:   20
-sliding window: 10
+fixed window: 20, sliding window: 10
 ```
 
 Hai đợt cách nhau 0,2 giây nhưng rơi vào hai khung, nên fixed window cho qua cả 20. Hàm `fixedWindow` nằm trong cùng file.
@@ -124,7 +123,7 @@ Tạo policy **một lần** trong constructor. Breaker đếm lỗi trong chín
 
 - `answer.parse` kiểm tra câu trả lời bằng Zod, **bên trong** `execute`. Một cổng thanh toán trả 200 kèm trang bảo trì cũng là đang hỏng, nên breaker phải đếm nó.
 - Không có retry ở đây. Người dùng đang đợi, và họ có thể tự bấm lại.
-- `Idempotency-Key` làm cho việc bấm lại an toàn. Hết timeout không có nghĩa là bên kia chưa làm, và khóa này giúp họ nhận ra bản trùng.
+- `Idempotency-Key` làm cho việc bấm lại an toàn. Hết timeout không có nghĩa là bên kia chưa làm, và key này giúp họ nhận ra bản trùng.
 
 ### Thử lại việc hoàn tiền
 
@@ -134,7 +133,7 @@ Hoàn tiền thì không có ai ngồi đợi, và nhất định phải xong. N
 
 1. Ba câu `if` đầu: việc đã xong thì dừng, chưa tới giờ thì trả về giờ quay lại, hết lượt thử thì đánh dấu `FAILED`.
 2. Câu `UPDATE` nhận việc chạy **trước** khi gọi. Điều kiện có số lần thử đã đọc, nên hai server cùng tới thì một bên có `affected` bằng 0 và dừng lại.
-3. `send` gọi cổng thanh toán. Server tắt sau khi gọi thì lần sau gọi lại với cùng khóa `refund-...`, và cổng thanh toán không hoàn hai lần.
+3. `send` gọi cổng thanh toán. Server tắt sau khi gọi thì lần sau gọi lại với cùng key `refund-...`, và cổng thanh toán không hoàn hai lần.
 
 ### Rate limit chung cho mọi server
 
@@ -173,8 +172,8 @@ npx vitest run test/unit/promo.client.test.ts
 ```
 
 <Hint title="Gợi ý 1">Bắt đầu từ `Supplier`: tạo policy trong constructor, gọi `http.get` trong `execute`, và thêm `fallback`. Danh sách gần nhất nằm trong một field.</Hint>
-<Hint title="Gợi ý 2">Mặc định, fallback không áp dụng cho lỗi 4xx. Ở đây thì 404 cũng không được làm hỏng trang menu, nên cần `handleIf`. Breaker cũng bỏ qua lỗi 4xx khi đếm, và `recordIf` đổi được điều đó.</Hint>
-<Hint title="Gợi ý 3">"5 lần liên tiếp" nghĩa là cả 5 lần gần nhất đều hỏng. Breaker phải nhìn bao nhiêu lần, và tỉ lệ lỗi phải là bao nhiêu?</Hint>
+<Hint title="Gợi ý 2">Mặc định, fallback không áp dụng cho lỗi 4xx. Ở đây thì 404 cũng không được làm hỏng trang menu, nên cần `handleIf`. Breaker cũng bỏ qua lỗi 4xx khi đếm, và `recordIf: () => true` làm nó đếm mọi lỗi.</Hint>
+<Hint title="Gợi ý 3">"5 lần liên tiếp" nghĩa là cả 5 lần gần nhất đều hỏng. Đặt số lần breaker nhìn lại bằng `slidingWindow: { type: 'count', size: ... }` trong `circuitBreaker`, cùng với `minimumCalls` và `failureRateThreshold`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/promo/promo.client.ts</include>
 
