@@ -5,26 +5,79 @@ description: "Modular monolith là gì: chia ứng dụng Spring Boot thành mod
 icon: Boxes
 ---
 
+Học xong bài này, bạn chia được một ứng dụng thành các phần không dính vào nhau, và có một test báo lỗi khi ai đó phá ranh giới.
+
 ## Lý thuyết
 
-Ở level Junior, bạn chia package theo tính năng. Khi ứng dụng lớn lên, chia package thôi chưa đủ: class nào cũng gọi được class nào, và sau một năm mọi thứ dính vào nhau.
+### Module
 
-**Module** là một package có hai phần rõ ràng: phần cho người khác dùng, và phần nội bộ. **Modular monolith** là một ứng dụng triển khai một lần, bên trong gồm nhiều module như vậy.
+Ở level Junior, bạn chia package theo tính năng. Khi ứng dụng lớn lên, chia package chưa đủ: class nào cũng gọi được class nào.
 
-| | Một khối không chia | Modular monolith | Microservices |
-|---|---|---|---|
-| Triển khai | Một lần | Một lần | Mỗi service một lần |
-| Transaction chung | Có | Có | Không |
-| Ranh giới do ai giữ | Không ai | Test | Mạng |
-| Chi phí vận hành | Thấp | Thấp | Cao |
+Ví dụ: quầy thu ngân nằm trong package `counter`. Ngăn tiền `CashDrawer` là việc riêng của quầy, nên nằm trong package con `counter.internal`.
 
-Hãy bắt đầu bằng modular monolith. Ranh giới sai trong một ứng dụng thì sửa bằng một lần refactor. Ranh giới sai giữa hai service thì sửa bằng cả một dự án.
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/border/counter/Counter.java#counter</include>
 
-## Cơ chế hoạt động
+**Module** là một package có hai phần: phần cho người khác dùng, và phần nội bộ. Ở đây `Counter` là phần cho người khác dùng, `internal` là phần nội bộ.
 
-Hai lỗi thường gặp là **đi vào phần nội bộ** của module khác và **phụ thuộc vòng tròn**:
+Nhưng quầy pha chế ở package `bar` lại tự mở ngăn tiền, không hỏi quầy thu ngân:
 
-<Uml kind="package" title="Trước và sau" caption="Bên trái: hai package cần nhau, không sửa riêng được bên nào. Bên phải: bếp và thẻ tích điểm biết tới đặt món, đặt món không biết ai đang nghe." code={`
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/border/bar/Bar.java#bar</include>
+
+Java vẫn biên dịch được. `CashDrawer` phải là `public` để `Counter`, nằm ở package khác, dùng được nó. Mà đã `public` thì `Bar` cũng dùng được. Ngày quầy thu ngân đổi loại ngăn tiền, quầy pha chế hỏng theo.
+
+Đọc kỹ hơn: [Spring Modulith: Advanced Application Modules](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.advanced)
+
+### Để công cụ giữ ranh giới
+
+**Spring Modulith** là thư viện kiểm tra những ranh giới mà Java không giữ được. Nó dùng một quy ước:
+
+- Mỗi package ngay dưới package gốc là một module.
+- Class `public` nằm thẳng trong package đó là phần cho bên ngoài.
+- Package con là phần nội bộ, dù class trong đó có `public`.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/border/BorderDemo.java#main</include>
+
+```text title="Kết quả, rút gọn"
+Counter
+Bar
+Module 'bar' depends on non-exposed type ...counter.internal.CashDrawer within module 'counter'!
+```
+
+- `ApplicationModules.of(...)` đọc các class đã biên dịch trong package gốc. Không cần khởi động ứng dụng.
+- `detectViolations()` trả về danh sách lỗi. "Non-exposed type" là class không dành cho bên ngoài.
+
+Bản đầy đủ có ba lỗi như trên, vì `Bar` chạm vào `CashDrawer` ở ba chỗ: khai báo field, gọi `new`, và gọi `open()`.
+
+Đọc kỹ hơn: Spring Modulith về [quy ước package](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.simple) và [Verifying Application Module Structure](https://docs.spring.io/spring-modulith/reference/verification.html)
+
+### Nói bằng sự kiện
+
+Pha chế làm xong một ly thì phục vụ phải mang ra bàn. Nếu pha chế gọi thẳng phục vụ, nó phải biết phục vụ là ai. Trong quán thật, pha chế chỉ cần **bấm chuông**.
+
+**Event** (sự kiện) là một object nói rằng một việc đã xảy ra. Tên của nó ở thì quá khứ: `record DrinkReady(String drink)`. Bên phát không biết ai nghe. Bên nghe tự đăng ký bằng `@EventListener`:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/Waiter.java#waiter</include>
+
+Spring nhìn kiểu của tham số, `DrinkReady`, để biết method này nghe sự kiện nào.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/BellDemo.java#main</include>
+
+```text title="Kết quả"
+Phục vụ mang bạc xỉu ra bàn
+Pha chế làm ly tiếp theo
+```
+
+Thứ tự hai dòng cho thấy một điều quan trọng: `publishEvent` đợi mọi bên nghe làm xong rồi mới chạy tiếp. Tất cả ở trong cùng một thread, và cùng transaction nếu có.
+
+Đọc kỹ hơn: Spring Framework về [@EventListener](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation) và [việc bên phát đợi bên nghe](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events)
+
+### Phụ thuộc vòng tròn
+
+Đặt món gọi bếp để làm đồ uống. Bếp lại dùng class `Order` của đặt món. Hai package cần nhau như vậy gọi là **phụ thuộc vòng tròn**: không sửa hay test riêng được bên nào.
+
+Cách gỡ hay dùng nhất là đảo chiều bằng sự kiện. Thay vì "đặt món gọi bếp", hãy để "đặt món nói rằng có đơn mới" và bếp tự nghe:
+
+<Uml kind="package" title="Trước và sau" caption="Trong tangled, hai package cần nhau. Trong modular, bếp và thẻ tích điểm biết tới đặt món, còn đặt món không biết ai đang nghe." code={`
 dir TB
 group before "tangled"
 group after "modular"
@@ -39,31 +92,69 @@ k2 ..> o2 : nghe OrderPlaced
 l2 ..> o2 : nghe OrderPlaced
 `} />
 
-Cách gỡ vòng tròn hay dùng nhất là **đảo chiều bằng sự kiện**. Thay vì "đặt món gọi bếp", hãy để "đặt món nói rằng có đơn mới" và bếp tự nghe.
+Đọc kỹ hơn: [Spring Modulith: Working with Application Events](https://docs.spring.io/spring-modulith/reference/events.html)
+
+### Modular monolith
+
+**Monolith** là ứng dụng triển khai một lần, tất cả trong một khối. **Modular monolith** cũng triển khai một lần, nhưng bên trong gồm nhiều module có ranh giới. **Microservices** tách mỗi phần thành một ứng dụng riêng, gọi nhau qua mạng.
+
+| | Một khối không chia | Modular monolith | Microservices |
+|---|---|---|---|
+| Triển khai | Một lần | Một lần | Mỗi service một lần |
+| Transaction chung | Có | Có | Không |
+| Ranh giới do ai giữ | Không ai | Test | Mạng |
+| Chi phí vận hành | Thấp | Thấp | Cao |
+
+Hãy bắt đầu bằng modular monolith. Ranh giới sai trong một ứng dụng thì sửa bằng một lần refactor. Ranh giới sai giữa hai service thì sửa bằng cả một dự án.
+
+Đọc kỹ hơn: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html)
+
+## Cơ chế hoạt động
+
+Đây là những gì xảy ra trong `BellDemo`:
+
+<Uml kind="sequence" title="Phát một sự kiện" caption="Bên phát chỉ biết ApplicationContext, không biết Waiter. publishEvent trả về sau khi Waiter làm xong." code={`
+actor app "main"
+control ctx "ApplicationContext"
+entity w "Waiter"
+note ctx : lúc khởi động, ghi nhớ Waiter nghe DrinkReady
+app -> ctx : publishEvent(DrinkReady)
+ctx ->> ctx : tìm ai nghe DrinkReady
+ctx -> w : on(event)
+w --> ctx : xong
+ctx --> app : trả về
+app ->> app : làm ly tiếp theo
+`} />
+
+Vì mọi thứ chạy nối tiếp, `Waiter` ném exception thì `main` cũng nhận exception đó. Muốn hai bên tách hẳn thì dùng message, học ở [bài 7](/docs/spring-boot/middle/kafka) và [bài 8](/docs/spring-boot/middle/outbox).
 
 ## Giải thích code
 
-### Khai báo module
+Package `examples/modular` là quán cà phê đã chia module, như phần `modular` của sơ đồ "Trước và sau". Điểm mới là mỗi module khai báo nó được dùng ai.
 
-Spring Modulith coi mỗi package ngay dưới package gốc là một module. Class `public` trong chính package đó là phần cho bên ngoài. Package con như `internal` là nội bộ, dù class trong đó có `public`.
+### Khai báo module
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/package-info.java#kitchen</include>
 
-`allowedDependencies` liệt kê những module được dùng. Không liệt kê thì được dùng mọi module.
+`package-info.java` là file để đặt annotation lên cả một package. `allowedDependencies` liệt kê những module được dùng: bếp chỉ được dùng `ordering`. Không khai báo thì được dùng mọi module.
 
-### Nói bằng sự kiện
+Đọc kỹ hơn: [Spring Modulith: Explicit Application Module Dependencies](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.explicit-dependencies)
+
+### Đặt món và bếp
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/ordering/OrderDesk.java#desk</include>
 
+`ApplicationEventPublisher` là phần của `ApplicationContext` chỉ biết phát sự kiện. Bean cần phát sự kiện thì nhận nó qua constructor. `PriceList` nằm trong `ordering.internal`.
+
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/BrewQueue.java#listener</include>
 
-`@EventListener` chạy ngay trong thread và transaction của người gọi. Nếu bếp ném exception thì việc đặt món cũng hỏng. Muốn hai bên tách hẳn thì dùng message, học ở [bài 7](/docs/spring-boot/middle/kafka) và [bài 8](/docs/spring-boot/middle/outbox).
+`CopyOnWriteArrayList` là danh sách mà nhiều thread cùng ghi được, vì bean dùng chung cho mọi request.
 
 ### Test giữ ranh giới
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#verify</include>
 
-`verify()` đọc bytecode, không cần khởi động ứng dụng. Test đầu đỏ ngay khi ai đó thêm một `import` sai. Test thứ hai chạy trên bản rối để bạn thấy công cụ bắt được gì.
+`verify()` ném lỗi khi có bất kỳ vi phạm nào. Vì vậy test đầu đỏ ngay khi ai đó thêm một `import` sai. Test thứ hai chạy trên bản rối `tangled`, để bạn thấy công cụ bắt được cả vòng tròn (`Cycle detected`) lẫn việc đi vào phần nội bộ.
 
 <Callout title="Chia thế nào cho đúng">
 Chia theo việc của người dùng (đặt vé, trả tiền, phát vé), đừng chia theo lớp kỹ thuật (controller, service, repository). Dấu hiệu chia đúng: phần lớn thay đổi chỉ nằm trong một module.
@@ -72,23 +163,38 @@ Chia theo việc của người dùng (đặt vé, trả tiền, phát vé), đ�
 ## Thực hành
 
 <Exercise title="Thẻ tích điểm">
-Mỗi ly nước được một con dấu trên thẻ của khách. Thêm module `loyalty` vào `examples/modular`:
+Mỗi ly nước được một con dấu trên thẻ của khách. Viết module `loyalty` trong `examples/modular`:
 
-- `stampsOf(customer)` trả về số con dấu.
+- Class `StampCard` có `stampsOf(customer)` trả về số con dấu.
 - Không sửa dòng nào trong `ordering`.
 - `loyalty` không được dùng `kitchen`. `ModularTest` vẫn đạt.
 
-Làm xong, hãy thử cho `ordering` gọi thẳng `StampCard` và đọc thông báo lỗi.
+Tải [bộ bài tập](/downloads/middle-exercises.zip), xóa thư mục `loyalty` trong `src/main/java/com/example/cafe/examples/modular` rồi tự viết lại. `ModularTest` dùng `StampCard`, nên phần test chưa biên dịch được cho tới khi bạn viết xong. Kiểm tra bằng lệnh này, không cần Docker:
 
-<Hint title="Gợi ý 1">`OrderPlaced` đã có đủ thông tin.</Hint>
+```bash
+mvn test -Dtest=ModularTest
+```
+
+Làm xong, hãy thử cho `OrderDesk` nhận thêm `StampCard` qua constructor và gọi `stampsOf`. Chạy lại test và đọc lỗi, rồi hoàn tác.
+
+<Hint title="Gợi ý 1">`OrderPlaced` đã có đủ thông tin: khách, món, số ly.</Hint>
 <Hint title="Gợi ý 2">Khai báo `allowedDependencies = "ordering"` trong `package-info.java`.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/loyalty/package-info.java#loyalty</include>
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/loyalty/StampCard.java#card</include>
 
+`stamps.merge(khách, số ly, Integer::sum)`: chưa có khách này thì ghi số ly vào, có rồi thì cộng thêm. `ConcurrentHashMap` là map mà nhiều thread cùng ghi được.
+
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#event</include>
 
-Khi `ordering` gọi ngược lại, `verify()` báo hai lỗi: `ordering` không được phép dùng `loyalty`, và hai module tạo thành vòng tròn.
+Khi `ordering` gọi ngược lại, `verify()` báo hai lỗi:
+
+```text title="Kết quả, rút gọn"
+- Cycle detected: Slice loyalty -> Slice ordering -> Slice loyalty
+- Module 'ordering' depends on module 'loyalty' via ...OrderDesk -> ...StampCard. Allowed targets: none.
+```
+
+Hai module tạo thành vòng tròn, và `ordering` không được phép dùng module nào (`allowedDependencies = {}`).
 </Solution>
 </Exercise>

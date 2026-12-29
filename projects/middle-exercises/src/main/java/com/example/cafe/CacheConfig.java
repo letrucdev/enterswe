@@ -46,13 +46,19 @@ class CacheConfig implements CachingConfigurer {
 
     // #region writer
     /**
-     * With this writer, sync = true lets one server load a missing value while the others wait. The default writer
+     * With locking, sync = true lets one server load a missing value while the others wait. The default writer
      * ignores sync. The lock covers a whole cache, so loading must be fast. It ends by itself when a server dies.
+     * By default a write returns before Redis has applied it, so the next read may still see the old value.
      */
     private static RedisCacheWriter lockingWriter(RedisConnectionFactory redis) {
-        return RedisCacheWriter.lockingRedisCacheWriter(
-                redis, Duration.ofMillis(10), TtlFunction.just(Duration.ofSeconds(5)), BatchStrategies.scan(1000));
+        return RedisCacheWriter.create(redis, writer -> writer
+                .immediateWrites()
+                .batchStrategy(BatchStrategies.scan(1000))
+                .enableLocking(lock -> lock
+                        .sleepTime(Duration.ofMillis(10))
+                        .lockTimeout(TtlFunction.just(Duration.ofSeconds(5)))));
     }
+
     // #endregion writer
 
     // #region down
