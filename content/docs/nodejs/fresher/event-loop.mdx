@@ -1,231 +1,223 @@
 ---
-title: "Bài 2: Event loop và async"
-seoTitle: "Event loop trong Node.js: async/await và race condition"
-description: "Event loop trong Node.js hoạt động thế nào, điều gì làm nghẽn server, và vì sao một thread vẫn có race condition giữa các await."
+title: "Lesson 2: Event loop and async"
+seoTitle: "The Node.js event loop: async/await and race conditions"
+description: "How the Node.js event loop works, what blocks a server, and why code on a single thread can still have a race condition around an await."
 icon: RefreshCw
 ---
 
-Học xong bài này, bạn trả lời được: vì sao một server chỉ có một thread vẫn phục vụ nhiều người cùng lúc, khi nào nó đứng, và vì sao hai người vẫn giành nhau được ly cà phê cuối. Bạn đã biết `async` và `await` từ bài [Promise và async](/docs/javascript/async).
+After this lesson, you can explain why a server with only one thread still serves many people at the same time, when it stops responding, and why two people can still compete for the last cup of coffee. You already know `async` and `await` from the lesson [Promises and async](/docs/javascript/async).
 
-Ví dụ nằm trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Chạy `npm ci` một lần, rồi chạy từng file bằng `node`, như `node src/async/basics/order.ts`.
+The examples are in the [exercise project](/downloads/node-fresher-exercises.zip). Run `npm ci` once, then run each file with `node`, for example `node src/async/basics/order.ts`.
 
-## Lý thuyết
+## Theory
 
-### Một thread, không đứng chờ
+### One thread that does not stand and wait
 
-Quán chỉ có một nhân viên. Pha một ly mất vài phút, nhưng họ không đứng nhìn máy mà nhận đơn tiếp. Node.js cũng vậy: code JavaScript của bạn chạy trên **một thread** (một dòng thực thi, mỗi lúc làm một việc), và việc phải chờ được giao đi.
+A cafe has only one staff member. Making a cup takes a few minutes, but they do not stand and watch the machine. They take the next order. Node.js works the same way: your JavaScript code runs on **one thread** (one line of execution that does one thing at a time), and work that has to be waited for is handed off.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/basics/order.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 took the order of table 1
 took the order of table 2
 coffee for table 1 is ready
 ```
 
-Ba dòng nghĩa là: nhận đơn bàn 1, nhận đơn bàn 2, cà phê bàn 1 đã xong.
+`setTimeout(task, 100)` schedules `task` to run after at least 100 milliseconds, then **moves on at once**. Waiting for a database, the network or a file is called **I/O** (input and output), and it works the same way. A request (one call sent to the server) spends most of its time on this kind of waiting, so one thread can still serve thousands of requests at the same time.
 
-`setTimeout(việc, 100)` hẹn chạy `việc` sau ít nhất 100 mili giây, rồi **đi tiếp ngay**. Việc chờ database, mạng, file gọi chung là **I/O** (vào và ra dữ liệu), và cũng hoạt động kiểu này. Phần lớn thời gian của một request (một yêu cầu gửi tới server) là chờ như vậy, nên một thread vẫn phục vụ được hàng nghìn request cùng lúc.
-
-Đọc kỹ hơn: [Node.js: Overview of Blocking vs Non-Blocking](https://nodejs.org/en/learn/asynchronous-work/overview-of-blocking-vs-non-blocking) và [setTimeout](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args)
+Read more: [Node.js: Overview of Blocking vs Non-Blocking](https://nodejs.org/en/learn/asynchronous-work/overview-of-blocking-vs-non-blocking) and [setTimeout](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args)
 
 ### Event loop
 
-Khi việc chờ xong, ai chạy phần còn lại? **Event loop** là vòng lặp lấy từng việc đã sẵn sàng ra chạy. Mỗi việc chạy một mạch, không ai cắt ngang được.
+When the waiting is over, who runs the rest of the code? The **event loop** is a loop that takes each task that is ready and runs it. Each task runs from start to end, and nothing can interrupt it.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/basics/turns.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 1. running code
 2. promise
 3. timer
 ```
 
-`running code` nghĩa là code đang chạy.
+The code that is running always finishes first. `Promise.resolve()` creates a promise that is already resolved. Next comes the code that waits on a resolved promise (`.then`, and also the code after an `await`), and only then the timer, although the timer asked for 0 ms. `void` only tells the tool that checks your code that you leave out `await` on purpose.
 
-Code đang chạy luôn xong trước. `Promise.resolve()` tạo một promise đã xong sẵn. Sau đó tới phần chờ sau một promise đã xong (`.then`, cũng là phần sau `await`), rồi mới tới timer, dù timer hẹn 0 ms. `void` chỉ báo cho công cụ kiểm tra code rằng bạn cố ý không `await`.
+Read more: [MDN: Run-to-completion](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#run-to-completion) about running from start to end, [Task queues vs. microtasks](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#task_queues_vs._microtasks) about the order of promises and timers, and [Node.js: The Node.js Event Loop](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick)
 
-Đọc kỹ hơn: [MDN: Run-to-completion](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#run-to-completion) về việc chạy một mạch, [Task queues vs. microtasks](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises#task_queues_vs._microtasks) về thứ tự promise và timer, và [Node.js: The Node.js Event Loop](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick)
+### await gives up the thread
 
-### await nhường thread
-
-Gặp `await`, hàm tạm dừng và trả thread lại, nên việc khác được chạy xen vào.
+At an `await`, the function pauses and gives the thread back, so other work can run in between.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/basics/interleave.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 Table A: asks the database
 Table B: asks the database
 Table B: answers
 Table A: answers
 ```
 
-`Table A` là bàn A, `asks the database` là hỏi database, `answers` là trả lời.
+As in the lesson Promises and async, `sleep` is the version of `setTimeout` that returns a promise, from `node:timers/promises`. `await sleep(ms)` waits for `ms` milliseconds. Here it stands in for a **query** (a question sent to the database). Table B does not have to wait for table A, and it gets its answer first because its query is faster.
 
-Như ở bài Promise và async, `sleep` là bản `setTimeout` trả về promise, lấy từ `node:timers/promises`. `await sleep(ms)` chờ `ms` mili giây, ở đây đóng giả một **query** (câu hỏi gửi tới database). Bàn B không phải đợi bàn A, và được trả lời trước vì query của họ nhanh hơn.
+Read more: [Node.js: timersPromises.setTimeout](https://nodejs.org/api/timers.html#timerspromisessettimeoutdelay-value-options) and [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await)
 
-Đọc kỹ hơn: [Node.js: timersPromises.setTimeout](https://nodejs.org/api/timers.html#timerspromisessettimeoutdelay-value-options) và [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await)
+### Blocking: holding the thread
 
-### Blocking: chiếm thread
-
-Chỉ việc **chờ** mới nhường thread. Việc **tính toán** (vòng lặp lớn, `JSON.parse` một file lớn) giữ thread tới khi xong. Việc này gọi là **blocking** (làm nghẽn).
+Only **waiting** gives up the thread. **Computing** (a big loop, or `JSON.parse` on a big file) holds the thread until it is done. This is called **blocking**.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/blocking.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 loop finished after 500 ms
 timer asked for 10 ms, ran after 502 ms
 ```
 
-`performance.now()` là số mili giây đã trôi qua, nên vòng `while` chạy rỗng cho tới khi đủ 500 ms. Timer xin 10 ms nhưng phải đợi (số cuối có thể lệch vài ms). Trong server thật, mọi request lúc đó cũng đợi như vậy.
+`performance.now()` is the number of milliseconds that have passed, so the empty `while` loop runs until 500 ms are over. The timer asked for 10 ms but had to wait (the last number may differ by a few ms). In a real server, every request has to wait in the same way.
 
-Đọc kỹ hơn: [Node.js: Don't Block the Event Loop](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop)
+Read more: [Node.js: Don't Block the Event Loop](https://nodejs.org/en/learn/asynchronous-work/dont-block-the-event-loop)
 
-### Giá trị đổi trong lúc await
+### Values change during an await
 
-Giữa hai `await`, code của bạn chạy một mạch nên an toàn. Qua mỗi `await`, mọi dữ liệu dùng chung có thể đã đổi.
+Between two `await`s, your code runs without interruption, so it is safe. Across each `await`, any shared data may have changed.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/basics/stale.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 before await: 25000
 after await: 30000
 ```
 
-`bill()` in giá, dừng ở `await`, và thread chạy tiếp dòng đổi giá. Vì không `await` ngay, `pending` giữ promise để chờ ở dòng cuối.
+`bill()` prints the price, stops at the `await`, and the thread goes on to the line that changes the price. The code does not `await` at once, so `pending` holds the promise until the last line waits for it.
 
-Đọc kỹ hơn: [MDN: Run-to-completion](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#run-to-completion) về đoạn chạy một mạch, và [Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await) về chỗ tạm dừng
+Read more: [MDN: Run-to-completion](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model#run-to-completion) about code that runs without interruption, and [Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await) about where it pauses
 
-### Chạy nhiều việc cùng lúc
+### Running several tasks at the same time
 
-Hai việc không phụ thuộc nhau thì nên chờ cùng lúc.
+When two tasks do not depend on each other, wait for them at the same time.
 
-| Cách | Khi một việc lỗi |
+| Way | When one task fails |
 |---|---|
-| `await` lần lượt trong vòng lặp | Dừng ngay tại đó |
-| `Promise.all` | Báo lỗi ngay, các việc khác vẫn chạy nốt |
-| `Promise.allSettled` | Đợi tất cả, trả về kết quả hoặc lỗi của từng việc |
+| `await` one after another in a loop | Stops right there |
+| `Promise.all` | Reports the error at once, and the other tasks still run to the end |
+| `Promise.allSettled` | Waits for all of them, and returns the result or the error of each task |
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/basics/settled.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 fulfilled got sugar
 rejected Error: out of milk
 ```
 
-`got sugar` nghĩa là có đường, `out of milk` là hết sữa.
+Each result has a `status`: when it is `fulfilled`, read `value`, and when it is `rejected`, read `reason`. Do not put thousands of calls in one `Promise.all`: the other side may refuse you.
 
-Mỗi kết quả có `status`: `fulfilled` thì đọc `value`, `rejected` thì đọc `reason`. Đừng `Promise.all` cả nghìn lời gọi: bên kia có thể từ chối bạn.
+Read more: [Promise.all() fail-fast](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#promise.all_fail-fast_behavior) for the `all` row, and [Promise.allSettled()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled)
 
-Đọc kỹ hơn: [Promise.all() fail-fast](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#promise.all_fail-fast_behavior) cho hàng `all`, và [Promise.allSettled()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/allSettled)
-
-<Callout type="warn" title="Quên await">
-Promise bị lỗi mà không ai xử lý sẽ làm Node.js dừng cả tiến trình. Bật quy tắc `no-floating-promises` của `typescript-eslint` để lint (công cụ soi lỗi trong code) tìm giúp chỗ quên `await`. Xem [Node.js: --unhandled-rejections](https://nodejs.org/api/cli.html#--unhandled-rejectionsmode).
+<Callout type="warn" title="Forgetting await">
+A promise that fails and that nothing handles makes Node.js stop the whole process. Turn on the `no-floating-promises` rule of `typescript-eslint`, so that the linter (a tool that looks for mistakes in code) finds the places where you forgot `await`. See [Node.js: --unhandled-rejections](https://nodejs.org/api/cli.html#--unhandled-rejectionsmode).
 </Callout>
 
-### Nhiều việc làm chung một queue
+### Several workers on one queue
 
-Bạn muốn nhiều "người làm" cùng xử lý một danh sách mà không ai lấy trùng. Danh sách việc chờ lấy theo lượt như vậy gọi là **queue**.
+You want several "workers" to work through one list, and no two of them may take the same item. A list of waiting tasks that are taken in turn like this is called a **queue**.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/basics/shared-queue.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 An takes job 0: milk
 Binh takes job 1: sugar
 An takes job 2: ice
 ```
 
-Mỗi dòng cho biết ai lấy việc số mấy: sữa, đường hay đá.
+Each line shows who takes which job number.
 
-- `entries()` trả về một **iterator**: object đưa ra từng cặp `[vị trí, giá trị]` và nhớ mình đã đi tới đâu.
-- Hai vòng `for` dùng **cùng** iterator, nên phần tử đã lấy không xuất hiện lần nữa. `[index, item]` tách cặp thành hai biến.
+- `entries()` returns an **iterator**: an object that hands out `[position, value]` pairs one at a time and remembers how far it has gone.
+- The two `for` loops use the **same** iterator, so an item that was taken does not appear again. `[index, item]` splits the pair into two variables.
 
-Đọc kỹ hơn: [MDN: Array.prototype.entries()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/entries) về cặp vị trí và giá trị, và [The iterator protocol](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols#the_iterator_protocol)
+Read more: [MDN: Array.prototype.entries()](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/entries) about pairs of a position and a value, and [The iterator protocol](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols#the_iterator_protocol)
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là `interleave.ts` nhìn từ bên trong:
+This is `interleave.ts` seen from the inside:
 
-<Uml kind="sequence" title="Hai bàn trên một thread" caption="Bàn A nhường thread khi chờ, nên bàn B được phục vụ xen vào." code={`
-actor a "Bàn A"
-actor b "Bàn B"
-control js "Thread JavaScript"
-db pg "Database (giả)"
+<Uml kind="sequence" title="Two tables on one thread" caption="Table A gives up the thread while it waits, so table B is served in between." code={`
+actor a "Table A"
+actor b "Table B"
+control js "JavaScript thread"
+db pg "Database (fake)"
 a -> js : serve
-js -> pg : query của A, 20 ms
-note js : A dừng ở await, thread rảnh
+js -> pg : query of A, 20 ms
+note js : A stops at await, thread is free
 b -> js : serve
-js -> pg : query của B, 10 ms
-pg --> js : B xong
-js --> b : trả lời
-pg --> js : A xong
-js --> a : trả lời
+js -> pg : query of B, 10 ms
+pg --> js : B is done
+js --> b : answer
+pg --> js : A is done
+js --> a : answer
 `} />
 
-## Giải thích code
+## Code explained
 
-Áp dụng "giá trị đổi trong lúc await" vào ly cà phê cuối:
+Now apply "values change during an await" to the last cup of coffee:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/race.ts#race</include>
 
-```text title="Kết quả"
+```text title="Output"
 An gets a cup, 0 left
 Binh gets a cup, -1 left
 ```
 
-1. An thấy còn một ly, rồi dừng ở `await`.
-2. Binh kiểm tra lúc đó, cũng thấy còn một ly.
-3. Cả hai trừ, nên còn âm một ly.
+1. An sees that one cup is left, then stops at the `await`.
+2. Binh checks at that moment, and also sees one cup left.
+3. Both subtract, so the number of cups left is minus one.
 
-Kết quả sai vì phụ thuộc thứ tự chạy xen kẽ: đó là **race condition**. Với một tiến trình (một chương trình đang chạy), trừ `cupsLeft` ngay sau `if`, trước `await`, là đủ. Server thật thường chạy nhiều bản cùng lúc, mỗi bản có biến riêng, nên việc này thuộc về database, bằng [transaction và lock](/docs/nodejs/fresher/transaction) (giữ dữ liệu để người khác phải đợi).
+The result is wrong because it depends on the order in which the two calls take turns: this is a **race condition**. With one process (one running program), it is enough to subtract from `cupsLeft` right after the `if`, before the `await`. A real server often runs several copies of the program at the same time, each with its own variables, so this job belongs to the database, with [transactions and locks](/docs/nodejs/fresher/transaction) (which hold data so that others must wait).
 
-Đọc kỹ hơn: [CWE-362: Race Condition](https://cwe.mitre.org/data/definitions/362.html), danh mục lỗi phần mềm của MITRE
+Read more: [CWE-362: Race Condition](https://cwe.mitre.org/data/definitions/362.html), in MITRE's list of software weaknesses
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đoán thứ tự">
-Mở `src/async/basics/interleave.ts`. Đoán kết quả trước, rồi mới chạy.
+<Exercise title="Warm-up: guess the order">
+Open `src/async/basics/interleave.ts`. Guess the output first, then run the file.
 
-1. Đổi số `20` của bàn A thành `5`.
-2. Giữ thay đổi đó, rồi thay dòng `Promise.all` bằng hai dòng `await serve(...)` lần lượt.
+1. Change the number `20` of table A to `5`.
+2. Keep that change, then replace the `Promise.all` line with two `await serve(...)` lines, one after the other.
 
-Xong thì trả file về như cũ, vì test của bộ bài tập kiểm tra kết quả ban đầu.
+Put the file back when you are done, because a test of the exercise project checks the original output.
 
 <Solution>
-1. Bàn A được trả lời trước bàn B, vì query của họ giờ ngắn hơn. Hai dòng `asks the database` không đổi.
-2. `A: asks`, `A: answers`, `B: asks`, `B: answers` (viết gọn). Bàn B chỉ bắt đầu khi bàn A xong, nên tổng thời gian chờ là khoảng 15 ms thay vì 10 ms.
+1. Table A gets its answer before table B, because its query is now shorter. The two `asks the database` lines do not change.
+2. `A: asks`, `A: answers`, `B: asks`, `B: answers` (shortened). Table B only starts when table A is done, so the total waiting time is about 15 ms instead of 10 ms.
 </Solution>
 </Exercise>
 
-<Exercise title="Gọi nhà cung cấp, có giới hạn">
-Quán có 200 nguyên liệu và cần hỏi giá từng loại qua API. Nhà cung cấp chỉ cho 5 lời gọi cùng lúc.
+<Exercise title="Calling a supplier, with a limit">
+The cafe has 200 ingredients and needs to ask for the price of each one through an API. The supplier allows only 5 calls at the same time.
 
-Viết `mapWithLimit(items, limit, work)`:
+Write `mapWithLimit(items, limit, work)`:
 
-- Không bao giờ có quá `limit` việc đang chạy, và khi còn đủ việc thì chạy đủ `limit` việc cùng lúc.
-- Kết quả giữ đúng thứ tự của `items`, dù việc nào xong trước.
-- Một việc lỗi thì cả hàm báo lỗi.
+- There are never more than `limit` tasks running, and while enough tasks remain, `limit` of them run at the same time.
+- The results are in the same order as `items`, whichever task finishes first.
+- When one task fails, the whole function fails.
 
-Trong `src/async/map-with-limit.ts`, giữ dòng `export async function ...`, xóa phần thân ngay, đừng đọc vì đó là lời giải, rồi tự viết. `<T, R>` nghĩa là hàm dùng được với mọi kiểu (generics): `T` là kiểu đầu vào, `R` là kiểu kết quả. Kiểm tra:
+In `src/async/map-with-limit.ts`, keep the `export async function ...` line, delete the body at once without reading it because it is the solution, then write your own. `<T, R>` means that the function works with any type (generics): `T` is the input type and `R` is the result type. Check your work:
 
 ```bash
 npx vitest run test/unit/map-with-limit.test.ts
 ```
 
-<Hint title="Gợi ý 1">Đừng chia thành từng nhóm 5 rồi đợi cả nhóm. Một việc chậm sẽ giữ chân bốn việc kia.</Hint>
-<Hint title="Gợi ý 2">Tạo `limit` người làm, dùng chung một iterator như `shared-queue.ts`.</Hint>
+<Hint title="Hint 1">Do not split the items into groups of 5 and wait for each group. One slow task would hold back the other four.</Hint>
+<Hint title="Hint 2">Create `limit` workers that share one iterator, as in `shared-queue.ts`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/async/map-with-limit.ts</include>
 
-- `new Array<R>(items.length)` tạo array đủ chỗ. Ghi vào `results[index]` nên thứ tự không phụ thuộc việc nào xong trước.
-- `Array.from({ length: n }, worker)` gọi `worker` `n` lần và gom các promise thành array. `Math.min` để không tạo nhiều người làm hơn số việc.
-- Queue dùng chung mà không cần lock, vì lấy một phần tử không đi qua `await` nào.
-- Một `work` lỗi thì `worker` đó lỗi, và `Promise.all` báo lỗi.
+- `new Array<R>(items.length)` creates an array with enough places. Each result goes into `results[index]`, so the order does not depend on which task finishes first.
+- `Array.from({ length: n }, worker)` calls `worker` `n` times and collects the promises in an array. `Math.min` avoids creating more workers than there are tasks.
+- The shared queue needs no lock, because no `await` happens while an item is taken.
+- When one `work` fails, its `worker` fails, and `Promise.all` reports the error.
 
-Test đếm số việc đang chạy, thay vì đo thời gian. `++running` tăng rồi trả về số mới:
+The test counts the tasks that are running instead of measuring time. `++running` adds one and returns the new number:
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/map-with-limit.test.ts</include>
 
-Đọc kỹ hơn: [MDN: Array.from() với length](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/from#sequence_generator_range)
+Read more: [MDN: Array.from() with length](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/from#sequence_generator_range)
 </Solution>
 </Exercise>

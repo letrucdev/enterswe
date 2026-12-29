@@ -1,0 +1,73 @@
+---
+title: Giải thích source mẫu
+seoTitle: "Giải thích source: API đặt lịch khám với Spring Boot"
+description: "Đọc source mẫu của dự án đặt lịch khám: filter chain, đổi refresh token, ai thấy lịch nào, và nhận việc nhắc lịch."
+icon: FileCode
+---
+
+Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+
+## Filter chain
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/auth/SecurityConfig.java#chain</include>
+
+`permitAll` chỉ có ba chỗ: trang lỗi, các lệnh `POST` để đăng nhập, và health check. Endpoint mới quên khai báo sẽ đòi token, nên lỗi quên lộ ra ngay ở lần gọi đầu.
+
+## Đổi refresh token
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/auth/LoginSessions.java#rotate</include>
+
+- Kiểm tra và thay thế nằm trong **một** câu `UPDATE`. Tách ra `SELECT` rồi `UPDATE` thì hai lần đổi song song cùng thành công, và token bị nhân đôi.
+- `noRollbackFor` là chi tiết dễ sót nhất. Method vừa xóa phiên vừa ném exception. Không có nó, exception làm rollback luôn việc xóa, và phiên bị lộ vẫn sống.
+- Thời hạn của phiên không được gia hạn khi đổi token. Sau 7 ngày thì phải đăng nhập lại.
+
+<include cwd lang="java">projects/junior-clinic-api/src/test/java/com/example/clinic/auth/AuthFlowIT.java#reuse</include>
+
+## Ai thấy lịch nào
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/AppointmentAccess.java</include>
+
+`switch` trên enum không có nhánh `default`. Thêm role thứ tư mà quên xử lý thì code không biên dịch được, thay vì âm thầm cho xem tất cả.
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/AppointmentService.java#visible</include>
+
+Mọi thao tác đọc và sửa lịch đều đi qua điều kiện này:
+
+<include cwd lang="java">projects/junior-clinic-api/src/test/java/com/example/clinic/appointment/AppointmentIT.java#ownership</include>
+
+## Đặt lịch
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/AppointmentService.java#book</include>
+
+Bước kiểm tra trong service chỉ để trả lời sớm. Người thua trong cuộc đua bị index chặn, và tên constraint được đổi thành mã lỗi:
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/error/ApiExceptionHandler.java#constraints</include>
+
+Constraint không có trong bảng thì trả `DATA_CONFLICT` và ghi tên vào log, để bạn biết mà bổ sung. Hãy cẩn thận với log ở đây: mặc định thông báo lỗi của PostgreSQL trích nguyên dòng dữ liệu, gồm cả email. Cấu hình `logServerErrorDetail: false` tắt phần đó.
+
+## Entity giữ quy tắc của mình
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/appointment/Appointment.java#rules</include>
+
+`moveTo` xóa `remindedAt`. Quên dòng này thì bệnh nhân được nhắc giờ cũ và không ai báo cho họ giờ mới.
+
+## Nhận việc nhắc lịch
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/reminder/ReminderClaims.java#claim</include>
+
+- `SKIP LOCKED` cho server thứ hai bỏ qua dòng đang được nhận, thay vì đứng chờ.
+- "Ngày mai" được tính bằng `Clock` mang múi giờ phòng khám.
+- Câu SQL viết tay phải tự tăng `version`. Hibernate không biết câu này đã chạy, nên một entity đọc từ trước có thể ghi đè giá trị cũ lên.
+
+Test cho đoạn này đáng đọc:
+
+<include cwd lang="java">projects/junior-clinic-api/src/test/java/com/example/clinic/reminder/ReminderJobIT.java#parallel</include>
+
+Bản đầu tiên của test cho hai thread xuất phát cùng lúc rồi đếm kết quả. Nó luôn đạt, **kể cả khi bỏ lock đi**, vì hai thread hiếm khi chạm nhau đúng lúc. Bản này giữ transaction thứ nhất mở, nên hai bên chắc chắn chồng lên nhau. Với mọi test về song song, hãy phá code một lần để xem test có đỏ không.
+
+## Tự hỏi sau khi so sánh
+
+1. Trong code của bạn, có đường nào đọc lịch khám mà không qua kiểm tra chủ sở hữu không?
+2. Test nào của bạn sẽ đỏ khi xóa từng constraint trong migration?
+3. Nếu chạy hai server, việc nào trong hệ thống của bạn sẽ bị làm hai lần?
+4. Log của bạn có email hay token không? Tìm thử bằng `grep`.

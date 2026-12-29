@@ -1,0 +1,206 @@
+---
+title: "Bài 5: Collection và generic"
+seoTitle: "List, Set, Map và generic trong Java"
+description: "Khi nào dùng List, Set, Map trong Java, generic là gì, HashMap dùng equals và hashCode ra sao, List.of và cách duyệt collection."
+icon: List
+---
+
+Học xong bài này, bạn chọn được `List`, `Set` hay `Map`, và hiểu `<String>` nghĩa là gì.
+
+**Collection** là object chứa nhiều object khác. Khác array, nó tự lớn lên khi bạn thêm phần tử.
+
+## Lý thuyết
+
+### Generic và `<String>`
+
+Một cái hộp đựng được chuỗi, cũng đựng được số. Viết hai class giống nhau thì phí. **Generic** cho class nhận **kiểu** làm parameter, ở đây tên là `T`.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/Box.java#box</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/BoxDemo.java#main</include>
+
+```text title="Kết quả"
+LATTE
+4
+```
+
+`Box<String>` đọc là "hộp đựng String": mọi chỗ `T` thành `String`, nên `item()` trả về `String` và gọi được `toUpperCase`. `<>` để compiler tự suy ra kiểu. Kiểu trong `< >` phải là reference type, nên số nguyên dùng `Integer`, bản object của `int`. Java tự đổi qua lại.
+
+`Integer` là reference type: so bằng `equals`, không dùng `==`. Đổi `null` sang `int` thì gặp `NullPointerException`.
+
+Đọc kỹ hơn: [dev.java: Why Use Generics?](https://dev.java/learn/language/fp/generics/intro/#why-using-generics), [The Diamond](https://dev.java/learn/language/fp/generics/intro/#the-diamond) và [Autoboxing](https://dev.java/learn/language/constructs/numbers-strings/autoboxing/#intro)
+
+### List
+
+Danh sách món theo thứ tự gọi, được phép trùng: dùng **`List`**. `List` là interface, `ArrayList` là class thực hiện nó.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/ListBasics.java#main</include>
+
+```text title="Kết quả"
+[latte, tea, latte]
+tea, 3
+```
+
+`add` thêm vào cuối, `get(1)` lấy vị trí thứ hai vì đánh số từ 0, `size` là số phần tử. Thử `orders.add(3)` thì không biên dịch được: `incompatible types: int cannot be converted to java.lang.String`. Đó là lợi ích của `<String>`: lỗi bị bắt trước khi chạy.
+
+`import java.util.List;` ở đầu file cho phép viết tên ngắn ([bài 3](/docs/java/classes)).
+
+Đọc kỹ hơn: [dev.java: Exploring the List Interface](https://dev.java/learn/api/collections-and-streams/collections-framework/lists/#exploring) và [chọn implementation](https://dev.java/learn/api/collections-and-streams/collections-framework/lists/#choosing-an-implementation)
+
+### Set
+
+Cần biết hôm nay đã bán **những món nào**, không tính trùng: dùng **`Set`**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/SetBasics.java#main</include>
+
+```text title="Kết quả"
+true
+true
+false
+[latte, tea] true
+```
+
+`add` trả `false` khi phần tử đã có, và không thêm lần nữa. `contains` hỏi có phần tử đó không. `HashSet` và `HashMap` là hai class hay dùng nhất, không giữ thứ tự. `LinkedHashSet` và `LinkedHashMap` là bản giữ thứ tự thêm vào.
+
+Đọc kỹ hơn: [dev.java: Exploring the Set Interface](https://dev.java/learn/api/collections-and-streams/collections-framework/sets/#exploring)
+
+### Map
+
+Muốn hỏi "latte còn mấy ly" theo tên: dùng **`Map`**, lưu cặp **key** (khóa để tìm) và **value** (giá trị). Mỗi key chỉ có một value.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/MapBasics.java#main</include>
+
+```text title="Kết quả"
+{latte=4, tea=8}
+null
+0
+```
+
+`Map<String, Integer>` nhận hai kiểu: kiểu của key rồi kiểu của value. `put` với key đã có thì ghi đè. `get` trả `null` khi không thấy (nên `int n = stock.get("mocha");` ném `NullPointerException`), còn `getOrDefault` trả giá trị bạn chọn.
+
+| Bạn cần | Dùng |
+|---|---|
+| Giữ thứ tự, được trùng | `List` |
+| Không trùng, hỏi "có không" | `Set` |
+| Tìm value theo key | `Map` |
+
+Đọc kỹ hơn: [dev.java: Storing Key/Value Pairs in a Map](https://dev.java/learn/api/collections-and-streams/collections-framework/maps/#key-value-pairs) và [Java 21 API: getOrDefault](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html#getOrDefault%28java.lang.Object,V%29)
+
+### HashMap dùng hashCode và equals
+
+`HashMap` không so lần lượt từng key. Nó lấy `hashCode` của key để chọn một ngăn (**bucket**), rồi dùng `equals` để tìm đúng key trong ngăn đó.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/HashKeys.java#main</include>
+
+```text title="Kết quả"
+null
+latte
+```
+
+`PlainKey` không viết lại `equals` và `hashCode`, nên key mới số 5 khác key cũ số 5: không tìm thấy. `record` sinh sẵn cả hai method nên tìm được. `HashSet` cũng dựa vào hai method này. Đừng sửa dữ liệu của một object đang làm key: `hashCode` đổi thì map không tìm ra nó nữa.
+
+Đọc kỹ hơn: [Java 21 API: HashMap](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html#class-description) về bucket, [Object.hashCode](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#hashCode%28%29) về quy tắc, và [key sửa được](https://dev.java/learn/api/collections-and-streams/collections-framework/choosing-keys/#no-mutable-keys)
+
+### List.of và bản sao không sửa được
+
+Đưa danh sách ra ngoài class thì người nhận có thể sửa nó. `List.of` và `List.copyOf` tạo danh sách **immutable** (không sửa được).
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/ImmutableList.java#main</include>
+
+```text title="Kết quả"
+[latte, tea] [latte]
+Exception in thread "main" java.lang.UnsupportedOperationException
+```
+
+`copy` không đổi khi `draft` đổi, vì là bản sao. Gọi `add` trên nó thì chương trình dừng với lỗi. `new ArrayList<>(List.of(...))` tạo danh sách sửa được có sẵn phần tử.
+
+Đọc kỹ hơn: [Java 21 API: Unmodifiable Lists](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#unmodifiable)
+
+### Duyệt và xóa
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/Iterating.java#main</include>
+
+```text title="Kết quả"
+Making latte
+Making mocha
+latte: 5 left
+```
+
+`Making` nghĩa là đang pha, `5 left` nghĩa là còn 5.
+
+For-each dùng được cho `List` và `Set`. Với `Map`, duyệt `entrySet()`, mỗi `entry` có `getKey` và `getValue`. `Map.of(key, value)` tạo map không sửa được, `Map.Entry` là kiểu của một cặp key và value.
+
+Đừng gọi `remove` trong thân for-each: bạn có thể gặp `ConcurrentModificationException`. Có lúc không báo lỗi, như khi xóa phần tử áp chót, và vòng lặp lặng lẽ bỏ qua phần tử cuối. Dùng `removeIf` với điều kiện. `drink -> drink.equals("tea")` là **lambda**, một hàm viết ngắn: nhận `drink`, trả `true` thì xóa.
+
+**Stream** (lọc và biến đổi cả collection bằng một chuỗi lệnh) và phần còn lại về lambda được dạy ở [Java cần cho Spring](/docs/spring-boot/fresher/java-basics).
+
+Đọc kỹ hơn: [dev.java: Updating a Collection While Iterating](https://dev.java/learn/api/collections-and-streams/collections-framework/iterating/#iterate-and-update) và [removeIf](https://dev.java/learn/api/collections-and-streams/collections-framework/collection-interface/#filtering)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="byRecord.get(new Key(5))" caption="hashCode chọn bucket, equals xác nhận đúng key." code={`
+actor main "main"
+control map "HashMap"
+entity key "Key(5) mới"
+entity bucket "bucket"
+main -> map : get(key)
+map -> key : hashCode()
+key --> map : một số
+map -> bucket : tìm ngăn theo số đó
+map -> key : equals(key đã lưu)
+key --> map : true
+map --> main : latte
+`} />
+
+## Giải thích code
+
+Lịch trực của quán: mỗi ngày một danh sách tên.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/StaffSchedule.java#schedule</include>
+
+- Value của map lại là một `List`.
+- `computeIfAbsent(day, key -> new ArrayList<>())`: nếu ngày chưa có thì tạo danh sách rỗng và lưu vào, rồi trả về danh sách của ngày đó.
+- `staffOn` trả bản sao, nên bên ngoài không sửa được lịch. Ngày chưa có người thì trả danh sách rỗng, không trả `null`.
+
+Phân An, Binh, rồi An lần nữa vào thứ hai (`"Mon"`): `staffOn("Mon")` là `[An, Binh]`.
+
+Đọc kỹ hơn: [Java 21 API: computeIfAbsent](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html#computeIfAbsent%28K,java.util.function.Function%29)
+
+## Thực hành
+
+<Exercise title="Khởi động: đếm tồn kho">
+[Tải bộ bài tập](/downloads/java-exercises.zip) nếu chưa có, mở `examples/collections/MapBasics.java`.
+
+1. Sau các dòng `put`, bán một ly latte: giảm số latte đi 1.
+2. Thêm 2 ly `"mocha"` bằng `getOrDefault`, dù mocha chưa có.
+3. Duyệt `entrySet()` và in mỗi món một dòng.
+
+Test của ví dụ này so đúng kết quả in ra, nên nó sẽ fail sau khi bạn sửa. Làm xong thì hoàn tác.
+
+<Solution>
+Bán latte: `stock.put("latte", stock.get("latte") - 1);`. Thêm mocha: `stock.put("mocha", stock.getOrDefault("mocha", 0) + 2);`. Vòng lặp giống trong `Iterating`. Các món in ra là latte 3, tea 8, mocha 2. Cần `import java.util.Map;`, file này đã có.
+</Solution>
+</Exercise>
+
+<Exercise title="Sổ gọi món">
+Viết class `OrderBook` lưu món theo số bàn.
+
+- `add(int table, String drink)` ghi một món.
+- `drinksOf(int table)` trả các món theo thứ tự gọi. Bàn chưa gọi thì danh sách rỗng. Danh sách trả về không sửa được: gọi `add` trên nó thì ném lỗi.
+- `distinctDrinks()` trả `Set` các món đã bán.
+- `countByDrink()` trả `Map` số ly của từng món.
+
+File `src/main/java/com/example/cafe/collections/OrderBook.java` đang chứa lời giải. Mở file và, trước khi đọc, xóa field, thay thân ba method có trả về bằng `return null;`, để thân `add` rỗng. Giữ dòng khai báo của bốn method. Rồi viết lại.
+
+```bash
+mvn test -Dtest=OrderBookTest
+```
+
+<Hint title="Gợi ý 1">Dữ liệu chính là `Map<Integer, List<String>>`. Xem `StaffSchedule`.</Hint>
+<Hint title="Gợi ý 2">`map.values()` cho mọi danh sách. `set.addAll(list)` thêm cả danh sách vào set.</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/collections/OrderBook.java#order-book</include>
+
+`countByDrink` dùng `getOrDefault` để món gặp lần đầu bắt đầu từ 0.
+</Solution>
+</Exercise>

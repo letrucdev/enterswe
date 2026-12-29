@@ -1,34 +1,34 @@
 ---
-title: "Bài 5: Đo skill"
-seoTitle: "Đánh giá Agent Skills: đo có và không có skill"
-description: "Cách đánh giá Agent Skills: viết việc thử, chạy có và không có skill, chấm bằng khẳng định kiểm được, và sửa theo kết quả."
+title: "Lesson 5: Measure a skill"
+seoTitle: "Evaluate Agent Skills: with and without the skill"
+description: "How to evaluate Agent Skills: write test tasks, run them with and without the skill, grade with assertions that can be checked, and improve from the results."
 icon: Gauge
 ---
 
-Skill đọc thấy hay không có nghĩa là nó giúp ích. Agent có thể đã làm đúng từ trước, và skill chỉ tốn thêm context. Cách biết duy nhất là chạy cùng một việc **có và không có** skill.
+A skill that reads well does not necessarily help. The agent may already have done the work right, and then the skill only takes up context. The only way to know is to run the same task **with and without** the skill.
 
-## Viết việc thử
+## Write the test tasks
 
-Bắt đầu với hai hoặc ba việc thật, trong đó có một việc mà skill **không nên** can thiệp nhiều. Mỗi việc có vài khẳng định kiểm được bằng mắt hoặc bằng code:
+Start with two or three real tasks, including one where the skill **should not** change much. Each task has a few assertions that you can check by eye or with code:
 
 <include cwd lang="json">projects/agent-skills-migration/add-migration/evals/evals.json</include>
 
-Ba việc trong file là: thêm index cho phiếu quá hạn, thêm ràng buộc cho tên tác giả và thêm cột `note`. Mỗi việc có `prompt` (câu yêu cầu), `expected_output` (kết quả mong đợi) và `assertions` (các khẳng định để chấm).
+The three tasks in the file are: add an index for overdue loans, add a constraint for the author name and add a `note` column. Each task has a `prompt` (the request), an `expected_output` (the expected result) and `assertions` (the statements that you grade).
 
-"SQL viết tốt" không phải khẳng định, vì hai người chấm sẽ khác nhau. "VALIDATE CONSTRAINT is in another file" (nằm ở một file khác) thì ai chấm cũng ra một kết quả.
+"The SQL is well written" is not an assertion, because two graders would disagree. "VALIDATE CONSTRAINT is in another file" gets the same result from any grader.
 
-## Chạy
+## Run
 
-<Uml kind="activity" title="Một vòng đo" caption="Mỗi lượt chạy ở một bản sao sạch và một phiên mới. Lượt không có skill là mốc so sánh." code={`
+<Uml kind="activity" title="One round of measuring" caption="Each run uses a clean copy and a new session. The run without the skill is the baseline to compare with." code={`
 dir TB
 start s
-action copy "Tạo hai bản sao sạch"
-action with "Chạy có skill"
-action without "Chạy không có skill"
-action grade "Chấm từng khẳng định"
-decision diff "Có khác biệt?"
-action keep "Giữ phần tạo ra khác biệt"
-action cut "Cắt hoặc đổi nội dung"
+action copy "Make two clean copies"
+action with "Run with the skill"
+action without "Run without the skill"
+action grade "Grade each assertion"
+decision diff "Any difference?"
+action keep "Keep what made a difference"
+action cut "Cut or change the content"
 end e
 s -> copy
 copy -> with
@@ -36,59 +36,59 @@ copy -> without
 with -> grade
 without -> grade
 grade -> diff
-diff -> keep : có
-diff -> cut : không
+diff -> keep : yes
+diff -> cut : no
 keep -> e
 cut -> copy
 `} />
 
-Giữ mọi thứ khác giống nhau: cùng model, cùng quyền, cùng câu yêu cầu. Skill cá nhân của bạn cũng ảnh hưởng tới kết quả. Khi đo, chúng tôi chạy Claude Code với `--setting-sources project`, và danh sách skill của phiên không còn skill cá nhân nào.
+Keep everything else the same: the same model, the same permissions, the same request. Your personal skills also affect the result. When we measured, we ran Claude Code with `--setting-sources project`, and the skill list of the session then had no personal skills.
 
-## Chuyện xảy ra với add-migration
+## What happened with add-migration
 
-**Bản đầu** dạy cách tạo index với `CONCURRENTLY` và cách thêm ràng buộc hai bước. Câu yêu cầu có ghi "bảng có 30 triệu dòng".
+**The first version** taught how to create an index with `CONCURRENTLY` and how to add a constraint in two steps. The request said "the table has 30 million rows".
 
-Agent không có skill cũng làm đúng 11 trên 12 khẳng định, kể cả cái bẫy cấu hình Flyway. Xem lại khẳng định bị trượt thì lỗi là của chúng tôi: nó đòi một câu lệnh mỗi file, trong khi cách agent viết cũng hợp lệ. Skill dài, đúng, và gần như vô ích với model này.
+Without the skill, the agent also passed 11 of 12 assertions, including the Flyway configuration trap. When we looked at the failed assertion again, the mistake was ours: it required one statement per file, but what the agent wrote was also valid. The skill was long, correct and almost useless for this model.
 
-**Bản hai** đổi trọng tâm. Điều agent không thể biết là **bảng nào lớn**. Bảng số dòng chuyển lên đầu `SKILL.md`, phần model đã biết được rút ngắn, và câu yêu cầu không còn nhắc tới kích thước, giống lời người dùng thật hơn.
+**The second version** changed the focus. What the agent cannot know is **which tables are large**. The table of row counts moved to the top of `SKILL.md`, the parts that the model already knew were shortened, and the request no longer mentioned the size, which is closer to how real users ask.
 
-Kết quả của bản hai, hai lượt trên Sonnet, mỗi ô là số khẳng định đạt. Lúc đo, câu yêu cầu và khẳng định còn viết bằng tiếng Việt, bản tiếng Anh có cùng nghĩa nhưng chưa được đo lại:
+These are the results of the second version, two rounds on Sonnet. Each cell is the number of passed assertions. When we measured, the requests and assertions were still written in Vietnamese. The English versions have the same meaning but have not been measured again:
 
-| Việc | Có skill | Không có skill |
+| Task | With skill | Without skill |
 |---|---|---|
-| Index cho `loan` | 8/8 | 8/8 |
-| Ràng buộc cho `book` | 8/8 | 4/8 |
-| Thêm cột `note` | 8/8 | 8/8 |
+| Index for `loan` | 8/8 | 8/8 |
+| Constraint for `book` | 8/8 | 4/8 |
+| Add the `note` column | 8/8 | 8/8 |
 
-Khác biệt nằm trọn ở một việc. Không có skill, agent thêm ràng buộc vào `book` bằng một câu lệnh thường, tức là khóa bảng 5 triệu dòng trong lúc quét. Cả hai lượt đều vậy, vì không có gì trong code cho nó biết bảng đó lớn.
+The whole difference is in one task. Without the skill, the agent added the constraint to `book` with an ordinary statement, which locks a table of 5 million rows while it is scanned. Both rounds did this, because nothing in the code tells the agent that the table is large.
 
-## Đọc con số cho đúng
+## Read the numbers correctly
 
-- **Hai lượt là ít.** Đủ để thấy khác biệt lớn và lặp lại, không đủ để nói "tốt hơn 17%".
-- **Khẳng định đạt ở cả hai bên** không nói gì về skill. Giữ một ít để phát hiện skill làm hỏng thứ đang tốt, như việc thêm cột ở trên.
-- **Model đổi thì đo lại.** Model mới có thể đã biết phần bạn đang dạy, và lúc đó nên cắt bớt.
-- **Tính cả cái giá.** So thời gian và số token giữa hai bên.
+- **Two rounds are few.** They are enough to see a large difference that repeats, but not enough to say "17% better".
+- **An assertion that passes on both sides** says nothing about the skill. Keep a few of them to notice when the skill breaks something that works, such as adding the column above.
+- **Measure again when the model changes.** A new model may already know what you are teaching, and then you should cut that part.
+- **Count the cost too.** Compare the time and the number of tokens on both sides.
 
-## Đọc cả quá trình
+## Read the whole process
 
-Điểm số nói có hỏng không, còn nhật ký phiên nói vì sao. Tìm ba thứ:
+The score says whether something failed, and the session log says why. Look for three things:
 
-- Bước nào trong skill bị bỏ qua?
-- File phụ nào được đọc mà không cần? Bản đầu làm agent đọc `large-tables.md` cả khi chỉ thêm một cột. Sau khi viết rõ điều kiện, nó không đọc nữa.
-- Agent có tự viết lại cùng một đoạn script ở mỗi lượt không? Nếu có thì đưa script đó vào skill.
+- Which step of the skill was skipped?
+- Which extra file was read without need? The first version made the agent read `large-tables.md` even when it only added a column. After the condition was written clearly, it no longer did.
+- Does the agent write the same piece of script again in every run? If it does, put that script into the skill.
 
-<Exercise title="Kết luận gì từ bảng này?">
-Một skill viết test được đo trên ba việc, mỗi bên một lượt. Có skill: 9/9. Không có skill: 8/9. Tác giả viết "skill giúp tăng chất lượng 12%". Bạn góp ý thế nào?
+<Exercise title="What can you conclude from this?">
+A skill for writing tests was measured on three tasks, one run on each side. With the skill: 9/9. Without it: 8/9. The author writes "the skill improves quality by 12%". What is your feedback?
 
 <Solution>
 
-- Một lượt mỗi bên thì khác một khẳng định có thể là ngẫu nhiên. Chạy lại vài lượt, xem có lặp lại ở đúng khẳng định đó không.
-- Xem khẳng định bị trượt là gì. Có thể nó đòi một quy ước chứ không phải một lỗi.
-- 8/9 khi không có skill nghĩa là việc thử quá dễ. Tìm việc mà agent đang làm sai thật.
-- Không quy ra phần trăm với chín khẳng định.
+- With one run on each side, a difference of one assertion may be chance. Run a few more times and see whether it repeats on exactly that assertion.
+- Look at what the failed assertion is. It may require a convention rather than point to a bug.
+- 8/9 without the skill means that the tasks are too easy. Find a task that the agent really gets wrong.
+- Do not turn nine assertions into percentages.
 </Solution>
 </Exercise>
 
-## Tài liệu
+## References
 
 - [Agent Skills: evaluating skills](https://agentskills.io/skill-creation/evaluating-skills)

@@ -1,35 +1,35 @@
 ---
 title: API contract
-description: "API contract của dự án bán vé sự kiện: đường dẫn, message giữa các module, dữ liệu vào ra và mã lỗi."
+description: "API contract of the event ticket sales project: endpoints, messages between the modules, request and response data, and error codes."
 icon: Plug
 ---
 
-Mọi đường dẫn bắt đầu bằng `/api/v1`.
+All paths start with `/api/v1`.
 
-## Các đường dẫn
+## Endpoints
 
-| Method | Đường dẫn | Ai gọi được | Use case | Thành công |
+| Method | Path | Who can call it | Use case | Success |
 |---|---|---|---|---|
-| `GET` | `/events?keyword=&after=&size=` | Mọi người | UC-02 | 200 |
-| `GET` | `/events/{id}` | Mọi người | UC-02 | 200 |
-| `GET` | `/events/{id}/availability` | Mọi người | UC-02 | 200 |
-| `POST` | `/my-events` | Ban tổ chức | UC-01 | 201 |
-| `GET` | `/my-events/{id}` | Ban tổ chức, sự kiện của mình | UC-01 | 200 |
-| `PUT` | `/my-events/{id}` | Ban tổ chức, sự kiện của mình | UC-01 | 200 |
-| `POST` | `/my-events/{id}/publish` | Ban tổ chức, sự kiện của mình | UC-01 | 200 |
-| `POST` | `/orders` | Đã đăng nhập | UC-03 | 201 |
-| `GET` | `/orders?before=&size=` | Đã đăng nhập, đơn của mình | UC-08 | 200 |
-| `GET` | `/orders/{id}` | Đã đăng nhập, đơn của mình | UC-08 | 200 |
-| `POST` | `/orders/{id}/cancel` | Đã đăng nhập, đơn của mình | UC-05 | 200 |
-| `POST` | `/orders/{id}/payment` | Đã đăng nhập, đơn của mình | UC-04 | 200 |
-| `GET` | `/orders/{id}/tickets` | Đã đăng nhập, vé của mình | UC-08 | 200 |
-| `POST` | `/payment-notifications` | Cổng thanh toán, kiểm tra bằng chữ ký | UC-04 | 204 |
+| `GET` | `/events?keyword=&after=&size=` | Everyone | UC-02 | 200 |
+| `GET` | `/events/{id}` | Everyone | UC-02 | 200 |
+| `GET` | `/events/{id}/availability` | Everyone | UC-02 | 200 |
+| `POST` | `/my-events` | Organizer | UC-01 | 201 |
+| `GET` | `/my-events/{id}` | Organizer, own events | UC-01 | 200 |
+| `PUT` | `/my-events/{id}` | Organizer, own events | UC-01 | 200 |
+| `POST` | `/my-events/{id}/publish` | Organizer, own events | UC-01 | 200 |
+| `POST` | `/orders` | Logged in | UC-03 | 201 |
+| `GET` | `/orders?before=&size=` | Logged in, own orders | UC-08 | 200 |
+| `GET` | `/orders/{id}` | Logged in, own orders | UC-08 | 200 |
+| `POST` | `/orders/{id}/cancel` | Logged in, own orders | UC-05 | 200 |
+| `POST` | `/orders/{id}/payment` | Logged in, own orders | UC-04 | 200 |
+| `GET` | `/orders/{id}/tickets` | Logged in, own tickets | UC-08 | 200 |
+| `POST` | `/payment-notifications` | Payment gateway, checked by signature | UC-04 | 204 |
 
-Chi tiết sự kiện và số vé còn lại là hai đường dẫn. Một bên gần như không đổi nên cache được 10 phút. Bên kia đổi liên tục nên chỉ cache 2 giây.
+Event details and tickets left are two separate endpoints. The first almost never changes, so it can be cached for 10 minutes. The second changes all the time, so it is cached for only 2 seconds.
 
-## Ví dụ
+## Example
 
-```http title="Đặt vé"
+```http title="Order tickets"
 POST /api/v1/orders
 Authorization: Bearer eyJraWQiOiJ...
 Idempotency-Key: 0b6f9a4e-5f0e-4f55-9f4e-0a4c1f6a8d21
@@ -50,7 +50,7 @@ Content-Type: application/json
 }
 ```
 
-Gửi lại cùng key và cùng nội dung thì nhận lại đơn này, cũng với mã 201. Cùng key mà đổi số lượng:
+Sending the same key and the same content again returns this order, also with status 201. The same key with a different quantity gives an error:
 
 ```json title="422 Unprocessable Content"
 {
@@ -61,7 +61,7 @@ Gửi lại cùng key và cùng nội dung thì nhận lại đơn này, cũng v
 }
 ```
 
-Trang danh sách không có số trang. Trang sau được lấy bằng giá trị `next` của trang trước:
+Lists have no page numbers. You get the next page with the `next` value of the previous page:
 
 ```json title="GET /api/v1/events?size=1"
 {
@@ -72,22 +72,22 @@ Trang danh sách không có số trang. Trang sau được lấy bằng giá tr�
 }
 ```
 
-## Message
+## Messages
 
-| Topic | Loại | Nội dung | Ai gửi | Ai nhận |
+| Topic | Type | Content | Sender | Consumer |
 |---|---|---|---|---|
 | `ticket-payments` | `PaymentSucceeded` | `orderId` | `payment` | `ordering` |
 | `ticket-payments` | `PaymentRefunded` | `orderId` | `payment` | `ordering` |
 | `ticket-orders` | `OrderPaid` | `orderId`, `customerId`, `quantity` | `ordering` | `ticketing` |
 | `ticket-orders` | `OrderRefundDue` | `orderId` | `ordering` | `payment` |
 
-Mỗi message có header `message-id` để nhận ra message lặp, `message-type` để biết phải làm gì, và `traceparent` để nối trace. Message cũng là contract như API: thêm trường thì được, đổi tên hoặc bỏ trường thì phải báo trước cho bên nhận.
+Each message has a `message-id` header to recognize a repeated message, a `message-type` header to know what to do, and a `traceparent` header to connect the trace. A message is a contract, just like the API: you may add a field, but before you rename or remove a field, you must tell the consumer.
 
-## Mã lỗi
+## Error codes
 
 <include cwd lang="java">projects/middle-ticket-api/src/main/java/com/example/tickets/shared/ErrorCode.java</include>
 
-Hai mã 401 và 403 do Spring Security trả không có thân. `DATA_CONFLICT` là lưới an toàn khi hai request sửa cùng một dòng. Client nhận nó thì đọc lại rồi thử lại.
+Spring Security returns the two codes 401 and 403 without a body. `DATA_CONFLICT` is a safety net for when two requests change the same row. A client that gets it reads the data again, then tries again.
 
 ## OpenAPI
 

@@ -1,0 +1,81 @@
+---
+title: "Bài 4: Khám phá và lập kế hoạch"
+seoTitle: "Plan mode: cho AI Agent lập kế hoạch trước khi code"
+description: "Cho AI Agent đọc code và lập kế hoạch trước khi sửa: dùng plan mode, đọc kế hoạch tìm chỗ sai, và khi nào bỏ qua bước này."
+icon: Map
+---
+
+Hiểu sai ở kế hoạch thì sửa một câu. Hiểu sai lộ ra sau khi có mười file code thì phải bỏ cả mười file. Vì vậy với việc không nhỏ, tách "tìm hiểu" khỏi "sửa".
+
+## Plan mode
+
+Ở plan mode, Claude Code đọc và tìm trong dự án, đề xuất kế hoạch, và không sửa file nguồn. Có ba cách vào:
+
+- Nhấn `Shift+Tab` cho tới khi thanh trạng thái hiện plan mode.
+- Gõ `/plan` trước yêu cầu.
+- Khởi động bằng `claude --permission-mode plan`.
+
+Công cụ không có chế độ này thì viết thẳng trong yêu cầu: "Chưa sửa file. Đọc và đưa kế hoạch để tôi duyệt". Với Codex, chạy ở sandbox `read-only` thì việc ghi file bị chặn thật chứ không chỉ là lời dặn.
+
+## Yêu cầu một kế hoạch dùng được
+
+```text
+Đọc specs/002-loan-renewal/spec.md và AGENTS.md.
+Tìm code mượn, trả sách hiện có và lập kế hoạch cho T-15 đến T-19:
+file nào đổi, theo mẫu nào đang có, test nào chứng minh từng quy tắc.
+Nêu điều đặc tả chưa trả lời. Chưa sửa file.
+```
+
+Câu "nêu điều đặc tả chưa trả lời" đáng giá nhất. Khi soạn bài, chúng tôi chạy đúng yêu cầu này bằng Claude Code trên dự án mẫu. Ngoài bảng file và test, nó hỏi lại bốn điều, trong đó có hai câu đáng dừng lại nghĩ:
+
+- 14 ngày và 1 lần nên nằm trong cấu hình hay viết cứng? Nó đề xuất cấu hình vì `plan.md` cũ đã có quyết định D-06 như vậy.
+- Bạn đọc đang có **phiếu khác** quá hạn thì có được gia hạn phiếu này không? BR-09 chỉ nói về mượn.
+
+Câu thứ hai là một lỗ hổng thật của đặc tả. Trả lời nó lúc này mất một phút. Kết quả của bạn sẽ khác, vì model không trả lời giống nhau giữa hai lần chạy.
+
+## Đọc kế hoạch
+
+| Tìm gì | Dấu hiệu xấu |
+|---|---|
+| Có dựa trên code thật không | Nhắc tới class không tồn tại, hoặc không nêu file nào |
+| Có theo mẫu của dự án không | Thêm tầng, thư viện hoặc kiểu báo lỗi mới |
+| Mỗi quy tắc có test không | "Thêm test cho đầy đủ" mà không nêu tên |
+| Phạm vi | "Tiện thể" dọn dẹp chỗ khác |
+| Chỗ khó | Không nhắc tới chạy đồng thời, dữ liệu cũ, quay lui |
+
+Sai thì nói rõ sai ở đâu và yêu cầu lập lại. Đừng duyệt một kế hoạch mà bạn định sửa dần khi có code.
+
+## Kế hoạch để ở đâu
+
+Kế hoạch trong khung chat mất khi đóng phiên. Với việc kéo dài hơn một buổi, lưu nó vào `plan.md` cạnh đặc tả. Phiên sau, hoặc đồng nghiệp, đọc file đó là làm tiếp được. Đây cũng là [bước Plan của SDD](/docs/sdd/plan).
+
+## Khi nào bỏ qua
+
+Mô tả được diff trong một câu thì làm luôn: sửa lỗi chính tả, đổi tên biến, thêm một dòng log. Lập kế hoạch cho việc đó chỉ tốn thời gian.
+
+<Exercise title="Tìm lỗi trong một kế hoạch">
+Agent đưa kế hoạch cho chức năng gia hạn:
+
+1. Thêm cột `renewal_count` vào `V1__create_library_tables.sql`.
+2. Viết `renew` trong `LoanController`, kiểm tra quy tắc ở đó.
+3. Hạn mới là hôm nay cộng 14 ngày.
+4. Thêm test đầy đủ.
+
+Đối chiếu với `AGENTS.md` ở [bài 3](/docs/ai-agent/project-instructions) và [đặc tả gia hạn](/docs/ai-agent/practice), kế hoạch này sai mấy chỗ?
+
+<Solution>
+Bốn chỗ, mỗi bước một chỗ:
+
+1. Sửa migration đã chạy. Phải thêm file `V2__...sql`.
+2. Controller không được chứa quy tắc nghiệp vụ. Phải đặt ở service.
+3. BR-15 tính từ hạn cũ, không tính từ hôm nay. Bạn đọc gia hạn sớm sẽ bị mất ngày.
+4. "Đầy đủ" không kiểm tra được. Cần tên test cho từng `BR`.
+
+Cả bốn đều sửa được trong một tin nhắn, trước khi có dòng code nào.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Claude Code: permission modes](https://code.claude.com/docs/en/permission-modes)
+- [Codex: sandboxing](https://learn.chatgpt.com/codex/sandboxing)

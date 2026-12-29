@@ -1,19 +1,19 @@
 ---
-title: Giải thích source mẫu
-seoTitle: "Giải thích source: microservice giao hàng Spring Boot"
-description: "Đọc source mẫu của nền tảng giao hàng: saga, thứ tự message, giao việc cho tài xế, và chuyển đổi khi đang có tải."
+title: Sample source explained
+seoTitle: "Source explained: Spring Boot delivery microservices"
+description: "Reading the sample source of the delivery platform: the saga, message order, assigning jobs to couriers, and migrating under load."
 icon: FileCode
 ---
 
-Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+Read this page after you have built it yourself. If your work differs from the sample source and still meets every criterion, it is still correct.
 
-## Một cửa cho mọi thay đổi trạng thái
+## One place for every state change
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/Deliveries.java#changes</include>
 
-- Trạng thái cho phép nằm trong `WHERE`. Hai việc xảy ra cùng lúc thì database chọn một.
-- Mọi thay đổi đều đi qua `change`, nên không thể quên tăng `version` hay quên phát `DeliveryChanged`.
-- `pickUp` nhận cả từ `CANCELLING`. Đó là nửa thứ hai của AC-04.
+- The allowed state is in the `WHERE`. When two things happen at the same time, the database picks one.
+- Every change goes through `change`, so you cannot forget to raise `version` or to publish `DeliveryChanged`.
+- `pickUp` is also accepted from `CANCELLING`. That is the second half of AC-04.
 
 ## Saga
 
@@ -23,23 +23,23 @@ icon: FileCode
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/DeliveryService.java#events</include>
 
-`switch` trên một sealed interface không có `default`. Thêm một loại event mà quên xử lý thì code không biên dịch được.
+The `switch` on a sealed interface has no `default`. If you add a type of event and forget to handle it, the code does not compile.
 
-Hoàn tiền được chặn hai lớp: chỉ một câu `UPDATE` rời được khỏi `CANCELLING`, và sổ ví chỉ nhận `refund:42` một lần.
+The refund is protected by two layers: only one `UPDATE` statement can leave `CANCELLING`, and the wallet ledger accepts `refund:42` only once.
 
-## Message không vượt nhau, không bị bỏ oan
+## Messages that do not overtake each other and are not dropped without a reason
 
 <include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/messaging/OutboxRelay.java#rounds</include>
 
-Gửi cả lô một lúc thì nhanh, nhưng message đầu có thể thất bại trong khi message sau **của cùng một đơn** vẫn tới. Lần gửi lại sẽ đưa "đã lấy hàng" tới sau "đã giao". Vì vậy mỗi vòng chỉ có một message cho mỗi key.
+Sending the whole batch at once is fast, but an earlier message can fail while a later message **of the same delivery** still arrives. Sending again would then bring "picked up" after "delivered". That is why each round has only one message per key.
 
 <include cwd lang="java">projects/senior-delivery-platform/platform-spring-boot-starter/src/main/java/com/example/platform/messaging/MessagingAutoConfiguration.java#errors</include>
 
-Bên nhận phân biệt hai kiểu thất bại. Message hỏng thì chuyển sang dead letter để message sau đi tiếp. Database tạm mất thì message nào cũng thất bại, nên đợi. Bỏ message vào dead letter lúc đó nghĩa là một khách không được hoàn tiền vì database nghỉ 30 giây.
+The consumer distinguishes two kinds of failure. A broken message is moved to the dead letter topic, so that the messages after it can go on. When the database is gone for a while, every message fails, so the consumer waits. Putting a message into the dead letter topic at that moment would mean that a customer gets no refund because the database was down for 30 seconds.
 
-## Giao việc cho tài xế
+## Assigning jobs to couriers
 
-Service nói **việc gì xảy ra**, repository giữ **câu SQL**. Đọc service trước:
+The service says **what happens**, the repository holds the **SQL statement**. Read the service first:
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/JobService.java#assign</include>
 
@@ -47,82 +47,82 @@ Service nói **việc gì xảy ra**, repository giữ **câu SQL**. Đọc serv
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/JobRepository.java#assign</include>
 
-Lock tài xế trước, rồi mới tới việc. Bản đầu làm ngược lại và dừng sớm khi việc cũ nhất đang bị server khác lock, dù còn việc khác đang chờ.
+The courier is locked first, and only then the job. The first version did it the other way round and stopped early when the oldest job was locked by another server, although other jobs were waiting.
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/JobService.java#release</include>
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/JobRepository.java#release</include>
 
-Repository trả về `true` khi câu lệnh đổi được dòng. Đừng tách câu `UPDATE` này thành đọc, kiểm tra trong Java rồi lưu: giữa hai bước đó tài xế có thể vừa lấy hàng. Lý do dự án dùng `JdbcClient` thay cho JPA nằm ở D-11 trong [kế hoạch](/docs/spring-boot/senior/project/plan).
+The repository returns `true` when the statement has changed a row. Do not split this `UPDATE` into reading, checking in Java and then saving: between those steps the courier may have just picked up the parcel. The reason why the project uses `JdbcClient` instead of JPA is in D-11 of the [plan](/docs/spring-boot/senior/project/plan).
 
 <include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/test/java/com/example/delivery/dispatch/JobsIT.java#cancel</include>
 
-## Bàn giao
+## Handover
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/legacy/DispatchOwner.java#owner</include>
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/legacy/Handover.java#handover</include>
 
-`FOR SHARE` là điểm mấu chốt. Bỏ hai chữ đó đi thì mọi thứ trông vẫn chạy, cho tới khi một đơn có hai tài xế. Test này đỏ khi bỏ lock:
+`FOR SHARE` is the key point. Remove those two words and everything still seems to work, until one delivery has two couriers. This test fails when the lock is removed:
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/test/java/com/example/delivery/order/MigrationIT.java#race</include>
 
-## Bản sao của trang theo dõi
+## The copy for the tracking page
 
 <include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/Trackings.java#save</include>
 
-Nạp dữ liệu ban đầu không cần công cụ riêng. Nó chỉ là gửi lại message đó cho mọi đơn:
+Loading the first data needs no tool of its own. It is just sending that message again for every delivery:
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/Deliveries.java#replay</include>
 
-## Lời gọi đồng bộ duy nhất
+## The only synchronous call
 
 <include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/location/LocationClient.java#find</include>
 
 <include cwd lang="java">projects/senior-delivery-platform/tracking-service/src/main/java/com/example/delivery/tracking/location/LocationClientConfig.java#limits</include>
 
-Ba lớp, mỗi lớp chặn một kiểu hỏng: deadline cho một lời gọi chậm, bulkhead cho nhiều lời gọi chậm cùng lúc, circuit breaker cho khi bên kia hỏng lâu. `NOT_FOUND` là câu trả lời bình thường, không được tính là lỗi.
+There are three layers, and each one stops one kind of failure: a deadline for one slow call, a bulkhead for many slow calls at the same time, a circuit breaker for when the other side is broken for a long time. `NOT_FOUND` is a normal answer and must not count as a failure.
 
 ## Gateway
 
 <include cwd lang="yaml">projects/senior-delivery-platform/gateway/src/main/resources/application.yml#routes</include>
 
-Gateway gửi lại **một** lần khi kết nối đứt hoặc quá thời gian chờ, vì một pod có thể rời đi đúng lúc. Làm vậy chỉ an toàn vì mọi API phía sau đều gọi lại được: đặt đơn có idempotency key, lấy hàng và giao hàng trả 204 ở lần thứ hai.
+The gateway sends a request again **once** when the connection breaks or times out, because a pod can leave at exactly that moment. This is only safe because every API behind it can be called again: placing a delivery has an idempotency key, pickup and delivery return 204 the second time.
 
-## Chuyển đổi khi đang có tải
+## Migrating under load
 
-`MigrationUnderTrafficIT` đi qua đủ các bước với các service thật, trong khi 6 khách đặt và theo dõi đơn, 12 tài xế giao hàng, không ai dừng lại. Kết quả một lần chạy: khoảng 1.280 request của khách, 427 đơn, không lỗi nào và không mất đơn nào.
+`MigrationUnderTrafficIT` goes through all the steps with the real services, while 6 customers place and track deliveries and 12 couriers deliver them, and nobody stops. The result of one run: about 1,280 customer requests, 427 deliveries, no errors and no delivery lost.
 
-Nó tìm ra những lỗi mà không test nào khác thấy:
+It found bugs that no other test could see:
 
-| Lỗi | Vì sao chỉ lộ ra khi có tải |
+| Bug | Why it only shows under load |
 |---|---|
-| Deadlock giữa migration và một đơn đang đặt | Cần đúng hai thứ xảy ra trong cùng vài mili giây |
-| Gateway mất nội dung request khi gửi lại | Chỉ xảy ra khi một service tắt đúng lúc |
+| A deadlock between a migration and a delivery being placed | Two particular things have to happen within the same few milliseconds |
+| The gateway lost the request body when sending again | It only happens when a service stops at exactly that moment |
 
-Trong test, client gửi lại request khi **kết nối bị đứt**, như một ứng dụng di động tử tế vẫn làm. Kết nối rảnh có thể đóng đúng lúc client dùng lại nó, và server không ngăn được điều đó.
+In the test, the client sends a request again when the **connection breaks**, as a well-behaved mobile app does. An idle connection can close just as the client uses it again, and the server cannot prevent that.
 
-## Đo và gây lỗi
+## Measuring and injecting faults
 
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#outage</include>
 
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/load/SloSimulation.java#assertions</include>
 
-Kết quả load test trên một máy 16 nhân, tất cả chạy cùng máy, Kafka chạy trong tiến trình. Con số của bạn sẽ khác:
+The result of the load test on a 16-core machine, with everything on the same machine and Kafka running inside the process. Your numbers will be different:
 
-| Mục tiêu | Đo được |
+| Objective | Measured |
 |---|---|
-| 99,9% không lỗi | 7.755 request, không lỗi nào |
-| Đặt đơn: 99% dưới 500 ms | Đạt |
-| Theo dõi: 99% dưới 300 ms | Đạt |
+| 99.9% without errors | 7,755 requests, no errors |
+| Placing a delivery: 99% under 500 ms | Met |
+| Tracking: 99% under 300 ms | Met |
 
-Mục tiêu thứ ba, trạng thái mới tới trang theo dõi trong 5 giây, chưa được đo ở đây. Bạn thử thêm nó vào kịch bản.
+The third objective, a new state reaching the tracking page within 5 seconds, is not measured here. Try adding it to the scenario.
 
-Tính chung mọi request, p99 là 17 ms và chậm nhất là 108 ms, ở mức 20 đơn mỗi giây. Phần khó không phải là nhanh khi mọi thứ tốt, mà là vẫn đúng khi một phần đang hỏng.
+Over all requests together, p99 is 17 ms and the slowest is 108 ms, at 20 deliveries per second. Being fast when everything is fine is not the hard part. The hard part is staying correct while a part is broken.
 
-## Tự hỏi sau khi so sánh
+## Questions to ask yourself after comparing
 
-1. Ở mỗi bước chuyển, nếu phải quay lui ngay thì bạn gõ lệnh gì? Dữ liệu nào bị mất?
-2. Tắt từng service một. Khách còn làm được gì?
-3. Service nào của bạn phải deploy cùng lúc với service khác? Vì sao?
-4. Công ty chỉ có bốn lập trình viên thì bạn có tách không?
+1. At each migration step, if you had to roll back right now, what command would you type? Which data would be lost?
+2. Stop the services one at a time. What can customers still do?
+3. Which of your services has to be deployed at the same time as another service? Why?
+4. If the company had only four developers, would you split the application?

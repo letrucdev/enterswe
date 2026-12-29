@@ -1,80 +1,80 @@
 ---
-title: Giải thích source mẫu
-seoTitle: "Giải thích source: API đấu giá với NestJS"
-description: "Đọc source mẫu API đấu giá bằng NestJS: khởi động, cấu hình, thông báo thanh toán, tiền cọc, quyền mua, và những chỗ đáng tự hỏi."
+title: Sample source explained
+seoTitle: "Source explained: auction API with NestJS"
+description: "Read the sample source of an auction API in NestJS: startup, configuration, payment notifications, deposits, rights to buy and questions to ask."
 icon: FileCode
 ---
 
-Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+Read this page after you have built it yourself. If your work differs from the sample source and still meets every criterion, it is still correct.
 
-Trả giá, locking, cache, hẹn giờ, Kafka, outbox và kênh realtime đã được giải thích trong các bài học. Trang này nói phần còn lại, chủ yếu là **tiền**.
+Bidding, locking, caching, timers, Kafka, the outbox and the realtime channel are explained in the lessons. This page covers the rest, mainly **money**.
 
-## Khởi động
+## Startup
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/main.ts</include>
 
-- `enableShutdownHooks` cho ứng dụng làm nốt request và message đang dở khi nhận `SIGTERM`. Thiếu nó, mỗi lần deploy là một lần cắt ngang.
-- `rawBody` trong `APP_OPTIONS` giữ lại từng byte của body, để kiểm tra chữ ký bên dưới.
+- `enableShutdownHooks` lets the application finish the requests and messages in progress when it receives `SIGTERM`. Without it, every deployment cuts them off.
+- `rawBody` in `APP_OPTIONS` keeps every byte of the body, to check the signature further down.
 
-## Cấu hình
+## Configuration
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/config/env.ts</include>
 
-Hai `refine` cuối là phần đáng đọc nhất. Cổng thanh toán giả cho ai cũng bấm "đã trả tiền". Nếu nó là mặc định khi thiếu cấu hình, một lần quên đặt biến ở production là mất hàng. Vì vậy phải bật nó bằng tên, và production thì từ chối luôn.
+The last two `refine` calls are the part most worth reading. The fake payment gateway lets anybody press "paid". If it were the default when configuration is missing, one forgotten variable in production would be enough to lose goods. So you have to switch it on by name, and production refuses it completely.
 
-## Kiểm tra chữ ký
+## Checking the signature
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payment-notification.ts#signature</include>
 
-- Đường dẫn này không có token, vì bên gọi là một hệ thống. Chữ ký là thứ duy nhất phân biệt cổng thanh toán với người lạ.
-- Tính trên byte gốc. Parse JSON rồi viết lại có thể đổi khoảng trắng hoặc thứ tự, và chữ ký đúng thành sai.
-- `timingSafeEqual` so sánh trong thời gian như nhau dù sai ở byte nào. So bằng `===` để lộ dần từng phần của chữ ký qua thời gian trả lời.
+- This path has no token, because the caller is a system. The signature is the only thing that distinguishes the payment gateway from a stranger.
+- The signature is computed on the original bytes. Parsing the JSON and writing it again can change the spaces or the order, and then a correct signature becomes wrong.
+- `timingSafeEqual` takes the same time to compare, no matter which byte is wrong. A comparison with `===` reveals the signature part by part through the response time.
 
-## Xin đường dẫn trả tiền
+## Asking for a payment link
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payments.ts#open</include>
 
-Không có transaction nào ở đây, vì có một lời gọi mạng ở giữa. Hai lần bấm cùng lúc đều gửi cùng một key, cổng thanh toán trả cùng một phiên, và `orIgnore` để lại một dòng.
+There is no transaction here, because there is a network call in the middle. Two clicks at the same time both send the same key, the payment gateway returns the same session, and `orIgnore` leaves one row.
 
-## Tiền về
+## Money arrives
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/payment/payments.ts#confirm</include>
 
-Câu cuối là chỗ gặp nhau của mọi trường hợp muộn. `paid` trả về `false` nghĩa là "tôi không nhận khoản này nữa", và tiền quay về. `payment` không cần biết vì sao.
+The last statement is where all the late cases meet. When `paid` returns `false`, it means "I no longer accept this money", and the money goes back. `payment` does not need to know why.
 
-### Khoản đó là tiền cọc
+### The money is a deposit
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/deposit/deposits.ts#paid</include>
 
-Số thứ tự được đếm rồi cộng một. Bình thường đó là lỗi khi có hai người cùng lúc. Ở đây phiên đang bị lock, nên không có người thứ hai.
+The new number is the count of the existing numbers plus one. Normally that is a bug when two people pay at the same time. Here the auction is locked, so nobody else can get a number at the same time.
 
-### Khoản đó là tiền mua
+### The money pays for the purchase
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/settlement/offers.ts#paid</include>
 
-`status: 'PENDING'` nằm trong điều kiện của câu `UPDATE`. Không đổi được dòng nào thì quyền mua đã đóng, và hàm trả về `false`.
+`status: 'PENDING'` is part of the condition of the `UPDATE` statement. If no row can be changed, the right to buy is already closed, and the function returns `false`.
 
-## Không ai trả tiền
+## Nobody pays
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/settlement/offers.ts#expire</include>
 
-- `givenUpAt` là hạn cộng 5 phút (BR-27). Người trả tiền ở giây cuối không bị mất hàng vì thông báo tới chậm.
-- `wake` có cùng hình dạng với việc đóng phiên ở [bài 9](/docs/nodejs/middle/bullmq): lock, hỏi lại, rồi mới làm hoặc hẹn lại.
+- `givenUpAt` is the deadline plus 5 minutes (BR-27). A person who pays in the last second does not lose the item because the notification arrives late.
+- `wake` has the same shape as closing an auction in [lesson 9](/docs/nodejs/middle/bullmq): lock, ask again, and only then do the work or schedule it again.
 
-## Hoàn cọc
+## Refunding a deposit
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/deposit/deposits.ts#refund</include>
 
-Hàm này chỉ ghi "phải hoàn". Việc gọi cổng thanh toán chạy sau, ngoài transaction. Phiên có 200 người thua thì đóng phiên vẫn nhanh.
+This function only records that a refund is due. The call to the payment gateway runs later, outside the transaction. So closing an auction is still fast when it has 200 losers.
 
-## Test với giờ giả
+## Tests with a fake clock
 
-Test không đợi 24 giờ. `Clock` được thay bằng một đồng hồ vặn tới được, còn PostgreSQL, Redis và Kafka vẫn là thật. Riêng các test về giây cuối dùng giờ thật, vì chính cái đồng hồ là thứ đang được kiểm tra.
+The tests do not wait 24 hours. `Clock` is replaced with a clock that can be moved forward, while PostgreSQL, Redis and Kafka are still real. Only the tests about the last second use the real time, because the clock itself is what is being tested.
 
-## Tự hỏi sau khi so sánh
+## Questions to ask yourself after comparing
 
-1. Trong code của bạn, có đường nào sửa phiên mà không lock nó trước không?
-2. Tắt server ngay sau mỗi lời gọi tới cổng thanh toán: có khoản tiền nào bị kẹt không?
-3. Xóa sạch Redis giữa một phiên đang diễn ra: chuyện gì xảy ra với phiên đó?
-4. Gửi lại mọi message của Kafka từ đầu: người dùng có thấy gì khác không?
-5. Trong câu trả lời API và trong log, có chỗ nào lộ mã tài khoản của người khác không?
+1. In your code, is there any path that changes an auction without locking it first?
+2. Stop the server right after each call to the payment gateway: is any money stuck?
+3. Delete all Redis data in the middle of a running auction: what happens to that auction?
+4. Send every Kafka message again from the start: do users see anything different?
+5. Is there any place in the API responses or in the logs that reveals the account id of somebody else?

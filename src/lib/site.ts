@@ -1,4 +1,4 @@
-import { defaultLanguage, languages, localizePath, newsSourceLanguage, openLanguages, sourceLanguage, splitPath, type Lang } from '@/lib/languages';
+import { defaultLanguage, languages, localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from '@/lib/languages';
 import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
 import { contents, type Content } from '@/lib/source';
 import { buildTrackGroups, trackIds, type TrackGroup, type TrackId } from '@/lib/tracks';
@@ -47,8 +47,7 @@ const isPagePath = (path: string) => [docsRoute, blogRoute, newsRoute].some((rou
 export function resolveContentLink(site: Site, href: string) {
   const path = getPath(href);
   if (!isPagePath(path)) return href;
-  const source = path.startsWith(`${newsRoute}/`) ? newsSourceLanguage : sourceLanguage;
-  return localizePath(site.paths.has(decodeURI(path)) ? site.lang : source, href);
+  return localizePath(site.paths.has(decodeURI(path)) ? site.lang : sourceLanguage, href);
 }
 
 /** The URLs of a page in the languages that have it, for `hreflang`. Undefined when there is only one. */

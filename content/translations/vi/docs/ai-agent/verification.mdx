@@ -1,0 +1,80 @@
+---
+title: "Bài 5: Kiểm chứng kết quả"
+seoTitle: "Kiểm tra code AI viết: test, đọc diff, bằng chứng"
+description: "Cách kiểm tra code do AI viết: cho agent một lệnh để tự kiểm, đòi bằng chứng, đọc diff theo thứ tự, và nhận ra test vô dụng."
+icon: SearchCheck
+---
+
+Code của agent thường trông đúng. Tên biến hợp lý, có comment, có test. Vì vậy "đọc thấy ổn" là cách kiểm tra yếu nhất.
+
+## Cho agent một lệnh để tự kiểm
+
+Agent sửa được lỗi mà nó nhìn thấy. Đưa cho nó một lệnh trả về đạt hoặc hỏng: test, build, linter, hoặc ảnh chụp màn hình với giao diện. Không có lệnh nào thì bạn là người phát hiện mọi lỗi.
+
+Lệnh đó cần chạy nhanh. Trong dự án mẫu, `mvn test` không cần database nên agent chạy sau mỗi lần sửa được, còn `mvn verify` chạy trước khi commit.
+
+## Đòi bằng chứng
+
+| Agent nói | Hỏi lại |
+|---|---|
+| "Đã chạy test, tất cả đều đạt" | Cho xem lệnh và dòng tổng kết |
+| "Đã sửa lỗi" | Test nào đỏ trước khi sửa và xanh sau khi sửa? |
+| "Đã xử lý trường hợp chạy đồng thời" | Bỏ khóa đi thì test nào đỏ? |
+
+Câu cuối áp dụng cho mọi quy tắc quan trọng: **phá code đúng chỗ đó, test phải đỏ**. Lời giải của [bài thực hành](/docs/ai-agent/practice) đã được thử như vậy. Khi thay `findWithLockById` bằng `findById` trong `renew`, test `onlyOneOfTwoParallelRenewalsSucceeds` thất bại. Trả khóa lại thì nó đạt.
+
+## Test do agent viết
+
+Test cũng là code của agent, nên cũng có thể sai theo cùng một cách hiểu sai. Ba kiểu hay gặp:
+
+- **Chép lại code.** Test tính kết quả mong đợi bằng đúng công thức trong code, nên công thức sai thì cả hai cùng sai. Kết quả mong đợi phải là con số lấy từ đặc tả.
+- **Giả lập quá tay.** Mọi thứ đều là mock, và test chỉ kiểm rằng mock đã được gọi.
+- **Bị sửa cho xanh.** Test cũ đỏ, và agent sửa test thay vì sửa code. Mọi thay đổi ở test cũ đều phải có lý do.
+
+## Đọc diff
+
+Đọc theo thứ tự này, vì chỗ sai ở trên làm phần dưới vô nghĩa:
+
+1. **Danh sách file.** Có file nào nằm ngoài phạm vi không?
+2. **Test.** Tên test có khớp từng quy tắc không? Test cũ có bị sửa hay xóa không?
+3. **Dữ liệu và ranh giới.** Migration, API, quyền, cấu hình. Đây là phần khó quay lui.
+4. **Logic.** So từng nhánh với đặc tả, kể cả thứ tự kiểm tra.
+5. **Thư viện mới.** Gói có thật không, còn được bảo trì không, có cần không?
+
+Dòng nào bạn không giải thích được thì hỏi, và chưa nhận khi chưa hiểu. Người sửa lỗi lúc nửa đêm là bạn.
+
+## Dùng agent khác để review
+
+Agent vừa viết code thường bênh cách làm của nó, vì cả lập luận cũ vẫn còn trong context. Mở phiên mới hoặc dùng subagent, chỉ đưa đặc tả và diff.
+
+Khi soạn bài, chúng tôi cài một lỗi vào code gia hạn: hạn mới tính từ hôm nay thay vì từ hạn cũ. Subagent review ở [bài 7](/docs/ai-agent/parallel-work) tìm ra và đưa ví dụ cụ thể: hạn cũ là ngày 5, gia hạn ngày 1, hạn mới là ngày 15 thay vì ngày 19. Nó còn báo AC-13 chưa có test tự động, điều mà người soạn đã bỏ sót.
+
+Review bằng AI bổ sung cho bạn chứ không thay bạn. Nó cũng báo nhầm, và nó không biết điều nằm ngoài đặc tả.
+
+<Exercise title="Test này có bắt được lỗi không?">
+Agent viết test cho BR-13, "phiếu đã quá hạn không được gia hạn":
+
+```java
+@Test
+void renewFailsWhenOverdue() {
+    Loan loan = givenLoanBorrowedAt(NOW.minus(Duration.ofDays(60)));
+    assertRenewFailsWith(ErrorCode.LOAN_OVERDUE);
+}
+```
+
+Hai lỗi nào về ranh giới của BR-13 vẫn lọt qua test này?
+
+<Hint>Đặc tả nói gì về đúng thời điểm `dueAt`? Thử hình dung code dùng số ngày sai.</Hint>
+<Solution>
+
+- Code dùng `<=` thay vì `<`: đúng thời điểm `dueAt` bị coi là quá hạn, trái với đặc tả. Phiếu 60 ngày không chạm tới ranh giới đó.
+- Code cho thêm vài ngày ân hạn, hoặc tính số ngày sai: 60 ngày vẫn quá hạn theo cách tính nào cũng vậy.
+
+Cần hai test ở sát ranh giới: đúng `dueAt` thì được, và muộn hơn một giây thì không. Lời giải mẫu có cả hai.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Claude Code: best practices](https://code.claude.com/docs/en/best-practices)
+- [Nghiệm thu theo đặc tả](/docs/sdd/verify)

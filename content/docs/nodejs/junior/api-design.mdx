@@ -1,128 +1,128 @@
 ---
-title: "Bài 5: API design"
-seoTitle: "Thiết kế REST API: idempotency key và pagination"
-description: "Thiết kế REST API với NestJS: đổi API mà không hỏng client cũ, pagination có giới hạn, và nhận một yêu cầu hai lần mà chỉ làm một lần."
+title: "Lesson 5: API design"
+seoTitle: "REST API design: idempotency keys and pagination"
+description: "REST API design with NestJS: change an API without breaking old clients, limit pagination, and handle a request that arrives twice only once."
 icon: Route
 ---
 
-Một API đã có người dùng thì không còn là của riêng bạn. Học xong bài này, bạn trả lời được: đổi gì thì hỏng client cũ, và client gửi lại một yêu cầu thì có trừ tiền hai lần không.
+Once an API has users, it is no longer only yours. After this lesson, you can answer two questions: which changes break old clients, and if a client sends a request again, is the money taken twice?
 
-## Lý thuyết
+## Theory
 
-### Thay đổi làm hỏng client cũ
+### Changes that break old clients
 
-| Thay đổi | Client cũ có hỏng không |
+| Change | Does an old client break? |
 |---|---|
-| Thêm trường vào phản hồi | Không, nếu client bỏ qua trường lạ |
-| Thêm tham số không bắt buộc | Không |
-| Đổi tên, đổi kiểu, bỏ trường | Có |
-| Thêm tham số bắt buộc | Có |
+| Add a field to the response | No, if the client ignores unknown fields |
+| Add an optional parameter | No |
+| Rename a field, change its type, or remove it | Yes |
+| Add a required parameter | Yes |
 
-Hai dòng cuối cần một **phiên bản** mới chạy song song với bản cũ. Cách đơn giản nhất là ghi phiên bản trong đường dẫn: dự án đặt sẵn `@Controller('api/v1/...')` để chừa chỗ. NestJS cũng có `app.enableVersioning()` làm việc này.
+The last two rows need a new **version** that runs next to the old one. The simplest way is to write the version in the path: the project uses `@Controller('api/v1/...')` from the start to leave room for it. NestJS also has `app.enableVersioning()` for this.
 
-Đọc kỹ hơn: [NestJS: Versioning, URI Versioning Type](https://docs.nestjs.com/http/versioning#uri-versioning-type)
+Read more: [NestJS: Versioning, URI Versioning Type](https://docs.nestjs.com/http/versioning#uri-versioning-type)
 
-### Danh sách có giới hạn
+### Lists with limits
 
-**Pagination** là trả danh sách từng trang một. Trả hết mọi dòng thì một ngày nào đó server sập. Danh sách cần ba thứ:
+**Pagination** is returning a list one page at a time. If you return every row, one day the server goes down. A list needs three things:
 
-- **Kích thước trang tối đa**, nếu không `size=1000000` vẫn chạy.
-- **Thứ tự cố định**, kết thúc bằng một cột không trùng như `id`, nếu không hai trang có thể lặp hoặc sót dòng.
-- **Danh sách cho phép**: client chọn một kiểu sắp xếp có tên, không gửi tên cột.
+- **A maximum page size**, otherwise `size=1000000` still works.
+- **A fixed order**, which ends with a unique column such as `id`, otherwise two pages can repeat or miss rows.
+- **An allow list**: the client chooses one of the named sort orders, and does not send a column name.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/api-basics/drink-list.controller.ts#query</include>
 
-`z.coerce.number()` đổi chuỗi trên URL thành số trước khi kiểm tra. `default` dùng khi client không gửi. `satisfies` buộc mỗi mục đúng kiểu thứ tự của TypeORM.
+`z.coerce.number()` turns the string from the URL into a number before it checks it. `default` is used when the client sends nothing. `satisfies` forces each entry to have the type of a TypeORM order.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/api-basics/drink-list.controller.ts#page</include>
 
-`findAndCount` trả cả trang hiện tại lẫn tổng số dòng. `skip` bỏ qua các trang trước, `take` lấy đúng một trang.
+`findAndCount` returns both the current page and the total number of rows. `skip` skips the earlier pages, and `take` takes exactly one page.
 
-Với ba món, `GET /api/v1/drinks` (mặc định `size=2`, sắp theo tên) và `?size=1000000` cho:
+With three drinks, `GET /api/v1/drinks` (by default `size=2`, sorted by name) and `?size=1000000` give:
 
-```text title="Kết quả"
+```text title="Output"
 { names: [ 'Black coffee', 'Peach tea' ], totalItems: 3 }
 400 { message: [ 'size: Too big: expected number to be <=50' ], error: 'Bad Request', statusCode: 400 }
 ```
 
-Đọc kỹ hơn: [TypeORM: Find Options](https://typeorm.io/docs/working-with-entity-manager/find-options/#basic-options), [Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) về `findAndCount`, và [Zod: Coercion](https://zod.dev/api#coercion)
+Read more: [TypeORM: Find Options](https://typeorm.io/docs/working-with-entity-manager/find-options/#basic-options), [Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) about `findAndCount`, and [Zod: Coercion](https://zod.dev/api#coercion)
 
 ### Idempotent
 
-**Idempotent** nghĩa là gọi một lần hay nhiều lần đều để server ở cùng một trạng thái. `GET`, `PUT`, `DELETE` được định nghĩa như vậy, `POST` thì không. Hai route của một thẻ tích điểm:
+**Idempotent** means that one call and many calls leave the server in the same state. `GET`, `PUT` and `DELETE` are defined this way, and `POST` is not. These are two routes of a stamp card:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/api-basics/stamp.controller.ts#repeat</include>
 
-Gọi `POST /stamp-card` hai lần được `{"stamps":1}` rồi `{"stamps":2}`. Gọi `PUT` với `{"stamps":5}` hai lần đều được `{"stamps":5}`. `@HttpCode(200)` đổi mã trả về của `POST` từ 201 thành 200.
+Calling `POST /stamp-card` twice gives `{"stamps":1}` and then `{"stamps":2}`. Calling `PUT` with `{"stamps":5}` twice gives `{"stamps":5}` both times. `@HttpCode(200)` changes the status that the `POST` returns from 201 to 200.
 
-Đọc kỹ hơn: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2)
+Read more: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2)
 
 ### Idempotency key
 
-Mạng có thể đứt sau khi server làm xong nhưng trước khi client nhận trả lời. Client không biết đã thành công chưa nên gửi lại, và `POST` làm hai lần. **Idempotency key** là một mã do client tạo cho mỗi việc, giữ nguyên khi gửi lại. Server nhớ câu trả lời theo mã:
+The network can drop after the server has done the work but before the client receives the answer. The client does not know whether it succeeded, so it sends the request again, and a `POST` does the work twice. An **idempotency key** is an id that the client creates for each operation and keeps when it sends the request again. The server remembers the answer for each key:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/api-basics/stamp.controller.ts#key</include>
 
-`@Headers` đọc header. Gọi `POST /stamp-card/once` hai lần với `Idempotency-Key: k1`, cả hai nhận cùng số, điểm chỉ cộng một lần. Đổi thành `k2` thì cộng tiếp.
+`@Headers` reads a header. Call `POST /stamp-card/once` twice with `Idempotency-Key: k1`: both calls receive the same number, and the stamp is added only once. Change the key to `k2`, and another stamp is added.
 
-<Callout type="warn" title="Map trong bộ nhớ chỉ để hiểu ý">
-Restart là mất, server thứ hai không thấy, và khóa không nằm cùng transaction với dữ liệu. Ví dụ cũng không kiểm tra thiếu header: mọi request không có mã sẽ nhận chung một câu trả lời, bản thật phải trả 400. Bản thật lưu khóa trong database, ở phần Giải thích code.
+<Callout type="warn" title="A Map in memory only shows the idea">
+A restart loses it, a second server does not see it, and the key is not in the same transaction as the data. The example also does not check for a missing header: all requests without a key receive the same answer, while a real version must return 400. The real version, in the Code explained section, stores the key in the database.
 </Callout>
 
-Đọc kỹ hơn: [IETF (bản nháp): The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
+Read more: [IETF (draft): The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="Nạp tiền khi mạng đứt" caption="Lần gửi thứ hai nhận lại đúng kết quả của lần đầu, tiền chỉ cộng một lần." code={`
+<Uml kind="sequence" title="Topping up when the network drops" caption="The second send receives exactly the result of the first one, and the money is added only once." code={`
 actor app "Client"
 control svc "TopUpService"
 db pg "PostgreSQL"
 app -> svc : POST, key = K1
 svc -> pg : INSERT top_up(K1)
-pg --> svc : thêm được 1 dòng
-svc -> pg : cộng tiền, COMMIT
-note app,svc : trả lời bị mất trên đường về
-app -> svc : POST lại, key = K1
+pg --> svc : 1 row inserted
+svc -> pg : adds money, COMMIT
+note app,svc : the answer is lost on the way back
+app -> svc : POST again, key = K1
 svc -> pg : INSERT top_up(K1)
-pg --> svc : thêm được 0 dòng
-svc -> pg : đọc kết quả cũ của K1
-svc --> app : 200, số dư như lần đầu
+pg --> svc : 0 rows inserted
+svc -> pg : reads the old result of K1
+svc --> app : 200, same balance as before
 `} />
 
-Khóa và khoản tiền phải nằm trong **cùng một [transaction](/docs/nodejs/fresher/transaction)**. Tách ra thì ứng dụng chết ở giữa sẽ để lại khóa mà không có tiền, hoặc ngược lại.
+The key and the money must be in **the same [transaction](/docs/nodejs/fresher/transaction)**. If they are separate and the application dies in between, you are left with a key without the money, or the money without a key.
 
-## Giải thích code
+## Code explained
 
-Bộ bài tập có bản thật cho việc nạp thẻ quà tặng:
+The exercise project has a real version for topping up a gift card:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/top-up/top-up.service.ts#top-up</include>
 
-1. Không có thẻ thì 404.
-2. `ON CONFLICT DO NOTHING` để database quyết định ai tới trước: khóa đã có thì không thêm dòng nào. `SELECT` kiểm tra rồi mới `INSERT` thì hai yêu cầu song song cùng thấy "chưa có".
-3. Thêm được thì cộng tiền và lưu số dư làm kết quả. Không thì `replay`.
+1. If there is no such card, the answer is 404.
+2. `ON CONFLICT DO NOTHING` lets the database decide who came first: if the key already exists, no row is inserted. If you checked with a `SELECT` before the `INSERT`, two parallel requests would both see "not there yet".
+3. If the row was inserted, the service adds the money and saves the balance as the result. If not, it calls `replay`.
 
-Hai yêu cầu cùng khóa chạy song song thì câu `INSERT` thứ hai **đợi** transaction đầu kết thúc, nên `replay` luôn đọc được kết quả đã xong.
+When two requests with the same key run in parallel, the second `INSERT` **waits** for the first transaction to end. So `replay` always reads a finished result.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/top-up/top-up.service.ts#replay</include>
 
-Cùng khóa nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ. Bản nháp của IETF cũng đề nghị 422 cho trường hợp này. Với yêu cầu gửi lại khi lần đầu chưa xong, bản nháp đề nghị 409, còn code này đợi rồi trả kết quả đầu.
+The same key with different content is a mistake of the client, so the service returns 422 instead of silently returning the old result. The IETF draft also suggests 422 for this case. For a request that is sent again while the first one is not finished, the draft suggests 409, but this code waits and then returns the first result.
 
-<Advanced title="Test: gửi lại năm lần cùng lúc">
+<Advanced title="Test: send five times at once">
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/top-up.test.ts#repeat</include>
 </Advanced>
 
-### Tham số dùng chung
+### Shared parameters
 
-Dự án phòng khám gom cách đọc tham số URL vào một file:
+The clinic project keeps the code that reads URL parameters in one file:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/common/fields.ts</include>
 
-`instantField` đòi thời điểm phải kèm múi giờ. `2027-03-02T09:00:00` không nói 9 giờ ở đâu, và mỗi server sẽ hiểu theo múi giờ của nó.
+`instantField` requires a moment to include its time zone. `2027-03-02T09:00:00` does not say where it is 9 o'clock, and each server would read it in its own time zone.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: thêm một kiểu sắp xếp">
-Trong [bộ bài tập](/downloads/node-junior-exercises.zip) (chạy `npm ci`, cần Docker), thêm `sort=EXPENSIVE` (giá cao trước) cho `GET /api/v1/drinks` trong `src/api-basics/drink-list.controller.ts`. Thêm vào cuối test đầu tiên của `test/integration/api-basics.test.ts`:
+<Exercise title="Warm-up: add a sort order">
+In the [exercise project](/downloads/node-junior-exercises.zip) (run `npm ci`, you need Docker), add `sort=EXPENSIVE` (highest price first) to `GET /api/v1/drinks` in `src/api-basics/drink-list.controller.ts`. Add this line at the end of the first test in `test/integration/api-basics.test.ts`:
 
 ```ts
 await http().get('/api/v1/drinks?sort=EXPENSIVE').expect(200, { names: ['White coffee', 'Peach tea'], totalItems: 3 });
@@ -133,34 +133,34 @@ npx vitest run test/integration/api-basics.test.ts
 ```
 
 <Solution>
-Thêm `EXPENSIVE: { price: 'DESC', id: 'DESC' }` vào `SORTS`, và `'EXPENSIVE'` vào `z.enum`. Giá là 45.000, 40.000, 25.000, nên trang đầu là `White coffee` (bạc xỉu) và `Peach tea` (trà đào).
+Add `EXPENSIVE: { price: 'DESC', id: 'DESC' }` to `SORTS`, and `'EXPENSIVE'` to `z.enum`. The prices are 45,000, 40,000 and 25,000 VND, so the first page is `White coffee` and `Peach tea`.
 </Solution>
 </Exercise>
 
-<Exercise title="Danh sách lần bán">
-Viết `GET /sales` trên bảng `sale`.
+<Exercise title="List of sales">
+Write `GET /sales` on the table `sale`.
 
-- Lọc theo `status` (`UNPAID`, `PAID`, `EXPIRED`), không gửi thì lấy tất cả.
-- `sort` nhận `NEWEST` (mới nhất trước, mặc định) hoặc `HIGHEST_TOTAL` (tổng tiền cao trước).
-- `page` bắt đầu từ 0. `size` mặc định 20, từ 1 đến 100.
-- Hai lần bán cùng giờ hoặc cùng tổng tiền thì lần có `id` lớn hơn đứng trước.
-- Tham số nào không hợp lệ, như `sort=total`, `status=OPEN`, `size=0`, `size=101` hay `page=-1`, đều trả 400.
-- Phản hồi là `{ items, page, size, totalItems, totalPages }`.
+- Filter by `status` (`UNPAID`, `PAID`, `EXPIRED`). When it is not sent, return all sales.
+- `sort` accepts `NEWEST` (newest first, the default) or `HIGHEST_TOTAL` (highest total first).
+- `page` starts at 0. `size` is 20 by default, and can be from 1 to 100.
+- When two sales have the same time or the same total, the one with the larger `id` comes first.
+- Any invalid parameter, such as `sort=total`, `status=OPEN`, `size=0`, `size=101` or `page=-1`, returns 400.
+- The response is `{ items, page, size, totalItems, totalPages }`.
 
-Trong [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá `src/sale/sale.controller.ts`** (giữ `sale.entity.ts`) và viết lại, class `SaleController` (chạy `npm ci` trước, cần Docker).
+In the [exercise project](/downloads/node-junior-exercises.zip), **delete `src/sale/sale.controller.ts`** (keep `sale.entity.ts`) and write it again, with the class `SaleController` (run `npm ci` first, you need Docker).
 
 ```bash
 npx vitest run --project integration sale.test -t "lists by a named order"
 ```
 
-<Hint title="Gợi ý 1: sắp xếp">Một object ánh xạ từ tên sang thứ tự của TypeORM. `z.enum` lấy danh sách cho phép từ các khóa của nó.</Hint>
-<Hint title="Gợi ý 2: đếm">`findAndCount` trả cả trang hiện tại lẫn tổng số dòng. `totalPages` là `Math.ceil(totalItems / size)`.</Hint>
+<Hint title="Hint 1: sorting">Use an object that maps a name to a TypeORM order. `z.enum` takes the allow list from its keys.</Hint>
+<Hint title="Hint 2: counting">`findAndCount` returns both the current page and the total number of rows. `totalPages` is `Math.ceil(totalItems / size)`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/sale/sale.controller.ts</include>
 
-- `...(status && { where: { status } })` chỉ thêm `where` khi client gửi `status`. `SALE_STATUSES` là danh sách trạng thái trong `sale.entity.ts`.
-- Không có chỗ nào ghép tên cột từ request vào SQL.
-- Controller gọi thẳng repository vì ở đây chưa có quy tắc nghiệp vụ nào. Khi có thì chuyển vào service.
+- `...(status && { where: { status } })` adds `where` only when the client sends `status`. `SALE_STATUSES` is the list of statuses in `sale.entity.ts`.
+- No column name from the request is ever put into the SQL.
+- The controller calls the repository directly, because there is no business rule here yet. When there is one, move the code into a service.
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/sale.test.ts#list</include>
 </Solution>

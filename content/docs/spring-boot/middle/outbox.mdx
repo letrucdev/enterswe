@@ -1,81 +1,81 @@
 ---
-title: "Bài 8: Transactional outbox"
-seoTitle: Transactional outbox pattern với Spring Boot
-description: "Transactional outbox là gì: lưu dữ liệu và gửi message mà không bao giờ có cái này mà thiếu cái kia."
+title: "Lesson 8: Transactional outbox"
+seoTitle: Transactional outbox pattern with Spring Boot
+description: "What a transactional outbox is: save data and send a message about it, so that you never have one of them without the other."
 icon: Send
 ---
 
-Học xong bài này, bạn lưu được dữ liệu và gửi message về dữ liệu đó, mà không bao giờ có cái này thiếu cái kia.
+After this lesson, you can save data and send a message about that data, and you never have one without the other.
 
-## Lý thuyết
+## Theory
 
-### Hai nơi ghi, không có transaction chung
+### Two places to write to, no shared transaction
 
-Khách đặt món để tới lấy. Ứng dụng lưu đơn vào database, rồi báo cho quầy pha chế qua Kafka. Code này trông ổn nhưng sai:
+A customer orders drinks to pick up. The application saves the order in the database, then tells the drink bar through Kafka. This code looks fine, but it is wrong:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/handover/RiskyPickup.java#risky</include>
 
-Chạy nó lúc Kafka đang ngừng: dòng gửi ném lỗi, nhưng câu `INSERT` đã commit rồi. Database có 1 đơn, còn quầy pha chế không hề biết. Ứng dụng tắt đột ngột giữa hai câu lệnh cũng để lại đúng kết quả đó. Tự chạy bằng `mvn test "-Dtest=RiskyPickupIT"` trong [bộ bài tập](/downloads/middle-exercises.zip), khi Docker đang bật.
+Run it while Kafka is down: the line that sends throws an error, but the `INSERT` has already committed. The database has 1 order, and the drink bar knows nothing about it. An application that stops suddenly between the two statements leaves exactly the same result. Run it yourself with `mvn test "-Dtest=RiskyPickupIT"` in the [exercise project](/downloads/middle-exercises.zip), while Docker is running.
 
-Transaction của database không bao gồm Kafka, nên đổi thứ tự cũng không cứu được:
+A database transaction does not include Kafka, so changing the order does not help either:
 
-| Cách làm | Hỏng ở đâu |
+| Approach | What goes wrong |
 |---|---|
-| Commit rồi gửi | Tắt giữa chừng thì **mất message** |
-| Gửi rồi commit | Commit lỗi thì có **message về đơn không tồn tại** |
-| Gửi bên trong transaction | Như trên, và người dùng phải đợi Kafka trong lúc giữ một kết nối database |
+| Commit, then send | A stop halfway **loses the message** |
+| Send, then commit | A failed commit leaves **a message about an order that does not exist** |
+| Send inside the transaction | As above, and the user has to wait for Kafka while a database connection is held |
 
-Đọc kỹ hơn: [Transactional outbox: Forces](https://microservices.io/patterns/data/transactional-outbox.html#forces)
+Read more: [Transactional outbox: Forces](https://microservices.io/patterns/data/transactional-outbox.html#forces)
 
-### Ghi message vào database trước
+### Write the message to the database first
 
-Đơn hàng và message phải cùng có hoặc cùng không. Một transaction của database làm được đúng việc đó, miễn là cả hai cùng nằm trong database.
+The order and the message must both exist, or neither of them. A database transaction does exactly this, as long as both are in the database.
 
-**Transactional outbox** nghĩa là: ghi message vào một bảng, trong **cùng transaction** với dữ liệu. Outbox là "hộp thư đi", nơi thư nằm chờ được gửi. Trong ví dụ này có lỗi giữa chừng, nên transaction bị hủy:
+**Transactional outbox** means: write the message to a table, in the **same transaction** as the data. An outbox is where letters wait to be sent. In this example, something goes wrong halfway, so the transaction is rolled back:
 
 <include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#cancelled</include>
 
-```text title="Kết quả"
+```text title="Output"
  orders | messages
 --------+----------
       0 |        0
 ```
 
-`ROLLBACK` bỏ cả hai dòng. Nếu kết thúc bằng `COMMIT` thì cả hai cùng còn:
+`ROLLBACK` removes both rows. If the transaction ends with `COMMIT` instead, both of them stay:
 
 <include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#placed</include>
 
-```text title="Kết quả"
+```text title="Output"
  orders | messages
 --------+----------
       1 |        1
 ```
 
-`7` và `8` là số đơn giả định, dùng làm key của message. Code Java ở dưới lấy số đơn thật. Lúc này chưa có gì được gửi cho Kafka. Vì vậy Kafka đang ngừng thì khách vẫn đặt được món.
+`7` and `8` are made-up order numbers, used as the key of the message. The Java code below takes the real order number. At this point, nothing has been sent to Kafka yet. So customers can still order while Kafka is down.
 
-Các câu này nằm trong `sql/outbox.sql`. Để tự chạy, bật database và chạy ứng dụng một lần cho nó tạo bảng:
+These statements are in `sql/outbox.sql`. To run them yourself, start the database and run the application once, so that it creates the tables:
 
 ```bash
 docker compose up -d --wait
 mvn spring-boot:run
 ```
 
-Sau đó **tắt ứng dụng** bằng Ctrl + C, vì khi đang chạy, nó gửi message trước khi bạn kịp xem. Hai bảng phải còn trống thì số đếm mới giống ở đây:
+Then **stop the application** with Ctrl + C, because while it is running, it sends the message before you can look at it. The two tables must still be empty for your counts to match the ones here:
 
 ```bash
 docker compose cp sql/outbox.sql postgres:tmp
 docker compose exec postgres psql -U cafe -d cafe -f tmp/outbox.sql
 ```
 
-Đọc kỹ hơn: [Transactional outbox: Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
+Read more: [Transactional outbox: Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
 
-### Relay: background job gửi message đi
+### Relay: a background job sends the messages
 
-Một background job, tức việc chạy mà không ai đứng đợi, đọc bảng outbox và gửi từng message. Nó gọi là **relay**, tức người chuyển tiếp. Cột `sent_at` cho biết message nào đã gửi, `NULL` là chưa:
+A background job, a piece of work that nobody waits for, reads the outbox table and sends each message. It is called the **relay**, because it passes messages on. The column `sent_at` says which messages have been sent, and `NULL` means not yet:
 
 <include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#relay</include>
 
-```text title="Kết quả"
+```text title="Output"
  message_key |  payload
 -------------+-----------
  8           | Peach tea
@@ -85,17 +85,17 @@ Một background job, tức việc chạy mà không ai đứng đợi, đọc b
        0
 ```
 
-Relay gửi **trước**, ghi `sent_at` **sau**. Nếu nó tắt ở giữa, message chưa được đánh dấu nên lần sau được gửi lại. Làm ngược lại thì message mất. Gửi hai lần còn sửa được, mất thì không.
+The relay sends **first** and writes `sent_at` **after** that. If it stops in between, the message is not marked, so it is sent again the next time. Doing it the other way round loses the message. The consumer can deal with a message that is sent twice, but nobody can bring back a message that is lost.
 
-Vì vậy consumer phải bỏ qua được message lặp, như ở [bài 7](/docs/spring-boot/middle/kafka). Outbox và consumer như vậy luôn đi cùng nhau.
+So the consumer must be able to skip duplicate messages, as in [lesson 7](/docs/spring-boot/middle/kafka). An outbox and such a consumer always go together.
 
-Đọc kỹ hơn: [Transactional outbox: Result context](https://microservices.io/patterns/data/transactional-outbox.html#result-context) về gửi hai lần, [Polling publisher](https://microservices.io/patterns/data/polling-publisher.html) về relay
+Read more: [Transactional outbox: Result context](https://microservices.io/patterns/data/transactional-outbox.html#result-context) on sending twice, [Polling publisher](https://microservices.io/patterns/data/polling-publisher.html) on the relay
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là toàn bộ đường đi trong bộ bài tập. `PickupService` nhận đơn, còn `OutboxJob` gọi `OutboxRelay` mỗi 0,5 giây bằng `@Scheduled`:
+This is the whole path in the exercise project. `PickupService` takes the order, and `OutboxJob` calls `OutboxRelay` every 0.5 seconds with `@Scheduled`:
 
-<Uml kind="sequence" title="Outbox" caption="Tắt ở bất kỳ bước nào cũng không mất message. Đổi lại, message có thể được gửi hai lần." code={`
+<Uml kind="sequence" title="Outbox" caption="No message is lost, whichever step the application stops at. The cost is that a message can be sent twice." code={`
 control s "PickupService"
 db pg "PostgreSQL"
 control r "OutboxRelay"
@@ -103,108 +103,108 @@ participant k "Kafka"
 s -> pg : INSERT pickup_order
 s -> pg : INSERT outbox_message
 s -> pg : COMMIT
-loop mỗi 0,5 giây
-r -> pg : đọc message chưa gửi
-r -> k : gửi
-k --> r : đã nhận
-r -> pg : ghi sent_at, COMMIT
+loop every 0.5 seconds
+r -> pg : read unsent messages
+r -> k : send
+k --> r : received
+r -> pg : write sent_at, COMMIT
 end
 `} />
 
-## Giải thích code
+## Code explained
 
-Phần này làm lại ba bước trên bằng Java. Điểm mới: chặn người gọi quên mở transaction, và chỉ để một server gửi.
+This part does the three steps above again, in Java. Two things are new: a caller who forgets to open a transaction is stopped, and only one server sends.
 
-### Ghi message
+### Writing the message
 
 <include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#outbox</include>
 
-`message_key` sẽ là key của message trong Kafka. Index ở cuối chỉ chứa những dòng chưa gửi, nên việc tìm chúng vẫn nhanh khi bảng đã lớn.
+`message_key` becomes the key of the message in Kafka. The index at the end only contains the rows that have not been sent, so finding them stays fast when the table has grown large.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/PickupService.java#place</include>
 
-`@Transactional` bao cả hai lần ghi. `RETURNING id` trả về id vừa sinh ra, dùng làm key. `UUID.randomUUID()` là id của message, để consumer nhận ra message lặp.
+`@Transactional` covers both writes. `RETURNING id` returns the id that was just generated, which is used as the key. `UUID.randomUUID()` is the id of the message, so that the consumer can recognize a duplicate.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/Outbox.java#add</include>
 
-**Propagation** quyết định method làm gì với transaction của người gọi. Mặc định, chưa có thì mở mới. `MANDATORY` thì ngược lại: chưa có là ném `IllegalTransactionStateException`. Ở đây cần như vậy, vì người gọi quên `@Transactional` thì đơn và message lại nằm ở hai transaction.
+**Propagation** decides what a method does with the transaction of its caller. By default, it opens a new one if there is none. `MANDATORY` does the opposite: if there is none, it throws `IllegalTransactionStateException`. This is what you need here, because when a caller forgets `@Transactional`, the order and the message are in two transactions again.
 
-Đọc kỹ hơn: [Spring Framework: Propagation.MANDATORY](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Propagation.html#MANDATORY)
+Read more: [Spring Framework: Propagation.MANDATORY](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Propagation.html#MANDATORY)
 
-### Gửi đi
+### Sending
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/OutboxRelay.java#relay</include>
 
-1. `pg_try_advisory_xact_lock` xin một **advisory lock**: lock trên một con số do bạn chọn, đã gặp ở [bài 6](/docs/spring-boot/middle/locking). Server khác đang giữ thì hàm trả về `false` ngay, và lượt này nghỉ. Hai server cùng gửi thì thứ tự bị xáo.
-2. Đọc tối đa 100 message chưa gửi, theo thứ tự ghi vào.
-3. Gửi và đợi bằng `join()`. Lỗi thì ném ra ngoài, và cả transaction bị rollback: không message nào của lượt này được đánh dấu, kể cả những message đã gửi xong. Lần chạy sau gửi lại tất cả.
+1. `pg_try_advisory_xact_lock` asks for an **advisory lock**: a lock on a number that you choose, which you met in [lesson 6](/docs/spring-boot/middle/locking). If another server holds it, the function returns `false` at once, and this server does nothing in this round. If two servers send at the same time, the order gets mixed up.
+2. Read at most 100 unsent messages, in the order in which they were written.
+3. Send them and wait with `join()`. An error is thrown out of the method, and the whole transaction is rolled back: no message of this round is marked, not even those that have already been sent. The next run sends all of them again.
 
-Điểm 3 có một hệ quả: message không bao giờ gửi được sẽ giữ cả lô lại. Ở test này, message thứ hai dài 2 triệu ký tự, còn Kafka mặc định chỉ nhận khoảng 1 MB:
+Point 3 has a consequence: a message that can never be sent holds back the whole batch. In this test, the second message is 2 million characters long, while Kafka only accepts about 1 MB by default:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/handover/StuckMessageIT.java#stuck</include>
 
-Message `Peach tea` đã gửi xong, nhưng vẫn nằm trong số 2 message đang đợi, và mỗi lượt lại được gửi thêm một lần. Consumer bỏ qua được message lặp, còn bạn thì cần một cảnh báo, xem [bài 10](/docs/spring-boot/middle/observability).
+The message `Peach tea` has been sent, but it is still one of the 2 waiting messages, and it is sent once more in every round. A consumer can skip the duplicates, but you need an alert, see [lesson 10](/docs/spring-boot/middle/observability).
 
-Bản này gửi từng message một cho dễ hiểu. Dự án bán vé gửi cả lô rồi mới đợi, nhanh hơn nhiều. Khi có lỗi, nó vẫn đánh dấu những message đã gửi trước đó.
+This version sends the messages one by one to keep it easy to understand. The Event tickets project sends the whole batch before it waits, which is much faster. When there is an error, it still marks the messages that were sent before the error.
 
-Đọc kỹ hơn: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS) về điểm 1, [Apache Kafka: max.request.size](https://kafka.apache.org/44/configuration/producer-configs/#max.request.size) về giới hạn 1 MB
+Read more: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS) on point 1, [Apache Kafka: max.request.size](https://kafka.apache.org/44/configuration/producer-configs/#max.request.size) on the limit of 1 MB
 
-### Test
+### Tests
 
-Test gọi thẳng `relay.relay()` thay vì đợi background job. Method trả về số message đã gửi:
+The tests call `relay.relay()` directly instead of waiting for the background job. The method returns the number of messages that were sent:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#rollback</include>
 
-`transaction` là `TransactionTemplate`: nó chạy đoạn code trong một transaction, và `setRollbackOnly()` yêu cầu hủy transaction đó.
+`transaction` is a `TransactionTemplate`: it runs a piece of code in a transaction, and `setRollbackOnly()` asks for that transaction to be rolled back.
 
-<Advanced title="Test khi Kafka ngừng">
-`relayWithoutBroker()` tạo một relay trỏ tới địa chỉ không có Kafka. Lần gửi đầu lỗi, message nằm lại trong bảng, và relay thật gửi được nó sau đó.
+<Advanced title="A test while Kafka is down">
+`relayWithoutBroker()` creates a relay that points to an address where there is no Kafka. The first attempt to send fails, the message stays in the table, and the real relay can send it later.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#away</include>
 </Advanced>
 
-<Callout title="Dọn bảng">
-Bảng outbox lớn mãi nếu không xóa dòng đã gửi. Hãy có một background job xóa những dòng cũ hơn vài ngày.
+<Callout title="Clean up the table">
+The outbox table grows forever if you do not delete the rows that have been sent. Have a background job that deletes rows that are older than a few days.
 </Callout>
 
-<Advanced title="Lựa chọn khác cho relay">
-| Lựa chọn | Khi nào |
+<Advanced title="Other choices for the relay">
+| Choice | When |
 |---|---|
-| Thư viện như Namastack Outbox | Muốn có sẵn việc chia tải, thử lại, dọn dòng cũ |
-| Debezium | Đọc thẳng nhật ký của database, không cần background job. Đổi lại phải vận hành thêm một hệ thống |
+| A library such as Namastack Outbox | You want load sharing, retries and cleanup of old rows to be ready made |
+| Debezium | It reads the log of the database directly, so no background job is needed. The cost is one more system to operate |
 
-Đọc kỹ hơn: [Transaction log tailing](https://microservices.io/patterns/data/transaction-log-tailing.html) về cách đọc nhật ký, và [Debezium: Outbox Event Router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html)
+Read more: [Transaction log tailing](https://microservices.io/patterns/data/transaction-log-tailing.html) on reading the log, and [Debezium: Outbox Event Router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html)
 </Advanced>
 
-## Thực hành
+## Practice
 
-<Exercise title="Phiếu chào mừng">
-Khách mới đăng ký thành viên thì nhận một phiếu chào mừng. Bảng `member` và `coupon` đã có sẵn trong `V1__create_cafe_tables.sql`.
+<Exercise title="Welcome coupon">
+A customer who has just registered as a member gets a welcome coupon. The tables `member` and `coupon` already exist in `V1__create_cafe_tables.sql`.
 
-- `join` trả về id của thành viên mới, và phát message tới topic `members` qua outbox.
-- Consumer tạo phiếu. Message lặp không tạo phiếu thứ hai.
-- Đăng ký trùng email bị từ chối bằng `DuplicateKeyException`, lỗi mà Spring ném khi vi phạm `UNIQUE`, và không phát message nào.
-- Message không chứa email.
+- `join` returns the id of the new member, and publishes a message to the topic `members` through the outbox.
+- A consumer creates the coupon. A duplicate message does not create a second coupon.
+- Registering with an email address that is already used is rejected with `DuplicateKeyException`, the error that Spring throws when `UNIQUE` is violated, and no message is published.
+- The message does not contain the email address.
 
-Mở [bộ bài tập](/downloads/middle-exercises.zip), package `member`. Trong `MemberService`, xóa phần thân của `join`. Trong `WelcomeCoupons`, xóa `@KafkaListener` và phần thân của `on`. Giữ lại tên method, tham số và record `MemberJoined`, vì test dùng tới. Project chưa biên dịch được cho tới khi `join` trả về một giá trị. Viết xong thì bật Docker và chạy:
+Open the [exercise project](/downloads/middle-exercises.zip), package `member`. In `MemberService`, delete the body of `join`. In `WelcomeCoupons`, delete `@KafkaListener` and the body of `on`. Keep the method names, the parameters and the record `MemberJoined`, because the tests use them. The project does not compile until `join` returns a value. When you have written them, start Docker and run:
 
 ```bash
 mvn test "-Dtest=MemberIT"
 ```
 
-<Hint title="Gợi ý 1">Dùng lại `Outbox` của ví dụ. `join` giống `PickupService.place`: thêm một dòng, rồi gọi `outbox.add`.</Hint>
-<Hint title="Gợi ý 2">Có cần bảng `processed_message` không? Xem các constraint của bảng `coupon`.</Hint>
+<Hint title="Hint 1">Reuse the `Outbox` of the example. `join` is like `PickupService.place`: add a row, then call `outbox.add`.</Hint>
+<Hint title="Hint 2">Do you need the table `processed_message`? Look at the constraints of the table `coupon`.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/member/MemberService.java#join</include>
 
-Cột `email` là `UNIQUE`, nên email trùng làm `INSERT` ném lỗi. Transaction rollback và `outbox.add` không được gọi.
+The column `email` is `UNIQUE`, so a duplicate email address makes the `INSERT` throw an error. The transaction rolls back and `outbox.add` is not called.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/member/WelcomeCoupons.java#listen</include>
 
-Không cần `processed_message`: `UNIQUE (member_id, kind)` đã chặn phiếu thứ hai.
+You do not need `processed_message`: `UNIQUE (member_id, kind)` already blocks a second coupon.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/member/MemberIT.java#coupon</include>
 
-Message nằm lại trong Kafka nhiều ngày và nhiều nơi đọc được, nên đừng đặt dữ liệu cá nhân vào đó.
+A message stays in Kafka for many days and many places can read it, so do not put personal data in it.
 </Solution>
 </Exercise>

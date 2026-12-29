@@ -1,173 +1,173 @@
 ---
-title: "Bài 1: TypeScript cho backend"
-seoTitle: TypeScript cơ bản cho backend Node.js
-description: "TypeScript cần cho backend Node.js: kiểu biến mất lúc chạy, union, thu hẹp kiểu, unknown, và chạy file .ts trực tiếp."
+title: "Lesson 1: TypeScript for the backend"
+seoTitle: TypeScript basics for a Node.js backend
+description: "The TypeScript you need for a Node.js backend: types disappear at run time, unions, narrowing, unknown, and running .ts files directly."
 icon: Braces
 ---
 
-Học xong bài này, bạn trả lời được: kiểu của TypeScript có chặn được dữ liệu sai lúc chương trình chạy không, và bạn dùng kiểu nào khi viết backend. Bài [TypeScript cơ bản](/docs/javascript/typescript) đã giới thiệu ngôn ngữ, bài này chọn phần backend cần.
+After this lesson, you can say whether TypeScript types stop invalid data while the program runs, and which types to use when you write a backend. The lesson [TypeScript basics](/docs/javascript/typescript) introduced the language. This lesson picks the parts that a backend needs.
 
-Ví dụ nằm trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Giải nén, mở terminal trong thư mục đó, chạy `npm ci` một lần, rồi chạy từng file bằng `node`, như `node src/typescript/basics/erased.ts`. Chưa cài Node.js thì xem [Cài môi trường](/docs/nodejs/setup).
+The examples are in the [exercise project](/downloads/node-fresher-exercises.zip). Unzip it, open a terminal in that folder, run `npm ci` once, then run each file with `node`, for example `node src/typescript/basics/erased.ts`. If you have not installed Node.js, see [Set up your environment](/docs/nodejs/setup).
 
-## Lý thuyết
+## Theory
 
-### Kiểu bị xóa lúc chạy
+### Types are erased at run time
 
-Server nhận dữ liệu từ bên ngoài, ví dụ từ trình duyệt, và TypeScript không nhìn thấy dữ liệu đó. TypeScript kiểm tra kiểu **trước khi chạy**, rồi xóa sạch phần kiểu. Việc này gọi là **type erasure** (xóa kiểu).
+A server receives data from outside, for example from a browser, and TypeScript cannot see that data. TypeScript checks the types **before the program runs**, then removes all of them. This is called **type erasure**.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/erased.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 41
 ```
 
-- `JSON.parse` biến chuỗi JSON thành object.
-- `as { guests: number }` là **type assertion**: bạn cam đoan với TypeScript về kiểu, và nó tin bạn mà không kiểm tra gì lúc chạy.
+- `JSON.parse` turns a JSON string into an object.
+- `as { guests: number }` is a **type assertion**: you promise TypeScript what the type is, and it believes you without checking anything at run time.
 
-`guests` thật ra là chuỗi `"4"`, nên `+ 1` nối chuỗi thành `41` thay vì `5`. Kiểu không bảo vệ bạn khỏi dữ liệu bên ngoài. [Bài 4](/docs/nodejs/fresher/validation) chặn chỗ này.
+`guests` is really the string `"4"`, so `+ 1` joins strings and gives `41` instead of `5`. Types do not protect you from outside data. [Lesson 4](/docs/nodejs/fresher/validation) solves this problem.
 
-Đọc kỹ hơn: [TypeScript: Type Assertions](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-assertions)
+Read more: [TypeScript: Type Assertions](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-assertions)
 
-### Union type
+### Union types
 
-Một đơn hàng chỉ có vài trạng thái, và ghi chú thì có thể không có. **Union type** liệt kê các khả năng, nối bằng `|`. Một chuỗi cụ thể như `'PAID'` cũng là một kiểu, gọi là **literal type**.
+An order has only a few possible statuses, and a note may be missing. A **union type** lists the possibilities, joined with `|`. One specific string such as `'PAID'` is also a type, called a **literal type**.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/union.ts</include>
 
-```text title="Kết quả (chờ trả tiền, rồi đã trả tiền, mang đi)"
+```text title="Output"
 waiting for payment
 paid (TAKEAWAY)
 ```
 
-- `type OrderStatus = ...` đặt tên cho một kiểu. Gõ `label('PAYD', null)` là lỗi biên dịch.
-- `string | null`: chuỗi, hoặc không có giá trị. Cột database cho phép `NULL` thường có kiểu này.
-- Sau `if (note === null) { return ... }`, TypeScript biết `note` chắc chắn là `string`, nên cho gọi `toUpperCase()`. Việc hiểu thêm sau mỗi lần kiểm tra gọi là **narrowing** (thu hẹp kiểu).
+- `type OrderStatus = ...` gives a type a name. Writing `label('PAYD', null)` is a compile error.
+- `string | null`: a string, or no value. A database column that allows `NULL` often has this type.
+- After `if (note === null) { return ... }`, TypeScript knows that `note` must be a `string`, so it lets you call `toUpperCase()`. Learning more about a type after each check is called **narrowing**.
 
-Đọc kỹ hơn: [TypeScript: Union Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types), [Literal Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types) và [Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+Read more: [TypeScript: Union Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types), [Literal Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types) and [Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
 
-### Kiểu `Promise<T>`
+### The type `Promise<T>`
 
-Đọc database hay gọi server khác thì phải chờ, nên kết quả chưa có ngay. Hàm `async` trả về kiểu `Promise<T>`: một giá trị kiểu `T` sẽ có sau.
+Reading a database or calling another server takes time, so the result is not there at once. An `async` function returns the type `Promise<T>`: a value of type `T` that will arrive later.
 
 ```ts
 async function findName(): Promise<string> { return 'Iced black coffee'; }
 ```
 
-`await findName()` cho ra chuỗi `'Iced black coffee'`. Quên `await` thì bạn cầm một `Promise<string>`, và TypeScript không cho dùng nó như chuỗi.
+`await findName()` gives the string `'Iced black coffee'`. If you forget `await`, you hold a `Promise<string>`, and TypeScript does not let you use it as a string.
 
-Đọc kỹ hơn: [TypeScript: Functions which return promises](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#functions-which-return-promises)
+Read more: [TypeScript: Functions which return promises](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#functions-which-return-promises)
 
-### unknown và any
+### unknown and any
 
-Trong `catch`, giá trị bắt được có thể là bất cứ thứ gì, vì JavaScript cho `throw` cả số lẫn chuỗi. `unknown` nghĩa là "chưa biết là gì": bạn phải kiểm tra trước khi dùng. `any` thì tắt kiểm tra, nên tránh dùng.
+In a `catch`, the caught value can be anything, because JavaScript lets you `throw` numbers and strings too. `unknown` means "we do not know what this is yet": you must check it before you use it. `any` turns the checks off, so avoid it.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/unknown.ts</include>
 
-```text title="Kết quả (hết sữa, hết đá, lỗi không rõ)"
+```text title="Output"
 out of milk
 out of ice
 unknown error
 ```
 
-`instanceof Error` hỏi "đây có phải object tạo từ `Error` không", còn `typeof` cho biết loại giá trị đơn giản. Bỏ hai `if` rồi viết `problem.message` là lỗi biên dịch.
+`instanceof Error` asks "is this an object created from `Error`?", while `typeof` tells you the kind of a simple value. If you remove the two `if` statements and write `problem.message`, you get a compile error.
 
-Đọc kỹ hơn: [TypeScript: unknown](https://www.typescriptlang.org/docs/handbook/2/functions.html#unknown) và [instanceof narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#instanceof-narrowing)
+Read more: [TypeScript: unknown](https://www.typescriptlang.org/docs/handbook/2/functions.html#unknown) and [instanceof narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#instanceof-narrowing)
 
-### as const và keyof typeof
+### as const and keyof typeof
 
-Bạn có một bảng giá, và muốn kiểu "cỡ ly" tự cập nhật theo bảng đó.
+You have a price table, and you want the "cup size" type to follow that table automatically.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/sizes.ts</include>
 
-```text title="Kết quả"
+```text title="Output"
 35000
 ```
 
-- `25_000` là số 25000, dấu `_` chỉ để dễ đọc.
-- `as const` khiến TypeScript coi object là chỉ đọc (lúc chạy thì không có gì chặn), và giữ đúng từng giá trị (`25000`) thay vì mở rộng thành `number`.
-- `typeof PRICES` lấy kiểu của object. Đây không phải `typeof` trong `if` ở ví dụ trước: viết ở chỗ khai báo kiểu, nó lấy kiểu của một biến và không chạy gì.
-- `keyof` lấy tên các thuộc tính. Kết quả là `'small' | 'large'`. Thêm cỡ mới vào `PRICES` thì `Size` tự có thêm.
+- `25_000` is the number 25000. The `_` only makes it easier to read.
+- `as const` makes TypeScript treat the object as read-only (nothing stops a change at run time), and keep each exact value (`25000`) instead of widening it to `number`.
+- `typeof PRICES` takes the type of the object. This is not the `typeof` in the `if` of the previous example: where a type is declared, it takes the type of a variable and runs nothing.
+- `keyof` takes the names of the properties. The result is `'small' | 'large'`. When you add a new size to `PRICES`, `Size` gets it too.
 
-Đọc kỹ hơn: [as const](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference), [keyof](https://www.typescriptlang.org/docs/handbook/2/keyof-types.html) và [typeof](https://www.typescriptlang.org/docs/handbook/2/typeof-types.html) trong tài liệu TypeScript
+Read more: [as const](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference), [keyof](https://www.typescriptlang.org/docs/handbook/2/keyof-types.html) and [typeof](https://www.typescriptlang.org/docs/handbook/2/typeof-types.html) in the TypeScript documentation
 
-### Discriminated union và never
+### Discriminated unions and never
 
-Trả bằng tiền mặt thì có số tiền nhận, trả bằng thẻ thì có tên ngân hàng. Bạn viết một union của nhiều object, mỗi object có một trường chung với giá trị cố định, ở đây là `method`. Đó là **discriminated union**.
+A cash payment has the amount received, and a card payment has the name of the bank. You write a union of several objects, and each object has a shared field with a fixed value, here `method`. This is a **discriminated union**.
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/payment.ts</include>
 
-```text title="Kết quả (card là thẻ)"
+```text title="Output"
 card ACB
 ```
 
-- `switch (payment.method)` so giá trị đó với từng `case` và chạy nhánh khớp. Không nhánh nào khớp thì chạy `default`. `return` thoát khỏi hàm. Nhánh không `return` thì cần `break`, nếu không nó chạy luôn sang nhánh sau.
-- Trong `case 'card'`, TypeScript biết có `bank`. Đọc `payment.received` ở đó là lỗi.
-- **never** là kiểu không có giá trị nào. Vào `default`, mọi loại đã được xử lý, nên `payment` còn kiểu `never`.
-- `satisfies never` yêu cầu TypeScript kiểm tra điều đó. Thêm loại mới mà quên `case`, nó báo lỗi ngay.
-- `throw` vẫn cần, vì dữ liệu lúc chạy có thể khác kiểu đã khai báo.
+- `switch (payment.method)` compares that value with each `case` and runs the branch that matches. If no branch matches, it runs `default`. `return` leaves the function. A branch without `return` needs `break`, or it goes on into the next branch.
+- Inside `case 'card'`, TypeScript knows that `bank` exists. Reading `payment.received` there is an error.
+- **never** is the type that has no values. In `default`, every kind has already been handled, so the type of `payment` is `never`.
+- `satisfies never` asks TypeScript to check this. If you add a new kind and forget its `case`, TypeScript reports an error at once.
+- You still need the `throw`, because data at run time can differ from the declared type.
 
-Đọc kỹ hơn: [MDN: switch](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch), [TypeScript: Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions), [Exhaustiveness checking](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking) và [satisfies](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)
+Read more: [MDN: switch](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/switch), [TypeScript: Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions), [Exhaustiveness checking](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking) and [satisfies](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)
 
-### tsc và chạy file .ts bằng node
+### tsc and running .ts files with node
 
-Node.js bản mới chạy thẳng file `.ts` bằng cách xóa phần kiểu. Nó **không kiểm tra kiểu**. Muốn kiểm tra, bạn chạy `tsc`, công cụ của TypeScript:
+Recent versions of Node.js run a `.ts` file directly by removing the types. Node.js **does not check the types**. To check them, you run `tsc`, the TypeScript tool:
 
 ```bash
 npx tsc
 ```
 
-Lệnh này kiểm tra cả dự án và không in gì khi không có lỗi. Dự án thật vẫn cần `tsc` để:
+This command checks the whole project and prints nothing when there are no errors. A real project still needs `tsc` to:
 
-- kiểm tra kiểu trong **CI** (máy tự chạy kiểm tra mỗi khi code được đẩy lên);
-- biên dịch ra JavaScript khi dùng cú pháp mà Node.js không xóa được, như `enum` (khai báo một nhóm hằng số có tên) hay decorator (nhãn `@...` gắn vào class) của [TypeORM](/docs/nodejs/fresher/typeorm).
+- check the types in **CI** (a machine that runs the checks each time code is pushed);
+- compile to JavaScript when the code uses syntax that Node.js cannot erase, such as `enum` (which declares a group of named constants) or the decorators (`@...` labels attached to a class) of [TypeORM](/docs/nodejs/fresher/typeorm).
 
 <Advanced title="import type">
-Import chỉ dùng làm kiểu thì viết `import type`. Khi chạy thẳng file `.ts`, một import thường tới `interface` sẽ báo lỗi vì thứ đó không tồn tại lúc chạy.
+When an import is used only as a type, write `import type`. When you run a `.ts` file directly, a normal import of an `interface` fails, because the interface does not exist at run time.
 </Advanced>
 
-Đọc kỹ hơn: [Node.js: Type stripping](https://nodejs.org/api/typescript.html#type-stripping) và [TypeScript features](https://nodejs.org/api/typescript.html#typescript-features)
+Read more: [Node.js: Type stripping](https://nodejs.org/api/typescript.html#type-stripping) and [TypeScript features](https://nodejs.org/api/typescript.html#typescript-features)
 
-## Cơ chế hoạt động
+## How it works
 
-Hai công cụ làm hai việc khác nhau với cùng file `erased.ts`:
+Two tools do two different jobs with the same file `erased.ts`:
 
-<Uml kind="flow" title="tsc kiểm tra, node chạy" caption="Node.js không đợi tsc: file có lỗi kiểu vẫn chạy được." code={`
+<Uml kind="flow" title="tsc checks, node runs" caption="Node.js does not wait for tsc: a file with type errors still runs." code={`
 dir TB
 box file "erased.ts"
 box tsc "npx tsc"
-| kiểm tra kiểu, báo lỗi nếu sai
+| checks types, reports errors
 box node "node erased.ts"
-| xóa phần kiểu, không kiểm tra
-box out "In ra 41"
+| removes types, checks nothing
+box out "Prints 41"
 file -> tsc
 file -> node
 node -> out
 `} />
 
-## Giải thích code
+## Code explained
 
-[Dự án mẫu](/docs/nodejs/fresher/project) khai báo ở một chỗ mọi mã lỗi của **API** (các địa chỉ mà chương trình khác gọi vào server). Đây là `as const` và `keyof typeof` của `sizes.ts`, trên một bảng lớn hơn:
+The [sample project](/docs/nodejs/fresher/project) declares all the error codes of its **API** (the addresses that other programs call on the server) in one place. This is the `as const` and `keyof typeof` of `sizes.ts`, used on a bigger table:
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/error/error-code.ts</include>
 
-1. Ba hằng số đầu đặt tên cho các **status code** (số trong câu trả lời của server, báo kết quả ra sao, [bài 3](/docs/nodejs/fresher/express) nói kỹ).
-2. `ERROR_CODES` là bảng: mỗi tên lỗi có `status` và `detail`, và `as const` giữ đúng từng giá trị.
-3. `ErrorCode` là union của mọi tên lỗi. Gõ sai tên mã là lỗi biên dịch.
-4. Cách này thay cho `enum`, và chạy được khi Node.js chỉ xóa kiểu.
+1. The first three constants give names to **status codes** (the number in the server's answer that reports the result, explained in [lesson 3](/docs/nodejs/fresher/express)).
+2. `ERROR_CODES` is the table: each error name has a `status` and a `detail`, and `as const` keeps each exact value.
+3. `ErrorCode` is the union of all the error names. A mistyped code name is a compile error.
+4. This replaces an `enum`, and it works when Node.js only erases the types.
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: thêm ví điện tử">
-Mở `src/typescript/basics/payment.ts`.
+<Exercise title="Warm-up: add an e-wallet">
+Open `src/typescript/basics/payment.ts`.
 
-1. Thêm vào `Payment` loại thứ ba: `{ method: 'momo'; phone: string }`. Chưa sửa gì khác.
-2. Chạy `node src/typescript/basics/payment.ts`, rồi chạy `npx tsc`. Hai lệnh khác nhau ở đâu?
-3. Sửa để `npx tsc` không còn lỗi.
+1. Add a third kind to `Payment`: `{ method: 'momo'; phone: string }`. Do not change anything else yet.
+2. Run `node src/typescript/basics/payment.ts`, then run `npx tsc`. How do the two commands differ?
+3. Fix the code so that `npx tsc` reports no errors.
 
 <Solution>
-`node` vẫn in `card ACB`, vì nó không kiểm tra kiểu. `npx tsc` báo lỗi ở dòng `satisfies never`: loại `momo` không gán được cho `never`.
+`node` still prints `card ACB`, because it does not check types. `npx tsc` reports an error on the `satisfies never` line: the `momo` kind cannot be assigned to `never`.
 
-Thêm một `case` trước `default` là hết lỗi:
+Add a `case` before `default`, and the error is gone:
 
 ```ts
 case 'momo':
@@ -176,33 +176,33 @@ case 'momo':
 </Solution>
 </Exercise>
 
-<Exercise title="Doanh thu từ các event của đơn hàng">
-Quán lưu lịch sử đơn hàng thành danh sách **event** (việc đã xảy ra). Mỗi event có trường `type` cho biết loại:
+<Exercise title="Revenue from order events">
+The cafe stores the history of its orders as a list of **events** (things that happened). Each event has a `type` field that says what kind it is:
 
-- `placed`: có `orderId` và `total`.
-- `refunded`: có `orderId` và `amount`, hoàn một phần tiền.
-- `cancelled`: chỉ có `orderId`, cả đơn không tính.
+- `placed`: has `orderId` and `total`.
+- `refunded`: has `orderId` and `amount`, and gives back part of the money.
+- `cancelled`: has only `orderId`, and the whole order does not count.
 
-Viết kiểu `OrderEvent` và hàm `revenue(events)` trả về tổng tiền còn giữ (không có event nào thì 0), export cả hai. Khi ai đó thêm loại event thứ tư mà quên xử lý, code phải **không biên dịch được**.
+Write the type `OrderEvent` and the function `revenue(events)`, which returns the total money that the cafe keeps (0 when there are no events). Export both. When somebody adds a fourth kind of event and forgets to handle it, the code must **not compile**.
 
-File `src/typescript/order-events.ts` đang chứa lời giải. Mở file, bấm `Ctrl+A` rồi `Delete` trước khi đọc, sau đó tự viết. Kiểm tra bằng:
+The file `src/typescript/order-events.ts` contains the solution. Open the file, press `Ctrl+A` then `Delete` before you read it, then write your own code. Check it with:
 
 ```bash
 npx vitest run test/unit/order-events.test.ts
 npx tsc
 ```
 
-**Test** là code gọi hàm của bạn với dữ liệu biết trước rồi so kết quả. Lệnh đầu chạy test bằng công cụ Vitest. Đúng hết thì có dòng `Tests  2 passed (2)`. Sai thì có `failed`, kèm giá trị mong đợi (`Expected`) và giá trị nhận được (`Received`).
+A **test** is code that calls your function with known data and compares the result. The first command runs the test with the Vitest tool. When everything is right, you see the line `Tests  2 passed (2)`. When something is wrong, you see `failed`, with the expected value (`Expected`) and the value that was received (`Received`).
 
-<Hint title="Gợi ý 1: kiểu">Dùng discriminated union, trường chung là `type`.</Hint>
-<Hint title="Gợi ý 2: nhớ tiền từng đơn">`Map` là bảng key và value: `new Map<number, number>()`, rồi `set(id, tiền)`, `get(id)` (không có thì `undefined`), `delete(id)`, `values()`.</Hint>
+<Hint title="Hint 1: types">Use a discriminated union with `type` as the shared field.</Hint>
+<Hint title="Hint 2: remember the money of each order">A `Map` is a table of keys and values: `new Map<number, number>()`, then `set(id, amount)`, `get(id)` (`undefined` if the key is missing), `delete(id)` and `values()`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/order-events.ts</include>
 
-- `keptByOrder` là một [`Map`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map) từ số đơn tới số tiền còn giữ.
-- `?? 0`: nếu vế trái là `undefined` hoặc `null` thì dùng 0.
-- `[...keptByOrder.values()]` đổi các số tiền thành array, `reduce` cộng dồn chúng, bắt đầu từ 0.
-- Phần `default` là cách làm của `payment.ts`.
+- `keptByOrder` is a [`Map`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map) from the order number to the money that is still kept.
+- `?? 0`: if the left side is `undefined` or `null`, use 0.
+- `[...keptByOrder.values()]` turns the amounts into an array, and `reduce` adds them up, starting from 0.
+- The `default` branch works the same way as in `payment.ts`.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/order-events.test.ts</include>
 </Solution>

@@ -1,58 +1,58 @@
 ---
-title: Giải thích source mẫu
-seoTitle: "Giải thích source: API đặt lịch khám với NestJS"
-description: "Đọc source mẫu API đặt lịch khám bằng NestJS: khởi động, cấu hình, quy tắc trong entity, khung giờ, và những chỗ đáng tự hỏi."
+title: Sample source explained
+seoTitle: "Source explained: clinic appointment API with NestJS"
+description: "Read the sample source of a clinic appointment API in NestJS: startup, configuration, rules in the entity, time slots and questions to ask."
 icon: FileCode
 ---
 
-Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+Read this page after you have built it yourself. If your work differs from the sample source and still meets every criterion, it is still correct.
 
-Đăng nhập, authorization, đặt lịch, nhắc lịch, log và Docker đã được giải thích trong các bài học. Trang này nói phần còn lại.
+Login, authorization, booking, reminders, logs and Docker are explained in the lessons. This page covers the rest.
 
-## Khởi động
+## Startup
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/main.ts</include>
 
-- `reflect-metadata` phải được nhập trước mọi thứ khác, vì decorator của Nest và TypeORM ghi dữ liệu vào đó.
-- `bufferLogs` giữ các dòng log đầu tiên lại cho tới khi Pino sẵn sàng, để chúng cũng là JSON.
+- `reflect-metadata` must be imported before everything else, because the decorators of Nest and TypeORM write data into it.
+- `bufferLogs` keeps the first log lines in memory until Pino is ready, so that they are JSON too.
 
-## Cấu hình
+## Configuration
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/config/env.ts</include>
 
-- Thiếu `CLINIC_JWT_SECRET` thì ứng dụng dừng ngay và nêu tên biến. Có giá trị mặc định thì sớm muộn cũng có người chạy thật bằng key mà ai cũng đọc được trên GitHub.
-- Biến để trống trong `.env` là chuỗi rỗng, không phải "không có". `optional` ở đầu file xử lý chỗ dễ nhầm này.
+- If `CLINIC_JWT_SECRET` is missing, the application stops at once and names the variable. With a default value, sooner or later somebody runs the real system with a key that everybody can read on GitHub.
+- A variable left empty in `.env` is an empty string, not a missing value. `optional` at the top of the file handles this point, which is easy to get wrong.
 
-## Tài khoản lễ tân đầu tiên
+## The first receptionist account
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/account/first-receptionist.ts</include>
 
-Chỉ lễ tân tạo được tài khoản nhân viên, vậy ai tạo lễ tân đầu tiên? Đừng để một tài khoản mặc định trong migration. Ở đây người deploy đặt hai biến môi trường cho lần chạy đầu, rồi bỏ đi.
+Only a receptionist can create staff accounts, so who creates the first receptionist? Do not put a default account in a migration. Here, the person who deploys sets two environment variables for the first run, then removes them.
 
-`OnApplicationBootstrap` chạy sau khi mọi module đã sẵn sàng, trước khi server nhận request.
+`OnApplicationBootstrap` runs after every module is ready, before the server accepts requests.
 
-## Entity giữ quy tắc của mình
+## The entity keeps its own rules
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.entity.ts#rules</include>
 
-- Mỗi method kiểm tra rồi mới đổi. Ngoài `book()` đặt giá trị ban đầu, không có chỗ nào khác gán `status`.
-- `moveTo` xóa `remindedAt`. Quên dòng này thì bệnh nhân được nhắc giờ cũ và không ai báo cho họ giờ mới.
-- `now` là tham số, nên unit test thử được đúng ranh giới 12 giờ mà không cần database.
+- Each method checks first, then changes. Apart from `book()`, which sets the first value, no other place assigns `status`.
+- `moveTo` clears `remindedAt`. If you forget this line, the patient has been reminded of the old time and nobody tells them the new time.
+- `now` is a parameter, so a unit test can check the exact 12-hour boundary without a database.
 
-## Khung giờ
+## Time slots
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/slot/slot-policy.ts</include>
 
-Giờ mở cửa là giờ trên đồng hồ treo tường, nên phải so theo múi giờ của phòng khám. `Temporal.PlainTime` là giờ trong ngày, không kèm ngày và múi giờ, đúng với ý nghĩa "7 giờ sáng".
+Opening hours are the hours on the clock on the wall, so they must be compared in the time zone of the clinic. `Temporal.PlainTime` is a time of day, without a date or a time zone, which is exactly what "7 in the morning" means.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/slot/slot.service.ts</include>
 
-- `open` không kiểm tra khung giờ chồng nhau. Kiểm tra trước cũng không đủ, vì hai request song song không thấy nhau. Exclusion constraint thấy cả hai.
-- `delete` hỏi lịch khám kể cả lịch đã hủy (BR-14). Nếu có người đặt đúng lúc giữa hai câu lệnh, foreign key `RESTRICT` chặn việc xóa.
+- `open` does not check whether time slots overlap. Checking first would not be enough anyway, because two parallel requests do not see each other. The exclusion constraint sees both.
+- `delete` looks for appointments, cancelled ones too (BR-14). If somebody books exactly between the two statements, the `RESTRICT` foreign key blocks the delete.
 
-## Tự hỏi sau khi so sánh
+## Questions to ask yourself after comparing
 
-1. Trong code của bạn, có đường nào đọc lịch khám mà không qua kiểm tra chủ sở hữu không?
-2. Test nào của bạn sẽ đỏ khi xóa từng constraint trong migration?
-3. Nếu chạy hai server, việc nào trong hệ thống của bạn sẽ bị làm hai lần?
-4. Log của bạn có email hay token không? Tìm thử bằng `grep`.
+1. In your code, is there any path that reads an appointment without checking the owner?
+2. For each constraint in the migration, which of your tests fails when you remove it?
+3. If you run two servers, which work in your system is done twice?
+4. Do your logs contain emails or tokens? Search for them with `grep`.

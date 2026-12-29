@@ -1,0 +1,58 @@
+---
+title: Giải thích source mẫu
+seoTitle: "Giải thích source: API đặt lịch khám với NestJS"
+description: "Đọc source mẫu API đặt lịch khám bằng NestJS: khởi động, cấu hình, quy tắc trong entity, khung giờ, và những chỗ đáng tự hỏi."
+icon: FileCode
+---
+
+Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+
+Đăng nhập, authorization, đặt lịch, nhắc lịch, log và Docker đã được giải thích trong các bài học. Trang này nói phần còn lại.
+
+## Khởi động
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/main.ts</include>
+
+- `reflect-metadata` phải được nhập trước mọi thứ khác, vì decorator của Nest và TypeORM ghi dữ liệu vào đó.
+- `bufferLogs` giữ các dòng log đầu tiên lại cho tới khi Pino sẵn sàng, để chúng cũng là JSON.
+
+## Cấu hình
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/config/env.ts</include>
+
+- Thiếu `CLINIC_JWT_SECRET` thì ứng dụng dừng ngay và nêu tên biến. Có giá trị mặc định thì sớm muộn cũng có người chạy thật bằng key mà ai cũng đọc được trên GitHub.
+- Biến để trống trong `.env` là chuỗi rỗng, không phải "không có". `optional` ở đầu file xử lý chỗ dễ nhầm này.
+
+## Tài khoản lễ tân đầu tiên
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/account/first-receptionist.ts</include>
+
+Chỉ lễ tân tạo được tài khoản nhân viên, vậy ai tạo lễ tân đầu tiên? Đừng để một tài khoản mặc định trong migration. Ở đây người deploy đặt hai biến môi trường cho lần chạy đầu, rồi bỏ đi.
+
+`OnApplicationBootstrap` chạy sau khi mọi module đã sẵn sàng, trước khi server nhận request.
+
+## Entity giữ quy tắc của mình
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.entity.ts#rules</include>
+
+- Mỗi method kiểm tra rồi mới đổi. Ngoài `book()` đặt giá trị ban đầu, không có chỗ nào khác gán `status`.
+- `moveTo` xóa `remindedAt`. Quên dòng này thì bệnh nhân được nhắc giờ cũ và không ai báo cho họ giờ mới.
+- `now` là tham số, nên unit test thử được đúng ranh giới 12 giờ mà không cần database.
+
+## Khung giờ
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/slot/slot-policy.ts</include>
+
+Giờ mở cửa là giờ trên đồng hồ treo tường, nên phải so theo múi giờ của phòng khám. `Temporal.PlainTime` là giờ trong ngày, không kèm ngày và múi giờ, đúng với ý nghĩa "7 giờ sáng".
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/slot/slot.service.ts</include>
+
+- `open` không kiểm tra khung giờ chồng nhau. Kiểm tra trước cũng không đủ, vì hai request song song không thấy nhau. Exclusion constraint thấy cả hai.
+- `delete` hỏi lịch khám kể cả lịch đã hủy (BR-14). Nếu có người đặt đúng lúc giữa hai câu lệnh, foreign key `RESTRICT` chặn việc xóa.
+
+## Tự hỏi sau khi so sánh
+
+1. Trong code của bạn, có đường nào đọc lịch khám mà không qua kiểm tra chủ sở hữu không?
+2. Test nào của bạn sẽ đỏ khi xóa từng constraint trong migration?
+3. Nếu chạy hai server, việc nào trong hệ thống của bạn sẽ bị làm hai lần?
+4. Log của bạn có email hay token không? Tìm thử bằng `grep`.

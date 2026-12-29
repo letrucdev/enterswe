@@ -1,118 +1,118 @@
 ---
 title: User flow
-seoTitle: User flow của hệ thống đấu giá trực tuyến
-description: "User flow của hệ thống đấu giá: từ đặt cọc, trả giá tới trả tiền mua, cùng vòng đời của phiên đấu giá và của tiền cọc."
+seoTitle: User flow of the online auction system
+description: "User flows of the auction system: from the deposit and bidding to paying for the purchase, and the life cycles of an auction and a deposit."
 icon: Workflow
 ---
 
-## Từ xem hàng tới trả giá
+## From viewing an item to bidding
 
-<Uml kind="activity" title="Người mua" caption="Tiền cọc phải về trước thì mới trả giá được. Liên quan UC-03, UC-04, UC-05." code={`
+<Uml kind="activity" title="Buyer" caption="The deposit must arrive before a bid is possible. Related to UC-03, UC-04, UC-05." code={`
 dir TB
 start s
-action watch "Mở phiên, theo dõi trực tiếp"
-action dep "Trả tiền cọc 10%"
-action bid "Nhập mức giá"
-decision ok "Được nhận?"
-action lead "Đang giữ giá cao nhất"
-decision over "Có người trả cao hơn?"
-action won "Thắng, có 24 giờ để trả tiền"
+action watch "Open auction, watch live"
+action dep "Pay the 10% deposit"
+action bid "Enter an amount"
+decision ok "Accepted?"
+action lead "Holding the highest bid"
+decision over "Outbid?"
+action won "Won, 24 hours to pay"
 end e
 s -> watch
 watch -> dep
 dep -> bid
 bid -> ok
-ok -> bid : 409, kèm mức thấp nhất
+ok -> bid : 409, with the minimum bid
 ok -> lead : 201
 lead -> over
-over -> bid : có, nhận tin OUTBID
-over -> won : không, tới hết giờ
+over -> bid : yes, gets OUTBID
+over -> won : no, until time is up
 won -> e
 `} />
 
-Màn hình luôn có thể chậm hơn thật một chút. Vì vậy `BID_TOO_LOW` là chuyện bình thường, và câu trả lời có sẵn `minimumNextBid` để người dùng trả lại ngay.
+The screen can always be a little behind the real state. So `BID_TOO_LOW` is normal, and the answer already contains `minimumNextBid`, so that the user can bid again at once.
 
-## Sau khi phiên đóng
+## After the auction closes
 
-<Uml kind="activity" title="Ai được mua" caption="Người kế tiếp chỉ được mời một lần, với giá của chính họ. Liên quan UC-06, UC-07, UC-08." code={`
+<Uml kind="activity" title="Who gets to buy" caption="The runner-up is invited only once, at their own price. Related to UC-06, UC-07, UC-08." code={`
 dir TB
 start s
-decision any "Có ai trả giá?"
-action win "Người thắng có 24 giờ"
-decision paid "Trả tiền?"
-action lose "Mất cọc cho người bán"
-decision next "Có người kế tiếp?"
-action invite "Mời người kế tiếp, 24 giờ"
-decision paid2 "Trả tiền?"
+decision any "Any bids?"
+action win "Winner has 24 hours"
+decision paid "Paid?"
+action lose "Deposit lost to the seller"
+decision next "Is there a runner-up?"
+action invite "Invite runner-up, 24 hours"
+decision paid2 "Paid?"
 action sold "SOLD"
 action unsold "UNSOLD"
 end e
 s -> any
-any -> unsold : không
-any -> win : có
+any -> unsold : no
+any -> win : yes
 win -> paid
-paid -> sold : có
-paid -> lose : quá hạn
+paid -> sold : yes
+paid -> lose : too late
 lose -> next
-next -> unsold : không
-next -> invite : có
+next -> unsold : no
+next -> invite : yes
 invite -> paid2
-paid2 -> sold : có
-paid2 -> unsold : từ chối, quá hạn
+paid2 -> sold : yes
+paid2 -> unsold : declined, too late
 sold -> e
 unsold -> e
 `} />
 
-## Vòng đời của phiên
+## Life cycle of an auction
 
-<Uml kind="state" title="Auction" caption="Sắp mở và đang diễn ra đều là PUBLISHED, chỉ khác nhau ở giờ. Không có background job nào phải mở phiên." code={`
+<Uml kind="state" title="Auction" caption="Opening soon and running are both PUBLISHED, only the time differs. No background job has to open an auction." code={`
 dir TB
 start s
 state draft "DRAFT"
-| chỉ người bán thấy
+| only the seller sees it
 state pub "PUBLISHED"
-| sắp mở hoặc đang nhận trả giá
+| opening soon or taking bids
 state wait "AWAITING_PAYMENT"
-| đợi trả tiền
+| waiting for payment
 state sold "SOLD"
 state unsold "UNSOLD"
 state cancelled "CANCELLED"
-s -> draft : tạo
-draft -> pub : công bố
-draft -> cancelled : hủy
-pub -> wait : đóng, có người trả giá
-pub -> unsold : đóng, không ai trả giá
-pub -> cancelled : hủy
-wait -> sold : tiền về
-wait -> unsold : không ai trả tiền
-wait -> cancelled : quản trị viên hủy
+s -> draft : create
+draft -> pub : publish
+draft -> cancelled : cancel
+pub -> wait : close, with bids
+pub -> unsold : close, no bids
+pub -> cancelled : cancel
+wait -> sold : money arrives
+wait -> unsold : nobody pays
+wait -> cancelled : admin cancels
 `} />
 
-## Vòng đời của tiền cọc
+## Life cycle of a deposit
 
-<Uml kind="state" title="Deposit" caption="Mỗi khoản HELD đi tới đúng một trong ba nơi: trừ vào tiền mua, mất, hoặc hoàn." code={`
+<Uml kind="state" title="Deposit" caption="Each HELD deposit ends in exactly one of three places: counted toward the purchase, lost, or refunded." code={`
 dir TB
 start s
 state pending "PENDING"
-| đợi trả
+| waiting for payment
 state held "HELD"
-| đang được giữ
+| being held
 state expired "EXPIRED"
-| phiên đã xong
+| the auction is over
 state applied "APPLIED"
-| trừ vào tiền mua
+| counted toward purchase
 state forfeited "FORFEITED"
-| mất cho người bán
+| lost to the seller
 state due "REFUND_DUE"
-| đang hoàn
+| being refunded
 state refunded "REFUNDED"
-s -> pending : xin đường dẫn
-pending -> held : tiền về
-pending -> expired : phiên đóng hoặc hủy
-held -> applied : đã trả tiền mua
-held -> forfeited : thắng mà không trả
-held -> due : thua, hoặc phiên bị hủy
-due -> refunded : đã hoàn
+s -> pending : ask for link
+pending -> held : money arrives
+pending -> expired : auction closed or cancelled
+held -> applied : purchase paid
+held -> forfeited : won but did not pay
+held -> due : lost, or auction cancelled
+due -> refunded : refunded
 `} />
 
-Tiền về cho một khoản đã `EXPIRED` không làm nó sống lại. Tiền được hoàn, còn khoản cọc giữ nguyên trạng thái (BR-28).
+Money that arrives for an `EXPIRED` deposit does not make the deposit active again. The money is refunded, and the deposit keeps its status (BR-28).

@@ -1,174 +1,174 @@
 ---
-title: "Bài 7: Query performance"
-seoTitle: "Tối ưu PostgreSQL: partial index, covering, LATERAL"
-description: "Chọn index theo câu query: index nhiều cột, partial index, covering index, tìm tiếng Việt không dấu và lấy N dòng mới nhất mỗi nhóm."
+title: "Lesson 7: Query performance"
+seoTitle: "Tuning PostgreSQL: partial index, covering, LATERAL"
+description: "Choose an index for a query: multicolumn, partial and covering indexes, search without accents and the newest N rows of each group."
 icon: Rabbit
 ---
 
-[Bài 7 Junior](/docs/nodejs/junior/queries) dạy đọc `EXPLAIN` và pagination keyset. Học xong bài này, bạn **chọn được index** cho một câu query, và chứng minh được nó tốt hơn bằng số đo.
+[Junior lesson 7](/docs/nodejs/junior/queries) teaches how to read `EXPLAIN` and keyset pagination. After this lesson, you can **choose an index** for a query, and prove with measurements that it is better.
 
-## Lý thuyết
+## Theory
 
-### Đếm trang, đừng đếm mili giây
+### Count pages, not milliseconds
 
-Quán có 400.000 đơn, 400 đơn còn mở. Màn hình quầy hỏi 50 đơn đợi lâu nhất:
+The cafe has 400,000 orders, and 400 of them are still open. The counter screen asks for the 50 orders that have waited the longest:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#query</include>
 
-`PREPARE` đặt tên cho câu query, để chạy lại nhiều lần bằng `EXECUTE open_orders`.
+`PREPARE` gives the query a name, so that you can run it many times with `EXECUTE open_orders`.
 
-PostgreSQL đọc dữ liệu theo từng **trang** 8 kB. Thêm `BUFFERS` vào `EXPLAIN ANALYZE` thì kế hoạch có dòng `Buffers`: `hit` là số trang có sẵn trong bộ nhớ của PostgreSQL, `read` là số trang phải lấy từ ngoài vào. Cộng hai số là lượng việc phải làm.
+PostgreSQL reads data in **pages** of 8 kB. When you add `BUFFERS` to `EXPLAIN ANALYZE`, the plan has a `Buffers` line: `hit` is the number of pages that were already in the memory of PostgreSQL, and `read` is the number of pages that had to be fetched from outside. The sum of the two is the amount of work.
 
-Hãy nhìn số trang trước thời gian. Thời gian đổi theo máy và theo việc dữ liệu đã nằm trong bộ nhớ chưa. Tổng số trang thì gần như không đổi.
+Look at the number of pages before the time. The time changes with the machine and with whether the data is already in memory. The total number of pages hardly changes.
 
-Đọc kỹ hơn: [PostgreSQL 17: EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
+Read more: [PostgreSQL 17: EXPLAIN ANALYZE](https://www.postgresql.org/docs/17/using-explain.html#USING-EXPLAIN-ANALYZE)
 
-### Index nhiều cột
+### Multicolumn indexes
 
-Thử index theo giờ tạo trước:
+First try an index on the creation time:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#created-at</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Index Scan using ix_created_at on cafe_order (rows=50)
   Filter: ((status)::text = 'PAID'::text)
   Rows Removed by Filter: 49950
   Buffers: shared hit=417 read=139
 ```
 
-Đây là cái bẫy: kế hoạch ghi `Index Scan`, mà vẫn đọc rồi bỏ gần 50.000 dòng. Dấu hiệu nằm ở `Rows Removed by Filter`. Index xếp đúng thứ tự thời gian, nhưng không biết đơn nào còn mở.
+This is a trap: the plan says `Index Scan`, but PostgreSQL still reads and throws away almost 50,000 rows. The sign is in `Rows Removed by Filter`. The index is in the right time order, but it does not know which orders are still open.
 
-Thêm `status` vào trước:
+Add `status` in front:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#composite</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Index Scan using ix_status on cafe_order (rows=50)
   Index Cond: ((status)::text = 'PAID'::text)
   Buffers: shared hit=50 read=3
 ```
 
-Các đơn `PAID` giờ nằm liền nhau, và trong nhóm đó đã xếp sẵn theo giờ. Database tới thẳng chỗ cần, đọc 50 dòng rồi dừng.
+The `PAID` orders are now next to each other, and inside that group they are already sorted by time. The database goes straight to the right place, reads 50 rows and stops.
 
-Cách chọn thứ tự cột:
+How to choose the column order:
 
-1. Cột lọc bằng `=` đặt trước.
-2. Cột sắp xếp đặt ngay sau.
+1. Put a column that is filtered with `=` first.
+2. Put the sort column right after it.
 
-Đọc kỹ hơn: [PostgreSQL 17: Multicolumn indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html) và [Indexes and ORDER BY](https://www.postgresql.org/docs/17/indexes-ordering.html)
+Read more: [PostgreSQL 17: Multicolumn indexes](https://www.postgresql.org/docs/17/indexes-multicolumn.html) and [Indexes and ORDER BY](https://www.postgresql.org/docs/17/indexes-ordering.html)
 
-### Partial index và covering index
+### Partial index and covering index
 
-Index trên vẫn chứa cả 400.000 đơn, dù màn hình chỉ hỏi 400 đơn còn mở. Index này nhỏ hơn hẳn:
+The index above still contains all 400,000 orders, although the screen only asks for the 400 open ones. This index is much smaller:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/explain.sql#partial</include>
 
-- `WHERE status = 'PAID'`: chỉ đưa các dòng này vào index. Đó là **partial index**. Nó nặng 32 kB, còn `ix_status` nặng 16 MB. Số đơn đã xong tăng mỗi ngày, nhưng index này không lớn theo.
-- `INCLUDE (id)`: chép thêm cột `id` vào index. Câu query chỉ cần `id` và `created_at`, nên index có đủ, khỏi đọc bảng. Đó là **covering index**.
+- `WHERE status = 'PAID'`: only these rows go into the index. This is a **partial index**. It takes 32 kB, while `ix_status` takes 16 MB. The number of finished orders grows every day, but this index does not grow with it.
+- `INCLUDE (id)`: copies the `id` column into the index too. The query only needs `id` and `created_at`, so the index has everything, and the table does not need to be read. This is a **covering index**.
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Index Only Scan using ix_open on cafe_order (rows=50)
   Heap Fetches: 0
   Buffers: shared hit=1 read=2
 ```
 
-`Index Only Scan` nghĩa là chỉ đọc index. `Heap Fetches` là số lần vẫn phải ghé bảng để xem dòng đó có được phép thấy không. Nó bằng 0 khi `VACUUM`, việc dọn dẹp định kỳ của PostgreSQL, đã chạy sau những lần ghi gần nhất.
+`Index Only Scan` means that only the index is read. `Heap Fetches` is the number of times that PostgreSQL still had to visit the table to check whether a row may be seen. It is 0 when `VACUUM`, the regular cleanup job of PostgreSQL, has run after the latest writes.
 
-Mỗi index làm **mọi lần ghi** chậm thêm và chiếm chỗ. Index không ai dùng chỉ có hại.
+Every index makes **every write** slower and takes space. An index that nobody uses only does harm.
 
-Đọc kỹ hơn: [PostgreSQL 17: Partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html) và [Index-only scans and covering indexes](https://www.postgresql.org/docs/17/indexes-index-only-scans.html)
+Read more: [PostgreSQL 17: Partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html) and [Index-only scans and covering indexes](https://www.postgresql.org/docs/17/indexes-index-only-scans.html)
 
-### Tìm tiếng Việt không dấu
+### Searching without accents
 
-Khách gõ `creme` và muốn thấy `Café crème` (tên món có dấu, được bỏ dấu y như tiếng Việt). `LIKE '%creme%'` không bỏ dấu, và không dùng được index thường. PostgreSQL có cách khác: tách câu chữ thành danh sách từ.
+A customer types `creme` and wants to see `Café crème`, a drink name with accents. Vietnamese accents are removed in the same way. `LIKE '%creme%'` does not remove accents, and it cannot use a normal index. PostgreSQL has another way: it splits a text into a list of words.
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/search.sql#words</include>
 
-```text title="Kết quả"
+```text title="Output"
 'brulee':2 'creme':1 'latte':3
 ```
 
-- `unaccent` là phần mở rộng đi kèm PostgreSQL để bỏ dấu, bật bằng `CREATE EXTENSION unaccent`.
-- `to_tsvector` tách thành từ, kèm vị trí của mỗi từ. `'simple'` nghĩa là giữ nguyên từ, không xử lý ngữ pháp tiếng Anh.
+- `unaccent` is an extension that comes with PostgreSQL and removes accents. You turn it on with `CREATE EXTENSION unaccent`.
+- `to_tsvector` splits a text into words, with the position of each word. `'simple'` means that words are kept as they are, without English grammar processing.
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/search.sql#search</include>
 
-```text title="Kết quả"
+```text title="Output"
 Café crème
 Crème brûlée latte
 ```
 
-`plainto_tsquery` biến câu người dùng gõ thành "có mọi từ này". `@@` hỏi danh sách từ có khớp không. Nó tìm **từ trọn vẹn**: gõ `cr` thì không ra gì.
+`plainto_tsquery` turns what the user typed into "has all of these words". `@@` asks whether the list of words matches. It finds **whole words**: typing `cr` finds nothing.
 
-Một dòng có nhiều từ, nên cần loại index khác: **GIN**. Index này đi từ mỗi từ tới các dòng chứa nó. Dự án Đấu giá tạo nó trên cột `search`, chứa sẵn danh sách từ:
+One row has many words, so you need another kind of index: **GIN**. This index goes from each word to the rows that contain it. The Auction project creates it on the `search` column, which already holds the list of words:
 
 ```sql
 CREATE INDEX ix_auction_search ON auction USING gin (search) WHERE published_at IS NOT NULL;
 ```
 
-`USING gin` chọn loại index. Không ghi thì PostgreSQL tạo B-tree, loại của mọi index ở trên. GIN cũng dùng cho array và `jsonb`, vì một dòng ở đó cũng chứa nhiều giá trị.
+`USING gin` chooses the kind of index. Without it, PostgreSQL creates a B-tree, which is the kind of all the indexes above. GIN is also used for arrays and `jsonb`, because one row there contains many values too.
 
-Đọc kỹ hơn: [PostgreSQL 17: Parsing Documents](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-DOCUMENTS) về `to_tsvector`, [Parsing Queries](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES) về `plainto_tsquery`, [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS) và [GIN](https://www.postgresql.org/docs/17/indexes-types.html#INDEXES-TYPES-GIN)
+Read more: [PostgreSQL 17: Parsing Documents](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-DOCUMENTS) about `to_tsvector`, [Parsing Queries](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES) about `plainto_tsquery`, [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS) and [GIN](https://www.postgresql.org/docs/17/indexes-types.html#INDEXES-TYPES-GIN)
 
-### Vài dòng mới nhất của mỗi nhóm
+### The newest rows of each group
 
-Bạn cần hai món bán gần nhất của **mỗi** chi nhánh. `LIMIT 2` ở cuối câu chỉ cho hai dòng của cả kết quả. `LATERAL` cho phép câu con dùng cột của bảng đứng trước, nên nó chạy riêng cho từng chi nhánh:
+You need the two most recently sold drinks of **each** branch. A `LIMIT 2` at the end of the query only gives two rows for the whole result. `LATERAL` lets a subquery use a column of the table before it, so the subquery runs separately for each branch:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/lateral.sql#lateral</include>
 
-```text title="Kết quả"
+```text title="Output"
 District 1 | Peach tea
 District 1 | White coffee
 District 3 | Cold brew
 ```
 
-`District` là quận. Chi nhánh Thu Duc (Thủ Đức) chưa bán gì. Câu con của nó không trả về dòng nào, và `CROSS JOIN` không có gì để ghép, nên nó biến mất. Gom các món thành một array JSON thì mỗi chi nhánh có đúng một dòng:
+The Thu Duc branch has not sold anything. Its subquery returns no rows, and `CROSS JOIN` has nothing to combine it with, so the branch disappears. If you collect the drinks into a JSON array, each branch has exactly one row:
 
 <include cwd lang="sql">projects/node-middle-exercises/sql/examples/lateral.sql#json</include>
 
-```text title="Kết quả"
+```text title="Output"
 District 1 | ["Peach tea", "White coffee"]
 District 3 | ["Cold brew"]
 Thu Duc | []
 ```
 
-`json_agg` gom nhiều dòng thành một array. Câu gom mà không có `GROUP BY` thì **luôn** trả về đúng một dòng, kể cả khi không có gì để gom. Vì vậy Thu Duc có mặt trở lại. Giá trị của dòng đó là `NULL`, nên `coalesce` thay bằng array rỗng.
+`json_agg` collects many rows into one array. An aggregate query without `GROUP BY` **always** returns exactly one row, even when there is nothing to collect. So Thu Duc is back. The value of that row is `NULL`, so `coalesce` replaces it with an empty array.
 
-Đọc kỹ hơn: [PostgreSQL 17: LATERAL Subqueries](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL) và [Aggregate functions](https://www.postgresql.org/docs/17/functions-aggregate.html)
+Read more: [PostgreSQL 17: LATERAL Subqueries](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-LATERAL) and [Aggregate functions](https://www.postgresql.org/docs/17/functions-aggregate.html)
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="LATERAL chạy một lần cho mỗi chi nhánh" caption="Có index (branch_id, id DESC) thì mỗi lần chỉ đọc đúng hai dòng." code={`
-control q "Câu query"
+<Uml kind="sequence" title="LATERAL runs once for each branch" caption="With an index on (branch_id, id DESC), each run reads exactly two rows." code={`
+control q "Query"
 db b "branch"
 db s "sale"
-q -> b : đọc các chi nhánh
+q -> b : reads the branches
 b --> q : District 1, District 3, Thu Duc
-q -> s : 2 món mới nhất của District 1
+q -> s : 2 newest drinks of District 1
 s --> q : Peach tea, White coffee
-q -> s : 2 món mới nhất của District 3
+q -> s : 2 newest drinks of District 3
 s --> q : Cold brew
-q -> s : 2 món mới nhất của Thu Duc
-s --> q : không có
+q -> s : 2 newest drinks of Thu Duc
+s --> q : none
 `} />
 
-Còn đây là số đo của cả bốn cách hỏi 50 đơn đang mở:
+And here are the measurements of four ways to ask for the 50 open orders:
 
-| Index | Cách chạy | Trang phải đọc | Thời gian |
+| Index | How it runs | Pages read | Time |
 |---|---|---|---|
-| Không có | Đọc cả bảng, rồi sắp xếp | 3.408 | 9,5 ms |
-| `(created_at)` | Đi theo thứ tự, bỏ 49.950 dòng | 556 | 4,1 ms |
-| `(status, created_at)` | Tới thẳng 50 dòng | 53 | 0,08 ms |
-| Partial, covering | Chỉ đọc index | 3 | 0,04 ms |
+| None | Reads the whole table, then sorts | 3,408 | 9.5 ms |
+| `(created_at)` | Follows the order, throws away 49,950 rows | 556 | 4.1 ms |
+| `(status, created_at)` | Goes straight to the 50 rows | 53 | 0.08 ms |
+| Partial, covering | Reads only the index | 3 | 0.04 ms |
 
-<Advanced title="Tự chạy các câu SQL của bài">
-Mở thư mục gốc của [bộ bài tập](/downloads/node-middle-exercises.zip) và bật Docker. Lệnh này tạo một PostgreSQL riêng:
+<Advanced title="Run the SQL of this lesson yourself">
+Open the root folder of the [exercise project](/downloads/node-middle-exercises.zip) and start Docker. This command creates a separate PostgreSQL:
 
 ```bash
 docker run -d --rm --name cafe-sql -e POSTGRES_PASSWORD=cafe postgres:17-alpine
 ```
 
-Đợi khoảng mười giây cho nó khởi động, rồi chạy từng lệnh:
+Wait about ten seconds for it to start, then run the commands one by one:
 
 ```bash
 docker cp sql cafe-sql:sql
@@ -179,58 +179,58 @@ docker exec cafe-sql psql -U postgres -f sql/explain.sql
 docker stop cafe-sql
 ```
 
-Lệnh cuối xóa luôn database đó.
+The last command also deletes that database.
 </Advanced>
 
-## Giải thích code
+## Code explained
 
-Trang tìm kiếm của [dự án Đấu giá](/docs/nodejs/middle/project) có ba nhóm: sắp mở, đang diễn ra, đã kết thúc. Mỗi nhóm lọc khác nhau và sắp theo một cột khác nhau, nên có ba partial index:
+The search page of the [Auction project](/docs/nodejs/middle/project) has three groups: opening soon, running and ended. Each group filters differently and sorts by a different column, so there are three partial indexes:
 
 <include cwd lang="sql">projects/node-middle-auction-api/src/database/migrations/1767225600000-create-auction-tables.ts#phases</include>
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction-catalog.ts#search</include>
 
-- Bảng `PHASES` trong code ghi điều kiện và cột sắp xếp của mỗi nhóm. Tên cột lấy từ đó, dữ liệu của người dùng luôn đi qua tham số.
-- `auction.search` là một cột chứa sẵn danh sách từ của tên phiên, có index GIN. Database tự tính lại nó khi tên đổi.
-- Lấy `size + 1` dòng: dòng thừa cho biết còn trang sau hay không, khỏi phải `COUNT`.
+- The `PHASES` table in the code holds the condition and the sort column of each group. Column names come from there, and data from the user always goes through parameters.
+- `auction.search` is a column that already holds the list of words of the auction title, with a GIN index. The database calculates it again by itself when the title changes.
+- The query takes `size + 1` rows: the extra row tells whether there is a next page, without a `COUNT`.
 
-Trong `PHASES`, `status = 'PUBLISHED'` được viết thẳng vào câu SQL, không phải tham số. PostgreSQL chỉ dùng partial index khi **chứng minh** được câu query nằm trong điều kiện của index. Với tham số, có lúc nó không chứng minh được.
+In `PHASES`, `status = 'PUBLISHED'` is written straight into the SQL, not as a parameter. PostgreSQL only uses a partial index when it can **prove** that the query falls within the condition of the index. With a parameter, sometimes it cannot prove it.
 
-<Advanced title="Vì sao migration bọc unaccent trong một hàm riêng">
-Cột tự tính đòi hỏi hàm `IMMUTABLE`, tức là cùng đầu vào thì luôn cho cùng kết quả. `unaccent` chỉ là `STABLE`, vì từ điển của nó có thể đổi. Migration bọc nó trong hàm `search_text` và tự nhận là `IMMUTABLE`. Đổi lại, nếu đổi từ điển thì bạn phải tính lại cột này.
+<Advanced title="Why the migration wraps unaccent in its own function">
+A generated column requires an `IMMUTABLE` function, which means that the same input always gives the same result. `unaccent` is only `STABLE`, because its dictionary can change. The migration wraps it in the function `search_text` and declares that function `IMMUTABLE`. The cost is that if you change the dictionary, you have to calculate this column again.
 
-Đọc kỹ hơn: [PostgreSQL 17: Function Volatility Categories](https://www.postgresql.org/docs/17/xfunc-volatility.html) và [Generated Columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html)
+Read more: [PostgreSQL 17: Function Volatility Categories](https://www.postgresql.org/docs/17/xfunc-volatility.html) and [Generated Columns](https://www.postgresql.org/docs/17/ddl-generated-columns.html)
 </Advanced>
 
-## Thực hành
+## Practice
 
-<Exercise title="Menu kèm đánh giá">
-Trang menu hiện 300 món, mỗi món kèm **hai đánh giá mới nhất**. Bản cũ chạy một câu lấy menu, rồi mỗi món thêm một câu: 301 câu cho một trang.
+<Exercise title="Menu with reviews">
+The menu page shows 300 drinks, each with its **two newest reviews**. The old version runs one query to get the menu, and then one more query for each drink: 301 queries for one page.
 
-- Viết lại bằng **một** câu query. Món chưa có đánh giá vẫn hiện, với danh sách rỗng.
-- Không đọc cả bảng `review`.
-- Chọn index cho nó.
+- Rewrite it with **one** query. A drink without reviews still shows, with an empty list.
+- Do not read the whole `review` table.
+- Choose an index for it.
 
-Bộ bài tập đã có lời giải. Trong `src/review/menu-reviews.ts`, xóa nội dung của chuỗi `MENU_WITH_REVIEWS`. Trong `sql/schema.sql`, xóa dòng tạo `ix_review_item`. Rồi tự viết lại cả hai:
+The exercise project already contains a solution. In `src/review/menu-reviews.ts`, delete the content of the string `MENU_WITH_REVIEWS`. In `sql/schema.sql`, delete the line that creates `ix_review_item`. Then write both again yourself:
 
-- Câu query nhận số đánh giá qua `$1`, và trả về ba cột `id`, `name`, `reviews`, xếp theo tên. Trong `reviews`, đánh giá mới nhất đứng trước, mỗi đánh giá là `json_build_object('stars', stars, 'comment', comment)`.
-- Index tên `ix_review_item`, gồm hai cột, xếp **cùng chiều** với `ORDER BY` của câu con, và không có `INCLUDE`. Test tìm đúng dòng `Index Scan using ix_review_item`. Xếp ngược chiều thì PostgreSQL vẫn dùng được index, nhưng kế hoạch ghi `Index Scan Backward`. Thêm `INCLUDE` thì có thể thành `Index Only Scan`.
+- The query takes the number of reviews as `$1`, and returns three columns, `id`, `name` and `reviews`, sorted by name. In `reviews`, the newest review comes first, and each review is `json_build_object('stars', stars, 'comment', comment)`.
+- The index is called `ix_review_item`. It has two columns, sorted in **the same direction** as the `ORDER BY` of the subquery, and it has no `INCLUDE`. The test looks for exactly the line `Index Scan using ix_review_item`. If the direction is reversed, PostgreSQL can still use the index, but the plan says `Index Scan Backward`. With `INCLUDE`, the plan can become `Index Only Scan`.
 
-Kiểm tra, nhớ bật Docker trước:
+Check your work, and remember to start Docker first:
 
 ```bash
 npx vitest run test/integration/menu-reviews.test.ts
 ```
 
-<Hint title="Gợi ý 1">Bài toán giống hệt ví dụ chi nhánh: món là `branch`, đánh giá là `sale`.</Hint>
-<Hint title="Gợi ý 2">Trong mỗi món, đánh giá xếp theo `id` giảm dần. Vậy index gồm hai cột nào?</Hint>
+<Hint title="Hint 1">The problem is exactly like the branch example: the drink is `branch`, the review is `sale`.</Hint>
+<Hint title="Hint 2">For each drink, the reviews are sorted by `id` in descending order. So which two columns does the index have?</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/review/menu-reviews.ts</include>
 
-Index là `review (item_id, id DESC)`. Với mỗi món, database tới đúng chỗ rồi đọc hai dòng.
+The index is `review (item_id, id DESC)`. For each drink, the database goes to the right place and reads two rows.
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/menu-reviews.test.ts</include>
 
-Test thứ hai đọc kế hoạch, nên ai đó xóa index thì nó đỏ. Test tạo hẳn 300 món, vì **kế hoạch phụ thuộc dữ liệu**. Khi chúng tôi thử với ba món, PostgreSQL chọn một index khác và đọc thừa hai vạn dòng, do nó ước lượng cách đó rẻ hơn. Hãy thử với dữ liệu có hình dạng giống thật.
+The second test reads the plan, so it fails if somebody deletes the index. The test creates all 300 drinks, because **the plan depends on the data**. When we tried it with three drinks, PostgreSQL chose another index and read twenty thousand rows more than needed, because it estimated that this way was cheaper. Test with data whose shape is like the real data.
 </Solution>
 </Exercise>

@@ -55,7 +55,7 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Kiểm chứng Linux, Docker, Nginx, Kubernetes | Chạy thật trên máy của chủ dự án, đã cài Docker |
 | Theo dõi tiến độ học | Để sau |
 
-Các mặc định mình đã nêu và chủ dự án không phản đối: nội dung tiếng Việt, giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme theo hệ thống và có nút đổi; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
+Các mặc định mình đã nêu và chủ dự án không phản đối: bản tiếng Việt giữ thuật ngữ tiếng Anh; Java 21, Maven, Spring Boot 4.x (đang dùng 4.2.1); theme theo hệ thống và có nút đổi; phân quyền theo role kết hợp kiểm tra chủ sở hữu dữ liệu.
 
 ### Viết lại cho người mới học (chốt ngày 2026-12-29)
 
@@ -99,7 +99,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Đường dẫn | Tiếng Anh ở gốc, tiếng Việt ở `/vi`. Có gợi ý đổi ngôn ngữ, không tự chuyển hướng |
 | Chuyển gốc | Một lần, khi mọi bài tiếng Anh đã duyệt. Link cũ mở bản Anh, có dải gợi ý sang bản Việt |
 | Phạm vi dịch | Tất cả, kể cả blog và tin tức |
-| Nguồn dịch | Bài học và blog viết tiếng Việt trước, dịch sang Anh. Tin tức viết tiếng Anh trước, dịch sang Việt |
+| Nguồn dịch | Tiếng Anh là gốc cho tất cả: bài học, menu, blog, tin tức, chữ giao diện. Viết và duyệt tiếng Anh trước, rồi dịch sang Việt. Chốt ngày 2026-12-30, thay cho quyết định viết tiếng Việt trước |
 | Model | Sonnet dịch, Opus rà soát. Chủ dự án duyệt bản Anh: hai bài mẫu trước, phần còn lại một lần |
 | Thuật ngữ | Một bảng Việt - Anh ở `i18n/glossary/en.md` |
 | Code mẫu | Chuỗi, README và đặc tả là tiếng Anh, dùng chung cho mọi ngôn ngữ, giữ bối cảnh và con số. Làm trước, merge riêng. Đặc tả hiện trong trang dự án thì viết thẳng trong trang, theo ngôn ngữ của trang |
@@ -124,14 +124,14 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 - **Khung đa ngôn ngữ** (2026-12-29):
   - Mọi trang nằm dưới `src/app/[lang]`. Ngôn ngữ gốc không có tiền tố nhờ `rewrites` trong `next.config.ts`. Không dùng `createI18nMiddleware` của Fumadocs, vì nó gọi một function cho mỗi request.
   - `src/lib/languages.ts` là danh sách ngôn ngữ duy nhất: `defaultLanguage` là ngôn ngữ ở gốc, `publishedLanguages` là ngôn ngữ hiện trên production. Bản preview và máy cá nhân hiện mọi ngôn ngữ trong danh sách, nên merge được khi chưa dịch xong.
-  - Bản gốc ở `content/docs`, `blog` (tiếng Việt) và `news` (tiếng Anh). Bản dịch ở `content/translations/<ngôn ngữ>` với cùng đường dẫn. Mỗi ngôn ngữ một `loader` riêng, nên menu, tìm kiếm, sitemap và `llms.txt` chỉ có trang của ngôn ngữ đó.
+  - Bản gốc tiếng Anh ở `content/docs`, `blog`, `news`. Bản Việt ở `content/translations/vi` với cùng đường dẫn. Các bài có trước ngày 2026-12-30 vốn viết bằng tiếng Việt rồi dịch sang Anh. Mỗi ngôn ngữ một `loader` riêng, nên menu, tìm kiếm, sitemap và `llms.txt` chỉ có trang của ngôn ngữ đó.
   - Chữ giao diện ở `src/messages`, thiếu chữ thì `types:check` báo lỗi. Server Component đọc bằng `getCurrentSite()`, route handler bằng `getRouteSite(params)`, Client Component bằng `useSite()`.
   - `generateStaticParams` của trang dưới `[lang]` phải dùng `pageParams`: nếu một ngôn ngữ trả danh sách rỗng, Next.js bỏ mọi trang của tất cả ngôn ngữ mà build vẫn đạt.
   - Link trong bài viết không kèm ngôn ngữ (`/docs/java`). `resolveContentLink` mở trang cùng ngôn ngữ, hoặc bản Việt khi chưa dịch.
   - Client Component lấy đường dẫn từ `fumadocs-core/framework`, không phải `next/navigation`, vì trang của ngôn ngữ gốc được dựng ở `/vi/...` nhưng mở ở `/...`.
   - `pnpm translations status` liệt kê bản dịch thiếu và cũ, `check` so cấu trúc với bản gốc, `stamp` ghi lại phiên bản nguồn vào `i18n/translations.json`. Cách dịch nằm trong skill `translate-content`.
   - Thêm ngôn ngữ: `languages.ts`, `src/messages`, `i18n/glossary`, khóa mới trong `i18n/translations.json`, và tên mục bài học trong `scripts/check-lessons.mjs`.
-  - Bản tiếng Anh đã dịch đủ 227 file ngày 2026-12-29: Sonnet dịch, Opus rà từng nhóm, rồi thống nhất từ ngữ theo `i18n/glossary/en.md`. Chủ dự án cho merge vào `main` ngày 2026-12-29. Bài dịch được dài hơn bản gốc 20% (`TRANSLATION_FACTOR` trong `scripts/check-lessons.mjs`), vì ép ngắn làm mất nghĩa.
+  - Bản tiếng Anh đã dịch đủ 227 file ngày 2026-12-29: Sonnet dịch, Opus rà từng nhóm, rồi thống nhất từ ngữ theo `i18n/glossary/en.md`. Chủ dự án cho merge vào `main` ngày 2026-12-29. Bài tiếng Anh tối đa 1.440 từ, bản Việt 1.200 (`maxWords` trong `scripts/check-lessons.mjs`).
   - Tiếng Anh ở gốc, tiếng Việt ở `/vi` (branch `feat/english-root`, 2026-12-29). Link cũ mở bản Anh. Người đọc ở múi giờ Việt Nam được gợi ý bản Việt dù trình duyệt đặt tiếng Anh, tới khi họ tự chọn ngôn ngữ (`src/lib/language-choice.ts`).
   - `java` phải đứng trước `spring-boot` trong `content/docs/meta.json`: menu Spring Boot có link tới `/docs/java`, Fumadocs lấy mục tìm thấy đầu tiên nên trang Java từng hiện menu Spring Boot.
 - **Component diagram** `<Uml>` trong `src/components/uml`.

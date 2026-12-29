@@ -1,117 +1,115 @@
 ---
-title: "Bài 5: Realtime trên nhiều server"
-seoTitle: "Socket.IO nhiều server với Redis adapter"
-description: "Chạy Socket.IO trên nhiều server NestJS với Redis adapter, xử lý khi Redis ngừng, và để client tự bù tin bị mất bằng số phiên bản."
+title: "Lesson 5: Realtime on many servers"
+seoTitle: "Socket.IO on many servers with the Redis adapter"
+description: "Run Socket.IO on many NestJS servers with the Redis adapter, handle Redis outages, and let clients recover lost messages with version numbers."
 icon: Network
 ---
 
-Học xong bài này, bạn làm cho hai người ở hai server cùng thấy một tin, và màn hình của họ vẫn đúng khi có tin bị mất.
+After this lesson, you can make two people on two servers see the same message, and keep their screens correct when a message is lost.
 
-## Lý thuyết
+## Theory
 
-### Mỗi server chỉ biết room của mình
+### Each server only knows its own rooms
 
-Một server không đủ thì bạn chạy hai, và đặt một **load balancer** phía trước để chia khách vào từng server. An vào server 1, Binh vào server 2, cả hai theo dõi đơn 12. `openBell` và `ring` là hai hàm ở [bài 4](/docs/nodejs/middle/websocket):
+When one server is not enough, you run two, and put a **load balancer** in front of them to divide the customers between the servers. An connects to server 1, Binh connects to server 2, and both follow order 12. `openBell` and `ring` are the two functions from [lesson 4](/docs/nodejs/middle/websocket):
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/two-servers.ts#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Binh received: Order 12 is ready
 ```
 
-(Binh nhận: đơn 12 đã xong)
+An receives nothing. The list of rooms is in the **memory of each server**: room `order:12` of server 2 only contains Binh. In Socket.IO, the part that keeps the list of rooms and sends messages to a whole room is called the **adapter**. The default adapter works only in memory.
 
-An không nhận được gì. Danh sách room nằm trong **bộ nhớ của từng server**: room `order:12` của server 2 chỉ có Binh. Trong Socket.IO, phần giữ danh sách room và gửi tin cho cả room gọi là **adapter**. Adapter mặc định chỉ làm việc trong bộ nhớ.
+Try it in the [exercise project](/downloads/node-middle-exercises.zip): run `npm ci`, then `node src/examples/scaling/two-servers.ts`.
 
-Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): `npm ci`, rồi `node src/examples/scaling/two-servers.ts`.
-
-Đọc kỹ hơn: [Socket.IO: Rooms, Implementation details](https://socket.io/docs/v4/rooms/#implementation-details)
+Read more: [Socket.IO: Rooms, Implementation details](https://socket.io/docs/v4/rooms/#implementation-details)
 
 ### Redis pub/sub
 
-Hai server cần một chỗ để nhắn cho nhau. **Redis** là một server giữ dữ liệu trong bộ nhớ, và có sẵn chức năng **pub/sub**: một bên `publish` tin vào một kênh, mọi bên đang `subscribe` kênh đó nhận được. `ioredis` là thư viện gọi Redis từ Node.js.
+The two servers need a place to send messages to each other. **Redis** is a server that keeps data in memory, and it has a built-in **pub/sub** feature: one side calls `publish` to send a message to a channel, and every side that has called `subscribe` on that channel receives it. `ioredis` is a library that calls Redis from Node.js.
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/pub-sub.ts#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Receivers: 0
 Receivers: 1
 Received: Order 12 is ready
 ```
 
-`Receivers` là số nơi nhận được tin.
+`Receivers` is the number of places that received the message.
 
-Hai dòng cuối đến từ hai kết nối, nên trên máy bạn thứ tự có thể khác.
+The last two lines come from two connections, so their order may be different on your machine.
 
-- `new Redis(url)` mở một kết nối. `publish` trả về số nơi vừa nhận tin.
-- `on('message', ...)`: hàm chạy khi có tin tới. Tham số đầu là tên kênh, ở đây không dùng.
+- `new Redis(url)` opens a connection. `publish` returns the number of places that have just received the message.
+- `on('message', ...)`: the function that runs when a message arrives. The first parameter is the channel name, which is not used here.
 
-Tin về đơn 11 gửi lúc chưa ai nghe, nên **mất hẳn**. Pub/sub không lưu gì cả: ai đang nghe thì nhận, ai vắng mặt thì thôi. Vì vậy bài này có hai nửa: đưa tin tới mọi server, và sống được khi tin không tới.
+The message about order 11 was sent when nobody was listening, so it is **lost forever**. Pub/sub stores nothing: whoever is listening receives the message, and whoever is absent does not. So this lesson has two halves: bringing a message to every server, and staying correct when a message does not arrive.
 
-Ví dụ này cần Redis. Bật nó trong một cửa sổ khác: `docker run --rm -p 6379:6379 redis:8-alpine`. Rồi chạy `node src/examples/scaling/pub-sub.ts`.
+This example needs Redis. Start it in another window: `docker run --rm -p 6379:6379 redis:8-alpine`. Then run `node src/examples/scaling/pub-sub.ts`.
 
-Đọc kỹ hơn: [Redis: Pub/Sub, Delivery semantics](https://redis.io/docs/latest/develop/pubsub/#delivery-semantics) về việc tin có thể mất, và [ioredis: Pub/Sub](https://github.com/redis/ioredis#pubsub) về cách viết
+Read more: [Redis: Pub/Sub, Delivery semantics](https://redis.io/docs/latest/develop/pubsub/#delivery-semantics) about messages that can be lost, and [ioredis: Pub/Sub](https://github.com/redis/ioredis#pubsub) about how to write it
 
-<Advanced title="Một kết nối đang subscribe có chạy được lệnh khác không?">
-README của `ioredis` ở mục trên ngụ ý là không. Điều đó đúng với RESP2, giao thức cũ của Redis. `ioredis` bản 6 mặc định dùng RESP3 ([RESP3 Protocol](https://github.com/redis/ioredis#resp3-protocol)). Chúng tôi đã thử: với RESP3, kết nối đang `subscribe` vẫn chạy được lệnh khác. Có một lý do khác để tách hai kết nối, nằm ở phần Giải thích code.
+<Advanced title="Can a subscribed connection run other commands?">
+The `ioredis` README in the section above suggests that it cannot. That is true for RESP2, the old protocol of Redis. Version 6 of `ioredis` uses RESP3 by default ([RESP3 Protocol](https://github.com/redis/ioredis#resp3-protocol)). We tried it: with RESP3, a connection that has called `subscribe` can still run other commands. There is another reason to use two separate connections, which is in the Code explained section.
 </Advanced>
 
-### Nối các server bằng Redis
+### Connecting the servers with Redis
 
-Cho mỗi server nghe Redis, rồi tự gửi cho người của mình:
+Let each server listen to Redis, and then send the message to its own clients:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/relay.ts#relay</include>
 
-Gọi `listen` cho cả hai server, rồi `publish('ready', '12')` một lần:
+Call `listen` for both servers, then call `publish('ready', '12')` once:
 
-```text title="Kết quả"
+```text title="Output"
 Binh received: Order 12 is ready
 An received: Order 12 is ready
 ```
 
-Hai dòng này cũng có thể đổi chỗ cho nhau. Chạy thử: `node src/examples/scaling/relay.ts`, khi Redis đang bật.
+These two lines can also swap places. To try it, run `node src/examples/scaling/relay.ts` while Redis is running.
 
-**Redis adapter** của Socket.IO làm việc này thay bạn, nên code nghiệp vụ vẫn chỉ gọi `server.to(...).emit(...)`. Nó khác ví dụ trên một điểm: người ở cùng server được gửi thẳng, Redis chỉ chuyển tin cho các server còn lại. Nhờ vậy, khi Redis ngừng thì người cùng server vẫn nhận được tin.
+The **Redis adapter** of Socket.IO does this work for you, so the business code still only calls `server.to(...).emit(...)`. It differs from the example above in one way: clients on the same server get the message directly, and Redis only passes it to the other servers. So when Redis is down, the clients on the same server still receive the message.
 
-Đọc kỹ hơn: [Socket.IO: Redis adapter, How it works](https://socket.io/docs/v4/redis-adapter/#how-it-works)
+Read more: [Socket.IO: Redis adapter, How it works](https://socket.io/docs/v4/redis-adapter/#how-it-works)
 
-### Sticky session
+### Sticky sessions
 
-Mặc định, Socket.IO bắt đầu bằng **HTTP long polling**: client gửi request, server giữ lại cho tới khi có tin mới trả lời, rồi client hỏi tiếp. Sau đó nó mới nâng lên WebSocket.
+By default, Socket.IO starts with **HTTP long polling**: the client sends a request, the server holds it until there is news and then replies, and the client asks again. Only after that does it upgrade to WebSocket.
 
-Long polling gồm nhiều request, và mọi request của một client phải về **cùng một server**. Load balancer làm được việc đó thì gọi là có **sticky session**. Chia lần lượt cho từng server thì hỏng.
+Long polling consists of many requests, and all requests of one client must go to **the same server**. A load balancer that can do this is said to have **sticky sessions**. A load balancer that sends the requests to each server in turn breaks this.
 
-Chúng tôi đã thử với hai server sau một load balancer chia lần lượt:
+We tried it with two servers behind a load balancer that sends requests to each server in turn:
 
-| Cấu hình của client | Kết nối được |
+| Client configuration | Successful connections |
 |---|---|
-| Mặc định, long polling trước | 0 trên 6 lần |
-| `transports: ['websocket']` | 6 trên 6 lần |
+| Default, long polling first | 0 out of 6 |
+| `transports: ['websocket']` | 6 out of 6 |
 
-WebSocket là một kết nối duy nhất, đã vào server nào thì ở yên đó. Vì vậy dự án chỉ dùng `websocket`.
+A WebSocket is one single connection. Once it has reached a server, it stays there. So the project uses only `websocket`.
 
-Đọc kỹ hơn: [Socket.IO: Sticky sessions](https://socket.io/docs/v4/using-multiple-nodes/#sticky-sessions) và [Disabling HTTP long-polling](https://socket.io/docs/v4/using-multiple-nodes/#disabling-http-long-polling)
+Read more: [Socket.IO: Sticky sessions](https://socket.io/docs/v4/using-multiple-nodes/#sticky-sessions) and [Disabling HTTP long-polling](https://socket.io/docs/v4/using-multiple-nodes/#disabling-http-long-polling)
 
-### Số phiên bản
+### Version numbers
 
-Tin có thể tới trễ: `brewing` (đang pha) tới sau `ready` (đã xong). Cho mỗi trạng thái một `version` chỉ tăng, thì client biết tin nào cũ:
+A message can arrive late: `brewing` (being made) arrives after `ready`. Give each status a `version` that only goes up, and the client knows which message is old:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/cup-screen.ts#screen</include>
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/scaling/cup-screen.ts#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 ready
 ```
 
-Tin nên chứa **cả trạng thái**, không phải phần thay đổi. Với giá, hãy gửi "giá là 510.000", đừng gửi "tăng thêm 10.000". Mất một tin thì tin sau vẫn đủ để hiện đúng.
+A message should contain **the whole state**, not only the change. For a price, send "the price is 510,000", not "it went up by 10,000". If one message is lost, the next one still has enough to show the right value.
 
-Đọc kỹ hơn: [Socket.IO: Delivery guarantees](https://socket.io/docs/v4/delivery-guarantees/#at-most-once) về việc tin có thể mất
+Read more: [Socket.IO: Delivery guarantees](https://socket.io/docs/v4/delivery-guarantees/#at-most-once) about messages that can be lost
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="sequence" title="Một tin tới hai server" caption="Mỗi server chỉ gửi cho những kết nối nó đang giữ." code={`
-control p "Nơi báo đơn xong"
+<Uml kind="sequence" title="One message reaches two servers" caption="Each server only sends to the connections that it holds." code={`
+control p "Publisher"
 db r "Redis"
 control s1 "Server 1"
 control s2 "Server 2"
@@ -120,20 +118,20 @@ boundary b "Binh"
 s1 ->> r : subscribe ready
 s2 ->> r : subscribe ready
 p -> r : publish ready, 12
-r --> p : 2 nơi nhận
+r --> p : 2 receivers
 r ->> s1 : 12
 r ->> s2 : 12
 s1 ->> a : Order 12 is ready
 s2 ->> b : Order 12 is ready
 `} />
 
-## Giải thích code
+## Code explained
 
-### Adapter của dự án
+### The adapter of the project
 
-Trong [dự án Đấu giá](/docs/nodejs/middle/project), giá mới đi qua **Kafka**, một server chuyển message sẽ học ở [bài 10](/docs/nodejs/middle/kafka). Lúc này chỉ cần biết: Kafka giao mỗi giá mới cho đúng **một** server. Redis lo phần còn lại.
+In the [Auction project](/docs/nodejs/middle/project), a new price goes through **Kafka**, a server that passes messages on, which you will learn in [lesson 10](/docs/nodejs/middle/kafka). For now you only need to know this: Kafka delivers each new price to exactly **one** server. Redis takes care of the rest.
 
-<Uml kind="component" title="Từ một lượt trả giá tới mọi màn hình" caption="An và Binh ở hai server khác nhau, nhưng cùng thấy giá mới." code={`
+<Uml kind="component" title="From a bid to every screen" caption="An and Binh are on two different servers, but both see the new price." code={`
 dir TB
 db pg "PostgreSQL"
 artifact k "Kafka"
@@ -143,64 +141,64 @@ component s2 "Server 2"
 db r "Redis pub/sub"
 actor a "An"
 actor b "Binh"
-pg -> k : giá mới
-k -> s2 : một server nhận
-s2 -> b : cùng server
-s2 -> r : phát cho nơi khác
+pg -> k : new price
+k -> s2 : one server gets it
+s2 -> b : same server
+s2 -> r : send to the others
 r -> s1
 s1 -> a
 `} />
 
-Adapter này đưa Redis vào giữa các server:
+This adapter puts Redis between the servers:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#adapter</include>
 
-- `IoAdapter` là nơi NestJS tạo server Socket.IO. `createIOServer` gắn thêm Redis adapter vào server đó.
-- Adapter cần hai kết nối: một để gửi, một để nghe.
-- Hai bên cư xử khác nhau khi Redis ngừng. Bên gửi bỏ luôn (`enableOfflineQueue: false`): giá cũ gửi muộn thì vô ích. Bên nghe thử lại mãi, để tự nghe tiếp khi Redis trở lại.
+- `IoAdapter` is where NestJS creates the Socket.IO server. `createIOServer` adds the Redis adapter to that server.
+- The adapter needs two connections: one to send, one to listen.
+- The two sides behave differently when Redis is down. The sending side drops the message at once (`enableOfflineQueue: false`): an old price that is sent late is useless. The listening side keeps retrying, so that it listens again by itself when Redis comes back.
 
-### Redis ngừng thì ứng dụng không được chết theo
+### When Redis is down, the application must keep running
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/live/redis-io.adapter.ts#publisher</include>
 
-Adapter gọi `publish()` mà không đợi và không bắt lỗi. Một Promise bị từ chối mà không ai bắt thì Node.js **dừng cả tiến trình**. Class `LossyPublisher` ở trên bắt đúng lỗi đó và bỏ tin đi.
+The adapter calls `publish()` without waiting for it and without catching errors. When a Promise is rejected and nobody catches it, Node.js **stops the whole process**. The `LossyPublisher` class above catches exactly that error and drops the message.
 
-Chúng tôi cũng đã thử package `redis` với adapter này: dừng Redis trong lúc đang gửi, hoặc gửi khi Redis đã ngừng, thì tiến trình chết. Đừng tin rằng thư viện tự lo, hãy tắt Redis thật rồi xem.
+We also tried the `redis` package with this adapter: when Redis was stopped while messages were being sent, or when a message was sent after Redis had stopped, the process died. Do not assume that a library takes care of this. Stop a real Redis and see what happens.
 
-Đọc kỹ hơn: [Node.js: unhandledRejection](https://nodejs.org/api/process.html#event-unhandledrejection) và [ioredis: Offline Queue](https://github.com/redis/ioredis#offline-queue) về `enableOfflineQueue`
+Read more: [Node.js: unhandledRejection](https://nodejs.org/api/process.html#event-unhandledrejection) and [ioredis: Offline Queue](https://github.com/redis/ioredis#offline-queue) about `enableOfflineQueue`
 
-### Client chịu trách nhiệm phần còn lại
+### The client is responsible for the rest
 
-Trang web của dự án làm ba việc:
+The web page of the project does three things:
 
-1. Bỏ qua tin có `version` không lớn hơn số đang có, như `CupScreen`.
-2. Kết nối lại thì gửi `watch` và nhận trạng thái mới nhất.
-3. Mỗi 30 giây đọc lại bằng REST, để bù tin bị mất mà không ai hay.
+1. It ignores a message whose `version` is not higher than the one it has, like `CupScreen`.
+2. After it reconnects, it sends `watch` and receives the latest state.
+3. Every 30 seconds it reads the data again with REST, to recover from messages that were lost without anybody noticing.
 
-## Thực hành
+## Practice
 
-<Exercise title="Bảng gọi món">
-Màn hình trên quầy hiện số các đơn đã xong. Viết `OrderBoard` chạy trong trình duyệt, không cần framework:
+<Exercise title="Order board">
+A screen on the counter shows the numbers of the orders that are ready. Write an `OrderBoard` that runs in the browser, without a framework:
 
-- `receive(state)` nhận tin từ server. Tin có thể trễ hoặc lặp.
-- `reload(load)` chạy sau mỗi lần kết nối lại. `load` hỏi REST và trả về mọi đơn đang mở.
-- Đơn mà khách đã nhận trong lúc mất mạng phải biến mất khỏi bảng.
-- Tin tới **trong khi** `load` đang chạy không được bị câu trả lời cũ hơn đè lên.
+- `receive(state)` takes a message from the server. A message can be late or repeated.
+- `reload(load)` runs after each reconnection. `load` asks the REST API and returns all open orders.
+- An order that the customer picked up while the network was down must disappear from the board.
+- A message that arrives **while** `load` is running must not be overwritten by the older answer.
 
-Mở `src/pickup/order-board.ts` trong bộ bài tập, xóa class `OrderBoard` và giữ lại kiểu `OrderState`. Class mới cần thêm getter `ready`, trả về array mã của các đơn `READY`. Kiểm tra, không cần Docker:
+Open `src/pickup/order-board.ts` in the exercise project, delete the class `OrderBoard` and keep the type `OrderState`. The new class also needs a getter `ready` that returns an array with the ids of the `READY` orders. Check your work, without Docker:
 
 ```bash
 npx vitest run --project unit test/unit/order-board.test.ts
 ```
 
-<Hint title="Gợi ý 1">`CupScreen` nhớ một trạng thái. Ở đây có nhiều đơn, nên cần một `Map` từ mã đơn tới trạng thái.</Hint>
-<Hint title="Gợi ý 2">Đơn mà khách đã nhận không có trong câu trả lời của `load`. Một đơn vừa xong, tới bằng tin trong lúc đó, cũng không có. Muốn phân biệt, hãy nhớ những đơn đã có tin tới từ lúc `load` bắt đầu.</Hint>
-<Hint title="Gợi ý 3">Đừng xóa đơn `PICKED_UP` khỏi bộ nhớ ngay. Xóa rồi thì một tin `READY` tới trễ sẽ dựng nó dậy.</Hint>
+<Hint title="Hint 1">`CupScreen` remembers one state. Here there are many orders, so you need a `Map` from the order id to the state.</Hint>
+<Hint title="Hint 2">An order that the customer has picked up is not in the answer of `load`. An order that has just become ready, and arrived in a message in the meantime, is not there either. To tell them apart, remember the orders that have received a message since `load` started.</Hint>
+<Hint title="Hint 3">Do not remove a `PICKED_UP` order from memory at once. If you remove it, a `READY` message that arrives late brings it back.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/pickup/order-board.ts</include>
 
 <include cwd lang="ts">projects/node-middle-exercises/test/unit/order-board.test.ts</include>
 
-Test thứ ba gọi `receive` ngay bên trong `load`, nên tình huống khó xảy ra ở mọi lần chạy, không phải nhờ may mắn.
+The third test calls `receive` inside `load`, so the difficult situation happens on every run, not by luck.
 </Solution>
 </Exercise>

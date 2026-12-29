@@ -30,11 +30,8 @@ export const languages = {
 
 export type Lang = keyof typeof languages;
 
-/** Lessons and blog posts are written in this language, then translated. */
-export const sourceLanguage: Lang = 'vi';
-
-/** News comes from English sources, so it is written in English first. */
-export const newsSourceLanguage: Lang = 'en';
+/** Lessons, blog posts and news are written in this language, then translated. */
+export const sourceLanguage: Lang = 'en';
 
 /** The language without a prefix in its URLs. */
 export const defaultLanguage: Lang = 'en';

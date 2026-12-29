@@ -1,0 +1,127 @@
+---
+title: API contract
+seoTitle: "Hợp đồng API đấu giá: REST, Socket.IO, Kafka"
+description: "API contract của dự án đấu giá: đường dẫn REST, kênh realtime bằng Socket.IO, message trên Kafka và mã lỗi."
+icon: Plug
+---
+
+Mọi đường dẫn bắt đầu bằng `/api/v1`.
+
+## Các đường dẫn
+
+| Method | Đường dẫn | Ai gọi được | Use case | Thành công |
+|---|---|---|---|---|
+| `GET` | `/auctions` | Mọi người | UC-02 | 200 |
+| `GET` | `/auctions/{id}` | Mọi người | UC-02 | 200 |
+| `GET` | `/auctions/{id}/bids` | Mọi người | UC-02 | 200 |
+| `POST` | `/auctions/{id}/bids` | Người đã đặt cọc | UC-05 | 201 |
+| `GET`, `POST` | `/auctions/{id}/deposit` | Đã đăng nhập, cọc của mình | UC-03 | 200 |
+| `GET` | `/my-auctions`, `/my-auctions/{id}` | Người bán, phiên của mình | UC-11 | 200 |
+| `POST` | `/my-auctions` | Đã đăng nhập | UC-01 | 201 |
+| `PUT` | `/my-auctions/{id}` | Người bán, phiên của mình | UC-01 | 200 |
+| `POST` | `/my-auctions/{id}/publish` | Người bán, phiên của mình | UC-01 | 200 |
+| `POST` | `/my-auctions/{id}/cancel` | Người bán, phiên của mình | UC-09 | 200 |
+| `GET` | `/offers`, `/offers/{id}` | Người mua, quyền mua của mình | UC-07 | 200 |
+| `POST` | `/offers/{id}/payment` | Người mua, quyền mua của mình | UC-07 | 200 |
+| `POST` | `/offers/{id}/decline` | Người kế tiếp | UC-08 | 200 |
+| `GET` | `/deposits`, `/refunds`, `/seller-credits`, `/notices` | Đã đăng nhập, của mình | UC-11 | 200 |
+| `POST` | `/payment-notifications` | Cổng thanh toán, kiểm tra bằng chữ ký | UC-03, UC-07 | 204 |
+| `POST` | `/admin/auctions/{id}/cancel` | Quản trị viên | UC-09 | 200 |
+| `GET` | `/admin/refunds` | Quản trị viên | UC-10 | 200 |
+| `POST` | `/admin/refunds/{id}/retry` | Quản trị viên | UC-10 | 200 |
+
+`/my-auctions` tách khỏi `/auctions` vì hai bên trả lời khác nhau cho cùng một phiên: người bán thấy bản nháp, người khác nhận 404.
+
+## Ví dụ
+
+```http title="Trả giá"
+POST /api/v1/auctions/12/bids
+Authorization: Bearer eyJhbGciOi...
+Idempotency-Key: 0b6f9a4e-5f0e-4f55-9f4e-0a4c1f6a8d21
+Content-Type: application/json
+
+{ "amount": 510000 }
+```
+
+Có người vừa trả bằng mức đó trước:
+
+```json title="409 Conflict, các trường chính"
+{
+  "status": 409,
+  "code": "BID_TOO_LOW",
+  "minimumNextBid": 520000
+}
+```
+
+## Kênh realtime
+
+Kênh này chỉ để theo dõi. Mọi thay đổi, kể cả trả giá, đi qua REST API ở `openapi.yaml`.
+
+### Kết nối
+
+- Giao thức Socket.IO 4 tại `http://localhost:8080`, chỉ dùng transport `websocket`.
+- Gửi access token ở `auth.token` lúc kết nối. Token thiếu, sai hoặc của ứng dụng khác thì server ngắt kết nối.
+- Token hết hạn thì server ngắt kết nối. Client lấy token mới rồi kết nối lại.
+- Sau mỗi lần kết nối lại, client phải gửi lại `watch`.
+
+### Client gửi
+
+| Tên | Dữ liệu | Server trả lời |
+|---|---|---|
+| `watch` | `{ "auctionId": 12 }` | `{ "ok": true, "auction": AuctionState }` hoặc `{ "ok": false, "code": "AUCTION_NOT_FOUND" }` |
+| `unwatch` | `{ "auctionId": 12 }` | `{ "ok": true }` |
+
+Mã lỗi của `watch`: `VALIDATION_FAILED`, `AUCTION_NOT_FOUND`, và `WATCH_LIMIT_REACHED` khi một kết nối theo dõi quá 20 phiên.
+
+### Server gửi
+
+| Tên | Dữ liệu | Khi nào |
+|---|---|---|
+| `auction` | `AuctionState` | Giá, giờ kết thúc hoặc trạng thái của phiên đang theo dõi thay đổi |
+| `notice` | `Notice` trong `openapi.yaml` | Có tin báo mới cho chính người dùng này, không cần `watch` |
+
+`AuctionState` có `auctionId` là mã phiên, các trường còn lại cùng tên và cùng nghĩa với `Auction` trong `openapi.yaml`:
+
+```json
+{
+  "auctionId": 12,
+  "version": 37,
+  "status": "PUBLISHED",
+  "currentPrice": 510000,
+  "minimumNextBid": 520000,
+  "highestBidderNo": 4,
+  "bidCount": 18,
+  "endsAt": "2027-01-15T13:02:00.000Z"
+}
+```
+
+### Điều client phải làm
+
+- Tin có thể mất hoặc tới sai thứ tự. Bỏ qua tin có `version` không lớn hơn `version` đang có.
+- Gọi `GET /auctions/{id}` mỗi 30 giây khi đang theo dõi, để bù các tin bị mất.
+- Đồng hồ đếm ngược chỉ để xem. Server quyết định phiên còn nhận trả giá hay không.
+
+### Message trên Kafka
+
+Key của mọi message là mã phiên.
+
+| Topic | Nội dung | Ai nhận |
+|---|---|---|
+| `auction-state` | Trạng thái của phiên sau mỗi thay đổi | `live` |
+| `auction-events` | Một trong bảy sự việc dưới đây | `notice` |
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/auction-event.ts</include>
+
+Message cũng là contract như API: thêm trường thì được, đổi tên hoặc bỏ trường thì phải báo trước cho bên nhận. Lúc deploy, server cũ và server mới cùng đọc một topic.
+
+### Mã lỗi
+
+Câu `detail` trong file viết bằng tiếng Anh. Ý nghĩa của từng mã nằm ở bảng quy tắc trong [đặc tả](/docs/nodejs/middle/project/spec).
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/error/error-code.ts</include>
+
+## OpenAPI
+
+Mô tả trong file viết bằng tiếng Anh, nói lại những đường dẫn và trường ở trên.
+
+<include cwd lang="yaml">projects/node-middle-auction-api/specs/001-auctions/openapi.yaml</include>

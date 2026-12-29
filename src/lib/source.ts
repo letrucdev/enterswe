@@ -1,7 +1,7 @@
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
 import { llms, loader } from 'fumadocs-core/source';
 import { blogPageSchema, getPosts } from './blog';
-import { localizePath, newsSourceLanguage, openLanguages, sourceLanguage, splitPath, type Lang } from './languages';
+import { localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from './languages';
 import { getNewsDays, newsFileSchema } from './news';
 import { blogRoute, docsRoute } from './shared';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
@@ -71,9 +71,9 @@ function getBlogFiles(lang: Lang) {
 }
 
 function getNewsFiles(lang: Lang) {
-  const entries = lang === newsSourceLanguage ? news.entries : translatedNews.entries;
+  const entries = lang === sourceLanguage ? news.entries : translatedNews.entries;
   const files = entries.map(({ info, items }) => ({ path: info.path, items }));
-  return lang === newsSourceLanguage ? files : inLanguage(files, lang, 'news');
+  return lang === sourceLanguage ? files : inLanguage(files, lang, 'news');
 }
 
 // One loader for each language: the menu, the search index and llms.txt then only hold what exists in it.

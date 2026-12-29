@@ -1,85 +1,85 @@
 ---
-title: "Bài 2: Modular monolith"
-seoTitle: Modular monolith với Spring Boot
-description: "Modular monolith là gì: chia ứng dụng Spring Boot thành module theo nghiệp vụ, nói với nhau bằng event, và để test giữ boundary."
+title: "Lesson 2: Modular monolith"
+seoTitle: Modular monolith with Spring Boot
+description: "What a modular monolith is: split a Spring Boot application into modules by business area, let them talk through events, and test the boundaries."
 icon: Boxes
 ---
 
-Học xong bài này, bạn chia được một ứng dụng thành các phần không dính vào nhau, và có một test báo lỗi khi ai đó phá boundary (ranh giới giữa các phần).
+After this lesson, you can split an application into parts that do not get tangled with each other, and you have a test that fails when someone breaks a boundary, the line between two parts.
 
-## Lý thuyết
+## Theory
 
 ### Module
 
-Ở level Junior, bạn chia package theo tính năng. Khi ứng dụng lớn lên, chia package chưa đủ: class nào cũng gọi được class nào.
+At Junior level, you split packages by feature. When the application grows, packages are not enough: any class can call any other class.
 
-Ví dụ: quầy thu ngân nằm trong package `counter`. Ngăn tiền `CashDrawer` là việc riêng của quầy, nên nằm trong package con `counter.internal`.
+For example, the cashier counter is in the package `counter`. The cash drawer `CashDrawer` is the private business of the counter, so it is in the sub-package `counter.internal`.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/border/counter/Counter.java#counter</include>
 
-**Module** là một package có hai phần: phần cho người khác dùng, và phần nội bộ. Ở đây `Counter` là phần cho người khác dùng, `internal` là phần nội bộ.
+A **module** is a package with two parts: a part for others to use, and an internal part. Here `Counter` is the part for others to use, and `internal` is the internal part.
 
-Nhưng quầy pha chế ở package `bar` lại tự mở ngăn tiền, không hỏi quầy thu ngân:
+But the drink bar, in the package `bar`, opens the cash drawer itself, without asking the cashier counter:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/border/bar/Bar.java#bar</include>
 
-Java vẫn biên dịch được. `CashDrawer` phải là `public` để `Counter`, nằm ở package khác, dùng được nó. Mà đã `public` thì `Bar` cũng dùng được. Ngày quầy thu ngân đổi loại ngăn tiền, quầy pha chế hỏng theo.
+Java still compiles this. `CashDrawer` has to be `public` so that `Counter`, which is in another package, can use it. And once it is `public`, `Bar` can use it too. When the counter changes to another kind of drawer one day, the bar breaks too.
 
-Đọc kỹ hơn: [Spring Modulith: Advanced Application Modules](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.advanced)
+Read more: [Spring Modulith: Advanced Application Modules](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.advanced)
 
-### Để công cụ giữ boundary
+### A tool that protects the boundaries
 
-**Spring Modulith** là thư viện kiểm tra những boundary mà Java không giữ được. Nó dùng một quy ước:
+**Spring Modulith** is a library that checks the boundaries that Java does not protect. It uses one convention:
 
-- Mỗi package ngay dưới package gốc là một module.
-- Class `public` nằm thẳng trong package đó là phần cho bên ngoài.
-- Package con là phần nội bộ, dù class trong đó có `public`.
+- Each package directly under the root package is a module.
+- A `public` class directly in that package is the part for the outside.
+- A sub-package is the internal part, even if a class in it is `public`.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/border/BorderDemo.java#main</include>
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 Counter
 Bar
 Module 'bar' depends on non-exposed type ...counter.internal.CashDrawer within module 'counter'!
 ```
 
-- `ApplicationModules.of(...)` đọc các class đã biên dịch trong package gốc. Không cần khởi động ứng dụng.
-- Hai dòng đầu là tên hai module. `detectViolations()` trả về danh sách lỗi. "Non-exposed type" là class không dành cho bên ngoài.
+- `ApplicationModules.of(...)` reads the compiled classes in the root package. The application does not have to start.
+- The first two lines are the names of the two modules. `detectViolations()` returns a list of violations. A "non-exposed type" is a class that is not meant for the outside.
 
-Bản đầy đủ có ba lỗi như trên, vì `Bar` chạm vào `CashDrawer` ở ba chỗ: khai báo field, gọi `new`, và gọi `open()`.
+The full output has three violations like the one above, because `Bar` touches `CashDrawer` in three places: the field declaration, the `new` call, and the call of `open()`.
 
-Đọc kỹ hơn: Spring Modulith về [quy ước package](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.simple) và [Verifying Application Module Structure](https://docs.spring.io/spring-modulith/reference/verification.html)
+Read more: Spring Modulith on [the package convention](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.simple) and [Verifying Application Module Structure](https://docs.spring.io/spring-modulith/reference/verification.html)
 
-### Nói bằng event
+### Talking through events
 
-Pha chế làm xong một ly thì phục vụ phải mang ra bàn. Nếu pha chế gọi thẳng phục vụ, nó phải biết phục vụ là ai. Trong quán thật, pha chế chỉ cần **bấm chuông**.
+When the barista has made a drink, the waiter has to bring it to the table. If the barista calls the waiter directly, the barista has to know who the waiter is. In a real cafe, the barista only needs to **ring a bell**.
 
-**Event** là một object nói rằng một việc đã xảy ra. Tên của nó ở thì quá khứ: `record DrinkReady(String drink)`. Bên phát không biết ai nghe. Bên nghe tự đăng ký bằng `@EventListener`:
+An **event** is an object that says that something has happened. Its name is in the past tense: `record DrinkReady(String drink)`. The publisher does not know who listens. A listener registers itself with `@EventListener`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/Waiter.java#waiter</include>
 
-Spring nhìn kiểu của tham số, `DrinkReady`, để biết method này nghe event nào.
+Spring looks at the type of the parameter, `DrinkReady`, to know which event this method listens to.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/BellDemo.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 The waiter brings white coffee to the table
 The barista makes the next cup
 ```
 
-Hai dòng nghĩa là: phục vụ mang ly ra bàn, rồi pha chế làm ly tiếp theo.
+The waiter brings the cup to the table, and then the barista makes the next cup.
 
-Thứ tự hai dòng cho thấy một điều quan trọng: `publishEvent` đợi mọi bên nghe làm xong rồi mới chạy tiếp. Tất cả ở trong cùng một thread, và cùng transaction nếu có.
+The order of the two lines shows something important: `publishEvent` waits until all listeners have finished before it goes on. Everything runs on the same thread, and in the same transaction if there is one.
 
-Đọc kỹ hơn: Spring Framework về [@EventListener](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation) và [việc bên phát đợi bên nghe](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events)
+Read more: Spring Framework on [@EventListener](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation) and [the publisher waiting for the listeners](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events)
 
-### Phụ thuộc vòng tròn
+### Circular dependencies
 
-Đặt món gọi bếp để làm đồ uống. Bếp lại dùng class `Order` của đặt món. Hai package cần nhau như vậy gọi là **phụ thuộc vòng tròn**: không sửa hay test riêng được bên nào.
+Ordering calls the kitchen to make a drink. The kitchen in turn uses the class `Order` of ordering. When two packages need each other like this, it is called a **circular dependency**: you cannot change or test either side on its own.
 
-Cách gỡ hay dùng nhất là đảo chiều bằng event. Thay vì "đặt món gọi bếp", hãy để "đặt món nói rằng có đơn mới" và bếp tự nghe:
+The most common way to remove it is to reverse the direction with an event. Instead of "ordering calls the kitchen", let "ordering say that there is a new order" and let the kitchen listen:
 
-<Uml kind="package" title="Trước và sau" caption="Trong tangled, hai package cần nhau. Trong modular, bếp và thẻ tích điểm biết tới đặt món, còn đặt món không biết ai đang nghe." code={`
+<Uml kind="package" title="Before and after" caption="In tangled, the two packages need each other. In modular, the kitchen and the loyalty card know about ordering, while ordering does not know who is listening." code={`
 dir TB
 group before "tangled"
 group after "modular"
@@ -88,115 +88,115 @@ package k1 "kitchen.internal" @before
 package k2 "kitchen" @after
 package l2 "loyalty" @after
 package o2 "ordering" @after
-o1 ..> k1 : gọi Stove
-k1 ..> o1 : dùng Order
-k2 ..> o2 : nghe OrderPlaced
-l2 ..> o2 : nghe OrderPlaced
+o1 ..> k1 : calls Stove
+k1 ..> o1 : uses Order
+k2 ..> o2 : listens to OrderPlaced
+l2 ..> o2 : listens to OrderPlaced
 `} />
 
-Đọc kỹ hơn: [Spring Modulith: Working with Application Events](https://docs.spring.io/spring-modulith/reference/events.html)
+Read more: [Spring Modulith: Working with Application Events](https://docs.spring.io/spring-modulith/reference/events.html)
 
 ### Modular monolith
 
-**Deploy** là đưa ứng dụng lên chạy thật. **Monolith** là ứng dụng deploy một lần, tất cả trong một khối. **Modular monolith** cũng deploy một lần, nhưng bên trong gồm nhiều module có boundary. **Microservices** tách mỗi phần thành một ứng dụng riêng, gọi nhau qua mạng.
+To **deploy** an application is to put it into real use. A **monolith** is an application that is deployed once, all in one block. A **modular monolith** is also deployed once, but inside it has several modules with boundaries. **Microservices** turn each part into a separate application, and these applications call each other over the network.
 
-| | Một khối không chia | Modular monolith | Microservices |
+| | Monolith without modules | Modular monolith | Microservices |
 |---|---|---|---|
-| Deploy | Một lần | Một lần | Mỗi service một lần |
-| Transaction chung | Có | Có | Không |
-| Boundary do ai giữ | Không ai | Test | Mạng |
-| Chi phí vận hành | Thấp | Thấp | Cao |
+| Deploy | Once | Once | Once for each service |
+| Shared transaction | Yes | Yes | No |
+| Who protects the boundaries | Nobody | Tests | The network |
+| Operating cost | Low | Low | High |
 
-Hãy bắt đầu bằng modular monolith. Boundary sai trong một ứng dụng thì sửa bằng một lần refactor. Boundary sai giữa hai service thì sửa bằng cả một dự án.
+Start with a modular monolith. You fix a wrong boundary inside one application with one refactoring. You fix a wrong boundary between two services with a whole project.
 
-Đọc kỹ hơn: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html)
+Read more: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html)
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là những gì xảy ra trong `BellDemo`:
+This is what happens in `BellDemo`:
 
-<Uml kind="sequence" title="Phát một event" caption="Bên phát chỉ biết ApplicationContext, không biết Waiter. publishEvent trả về sau khi Waiter làm xong." code={`
+<Uml kind="sequence" title="Publish an event" caption="The publisher knows only ApplicationContext, not Waiter. publishEvent returns after Waiter has finished." code={`
 actor app "main"
 control ctx "ApplicationContext"
 entity w "Waiter"
-note ctx : lúc khởi động, ghi nhớ Waiter nghe DrinkReady
+note ctx : at startup, remembers that Waiter listens to DrinkReady
 app -> ctx : publishEvent(DrinkReady)
-ctx ->> ctx : tìm ai nghe DrinkReady
+ctx ->> ctx : find who listens to DrinkReady
 ctx -> w : on(event)
-w --> ctx : xong
-ctx --> app : trả về
-app ->> app : làm ly tiếp theo
+w --> ctx : done
+ctx --> app : returns
+app ->> app : make the next cup
 `} />
 
-Vì mọi thứ chạy nối tiếp, `Waiter` ném exception thì `main` cũng nhận exception đó. Muốn hai bên tách hẳn thì dùng message, học ở [bài 7](/docs/spring-boot/middle/kafka) và [bài 8](/docs/spring-boot/middle/outbox).
+Everything runs one step after another, so when `Waiter` throws an exception, `main` receives that exception too. To separate the two sides completely, use messages, which you learn in [lesson 7](/docs/spring-boot/middle/kafka) and [lesson 8](/docs/spring-boot/middle/outbox).
 
-## Giải thích code
+## Code explained
 
-Package `examples/modular` là quán cà phê đã chia module, như phần `modular` của sơ đồ "Trước và sau". Điểm mới: mỗi module khai báo nó được phép dùng những module nào.
+The package `examples/modular` is the cafe split into modules, like the `modular` part of the diagram "Before and after". One thing is new: each module declares which modules it may use.
 
-### Khai báo module
+### Declaring a module
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/package-info.java#kitchen</include>
 
-`package-info.java` là file để đặt annotation lên cả một package. Dòng `import` của nó đứng sau dòng `package`. `allowedDependencies` liệt kê những module được dùng: bếp chỉ được dùng `ordering`. Không khai báo thì được dùng mọi module.
+`package-info.java` is the file for annotations on a whole package. Its `import` line comes after the `package` line. `allowedDependencies` lists the modules that may be used: the kitchen may only use `ordering`. A module that declares nothing may use every module.
 
-Đọc kỹ hơn: [Spring Modulith: Explicit Application Module Dependencies](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.explicit-dependencies)
+Read more: [Spring Modulith: Explicit Application Module Dependencies](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.explicit-dependencies)
 
-### Đặt món và bếp
+### Ordering and the kitchen
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/ordering/OrderDesk.java#desk</include>
 
-`ApplicationEventPublisher` là phần của `ApplicationContext` chỉ biết phát event. Bean cần phát event thì nhận nó qua constructor. `PriceList` nằm trong `ordering.internal`.
+`ApplicationEventPublisher` is the part of `ApplicationContext` that can only publish events. A bean that needs to publish events receives it through its constructor. `PriceList` is in `ordering.internal`.
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/BrewQueue.java#listener</include>
 
-`CopyOnWriteArrayList` là danh sách mà nhiều thread cùng ghi được, vì bean dùng chung cho mọi request.
+`CopyOnWriteArrayList` is a list that many threads can write to, which is needed because all requests share the same bean.
 
-### Test giữ boundary
+### Tests that protect the boundaries
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#verify</include>
 
-`verify()` ném lỗi khi có bất kỳ vi phạm nào. Vì vậy test đầu đỏ ngay khi ai đó thêm một `import` sai. Test thứ hai chạy trên bản rối `tangled`, để bạn thấy công cụ bắt được cả vòng tròn (`Cycle detected`) lẫn việc đi vào phần nội bộ.
+`verify()` throws an error when there is any violation. So the first test fails as soon as someone adds a wrong `import`. The second test runs on the tangled version, `tangled`, so you can see that the tool catches both the cycle (`Cycle detected`) and the access to an internal part.
 
-<Callout title="Chia thế nào cho đúng">
-Chia theo việc của người dùng (đặt vé, trả tiền, phát vé), đừng chia theo lớp kỹ thuật (controller, service, repository). Dấu hiệu chia đúng: phần lớn thay đổi chỉ nằm trong một module.
+<Callout title="How to split correctly">
+Split by what users do (book tickets, pay, issue tickets), not by technical layer (controller, service, repository). A sign of a good split: most changes stay inside one module.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Thẻ tích điểm">
-Mỗi ly nước được một con dấu trên thẻ của khách. Viết module `loyalty` trong `examples/modular`:
+<Exercise title="Loyalty card">
+Each drink gives the customer one stamp on their card. Write the module `loyalty` in `examples/modular`:
 
-- Class `StampCard` là một bean (`@Component`) có method `stampsOf(customer)` trả về số con dấu. Cả hai đều `public`, vì test nằm ở package khác.
-- Không sửa dòng nào trong `ordering`.
-- `loyalty` không được dùng `kitchen`. `ModularTest` vẫn đạt.
+- The class `StampCard` is a bean (`@Component`) with a method `stampsOf(customer)` that returns the number of stamps. Both are `public`, because the test is in another package.
+- Do not change any line in `ordering`.
+- `loyalty` must not use `kitchen`. `ModularTest` still passes.
 
-Tải [bộ bài tập](/downloads/middle-exercises.zip), xóa thư mục `loyalty` trong `src/main/java/com/example/cafe/examples/modular` rồi tự viết lại. `ModularTest` dùng `StampCard`, nên phần test chưa biên dịch được cho tới khi bạn viết xong. Kiểm tra bằng lệnh này, không cần Docker:
+Download the [exercise project](/downloads/middle-exercises.zip), delete the folder `loyalty` in `src/main/java/com/example/cafe/examples/modular` and write it again yourself. `ModularTest` uses `StampCard`, so the tests do not compile until you have finished. Check your work with this command, which does not need Docker:
 
 ```bash
 mvn test "-Dtest=ModularTest"
 ```
 
-Làm xong, hãy thử cho `OrderDesk` nhận thêm `StampCard` qua constructor và gọi `stampsOf`. Chạy lại test và đọc lỗi, rồi hoàn tác.
+When you are done, make `OrderDesk` also receive `StampCard` through its constructor and call `stampsOf`. Run the test again and read the error, then undo the change.
 
-<Hint title="Gợi ý 1">`OrderPlaced` đã có đủ thông tin: khách, món, số ly.</Hint>
-<Hint title="Gợi ý 2">Khai báo `allowedDependencies = "ordering"` trong `package-info.java`.</Hint>
+<Hint title="Hint 1">`OrderPlaced` already has all the information you need: the customer, the drink and the number of cups.</Hint>
+<Hint title="Hint 2">Declare `allowedDependencies = "ordering"` in `package-info.java`.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/loyalty/package-info.java#loyalty</include>
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/loyalty/StampCard.java#card</include>
 
-`stamps.merge(order.customer(), order.quantity(), Integer::sum)`: chưa có khách này thì ghi số ly vào, có rồi thì cộng thêm. `ConcurrentHashMap` là map mà nhiều thread cùng ghi được.
+`stamps.merge(order.customer(), order.quantity(), Integer::sum)`: if the customer is not there yet, store the number of cups. If the customer is there, add to the number. `ConcurrentHashMap` is a map that many threads can write to.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#event</include>
 
-Khi `ordering` gọi ngược lại, `verify()` báo hai lỗi:
+When `ordering` calls back into `loyalty`, `verify()` reports two violations:
 
-```text title="Kết quả, rút gọn"
+```text title="Output, shortened"
 - Cycle detected: Slice loyalty -> Slice ordering -> Slice loyalty
 - Module 'ordering' depends on module 'loyalty' via ...OrderDesk -> ...StampCard. Allowed targets: none.
 ```
 
-`Slice` ở đây là một module. Hai module tạo thành vòng tròn, và `ordering` không được phép dùng module nào (`allowedDependencies = {}`).
+A `Slice` here is a module. The two modules form a cycle, and `ordering` is not allowed to use any module (`allowedDependencies = {}`).
 </Solution>
 </Exercise>

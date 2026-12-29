@@ -1,225 +1,225 @@
 ---
-title: "Bài 9: SLO và vận hành"
-seoTitle: SLO, SLI, SLA là gì? Error budget và postmortem
-description: "SLI, SLO và SLA là gì: đặt mục tiêu đo được, cảnh báo theo error budget, và học từ sự cố mà không tìm người để đổ lỗi."
+title: "Lesson 9: SLOs and operations"
+seoTitle: What are SLI, SLO and SLA? Error budgets, postmortems
+description: "What SLI, SLO and SLA mean: set targets that you can measure, alert based on the error budget, and learn from incidents without blaming anyone."
 icon: Gauge
 ---
 
-"Hệ thống phải ổn định" không đo được. Học xong bài này, bạn trả lời được bằng con số: ổn định tới mức nào là đủ, khi nào phải gọi người dậy lúc 3 giờ sáng, và làm gì sau đó.
+"The system must be stable" cannot be measured. After this lesson, you can answer with numbers: how stable is stable enough, when you must wake someone up at 3 a.m., and what you do after that.
 
-## Lý thuyết
+## Theory
 
-### SLI, SLO và SLA
+### SLI, SLO and SLA
 
-Khách chỉ quan tâm đặt món có thành công không. Ba từ sau biến điều đó thành con số:
+Customers only care whether placing an order works. The following three terms turn that into numbers:
 
-| Từ | Nghĩa | Ví dụ |
+| Term | Meaning | Example |
 |---|---|---|
-| **SLI** (service level indicator) | Con số đo trải nghiệm của khách | Tỉ lệ đặt đơn không gặp lỗi 5xx |
-| **SLO** (service level objective) | Mục tiêu cho con số đó | 99,9% trong 28 ngày |
-| **SLA** (service level agreement) | Cam kết với khách, vi phạm thì có hậu quả, thường là đền tiền | 99,5% mỗi tháng |
+| **SLI** (service level indicator) | A number that measures the experience of the customer | The share of order requests that get no 5xx error |
+| **SLO** (service level objective) | The target for that number | 99.9% over 28 days |
+| **SLA** (service level agreement) | A promise to customers that has consequences if you break it, usually paying money back | 99.5% every month |
 
-Hãy đặt SLA thấp hơn SLO. Nhờ vậy, đội biết mình trượt mục tiêu trước khi phải đền tiền.
+Set the SLA lower than the SLO. This way, the team learns that it has missed its target before it has to pay.
 
-Đọc kỹ hơn: [Site Reliability Engineering: Service Level Terminology](https://sre.google/sre-book/service-level-objectives/#service-level-terminology-2ksJcd)
+Read more: [Site Reliability Engineering: Service Level Terminology](https://sre.google/sre-book/service-level-objectives/#service-level-terminology-2ksJcd)
 
 ### Error budget
 
-SLO 99,9% cũng có nghĩa là 0,1% được phép hỏng. Phần đó là **error budget**. Tính ra thời gian thì dễ hình dung hơn:
+An SLO of 99.9% also means that 0.1% may fail. That share is the **error budget**. It is easier to picture as time:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/budget/ErrorBudget.java#budget</include>
 
-`of(0.999, Duration.ofDays(28))` trả về 40 phút: hệ thống được sập hoàn toàn 40 phút trong 28 ngày. Thêm một số 9 thì chia cho mười:
+`of(0.999, Duration.ofDays(28))` returns 40 minutes: the system may be completely down for 40 minutes in 28 days. Each extra 9 divides this by ten:
 
-| SLO | Được hỏng hoàn toàn trong 28 ngày |
+| SLO | Complete downtime allowed in 28 days |
 |---|---|
-| 99% | 6 giờ 43 phút |
-| 99,9% | 40 phút |
-| 99,99% | 4 phút |
+| 99% | 6 hours 43 minutes |
+| 99.9% | 40 minutes |
+| 99.99% | 4 minutes |
 
-Con số này phân xử thay cho cuộc cãi nhau "ra tính năng hay sửa ổn định". Còn ngân sách thì cứ deploy. Hết thì dừng tính năng mới và lo ổn định.
+This number settles the argument between "ship features or improve stability". While budget is left, keep deploying. When it is used up, stop new features and work on stability.
 
-SLO 100% là mục tiêu sai. Thay đổi là nguồn gây lỗi lớn nhất, nên không được phép hỏng nghĩa là không được phép thay đổi.
+An SLO of 100% is the wrong target. Changes are the biggest source of errors, so if nothing may fail, nothing may change.
 
-Đọc kỹ hơn: [Site Reliability Workbook: Reliability Targets and Error Budgets](https://sre.google/workbook/implementing-slos/#reliability-targets-and-error-budgets)
+Read more: [Site Reliability Workbook: Reliability Targets and Error Budgets](https://sre.google/workbook/implementing-slos/#reliability-targets-and-error-budgets)
 
 ### Burn rate
 
-Cùng là "đang có lỗi", nhưng 0,1% lỗi thì không sao, còn 50% lỗi thì hết ngân sách trong chưa tới một giờ rưỡi. **Burn rate** là tốc độ tiêu ngân sách so với mức cho phép:
+"There are errors" can mean very different things: 0.1% of errors is fine, but 50% of errors uses up the budget in less than an hour and a half. The **burn rate** is how fast you use the budget, compared with the allowed speed:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/budget/ErrorBudget.java#burn</include>
 
-Với SLO 99,9% và 10.000 request:
+With an SLO of 99.9% and 10,000 requests:
 
-| Số request lỗi | Tỉ lệ lỗi | Burn rate | Nghĩa là |
+| Failed requests | Error rate | Burn rate | Meaning |
 |---|---|---|---|
-| 10 | 0,1% | 1 | Vừa hết ngân sách vào cuối kỳ |
-| 200 | 2% | 20 | Hết sau 1/20 kỳ, tức 1,4 ngày |
+| 10 | 0.1% | 1 | The budget runs out exactly at the end of the period |
+| 200 | 2% | 20 | It runs out after 1/20 of the period, which is 1.4 days |
 
-Con số hay gặp nhất là 14,4: cứ một giờ như vậy thì mất 2% ngân sách của cả kỳ. Chừng đó đủ nghiêm trọng để gọi người.
+The most common number is 14.4: each hour at that rate uses 2% of the budget of the whole period. That is serious enough to call someone.
 
-Đọc kỹ hơn: [Site Reliability Workbook: Alert on Burn Rate](https://sre.google/workbook/alerting-on-slos/#4-alert-on-burn-rate)
+Read more: [Site Reliability Workbook: Alert on Burn Rate](https://sre.google/workbook/alerting-on-slos/#4-alert-on-burn-rate)
 
-### Đo SLI bằng PromQL
+### Measuring SLIs with PromQL
 
-**Prometheus** là hệ thống lưu metric: cứ vài chục giây nó gọi `/actuator/prometheus` của từng ứng dụng và ghi lại các con số. **PromQL** là ngôn ngữ để hỏi nó. Tỉ lệ lỗi của trang thực đơn trong 5 phút qua:
+**Prometheus** is a system that stores metrics: every few tens of seconds, it calls `/actuator/prometheus` of each application and records the numbers. **PromQL** is the language for querying it. This is the error rate of the menu page over the last 5 minutes:
 
 <include cwd lang="yaml">projects/senior-exercises/ops/menu/alerts.yaml#ratio</include>
 
-- `http_server_requests_seconds_count` là số request Spring Boot đã nhận. Nó chỉ tăng, nên gọi là **counter**.
-- `{uri="/menu", outcome="SERVER_ERROR"}` lọc theo nhãn: chỉ trang thực đơn, chỉ lỗi 5xx.
-- `rate(...[5m])` là mức tăng trung bình mỗi giây trong 5 phút qua. `sum` cộng mọi pod.
-- `record` lưu kết quả dưới một tên mới, để cảnh báo bên dưới dùng lại.
+- `http_server_requests_seconds_count` is the number of requests that Spring Boot has received. It only goes up, so it is called a **counter**.
+- `{uri="/menu", outcome="SERVER_ERROR"}` filters by label: only the menu page, only 5xx errors.
+- `rate(...[5m])` is the average increase per second over the last 5 minutes. `sum` adds up all the pods.
+- `record` saves the result under a new name, so that the alert below can use it again.
 
-Với 1.000 request mỗi phút và 20 request lỗi, kết quả là `0.02`, tức 2%.
+With 1,000 requests per minute and 20 failed requests, the result is `0.02`, which is 2%.
 
-Đọc kỹ hơn: [Prometheus: rate()](https://prometheus.io/docs/prometheus/latest/querying/functions/#rate) và [Recording rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/#recording-rules)
+Read more: [Prometheus: rate()](https://prometheus.io/docs/prometheus/latest/querying/functions/#rate) and [Recording rules](https://prometheus.io/docs/prometheus/latest/configuration/recording_rules/#recording-rules)
 
-### Cảnh báo theo triệu chứng
+### Alerting on symptoms
 
-"CPU 90%" là nguyên nhân có thể có, và chưa chắc có ai khổ. "Khách không đặt được đơn" là triệu chứng, và chắc chắn có người khổ. Hãy cảnh báo theo **triệu chứng**. Mỗi lần gọi người dậy phải có việc cần làm ngay.
+"CPU at 90%" is a possible cause, and it may not affect anyone. "Customers cannot place orders" is a symptom, and it certainly affects someone. Alert on **symptoms**. Every time you wake someone up, there must be something to do right now.
 
 <include cwd lang="yaml">projects/senior-exercises/ops/menu/alerts.yaml#alert</include>
 
-`expr` là điều kiện. 0,001 là tỉ lệ lỗi cho phép, nhân 14,4 là burn rate. `severity: page` nghĩa là gọi người trực ngay. Tỉ lệ 2% ở trên lớn hơn 1,44%, nên `MenuFails` kêu.
+`expr` is the condition. 0.001 is the allowed error rate, and it is multiplied by 14.4, the burn rate. `severity: page` means that the person on call is called at once. The rate of 2% above is higher than 1.44%, so `MenuFails` fires.
 
-Cảnh báo này còn quá nhạy: vài phút lỗi cũng gọi người. Cảnh báo thật dùng **hai khoảng thời gian**. Khoảng dài, 1 giờ, cho biết vấn đề **đủ lớn**. Khoảng ngắn, 5 phút, cho biết nó **vẫn đang xảy ra**, để cảnh báo tắt sớm sau khi đã sửa.
+This alert is still too sensitive: even a few minutes of errors are enough to call someone. A real alert uses **two time windows**. The long window, 1 hour, shows that the problem is **big enough**. The short window, 5 minutes, shows that it **is still happening**, so that the alert stops soon after the problem is fixed.
 
-Đọc kỹ hơn: [Site Reliability Engineering: Symptoms Versus Causes](https://sre.google/sre-book/monitoring-distributed-systems/#symptoms-versus-causes-g0sEi4) và [Multiwindow, Multi-Burn-Rate Alerts](https://sre.google/workbook/alerting-on-slos/#6-multiwindow-multi-burn-rate-alerts)
+Read more: [Site Reliability Engineering: Symptoms Versus Causes](https://sre.google/sre-book/monitoring-distributed-systems/#symptoms-versus-causes-g0sEi4) and [Multiwindow, Multi-Burn-Rate Alerts](https://sre.google/workbook/alerting-on-slos/#6-multiwindow-multi-burn-rate-alerts)
 
-### Runbook và postmortem
+### Runbook and postmortem
 
-Mỗi cảnh báo dẫn tới một **runbook**: trang ghi ảnh hưởng gì, xem ở đâu, làm gì trước. Viết cho người vừa bị đánh thức lúc 3 giờ sáng.
+Every alert leads to a **runbook**: a page that says what is affected, where to look, and what to do first. Write it for someone who has just been woken up at 3 a.m.
 
-Sau mỗi sự cố đáng kể, đội viết **postmortem**, bản ghi lại chuyện đã xảy ra và cách ngăn nó lặp lại. Phần cần có: tóm tắt, ảnh hưởng bằng số, diễn biến theo giờ, vì sao xảy ra, điều làm tốt, việc cần làm có người lo và có hạn.
+After every significant incident, the team writes a **postmortem**, which is a record of what happened and how to stop it from happening again. It needs these parts: a summary, the impact in numbers, a timeline, why it happened, what went well, and action items that have an owner and a due date.
 
-Postmortem **không đổ lỗi**. Câu hỏi là "vì sao hệ thống cho phép điều này xảy ra", không phải "ai làm". Người sợ bị phạt sẽ giấu thông tin, và sự cố sẽ lặp lại.
+A postmortem **blames nobody**. The question is "why did the system let this happen", not "who did it". People who are afraid of being punished hide information, and the incident happens again.
 
-Đọc kỹ hơn: [Site Reliability Engineering: Google's Postmortem Philosophy](https://sre.google/sre-book/postmortem-culture/#googles-postmortem-philosophy)
+Read more: [Site Reliability Engineering: Google's Postmortem Philosophy](https://sre.google/sre-book/postmortem-culture/#googles-postmortem-philosophy)
 
-## Cơ chế hoạt động
+## How it works
 
-Khi `MenuFails` kêu:
+When `MenuFails` fires:
 
-<Uml kind="activity" title="Từ cảnh báo tới bài học" caption="Dừng thiệt hại trước. Tìm nguyên nhân sau." code={`
+<Uml kind="activity" title="From alert to lesson learned" caption="Stop the damage first. Look for the cause later." code={`
 dir TB
-action fire "Tỉ lệ lỗi vượt ngưỡng"
-action page "Gọi người trực"
-decision deploy "Vừa deploy gì không?"
-action back "Quay lui"
-action book "Làm theo runbook"
-action ok "Hết thiệt hại"
-action post "Postmortem, việc cần làm"
+action fire "Error rate over limit"
+action page "Call the person on call"
+decision deploy "Just deployed anything?"
+action back "Roll back"
+action book "Follow the runbook"
+action ok "Damage stopped"
+action post "Postmortem, action items"
 fire -> page
 page -> deploy
-deploy -> back : có
-deploy -> book : không
+deploy -> back : yes
+deploy -> book : no
 back -> ok
 book -> ok
 ok -> post
 `} />
 
-## Giải thích code
+## Code explained
 
-Code của phần này lấy từ [dự án giao hàng](/docs/spring-boot/senior/project). So với `MenuFails`, mỗi cảnh báo có hai khoảng thời gian, nối bằng `and`. Cảnh báo thứ hai dùng burn rate 6 để bắt lỗi nhỏ mà kéo dài:
+The code of this part comes from the [delivery project](/docs/spring-boot/senior/project). Unlike `MenuFails`, each alert has two time windows, joined with `and`. The second alert uses a burn rate of 6 to catch small errors that last a long time:
 
 <include cwd lang="yaml">projects/senior-delivery-platform/ops/alerts.yaml#burn</include>
 
-`order:place_errors:ratio1h` và các tên tương tự là `record` như ở trên, tính cho 1 giờ, 6 giờ và hai khoảng ngắn.
+`order:place_errors:ratio1h` and the similar names are `record` rules as above, calculated for 1 hour, 6 hours and two short windows.
 
-Tỉ lệ lỗi có một điểm mù: service chết hẳn thì **không báo lỗi nào**. Biểu thức rỗng, và cảnh báo im lặng đúng lúc tệ nhất. `absent` trả về 1 khi không còn số đo nào, nên dùng nó cho trường hợp này:
+The error rate has a blind spot: a service that is completely down **reports no errors at all**. The expression is empty, and the alert stays silent at the worst possible time. `absent` returns 1 when there are no measurements anymore, so use it for this case:
 
 <include cwd lang="yaml">projects/senior-delivery-platform/ops/alerts.yaml#missing</include>
 
-`for: 2m` đợi điều kiện đúng liên tục 2 phút rồi mới kêu.
+`for: 2m` waits until the condition has been true for 2 minutes without a break before the alert fires.
 
-Đọc kỹ hơn: [Prometheus: absent()](https://prometheus.io/docs/prometheus/latest/querying/functions/#absent) và [Defining alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/#defining-alerting-rules) về `for`
+Read more: [Prometheus: absent()](https://prometheus.io/docs/prometheus/latest/querying/functions/#absent) and [Defining alerting rules](https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/#defining-alerting-rules) about `for`
 
-<Advanced title="Bắt lỗi sai tên metric bằng test">
-Cảnh báo viết sai tên metric cũng rơi vào điểm mù đó: nó **không bao giờ kêu và cũng không báo lỗi**. Test so tên trong file với metric thật của ứng dụng đang chạy:
+<Advanced title="Catching wrong metric names with a test">
+An alert with a misspelled metric name falls into the same blind spot: it **never fires and reports no error either**. A test compares the names in the file with the real metrics of the running applications:
 
 <include cwd lang="java">projects/senior-delivery-platform/system-tests/src/test/java/com/example/delivery/system/FaultsIT.java#alerts</include>
 
-Regular expression trong test gom mọi tên đứng trước dấu `{` trong `alerts.yaml`. Mỗi tên phải có trong kết quả của `/actuator/prometheus`.
+The regular expression in the test collects every name that comes before a `{` in `alerts.yaml`. Each name must be in the output of `/actuator/prometheus`.
 </Advanced>
 
-<Advanced title="Một runbook thật">
-Runbook của hai cảnh báo đầu, viết bằng tiếng Anh. Trước hết xem có bản mới vừa lên không và quay lui. Sau đó lọc log `ERROR`, kiểm tra kết nối database, rồi xem lỗi có chỉ nằm ở một pod không. Đừng tìm nguyên nhân ở Kafka hay `dispatch-service`, vì đặt đơn không cần chúng.
+<Advanced title="A real runbook">
+This is the runbook of the first two alerts. First check whether a new version has just been released, and roll back. Then filter the `ERROR` logs, check the database connections, then see whether the errors are only in one pod. Do not look for the cause in Kafka or `dispatch-service`, because placing an order does not need them.
 
 <include cwd lang="md">projects/senior-delivery-platform/ops/runbooks/orders-fail.md</include>
 
-"step 4" ở mục 1 là bước 4 trong kế hoạch tách ứng dụng của dự án, không phải mục 4 của runbook. Migration trong `db/contract` đã xóa bảng và cột mà bản cũ cần.
+"step 4" in item 1 is step 4 of the plan of the project for splitting the application, not item 4 of the runbook. The migrations in `db/contract` have dropped tables and columns that the old version needs.
 </Advanced>
 
-<Advanced title="Ba mức cảnh báo">
-Lỗi nhỏ mà kéo dài không chạm mức 14,4, nhưng vẫn ăn hết ngân sách. Vì vậy cần thêm các mức thấp hơn:
+<Advanced title="Three levels of alerts">
+Small errors that last a long time never reach the level of 14.4, but they still use up the budget. So you need lower levels too:
 
-| Mức | Burn rate | Hai khoảng thời gian | Đã tiêu |
+| Level | Burn rate | Two time windows | Budget used |
 |---|---|---|---|
-| Gọi dậy | 14,4 | 1 giờ và 5 phút | 2% |
-| Gọi dậy | 6 | 6 giờ và 30 phút | 5% |
-| Tạo việc | 1 | 3 ngày và 6 giờ | 10% |
+| Wake someone up | 14.4 | 1 hour and 5 minutes | 2% |
+| Wake someone up | 6 | 6 hours and 30 minutes | 5% |
+| Create a ticket | 1 | 3 days and 6 hours | 10% |
 
-Bảng này là khuyến nghị trong Site Reliability Workbook, tính cho kỳ 30 ngày. Kỳ 28 ngày thì gần như vậy.
+This table is the recommendation in the Site Reliability Workbook, calculated for a period of 30 days. For a period of 28 days, it is almost the same.
 
-Đọc kỹ hơn: [Site Reliability Workbook: Multiwindow, Multi-Burn-Rate Alerts](https://sre.google/workbook/alerting-on-slos/#6-multiwindow-multi-burn-rate-alerts)
+Read more: [Site Reliability Workbook: Multiwindow, Multi-Burn-Rate Alerts](https://sre.google/workbook/alerting-on-slos/#6-multiwindow-multi-burn-rate-alerts)
 </Advanced>
 
-<Advanced title="Đo ở nơi vẫn còn sống">
-Tiền hoàn bị kẹt cũng là một triệu chứng mà tỉ lệ lỗi không thấy. Dự án đo nó ở `order-service`, nơi vẫn chạy, chứ không phải ở `dispatch-service`, nơi có thể đang chết:
+<Advanced title="Measuring in a service that is still running">
+Refunds that are stuck are another symptom that the error rate does not show. The project measures them in `order-service`, which is still running, not in `dispatch-service`, which may be down:
 
 <include cwd lang="java">projects/senior-delivery-platform/order-service/src/main/java/com/example/delivery/order/DeliveryMetrics.java#oldest</include>
 
-`Gauge` gọi query mỗi khi Prometheus hỏi, như ở [bài Observability](/docs/spring-boot/middle/observability). Kết quả là số giây mà yêu cầu hủy lâu nhất đã đợi.
+The `Gauge` runs the query every time Prometheus asks, as in the [Observability lesson](/docs/spring-boot/middle/observability). The result is the number of seconds that the oldest cancellation request has been waiting.
 </Advanced>
 
-## Thực hành
+## Practice
 
-<Exercise title="Quán bị sập 38 phút">
-API đặt món là `/api/orders`, có SLO 99,5% trong 28 ngày.
+<Exercise title="The cafe was down for 38 minutes">
+The ordering API is `/api/orders`, with an SLO of 99.5% over 28 days.
 
-1. Error budget là bao nhiêu phút?
-2. Viết một cảnh báo gọi người dậy với burn rate 14,4.
-3. Viết code mô phỏng cảnh báo đó. Sập hoàn toàn thì sau mấy phút nó kêu? Trục trặc một phút có kêu không?
-4. Hôm 20/11, bản 3.8 gọi service gợi ý món bên trong transaction. Service đó chậm 2 giây, connection pool cạn, 61% yêu cầu lỗi trong 38 phút. Người trực mất 14 phút nghi ngờ database, rồi mới quay lui. Viết postmortem.
+1. How many minutes is the error budget?
+2. Write an alert that wakes someone up, with a burn rate of 14.4.
+3. Write code that simulates that alert. With a complete outage, after how many minutes does it fire? Does a problem of one minute make it fire?
+4. On November 20, version 3.8 called the drink suggestion service inside a transaction. That service took 2 seconds to answer, the connection pool ran out, and 61% of requests failed for 38 minutes. The person on call spent 14 minutes suspecting the database before deciding to roll back. Write the postmortem.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip). Lời giải đã nằm trong đó, nên hãy xóa trước:
+Download the [exercise project](/downloads/senior-exercises.zip). The solutions are already in it, so delete them first:
 
-- Câu 2: phần giữa `#region alerts` và `#endregion alerts` trong `ops/alerts.yaml`.
-- Câu 3: thân của `fires` và `burnRate` trong class `BurnAlert`, package `slo`. Tạm cho chúng `return false` và `return 0`. Mỗi `Minute` là số request và số request lỗi của một phút. Danh sách ngắn hơn 60 phút thì tính trên những phút đang có. Không có request nào thì burn rate là 0.
-- Câu 4: `docs/postmortem.md`.
+- Task 2: the part between `#region alerts` and `#endregion alerts` in `ops/alerts.yaml`.
+- Task 3: the bodies of `fires` and `burnRate` in the class `BurnAlert`, package `slo`. For now, make them `return false` and `return 0`. Each `Minute` is the number of requests and the number of failed requests in one minute. If the list is shorter than 60 minutes, calculate over the minutes that there are. With no requests, the burn rate is 0.
+- Task 4: `docs/postmortem.md`.
 
-Các lệnh sau chạy từ thư mục `senior-exercises`. Kiểm tra câu 2 bằng `promtool` của Prometheus, có sẵn trong image Grafana của level Middle:
+Run the following commands from the `senior-exercises` folder. Check task 2 with `promtool` from Prometheus, which is in the Grafana image of the Middle level:
 
 ```bash
 docker run --rm -v "$PWD/ops:/ops" --entrypoint /otel-lgtm/prometheus/promtool grafana/otel-lgtm:0.44.0 check rules /ops/alerts.yaml
 ```
 
-Trên Windows, hãy chạy lệnh này trong PowerShell, vì Git Bash đổi đường dẫn `/otel-lgtm/...`. Cảnh báo của bạn là một rule, nên kết quả là `SUCCESS: 1 rules found`. Lệnh này chỉ kiểm tra cú pháp.
+On Windows, run this command in PowerShell, because Git Bash changes the path `/otel-lgtm/...`. Your alert is one rule, so the output is `SUCCESS: 1 rules found`. This command only checks the syntax.
 
-Kiểm tra câu 3 bằng test có sẵn:
+Check task 3 with the existing test:
 
 ```bash
 mvn test -pl lessons -am "-Dtest=BurnAlertTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-<Hint title="Gợi ý 1">Với SLO 99,5%, burn rate 14,4 tương ứng bao nhiêu phần trăm lỗi?</Hint>
-<Hint title="Gợi ý 2">Câu 3 dùng lại công thức `burnRate` trong bài, tính trên các phút cuối cùng của danh sách: 60 phút và 5 phút.</Hint>
-<Hint title="Gợi ý 3">Trong postmortem, đừng dừng ở "do gọi HTTP trong transaction". Vì sao test và review không thấy?</Hint>
+<Hint title="Hint 1">With an SLO of 99.5%, what percentage of errors does a burn rate of 14.4 correspond to?</Hint>
+<Hint title="Hint 2">Task 3 reuses the `burnRate` formula from the lesson, applied to the last minutes of the list: 60 minutes and 5 minutes.</Hint>
+<Hint title="Hint 3">In the postmortem, do not stop at "because of an HTTP call inside a transaction". Why did the tests and the review not see it?</Hint>
 <Solution>
-**Câu 1.** 28 × 24 × 60 × 0,5% = 201,6 phút.
+**Task 1.** 28 × 24 × 60 × 0.5% = 201.6 minutes.
 
-**Câu 2.** Tỉ lệ lỗi cho phép là 0,005, nên ngưỡng là 14,4 × 0,005 = 7,2%.
+**Task 2.** The allowed error rate is 0.005, so the threshold is 14.4 × 0.005 = 7.2%.
 
 <include cwd lang="yaml">projects/senior-exercises/ops/alerts.yaml#alerts</include>
 
-**Câu 3.** Khoảng 1 giờ luôn là 60 phút cuối. Sập hoàn toàn 4 phút thì 4/60 = 6,7% số request hỏng, chưa tới ngưỡng 7,2%. Tới phút thứ 5 thì 5/60 = 8,3%, và cảnh báo kêu. Trục trặc một phút chỉ là 1/60 = 1,7%, nên không kêu.
+**Task 3.** The 1 hour window is always the last 60 minutes. A complete outage of 4 minutes makes 4/60 = 6.7% of the requests fail, which has not reached the threshold of 7.2%. At minute 5 it is 5/60 = 8.3%, and the alert fires. A problem of one minute is only 1/60 = 1.7%, so it does not fire.
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/slo/BurnAlert.java#fires</include>
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/slo/BurnAlertTest.java#alert</include>
 
-**Câu 4.** Postmortem mẫu viết bằng tiếng Anh. Nguyên nhân: bản 3.8 gọi service gợi ý bên trong transaction, nên connection pool cạn. Test không thấy vì service gợi ý trong test trả lời ngay. Review không thấy vì `@Transactional` nằm ở class cha. Quay lui trễ vì runbook không hỏi "vừa deploy gì không" ngay từ đầu.
+**Task 4.** This is a sample postmortem. The cause: version 3.8 called the suggestion service inside a transaction, so the connection pool ran out. The tests did not see it because the suggestion service in the tests answers at once. The review did not see it because `@Transactional` is on the parent class. The rollback was late because the runbook did not ask "was something just deployed" at the start.
 
 <include cwd lang="md">projects/senior-exercises/docs/postmortem.md</include>
 </Solution>

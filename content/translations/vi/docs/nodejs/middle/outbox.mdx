@@ -1,0 +1,193 @@
+---
+title: "Bài 11: Outbox và inbox"
+seoTitle: "Transactional outbox trong NestJS với PostgreSQL"
+description: "Gửi message không mất và không trùng với transactional outbox và inbox trong NestJS: ghi cùng transaction, relay, thứ tự và nối trace."
+icon: Send
+---
+
+Lưu vào database xong mà chưa kịp gửi message thì server tắt. Học xong bài này, bạn gửi message không mất bằng outbox, và xử lý mỗi message đúng một lần bằng inbox.
+
+Các ví dụ nằm trong `src/examples/outbox` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, bật Docker, chạy `npm ci`, rồi `npx vitest run test/integration/outbox-examples.test.ts`.
+
+## Lý thuyết
+
+### Dual write
+
+Pha xong một ly, quán phải làm hai việc: lưu vào PostgreSQL và báo cho màn hình. Đó là hai hệ thống khác nhau, không có transaction chung. Bài toán này gọi là **dual write**:
+
+| Thứ tự | Server tắt giữa chừng thì |
+|---|---|
+| Lưu rồi gửi | Ly đã xong mà không ai được báo |
+| Gửi rồi lưu | Màn hình báo một ly không có trong database |
+
+`try/catch` không cứu được: tiến trình bị tắt thì `catch` cũng không chạy.
+
+Đọc kỹ hơn: [microservices.io: Transactional outbox, Problem](https://microservices.io/patterns/data/transactional-outbox.html#problem)
+
+### Transactional outbox
+
+Ý tưởng: đừng gửi ngay. Hãy ghi message vào một **bảng** tên `outbox`, trong cùng transaction với dữ liệu:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/by-hand.ts#finish</include>
+
+Transaction bảo đảm có cả hai dòng, hoặc không có dòng nào. Một phần khác, gọi là **relay**, đọc bảng đó, gửi đi rồi xóa:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/by-hand.ts#relay</include>
+
+`send` là hàm gửi, ví dụ gửi tới Kafka. Hãy pha xong một ly lúc mất mạng, chạy `relay` và nhận lỗi. Có mạng lại, chạy `relay` hai lần:
+
+```text title="Kết quả"
+no network
+send 1: Iced black coffee is ready
+```
+
+`no network` là mất mạng. Dòng sau gửi tin: ly đen đá đã xong.
+
+Lần lỗi không làm mất message: nó vẫn nằm trong bảng, và lần sau được gửi. Lần cuối bảng đã rỗng nên không gửi gì.
+
+Ví dụ này chỉ đúng khi có một relay. Nhiều relay cùng chạy thì phải chia nhau message, và phần thư viện bên dưới lo việc đó.
+
+Đọc kỹ hơn: [microservices.io: Transactional outbox, Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
+
+### Inbox
+
+Relay có thể tắt sau khi `send` xong mà chưa kịp `DELETE`. Khi chạy lại, nó gửi message đó lần nữa. Vì vậy outbox bảo đảm **không mất**, không bảo đảm **không trùng**.
+
+Phần không trùng là của bên nhận. **Inbox** là bảng ghi mã những message đã xử lý:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/by-hand.ts#receive</include>
+
+- `ON CONFLICT DO NOTHING`: mã đã có thì không chèn, cũng không báo lỗi. Khi đó `RETURNING` không trả về dòng nào, và `work` không chạy.
+- `work` nhận cùng `manager`, nên mã message và kết quả được commit **cùng nhau**.
+
+Dừng relay ngay sau khi gửi, rồi chạy lại. Màn hình in `receive` (nhận) mỗi khi message tới, và in `show` (hiện) trong `work`:
+
+```text title="Kết quả"
+receive 1
+show: Iced black coffee is ready
+receive 1
+```
+
+Message tới hai lần, nhưng chỉ được hiện một lần.
+
+Vì sao phải cùng transaction? Ghi mã trước rồi mới làm việc, tắt giữa chừng là mất việc đó. Ghi mã sau thì có thể làm hai lần.
+
+Đọc kỹ hơn: [microservices.io: Idempotent consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html#solution) và [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+
+### Dùng thư viện
+
+`@nestjs/outbox` có sẵn cả bảng, relay và inbox. Module bật nó là `OutboxModule`, cấu hình mẫu nằm ở `src/welcome/welcome.module.ts`. Quầy thu tiền ghi message bằng `Outbox`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/labels.ts#pay</include>
+
+- `add(manager, { topic, payload })` thay cho câu `INSERT` vào `outbox`. Luôn truyền `manager` của transaction đang chạy.
+- `notify()` bảo relay gửi ngay. Quên gọi thì relay vẫn thấy message ở lần đọc bảng kế tiếp.
+
+Bên nhận là một method có `@OnOutboxMessage`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/labels.ts#label</include>
+
+```text title="Kết quả"
+Printing the label of order 1
+```
+
+(đang in nhãn cho đơn 1)
+
+`consumer` là tên của inbox. Mặc định, thư viện ghi mã message **sau khi** hàm chạy xong, nên tắt đúng lúc đó thì nhãn in hai lần. Để ghi cùng transaction, dùng tham số thứ hai của hàm: `context.processInTransaction(manager, work)`, giống `receiveOnce` ở trên.
+
+Đọc kỹ hơn: [NestJS Outbox: Handle order.placed in-process](https://docs.nestjs.com/reliability/outbox#handle-orderplaced-in-process) về hai cách ghi inbox, và [Delivery guarantees](https://docs.nestjs.com/reliability/outbox#delivery-guarantees)
+
+## Cơ chế hoạt động
+
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), bên nhận nằm sau Kafka. Các bước vẫn như ví dụ:
+
+<Uml kind="sequence" title="Từ lượt trả giá tới tin báo" caption="Sau COMMIT đầu tiên, tắt ở bước nào thì relay hoặc Kafka cũng làm lại bước đó." code={`
+control b "BiddingService"
+db pg "PostgreSQL"
+control r "Relay"
+participant k "Kafka"
+control n "NoticeService"
+b -> pg : lượt trả giá và message, COMMIT
+b ->> r : notify
+r -> pg : nhận message, giữ 30 giây
+r -> k : gửi
+k --> r : đã ghi
+r -> pg : xóa message
+k ->> n : message, mã m-1
+n -> pg : ghi m-1 và tin báo, COMMIT
+`} />
+
+"Giữ 30 giây" là cách nhiều relay chia việc: trong thời gian đó, relay khác không đụng tới message này. Relay bị tắt thì sau 30 giây message được relay khác nhận.
+
+## Giải thích code
+
+### Ghi
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/auction-outbox.ts#outbox</include>
+
+- Truyền nhầm một kết nối khác thay cho `manager` thì message được lưu cả khi transaction bị hủy. `@nestjs/outbox` báo lỗi khi thứ bạn truyền vào không phải một transaction.
+- `key` là mã phiên. Relay gửi lần lượt các message cùng key, nên thứ tự được giữ từ database tới Kafka.
+- `sendNow` chỉ để nhanh hơn. Quên gọi thì message đi chậm nhất một giây.
+- `headers` mang mã trace, [bài 13](/docs/nodejs/middle/observability) giải thích.
+
+Nơi gọi là `LockedAuctions.change` ở [bài 8](/docs/nodejs/middle/locking): `outbox.addState` nằm trong transaction, `sendNow` nằm sau.
+
+### Khi Kafka ngừng lâu
+
+Mặc định, message lỗi đủ 20 lần thì được chuyển sang bảng **dead letter**, nơi chứa message đã bỏ cuộc. Với dự án này, điều đó sai: các message sau của cùng phiên sẽ vượt lên trước. Vì vậy cấu hình cho thử lại hơn một ngày, mỗi lần cách nhau không quá 15 giây.
+
+Đừng chép con số này. Hãy tự hỏi: message này bị bỏ lại thì có sao không? Có sao thì cho thử lại lâu hơn lần ngừng dài nhất bạn dự tính.
+
+Đọc kỹ hơn: [NestJS Outbox: Retries and the dead-letter queue](https://docs.nestjs.com/reliability/outbox#retries-and-the-dead-letter-queue)
+
+### Nhận đúng một lần
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/notice/notice.service.ts#record</include>
+
+- Message này đến từ Kafka, không qua `@OnOutboxMessage`. Vì vậy dự án gọi thẳng inbox của thư viện, với tên consumer và `id` của message.
+- `received.duplicate` là `true` khi message đã xử lý rồi.
+- `sendNotice` đẩy tin tới trình duyệt, nằm ngoài transaction và có thể mất. Không sao, vì tin báo đã nằm trong database, mở trang là thấy.
+
+### Không phải message nào cũng cần inbox
+
+Tin giá mới có `version`, client bỏ qua version đã thấy, nên nhận hai lần cũng vô hại. Đó là một thao tác **idempotent**: chạy nhiều lần vẫn ra cùng kết quả. Làm được như vậy thì khỏi cần inbox.
+
+<Callout title="Nhớ dọn bảng">
+Bảng inbox lớn lên mãi. Dự án xóa mã cũ hơn 30 ngày, mỗi đêm một lần. Giữ lâu hơn thời gian dài nhất mà một message có thể tới lại.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Phiếu chào mừng">
+Người đăng ký thành viên được tặng một phiếu giảm giá. Việc tặng phiếu chạy sau, không được làm chậm hay làm hỏng việc đăng ký.
+
+- Đăng ký thành công thì sớm muộn cũng có phiếu, kể cả khi server tắt ngay sau đó.
+- Đăng ký thất bại, ví dụ trùng email, thì không có phiếu nào.
+- Message tới hai lần thì vẫn chỉ có một phiếu.
+
+Quán chỉ có một ứng dụng, nên không cần Kafka: `@nestjs/outbox` giao message ngay trong tiến trình. Bảng `member` có `id` và `email`, bảng `welcome_coupon` có `member_id`.
+
+Trong `src/welcome` của bộ bài tập, xóa phần thân của `join` (file `members.ts`) và `give` (file `welcome-coupons.ts`), rồi viết lại. `join` trả về mã thành viên. Cứ để lỗi trùng email của PostgreSQL đi ra ngoài `join`: test tìm tên constraint `uq_member_email` trong lỗi đó. File `welcome.module.ts` giữ nguyên. Kiểm tra bằng:
+
+```bash
+npx vitest run test/integration/welcome.test.ts
+```
+
+<Hint title="Gợi ý 1">`join` làm như `Till.pay`: `Outbox.add` nhận `manager` của `dataSource.transaction`.</Hint>
+<Hint title="Gợi ý 2">Trong `give`, mở một transaction rồi gọi `context.processInTransaction(manager, ...)` bên trong.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/welcome/members.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/welcome/welcome-coupons.ts</include>
+
+`processInTransaction` được khai báo là trả về giá trị thường hoặc `Promise`, còn `transaction` luôn cần một `Promise`. `Promise.resolve(...)` đổi cả hai thành `Promise`.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/welcome/welcome.module.ts</include>
+
+`PostgresOutboxStore` cho thư viện biết giữ message trong PostgreSQL, qua kết nối của TypeORM. Tên `consumer` phải giữ nguyên mãi mãi. Đổi tên thì mọi message cũ trông như chưa xử lý.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/welcome.test.ts</include>
+
+Test thứ hai xóa phiếu trước khi giao lại message. Nếu không xóa, primary key của bảng phiếu cũng chặn được lần hai, và test không cho biết inbox có làm việc hay không.
+</Solution>
+</Exercise>

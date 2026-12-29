@@ -1,90 +1,90 @@
 ---
-title: "Bài 3: Description"
-seoTitle: Viết description để skill được gọi đúng lúc
-description: "Viết description cho Agent Skills để agent gọi đúng lúc: công thức, cách đo bằng câu nên gọi và không nên gọi, và lỗi hay gặp."
+title: "Lesson 3: The description"
+seoTitle: How to write a description that triggers a skill
+description: "Write the description of an Agent Skill so that the agent calls it at the right time: a formula, how to measure with test queries, and common mistakes."
 icon: Crosshair
 ---
 
-Trước khi mở skill, agent chỉ thấy tên và description. Skill hay mà description kém thì không bao giờ được đọc.
+Before it opens a skill, the agent only sees the name and the description. A good skill with a poor description is never read.
 
-## Công thức
+## The formula
 
-**Làm gì**, rồi **dùng khi nào**, viết theo lời người dùng hay nói:
+**What it does**, then **when to use it**, written in the words that users often say:
 
-| Chưa tốt | Vấn đề |
+| Weak | Problem |
 |---|---|
-| `Helps with migrations.` | Không nói khi nào dùng |
-| `Uses Flyway checksums and advisory locks.` | Kể cách làm bên trong, người dùng không nói vậy |
-| `Use for any database work.` | Bị gọi cả khi chỉ viết một câu SELECT |
+| `Helps with migrations.` | It does not say when to use the skill |
+| `Uses Flyway checksums and advisory locks.` | It tells how the skill works inside, and users do not talk like that |
+| `Use for any database work.` | The skill is also called when someone only writes a SELECT statement |
 
-Description của ví dụ:
+The description of the example:
 
 > Writes a Flyway migration for the library database, which is already in production. Use before writing or changing anything in db/migration - a new or changed table, column, index or constraint, or a slow query that may need an index - even if the user only asks for "a new field" and does not say migration.
 
-Phần cuối quan trọng nhất. Người ta nói "add a phone number field" (thêm trường số điện thoại), ít ai nói "viết migration".
+The last part matters most. People say "add a phone number field", and few say "write a migration".
 
-## Đo thay vì đoán
+## Measure instead of guessing
 
-Viết hai nhóm câu: **nên gọi** và **không nên gọi**. Nhóm sau phải gần giống nhóm trước, vì câu không liên quan thì skill nào cũng đạt.
+Write two groups of queries: ones that **should call** the skill and ones that **should not**. The second group must be close to the first one, because any skill passes with unrelated queries.
 
 <include cwd lang="json">projects/agent-skills-migration/add-migration/evals/triggers.json</include>
 
-Bốn câu đầu nên gọi skill: thêm số điện thoại cho bạn đọc, nới độ dài email, sửa việc lọc phiếu quá hạn chậm và đổi tên một cột. Bốn câu sau không nên: hỏi về index đang có, tự viết một câu SQL đếm, hỏi phiên bản Flyway và hỏi lỗi của API tạo sách.
+The first four queries should call the skill: add a phone number for members, allow a longer email, fix slow filtering of overdue loans and rename a column. The last four should not: a question about the existing indexes, writing a counting SQL query that the user will run, a question about the Flyway version and a question about an error of the create book API.
 
-Mở phiên mới cho từng câu, xem agent có gọi skill không. Trong Claude Code, lần gọi skill hiện ngay trong phiên. Nên chạy mỗi câu vài lần, vì kết quả đổi giữa các lần.
+Open a new session for each query and see whether the agent calls the skill. In Claude Code, a skill call shows right in the session. Run each query a few times, because the result changes between runs.
 
-## Kết quả chúng tôi đo
+## What we measured
 
-Chạy trên Claude Code với Sonnet, dự án chỉ có một skill này. Lúc đo, tám câu còn viết bằng tiếng Việt. Bản tiếng Anh trong file có cùng nghĩa nhưng chưa được đo lại:
+We ran this on Claude Code with Sonnet, in a project that had only this skill. When we measured, the eight queries were written in Vietnamese. The English versions in the file have the same meaning but have not been measured again:
 
-| Description | Đúng |
+| Description | Correct |
 |---|---|
-| Bản đầu, chưa nhắc tới truy vấn chậm | 7/8, một lượt |
-| Bản hiện tại | 16/16, hai lượt |
-| `Helps with migrations.` | 16/16, hai lượt |
+| First version, which did not mention slow queries yet | 7/8, one round |
+| Current version | 16/16, two rounds |
+| `Helps with migrations.` | 16/16, two rounds |
 
-Đọc kết quả này cho đúng:
+Read this result correctly:
 
-- **Bản đầu sót câu "Filtering overdue loans is far too slow"** (lọc phiếu quá hạn chậm quá). Agent tự viết migration mà không mở skill. Thêm một loại tình huống vào description thì hai lượt sau đều đạt. Hai lượt là ít, chưa đủ để nói chắc.
-- **Description sơ sài cũng đạt.** Tên `add-migration` đã nói đủ, và không có skill nào khác tranh. Dự án có mười skill gần nhau thì khó như vậy hơn.
-- **Lần đo đầu tiên của chúng tôi bị sai.** Chúng tôi chạy ở plan mode và cắt sớm, nên cả hai bản đều chỉ đạt 5/8. Đo trong điều kiện khác lúc dùng thật thì con số không có nghĩa.
+- **The first version missed the query about fixing the slow filtering of overdue loans.** The agent wrote the migration itself without opening the skill. After one kind of situation was added to the description, both later rounds passed. Two rounds are few, not enough to be sure.
+- **A very thin description also passed.** The name `add-migration` already says enough, and no other skill competed. In a project with ten similar skills, this result would be less likely.
+- **Our very first measurement was wrong.** We ran it in plan mode and stopped the runs early, so both versions only reached 5/8. A number measured under conditions that differ from real use means nothing.
 
-## Sửa khi bị gọi sai
+## Fix wrong calls
 
-| Hiện tượng | Sửa |
+| Symptom | Fix |
 |---|---|
-| Không được gọi | Thêm loại tình huống còn thiếu, theo lời người dùng |
-| Bị gọi nhầm | Thu hẹp phạm vi, nói rõ khi nào không dùng |
-| Hai skill tranh nhau | Gộp lại, hoặc nêu ranh giới ở cả hai |
+| The skill is not called | Add the missing kind of situation, in the words of users |
+| The skill is called by mistake | Narrow the scope and say clearly when not to use it |
+| Two skills compete | Merge them, or state the boundary in both |
 
-Đừng chép nguyên câu bị trượt vào description. Làm vậy chỉ qua được đúng câu đó. Hãy thêm loại việc mà câu đó đại diện, rồi thử bằng câu mới.
+Do not copy the failed query into the description word for word. That only passes that exact query. Add the kind of task that the query stands for, then test with a new query.
 
-## Skill chỉ chạy khi được gọi
+## A skill that only runs when called
 
-Việc có hậu quả ra ngoài, như phát hành hoặc gửi thông báo, thì không để agent tự quyết:
+For work that has effects outside, such as a release or sending a notification, do not let the agent decide:
 
-- Claude Code: `disable-model-invocation: true` trong frontmatter.
-- Codex: `allow_implicit_invocation: false` dưới `policy` trong `agents/openai.yaml`.
+- Claude Code: `disable-model-invocation: true` in the frontmatter.
+- Codex: `allow_implicit_invocation: false` under `policy` in `agents/openai.yaml`.
 
-<Exercise title="Viết câu thử">
-Skill `write-release-note` viết ghi chú phát hành từ lịch sử Git. Viết ba câu nên gọi và ba câu gần giống nhưng không nên gọi.
+<Exercise title="Write test queries">
+The skill `write-release-note` writes release notes from the Git history. Write three queries that should call it and three that are close but should not.
 
-<Solution title="Một đáp án">
+<Solution title="One answer">
 
-Nên gọi:
+Should call:
 
-- "Tuần này có gì mới, viết cho khách hàng đọc."
-- "Chuẩn bị ghi chú cho bản 2.4."
-- "Tóm tắt thay đổi từ tag v2.3 tới giờ để đăng lên trang tin."
+- "What is new this week? Write it for customers."
+- "Prepare the notes for version 2.4."
+- "Summarize the changes since tag v2.3 to post on the news page."
 
-Không nên gọi:
+Should not call:
 
-- "Commit nào làm hỏng trang đăng nhập?" (cũng đọc lịch sử Git)
-- "Viết commit message cho thay đổi này." (cũng viết về thay đổi)
-- "Bản 2.3 phát hành ngày nào?" (cũng nói về bản phát hành)
+- "Which commit broke the login page?" (it also reads the Git history)
+- "Write a commit message for this change." (it also writes about changes)
+- "When was version 2.3 released?" (it is also about a release)
 </Solution>
 </Exercise>
 
-## Tài liệu
+## References
 
 - [Agent Skills: optimizing descriptions](https://agentskills.io/skill-creation/optimizing-descriptions)

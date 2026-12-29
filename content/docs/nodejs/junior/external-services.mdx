@@ -1,81 +1,81 @@
 ---
-title: "Bài 8: Gọi external service"
-seoTitle: "Gọi API bên ngoài trong NestJS: timeout và retry"
-description: "Gọi API bên ngoài trong NestJS bằng HttpClient: đặt timeout, thử lại đúng loại lỗi, và kiểm tra phản hồi trước khi dùng."
+title: "Lesson 8: Calling external services"
+seoTitle: "Calling external APIs in NestJS: timeout and retry"
+description: "Call external APIs in NestJS with HttpClient: set a timeout, retry only the right kinds of errors, and check the response before you use it."
 icon: Globe
 ---
 
-Gọi một service của người khác (**external service**) không giống gọi một hàm: nó có thể chậm, có thể lỗi, và có thể đã làm xong mà câu trả lời bị mất. Học xong bài này, bạn biết đợi bao lâu, lỗi nào nên thử lại, và kiểm tra câu trả lời ra sao.
+Calling a service that belongs to someone else (an **external service**) is not like calling a function: it can be slow, it can fail, and it can finish the work while the answer gets lost. After this lesson, you know how long to wait, which errors to retry, and how to check the answer.
 
-## Lý thuyết
+## Theory
 
 ### HttpClient
 
-Quán hỏi nhà cung cấp giá hạt cà phê qua HTTP. NestJS có gói `@nestjs/http-client` để làm **client**, tức bên gửi request. Để có chỗ gọi tới, ví dụ dùng một server giả chạy ngay trên máy bạn, do `startServer` tạo: nó in mỗi request nhận được, và trả `{"price":30000}`. Mỗi ví dụ của bài chạy bằng `node` kèm đường dẫn ghi trên khung code.
+The cafe asks a supplier for the price of coffee beans over HTTP. NestJS has the package `@nestjs/http-client` to act as a **client**, which is the side that sends requests. So that there is something to call, the example uses a fake server that runs on your own machine, created by `startServer`: it prints each request that it receives, and returns `{"price":30000}`. You run each example of this lesson with `node` and the path written on the code block.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/first-call.ts#first</include>
 
-```text title="Kết quả"
+```text title="Output"
 server: GET /beans -> 200
 200 { price: 30000 }
 ```
 
-- `createHttp` là hàm phụ của ví dụ. Nó đăng ký `HttpClientModule.register(...)` và lấy ra một `HttpClient`. Trong ứng dụng thật, bạn đặt `register` vào `imports` của module, rồi nhận `HttpClient` qua constructor.
-- `baseUrl`: phần đầu chung của mọi địa chỉ, nên lời gọi chỉ cần `/beans`.
-- `http.get` trả về `status` là status code (mã kết quả của HTTP) và `data` là body đã đọc từ JSON. Status code không phải 2xx thì nó ném `HttpResponseError`, trong đó có `status`.
+- `createHttp` is a helper of the example. It registers `HttpClientModule.register(...)` and gets an `HttpClient` out of it. In a real application, you put `register` in the `imports` of a module, then receive the `HttpClient` through a constructor.
+- `baseUrl`: the common first part of every address, so the call only needs `/beans`.
+- `http.get` returns `status`, which is the status code (the result code of HTTP), and `data`, which is the body parsed from JSON. When the status code is not 2xx, it throws an `HttpResponseError`, which has a `status`.
 
-Đọc kỹ hơn: [NestJS: HTTP client, Getting started và Handling errors](https://docs.nestjs.com/application/http-client)
+Read more: [NestJS: HTTP client, Getting started and Handling errors](https://docs.nestjs.com/application/http-client)
 
 ### Timeout
 
-Service treo mà bạn cứ đợi thì trong Node.js, việc đợi đó không chiếm thread (luồng chạy code), nhưng request của khách vẫn treo theo, giữ bộ nhớ và kết nối, và khách chỉ thấy trang quay mãi. **Timeout** là thời gian tối đa bạn chịu đợi. Ở đây server đợi 1 giây mới trả lời:
+If a service hangs and you keep waiting, the waiting does not occupy a thread (a path on which code runs) in Node.js. But the request of your customer hangs too: it keeps memory and connections busy, and the customer only sees a page that never stops loading. A **timeout** is the longest time that you are willing to wait. Here the server waits 1 second before it answers:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/timeout.ts#timeout</include>
 
-```text title="Kết quả"
+```text title="Output"
 HttpTimeoutError
 ```
 
-`startServer([], 1000)`: không định sẵn status code lỗi nào, và chậm 1000 ms. `timeout: '200ms'` hết trước, nên lời gọi thất bại. `retry: false` là không thử lại. Mặc định không có timeout nào, nên hãy luôn đặt.
+`startServer([], 1000)`: no error status codes are planned, and the server is delayed by 1000 ms. `timeout: '200ms'` runs out first, so the call fails. `retry: false` means no retry. There is no timeout by default, so always set one.
 
-Đọc kỹ hơn: [NestJS: HTTP client, Timeouts and cancellation](https://docs.nestjs.com/application/http-client)
+Read more: [NestJS: HTTP client, Timeouts and cancellation](https://docs.nestjs.com/application/http-client)
 
 ### Retry
 
-Một số lỗi tự hết sau một lúc. **Retry** là gửi lại request, và chỉ đúng với những lỗi như vậy:
+Some errors go away by themselves after a while. A **retry** is sending the request again, and it is only right for errors of that kind:
 
-| Kết quả | Thử lại không | Vì sao |
+| Result | Retry? | Why |
 |---|---|---|
-| Không kết nối được, hết thời gian chờ | Có | Có thể do mạng chập chờn |
-| 500, 502, 503, 504, 429, 408 | Có | Lỗi tạm thời phía họ, họ bảo gọi chậm lại, hoặc họ đợi request quá lâu |
-| 4xx khác | Không | Request của bạn sai, gửi lại vẫn sai |
+| Cannot connect, or the wait timed out | Yes | The network may be unstable |
+| 500, 502, 503, 504, 429, 408 | Yes | A temporary failure on their side, they ask you to slow down, or they waited too long for the request |
+| Other 4xx | No | Your request is wrong, and it is still wrong when you send it again |
 
-Server giả dưới đây trả 503 hai lần rồi mới trả 200:
+The fake server below returns 503 twice before it returns 200:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/retry.ts#retry</include>
 
-```text title="Kết quả"
+```text title="Output"
 server: GET /beans -> 503
 server: GET /beans -> 503
 server: GET /beans -> 200
 client: { price: 30000 }
 ```
 
-Code gọi `get` một lần, còn server nhận ba request. `attempts: 3` là tổng số lần, kể cả lần đầu. `backoff.delay` là khoảng nghỉ cơ sở: thư viện nghỉ ngẫu nhiên tối đa 100 ms sau lần đầu, tối đa 200 ms sau lần hai.
+The code calls `get` once, but the server receives three requests. `attempts: 3` is the total number of attempts, including the first one. `backoff.delay` is the base pause: the library pauses for a random time of at most 100 ms after the first attempt, and at most 200 ms after the second one.
 
-Nghỉ lâu dần để service có thời gian hồi phục. Phần ngẫu nhiên (**jitter**) để một nghìn client không cùng thử lại đúng một thời điểm, làm sập service vừa mới dậy.
+Longer and longer pauses give the service time to recover. The random part (**jitter**) makes sure that a thousand clients do not retry at exactly the same moment and bring down a service that has just come back.
 
-Không cần cấu hình, thư viện đã thử tối đa 3 lần với `GET`, `HEAD`, `OPTIONS`, `PUT`, `DELETE`. Nó thử lại khi lỗi kết nối, hết thời gian, hoặc gặp 408, 429, 500, 502, 503, 504.
+Without any configuration, the library already tries up to 3 times for `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE`. It retries after a connection error, a timeout, or status 408, 429, 500, 502, 503 or 504.
 
-Đọc kỹ hơn: [NestJS: HTTP client, Retries](https://docs.nestjs.com/application/http-client) và [AWS: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+Read more: [NestJS: HTTP client, Retries](https://docs.nestjs.com/application/http-client) and [AWS: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
 
-### POST và idempotency key
+### POST and idempotency keys
 
-Gửi lại `POST /orders` có thể tạo hai đơn, vì lần đầu có thể đã làm xong mà câu trả lời bị mất. Vì vậy thư viện **không** tự thử lại `POST`. Muốn thử lại, service bên kia phải hỗ trợ **idempotency key**: một mã bạn đặt cho thao tác, để họ nhận ra bản trùng, như ở [bài 5](/docs/nodejs/junior/api-design).
+Sending `POST /orders` again can create two orders, because the first attempt may have done the work while its answer was lost. That is why the library does **not** retry a `POST` by itself. To retry one, the other service has to support an **idempotency key**: an id that you give to the operation, so that they can recognize a duplicate, as in [lesson 5](/docs/nodejs/junior/api-design).
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/post.ts#post</include>
 
-```text title="Kết quả"
+```text title="Output"
 server: POST /orders -> 503
 client: 503
 server: POST /orders -> 503
@@ -83,114 +83,114 @@ server: POST /orders -> 200
 client: 200
 ```
 
-Lời gọi đầu gặp 503 là thôi. Lời gọi thứ hai gửi header `idempotency-key` và bật `retry: { methods: ['POST'] }` cho riêng request này, nên được thử lại. `json` là body, được gửi dưới dạng JSON.
+The first call gets 503 and stops there. The second call sends the header `idempotency-key` and turns on `retry: { methods: ['POST'] }` for this request only, so it is retried. `json` is the body, which is sent as JSON.
 
-Đọc kỹ hơn: [NestJS: HTTP client, Retries](https://docs.nestjs.com/application/http-client)
+Read more: [NestJS: HTTP client, Retries](https://docs.nestjs.com/application/http-client)
 
-### Kiểm tra phản hồi
+### Checking the response
 
-`http.get<Quote>()` chỉ là lời hứa với TypeScript, lúc chạy không ai kiểm tra. Service bên kia đổi định dạng thì `undefined` đi tiếp vào hóa đơn. Hãy kiểm tra bằng Zod, như với dữ liệu client gửi lên:
+`http.get<Quote>()` is only a promise to TypeScript, and nothing checks it at runtime. When the other service changes its format, `undefined` ends up in a receipt. Check the response with Zod, as you do with data that a client sends:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/check-answer.ts#check</include>
 
-```text title="Kết quả"
+```text title="Output"
 server: GET /beans -> 200
 false [ 'unit' ]
 ```
 
-`unknown` buộc bạn kiểm tra trước khi dùng. `safeParse` không ném lỗi mà trả về `success`, kèm `error.issues` chỉ ra trường sai. Ở đây câu trả lời thiếu `unit`. `parse` thì ném lỗi ngay.
+`unknown` forces you to check the value before you use it. `safeParse` does not throw, but returns `success`, together with `error.issues`, which point to the wrong fields. Here the answer is missing `unit`. `parse` throws at once.
 
-Đọc kỹ hơn: [Zod: Handling errors](https://zod.dev/basics#handling-errors)
+Read more: [Zod: Handling errors](https://zod.dev/basics#handling-errors)
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là chuyện xảy ra trong ví dụ `retry.ts`:
+This is what happens in the example `retry.ts`:
 
-<Uml kind="sequence" title="GET /beans, hai lần lỗi" caption="Code chỉ gọi một lần. HttpClient tự nghỉ và gửi lại." code={`
+<Uml kind="sequence" title="GET /beans, two failures" caption="The code calls only once. HttpClient pauses and sends again by itself." code={`
 control code "retry.ts"
 control http "HttpClient"
-participant server "Server giả"
+participant server "Fake server"
 code -> http : get('/beans')
 http -> server : GET /beans
 server --> http : 503
-http ->> http : nghỉ ngẫu nhiên tối đa 100 ms
+http ->> http : random pause, at most 100 ms
 http -> server : GET /beans
 server --> http : 503
-http ->> http : nghỉ ngẫu nhiên tối đa 200 ms
+http ->> http : random pause, at most 200 ms
 http -> server : GET /beans
 server --> http : 200
 http --> code : data
 `} />
 
-Timeout tính cho **mỗi lần thử**. Timeout 2 giây, thử 3 lần là có thể mất hơn 6 giây. Và đừng gọi service ngoài khi đang mở transaction: suốt thời gian đó bạn giữ một kết nối database.
+A timeout applies to **each attempt**. With a timeout of 2 seconds and 3 attempts, a call can take more than 6 seconds. And do not call an external service while a transaction is open: you hold a database connection for that whole time.
 
-## Giải thích code
+## Code explained
 
-Dự án phòng khám gửi lời nhắc lịch qua một service nhắn tin. Mới so với ví dụ nhỏ: client được cấu hình từ biến môi trường.
+The clinic project sends appointment reminders through a messaging service. What is new compared with the small example: the client is configured from environment variables.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder.module.ts</include>
 
-- `registerAsync` là `register` khi giá trị chỉ biết lúc chạy. `useFactory` là hàm tạo ra giá trị, nhận những thứ liệt kê trong `inject`.
-- `useFactory` thứ hai chọn bản cài đặt. Không có địa chỉ thì chỉ ghi log, nên máy phát triển không gửi tin thật.
-- `ReminderJob` (bài 9) chỉ biết `ReminderGateway`, không biết bản nào đang chạy.
+- `registerAsync` is `register` for values that are only known at runtime. `useFactory` is a function that creates a value, and it receives what is listed in `inject`.
+- The second `useFactory` chooses the implementation. Without an address, the application only writes a log, so a development machine sends no real messages.
+- `ReminderJob` (lesson 9) only knows `ReminderGateway`, not which implementation is running.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/http-reminder.gateway.ts</include>
 
-- `POST` được bật thử lại cho đúng request này, và chỉ vì đã có `idempotency-key`.
-- Key gồm mã lịch và giờ khám. Gửi lại thì key giữ nguyên. Chuyển lịch thì key đổi, vì đó là một lời nhắc khác.
+- Retry is turned on for `POST` for this request only, and only because there is an `idempotency-key`.
+- The key is made of the appointment id and the time of the appointment. When the reminder is sent again, the key stays the same. When the appointment is moved, the key changes, because it is a different reminder.
 
-Test dùng một HTTP server thật trong cùng tiến trình, như ví dụ. Giả lập `HttpClient` thì không kiểm tra được timeout, cũng không đếm được số lần gọi thật:
+The test uses a real HTTP server in the same process, as the example does. With a mocked `HttpClient`, you could not check the timeout or count the real calls:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/unit/http-reminder.gateway.test.ts#tests</include>
 
-`rejects.toThrow` kiểm tra lời gọi thất bại với đúng loại lỗi.
+`rejects.toThrow` checks that the call fails with the right kind of error.
 
-<Callout title="Chỉ thử lại ở một tầng">
-A gọi B, B gọi C, mỗi tầng thử 3 lần thì một lỗi ở C thành 9 lần gọi, đúng lúc C đang quá tải.
+<Callout title="Retry in one layer only">
+If A calls B, B calls C, and each layer tries 3 times, one failure in C becomes 9 calls, at the very moment when C is overloaded.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đổi số lần thử">
-Tải [bộ bài tập](/downloads/node-junior-exercises.zip), chạy `npm ci`. Trong `src/examples/calls/retry.ts`, đổi `attempts: 3` thành `attempts: 2`. Đoán xem server nhận mấy request và lời gọi kết thúc ra sao, rồi chạy:
+<Exercise title="Warm-up: change the number of attempts">
+Download the [exercise project](/downloads/node-junior-exercises.zip) and run `npm ci`. In `src/examples/calls/retry.ts`, change `attempts: 3` to `attempts: 2`. Predict how many requests the server receives and how the call ends, then run:
 
 ```bash
 node src/examples/calls/retry.ts
 ```
 
 <Solution>
-Server nhận hai request, cả hai 503. Hết lượt, `get` ném `HttpResponseError` với `status` 503, và vì không ai bắt nên Node.js in lỗi rồi dừng.
+The server receives two requests, and answers both with 503. No attempts are left, so `get` throws an `HttpResponseError` with `status` 503. Nothing catches it, so Node.js prints the error and stops.
 </Solution>
 </Exercise>
 
-<Exercise title="Báo giá giao hàng">
-Viết `DeliveryClient.quote(district)` gọi `GET /quotes?district=...`, nhận `{ "fee": 15000 }`.
+<Exercise title="A delivery quote">
+Write `DeliveryClient.quote(district)`, which calls `GET /quotes?district=...` and receives `{ "fee": 15000 }`.
 
-- Lỗi 500, 502, 503, 504 hoặc lỗi mạng: thử tối đa 3 lần. Hết 3 lần vẫn lỗi thì ném tiếp lỗi của `HttpClient`.
-- 404 nghĩa là không giao tới quận đó: ném `DistrictNotServedError`, **không** thử lại.
-- Phản hồi thiếu `fee` là lỗi, không phải `undefined`, và thông báo lỗi nhắc tới `fee` (lỗi của Zod có sẵn điều đó).
-- Test có sẵn đếm số lần gọi.
+- After a 500, 502, 503, 504 or a network error: try at most 3 times. If it still fails after 3 attempts, throw the error of `HttpClient` to the caller.
+- 404 means that there is no delivery to that district: throw `DistrictNotServedError`, and do **not** retry.
+- A response without `fee` is an error, not `undefined`, and the error message mentions `fee` (the error of Zod already does this).
+- The provided test counts the calls.
 
-Bộ bài tập đã có lời giải. Mở `src/delivery/delivery.client.ts`, thay thân hàm `quote` bằng `throw new Error('TODO');` rồi tự viết. Phần còn lại của file đã cấu hình timeout và 3 lần thử. Kiểm tra bằng:
+The exercise project already has a solution. Open `src/delivery/delivery.client.ts`, replace the body of `quote` with `throw new Error('TODO');` then write it yourself. The rest of the file already configures the timeout and the 3 attempts. Check your work with:
 
 ```bash
 npx vitest run test/unit/delivery.client.test.ts
 ```
 
-<Hint title="Gợi ý 1: tham số">Tùy chọn `query: { district }` của `get` tự mã hóa ký tự đặc biệt. Ghép chuỗi thì "District 3 & 4" (quận 3 và 4) làm hỏng URL.</Hint>
-<Hint title="Gợi ý 2: 404">Bắt lỗi, kiểm tra `error instanceof HttpResponseError && error.status === 404`. Lỗi khác thì ném tiếp.</Hint>
+<Hint title="Hint 1: the parameter">The `query: { district }` option of `get` encodes special characters by itself. If you join strings instead, "District 3 & 4" breaks the URL.</Hint>
+<Hint title="Hint 2: 404">Catch the error and check `error instanceof HttpResponseError && error.status === 404`. Throw any other error again.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/delivery/delivery.client.ts</include>
 
-- `HttpResponseError` không rời khỏi class này khi nó có nghĩa nghiệp vụ. Nơi gọi chỉ cần biết "không giao tới đó".
-- Không có giá trị mặc định khi lỗi. Báo sai phí giao hàng thì quán chịu lỗ, nên để nơi gọi quyết định.
-- Thư viện thử lại 500, 502, 503, 504, không phải mọi status code 5xx. Đó là các lỗi thường tự hết.
+- An `HttpResponseError` does not leave this class when it has a business meaning. The caller only needs to know "there is no delivery there".
+- There is no default value when something fails. A wrong delivery fee costs the cafe money, so let the caller decide.
+- The library retries 500, 502, 503 and 504, not every 5xx status code. Those are the errors that usually go away by themselves.
 
 <include cwd lang="ts">projects/node-junior-exercises/test/unit/delivery.client.test.ts</include>
 </Solution>
 </Exercise>
 
-## Tài liệu
+## References
 
 - [NestJS: HTTP client](https://docs.nestjs.com/application/http-client)
 - [AWS Builders' Library: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)

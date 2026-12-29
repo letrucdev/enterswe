@@ -1,11 +1,11 @@
 ---
 title: Database
-seoTitle: "Thiết kế database đấu giá với PostgreSQL"
-description: "Thiết kế database cho hệ thống đấu giá: ERD, constraint đứng sau từng quy tắc, và lý do giá hiện tại nằm trên dòng phiên."
+seoTitle: "Auction database design with PostgreSQL"
+description: "Database design for an auction system: the ERD, the constraint behind each rule, and why the current price sits on the auction row."
 icon: Database
 ---
 
-<Uml kind="erd" title="Đấu giá" caption="Mọi bảng đều trỏ về phiên. Chỉ vẽ các foreign key giúp đọc hình." code={`
+<Uml kind="erd" title="Auction" caption="Every table points to the auction. Only the foreign keys that help to read the diagram are drawn." code={`
 dir TB
 entity auction "auction"
 | PK id : bigint
@@ -55,42 +55,42 @@ entity refund "refund"
 | -- attempts : integer
 | -- next_attempt_at : timestamptz
 | -- status : varchar(10)
-auction ||--o{ bid : nhận
-auction ||--o{ deposit : đòi cọc
-auction ||--o{ offer : cho mua
-payment ||--o| deposit : lấp đầy
-payment ||--o| refund : được hoàn
+auction ||--o{ bid : receives
+auction ||--o{ deposit : requires
+auction ||--o{ offer : is sold through
+payment ||--o| deposit : funds
+payment ||--o| refund : is refunded by
 `} />
 
-Hình bỏ bớt cột, và bỏ `seller_credit`, `notice`, `payment_notification`. Package `@nestjs/outbox` tự tạo các bảng của nó.
+The diagram leaves out some columns, and also `seller_credit`, `notice` and `payment_notification`. The `@nestjs/outbox` package creates its own tables.
 
-## Quyết định
+## Decisions
 
-**Không có bảng người dùng.** Tài khoản nằm ở Keycloak. Các cột `*_id` của người là claim `sub` trong token.
+**There is no user table.** Accounts are in Keycloak. The `*_id` columns of people hold the `sub` claim of the token.
 
-**Giá hiện tại nằm trên dòng phiên**, dù có thể tính từ bảng `bid`. Trả giá và xem phiên là hai việc xảy ra nhiều nhất, và cả hai đều cần nó. Dòng này luôn bị lock khi có lượt mới, nên hai nơi không lệch nhau.
+**The current price sits on the auction row**, although it can be calculated from the `bid` table. Bidding and viewing an auction happen most often, and both need it. This row is always locked when a new bid arrives, so the two places cannot drift apart.
 
-**`original_ends_at` đứng riêng.** Thiếu nó thì không tính được giới hạn 30 phút sau vài lần gia hạn.
+**`original_ends_at` has its own column.** Without it, the 30-minute limit cannot be calculated after a few extensions.
 
-**`payment.subject_id` không có foreign key.** Nó trỏ tới `deposit` hoặc `offer` tùy `purpose`, và module `payment` không biết hai bảng đó.
+**`payment.subject_id` has no foreign key.** It points to `deposit` or `offer` depending on `purpose`, and the `payment` module does not know these two tables.
 
-**`bidder_no` được chép vào `bid`.** Trang lịch sử nhờ vậy không phải nối sang bảng của module `deposit`, và số này không bao giờ đổi.
+**`bidder_no` is copied into `bid`.** This way, the history page does not have to join a table of the `deposit` module. The copy never becomes wrong, because this number never changes.
 
-## Quy tắc nào được database bảo vệ
+## Which rules the database protects
 
-| Quy tắc | Constraint | Ứng dụng có kiểm tra không |
+| Rule | Constraint | Does the application check it too? |
 |---|---|---|
-| BR-01 Giá khởi điểm, bước giá | `ck_auction_starting_price`, `ck_auction_bid_step` | Có |
-| BR-06 Một người, một khoản cọc | `uq_deposit_bidder` | Có |
-| BR-12 Không có hai mức giá bằng nhau | `uq_bid_amount` | Có, trong lúc lock phiên |
-| BR-14 Một key, một lượt | `uq_bid_idempotency_key` | Có, trong lúc lock phiên |
-| BR-15 Gia hạn không quá 30 phút | `ck_auction_times` | Có |
-| BR-18 Một người thắng | `uq_offer_role`, `uq_offer_open` | Có, trong lúc lock phiên |
-| BR-25 Một thông báo, một lần | Primary key của `payment_notification` | Không, để primary key trả lời |
-| BR-28 Một khoản tiền, hoàn một lần | `uq_refund_payment` | Không, để constraint trả lời |
-| BR-09, BR-16 | Không, vì phụ thuộc giờ hiện tại | Có |
+| BR-01 Starting price, bid step | `ck_auction_starting_price`, `ck_auction_bid_step` | Yes |
+| BR-06 One person, one deposit | `uq_deposit_bidder` | Yes |
+| BR-12 No two equal bid amounts | `uq_bid_amount` | Yes, while the auction is locked |
+| BR-14 One key, one bid | `uq_bid_idempotency_key` | Yes, while the auction is locked |
+| BR-15 Extension of at most 30 minutes | `ck_auction_times` | Yes |
+| BR-18 One winner | `uq_offer_role`, `uq_offer_open` | Yes, while the auction is locked |
+| BR-25 One notification, once | Primary key of `payment_notification` | No, the primary key decides |
+| BR-28 One payment, refunded once | `uq_refund_payment` | No, the constraint decides |
+| BR-09, BR-16 | None, because they depend on the current time | Yes |
 
-Cột bên phải có "Có" mà vẫn cần constraint, vì code viết sau này có thể quên lock. Constraint thì không quên.
+Where the right column says "Yes", a constraint is still needed, because code written later may forget to lock. A constraint does not forget.
 
 ## Migration
 

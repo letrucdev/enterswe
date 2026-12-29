@@ -1,0 +1,185 @@
+---
+title: "Bài 12: Virtual thread"
+seoTitle: Virtual thread trong Java và Spring Boot
+description: "Virtual thread trong Java: viết code chờ đợi theo kiểu bình thường mà vẫn phục vụ hàng nghìn request, và khi nào nó không giúp gì."
+icon: Split
+---
+
+Học xong bài này, bạn biết khi nào virtual thread giúp ứng dụng phục vụ nhiều người hơn, khi nào nó không giúp gì, và phải tự đặt giới hạn ở đâu.
+
+## Lý thuyết
+
+### Thread đang chờ thì phí ở đâu
+
+**Thread** là một dòng công việc chạy song song với các dòng khác. Tomcat, web server bên trong Spring Boot, giao mỗi request cho một thread. Thread thông thường, gọi là **platform thread**, gắn với một thread của hệ điều hành và tốn khá nhiều bộ nhớ, nên Tomcat mặc định chỉ có 200.
+
+Phần lớn thời gian của một request là **chờ** database hoặc mạng. 200 request cùng chờ thì request thứ 201 phải xếp hàng, dù CPU đang rảnh.
+
+Đọc kỹ hơn: [JEP 444: The thread-per-request style](https://openjdk.org/jeps/444#The-thread-per-request-style)
+
+### Virtual thread
+
+**Virtual thread** (từ Java 21) là thread do JVM quản lý, rất nhẹ. Khi nó chờ, JVM gỡ nó ra, để platform thread bên dưới chạy virtual thread khác.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/OneVirtualThread.java#one</include>
+
+```text title="Kết quả"
+main: Thread[#3,main,5,main]
+barista: VirtualThread[#36]/runnable@ForkJoinPool-1-worker-1
+```
+
+Số thread và số mili giây trong các ví dụ của bài này sẽ khác trên máy bạn.
+
+- `Thread.startVirtualThread` tạo một virtual thread và chạy ngay đoạn code bạn đưa vào. `join()` đợi nó xong.
+- `main` là platform thread. Dòng thứ hai là virtual thread số 36, đang chạy nhờ platform thread tên `ForkJoinPool-1-worker-1`. Platform thread cho mượn như vậy gọi là **carrier**.
+
+Code của bạn không đổi: vẫn gọi method rồi đợi kết quả. Chỉ loại thread bên dưới thay đổi.
+
+Đọc kỹ hơn: [JEP 444: Executing virtual threads](https://openjdk.org/jeps/444#Executing-virtual-threads)
+
+### Chờ nhiều việc cùng lúc
+
+Pha cà phê mất 300 ms, lấy bánh mất 300 ms. Làm lần lượt thì mất 600 ms. Giao mỗi việc cho một virtual thread:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/WaitTogether.java#together</include>
+
+```text title="Kết quả"
+Coffee and Cake
+317 ms
+```
+
+- `ExecutorService` là nơi nhận việc và giao cho thread. Loại này tạo **một virtual thread mới cho mỗi việc**.
+- `submit` giao việc rồi đi tiếp ngay. Nó trả về `Future`, tức kết quả sẽ có sau.
+- `get()` đợi việc đó xong và lấy kết quả. Việc ném lỗi thì `get()` ném `ExecutionException`.
+- `try (...)` đóng `threads` ở cuối, và việc đóng đợi mọi việc xong. Không thread nào bị bỏ quên.
+
+Virtual thread rẻ nên tạo mới cho mỗi việc, **đừng gom vào pool**. Pool là một nhóm thread giữ sẵn để dùng lại, chỉ có lý khi thread đắt.
+
+Đọc kỹ hơn: [JEP 444: Using virtual threads vs. platform threads](https://openjdk.org/jeps/444#Using-virtual-threads-vs--platform-threads) và [Do not pool virtual threads](https://openjdk.org/jeps/444#Do-not-pool-virtual-threads)
+
+### Giới hạn số việc cùng lúc bằng Semaphore
+
+Nghìn virtual thread cùng chạy thì dễ, nhưng thứ mà chúng dùng chung có thể không chịu nổi. Quán chỉ có hai lò nướng, mà có bốn cái bánh:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/TwoOvens.java#ovens</include>
+
+```text title="Kết quả"
+One cake done after 314 ms
+One cake done after 314 ms
+One cake done after 618 ms
+One cake done after 618 ms
+```
+
+Mỗi dòng báo một bánh đã nướng xong sau bao nhiêu mili giây.
+
+**Semaphore** giữ một số giấy phép, ở đây là 2. `acquire()` lấy một giấy phép, hết thì đợi. `release()` trả lại. Vì vậy hai bánh sau phải đợi hai bánh đầu xong.
+
+`release()` nằm trong `finally` để luôn được gọi, kể cả khi nướng hỏng.
+
+`bake` trả về `Void`, tức không có gì, nên phải viết `return null`. Nhờ có kết quả trả về, Java coi nó là `Callable`. Loại việc này được ném `InterruptedException`, còn `Runnable` thì không.
+
+Đọc kỹ hơn: [Oracle: Use Semaphores to Limit Concurrency](https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html#JSCOR-GUID-E695A4C5-D335-4FA4-B886-FEB88C73F23E)
+
+### Khi nào có ích
+
+| Việc | Virtual thread giúp? |
+|---|---|
+| Chờ database, HTTP, Kafka | Có |
+| Tính toán, nén, mã hóa | Không. Số nhân CPU mới là giới hạn |
+| Một request đơn lẻ chạy nhanh hơn | Không. Nó giúp phục vụ **nhiều** request hơn |
+
+Trong Spring Boot chỉ cần một dòng: `spring.threads.virtual.enabled=true`. Request HTTP, `@Async`, `@Scheduled` và consumer của Kafka đều chạy trên virtual thread.
+
+Đọc kỹ hơn: [Spring Boot: Virtual threads](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads) về dòng cấu hình, [Task Execution and Scheduling](https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html) về `@Async` và `@Scheduled`
+
+## Cơ chế hoạt động
+
+Một platform thread phục vụ hai virtual thread. Trong lúc cái thứ nhất chờ database, cái thứ hai được chạy:
+
+<Uml kind="sequence" title="Chờ mà không giữ thread" caption="Trong lúc virtual thread 1 chờ, platform thread chạy virtual thread 2. Vài platform thread đủ cho hàng nghìn virtual thread." code={`
+control c "Platform thread"
+participant v1 "Virtual thread 1"
+participant v2 "Virtual thread 2"
+db pg "Database"
+c -> v1 : chạy
+v1 ->> pg : gọi SQL
+v1 --> c : chờ, nhả platform thread
+c -> v2 : chạy
+v2 --> c : xong
+pg ->> v1 : có kết quả
+c -> v1 : chạy tiếp
+v1 --> c : xong
+`} />
+
+## Giải thích code
+
+### Đo để thấy
+
+`ThreadBenchmark` chạy hai loại việc, mỗi loại trên hai loại thread. `waits` ngủ 100 ms, giống như chờ database. `computes` chỉ tính toán. `newFixedThreadPool(POOL)` là pool có 200 platform thread:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/dashboard/ThreadBenchmark.java#benchmark</include>
+
+Kết quả trên máy 16 nhân, JDK 25:
+
+```text title="Kết quả"
+10.000 tasks that wait 100 ms, pool of 200      5023 ms
+10.000 tasks that wait 100 ms, virtual           139 ms
+2.000 tasks that compute, pool of 200           1369 ms
+2.000 tasks that compute, virtual               1297 ms
+```
+
+Với việc chờ, 10.000 việc chia cho 200 thread là 50 lượt, mỗi lượt 100 ms. Virtual thread cho tất cả cùng chờ. Với việc tính toán, hai bên như nhau.
+
+### Hỏi nhiều nơi cùng lúc
+
+Trang tổng quan của quán cần doanh thu, số khách và thời tiết. Cách viết giống `WaitTogether`, với ba việc. `Callable` là một việc có trả về kết quả:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/dashboard/Dashboard.java#load</include>
+
+Ba việc cùng chờ, nên trang mất thời gian bằng việc chậm nhất. Code vẫn đọc từ trên xuống, không cần callback hay `CompletableFuture`.
+
+### Giới hạn mới lộ ra
+
+Trước đây 200 thread của Tomcat vô tình bảo vệ những thứ phía sau. Bỏ giới hạn đó thì:
+
+- **Connection pool** thành chỗ xếp hàng. 10.000 request chạy cùng lúc nhưng pool mặc định chỉ có 10 kết nối. Đặt `spring.datasource.hikari.connection-timeout` ngắn để báo lỗi sớm.
+- **Service bên ngoài** nhận nhiều request hơn hẳn. Hãy tự đặt giới hạn, như bài thực hành dưới đây.
+- **`ThreadLocal`** là chỗ cất dữ liệu riêng của từng thread. Đặt đối tượng nặng vào đó thì tốn bộ nhớ, vì giờ có hàng nghìn thread.
+
+Đọc kỹ hơn: [JEP 444: Thread-local variables](https://openjdk.org/jeps/444#Thread-local-variables) về điểm cuối
+
+<Callout title="Phiên bản JDK">
+Từ JDK 21 tới 23, virtual thread đang chờ bên trong khối `synchronized` sẽ giữ luôn platform thread, gọi là **pinning**. `synchronized` là lock có sẵn của Java: mỗi lúc chỉ một thread được vào khối đó. [JEP 491](https://openjdk.org/jeps/491) bỏ giới hạn này từ JDK 24, nên Spring Boot khuyên dùng Java 24 trở lên.
+
+Nếu bạn chạy JDK 21, hãy đổi sang `ReentrantLock` ở chỗ vừa giữ lock vừa chờ. Đó là một class của Java làm cùng việc nhưng không bị pinning. Cập nhật cả driver và thư viện lên bản mới.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Hỏi giá 500 nhà cung cấp">
+Tìm giá thấp nhất trong 500 nhà cung cấp. Mỗi lần hỏi mất vài chục mili giây.
+
+- Không hỏi lần lượt.
+- Hệ thống của họ chỉ chịu được **20** request cùng lúc. Hãy dùng hết 20 chỗ đó khi còn việc.
+
+Bạn sẽ giới hạn bằng pool 20 thread hay bằng cách khác?
+
+Mở [bộ bài tập](/downloads/middle-exercises.zip), file `PriceCheck.java` trong package `pricecheck`. Xóa phần thân của `lowest` và `ask` rồi viết lại. `priceOf.applyAsLong(tên)` hỏi giá một nhà cung cấp, constructor đã tạo sẵn `permits`. Project biên dịch được khi cả hai method đã trả về một giá trị. Bài này không cần Docker:
+
+```bash
+mvn test "-Dtest=PriceCheckTest"
+```
+
+<Hint title="Gợi ý 1">Pool dùng để tái sử dụng thứ đắt tiền. Virtual thread không đắt.</Hint>
+<Hint title="Gợi ý 2">Giao cả 500 việc, giữ các `Future` trong một `List`, rồi mới gọi `get()` từng cái. Gọi `get()` ngay sau `submit` thì lại thành hỏi lần lượt.</Hint>
+<Hint title="Gợi ý 3">`Semaphore` có 20 giấy phép. Nhớ trả lại giấy phép cả khi có lỗi.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/pricecheck/PriceCheck.java#lowest</include>
+
+Test đếm số việc đang chạy cùng lúc. Con số cao nhất phải đúng bằng 20: nhiều hơn là quá tải, ít hơn là chưa tận dụng hết.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/pricecheck/PriceCheckTest.java#parallel</include>
+
+`acquire()` nằm ngoài `try`. Nếu đặt bên trong mà việc xin giấy phép thất bại, `finally` sẽ trả lại một giấy phép chưa từng được cấp.
+</Solution>
+</Exercise>

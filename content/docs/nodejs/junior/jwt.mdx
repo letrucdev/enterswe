@@ -1,214 +1,214 @@
 ---
-title: "Bài 3: Authentication bằng JWT"
-seoTitle: "Đăng nhập bằng JWT và refresh token trong NestJS"
-description: "Đăng nhập bằng JWT trong NestJS: token chứa gì, vì sao cần refresh token dùng một lần, và cách phát hiện token bị đánh cắp."
+title: "Lesson 3: Authentication with JWT"
+seoTitle: "JWT login and refresh tokens in NestJS"
+description: "JWT login in NestJS: what a token contains, why you need single-use refresh tokens, and how to detect that a token was stolen."
 icon: KeyRound
 ---
 
-**Authentication** là xác định ai đang gọi API. Học xong bài này, bạn biết token chứa gì và làm gì khi nó bị đánh cắp. Ví dụ dùng thư viện chính thức `@nestjs/authentication`: đừng tự viết phần tạo và kiểm tra token.
+**Authentication** is finding out who is calling the API. After this lesson, you know what a token contains and what to do when one is stolen. The example uses the official library `@nestjs/authentication`: do not write your own code to create and check tokens.
 
-## Lý thuyết
+## Theory
 
-### Băm mật khẩu
+### Hashing passwords
 
-Database bị lộ thì mật khẩu nguyên văn lộ theo. Vì vậy chỉ lưu bản **băm** (hash), không tính ngược được. Hàm băm phải cố ý chậm và tốn bộ nhớ, như scrypt hoặc Argon2, để khó dò.
+If the database leaks, passwords stored as plain text leak with it. So you store only a **hash**, which cannot be turned back into the password. The hash function must be slow on purpose and use a lot of memory, like scrypt or Argon2, so that guessing is hard.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/password-demo.ts#password</include>
 
-```text title="Kết quả"
+```text title="Output"
 $scrypt$ln=17,r=8,p=1$/FOenPBjCHTJH6WG1SNOFg$KubRQhEvMiO2c+VJohDUuI5QeC4KByU+xaWlYfUmvTA
 true
 false
 ```
 
-`hash` tạo chuỗi mới, mỗi lần một khác vì có **salt**: chuỗi ngẫu nhiên trộn vào mật khẩu trước khi băm, để hai người trùng mật khẩu vẫn có hai chuỗi khác nhau. Chuỗi ghi cả tên hàm và độ tốn kém. `verify` so mật khẩu với chuỗi đã lưu.
+`hash` creates a new string every time, because of the **salt**: a random string mixed into the password before hashing, so two people with the same password get different strings. The string also records the name of the function and its cost settings. `verify` compares a password with the stored string.
 
-Đọc kỹ hơn: [OWASP: Password Storage, scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt)
+Read more: [OWASP: Password Storage, scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt)
 
-### Token và JWT
+### Tokens and JWT
 
-Để mật khẩu khỏi đi theo mọi request, client đổi nó lấy một **token** có hạn dùng. **JWT** (JSON Web Token) là một dạng token gồm ba phần nối bằng dấu chấm: header, payload, signature. Đây là hai phần đầu của một token lấy từ ví dụ đăng nhập, đọc bằng `Buffer.from(part, 'base64url').toString()`:
+To avoid sending the password with every request, the client exchanges it for a **token** that expires. A **JWT** (JSON Web Token) is a kind of token with three parts joined by dots: header, payload, signature. These are the first two parts of a token from the login example, read with `Buffer.from(part, 'base64url').toString()`:
 
-```text title="Kết quả"
+```text title="Output"
 header:  { alg: 'HS256', typ: 'JWT' }
 payload: { iss: 'cafe-api', aud: 'cafe-app', jti: 'p_zKaHRKoJXYk1MEZjj7Pw', sub: 'an', iat: 1798546035, exp: 1798546935 }
 ```
 
-`alg` là thuật toán ký, `HS256` là ký bằng một khoá bí mật dùng chung. Mỗi trường trong payload là một **claim**: `sub` là ai, `iss` ai phát, `aud` phát cho ai, `exp` hết hạn lúc nào (số giây tính từ 1/1/1970), `iat` phát lúc nào, `jti` mã riêng của token.
+`alg` is the signing algorithm, and `HS256` means signing with a shared secret key. Each field in the payload is a **claim**: `sub` is who the user is, `iss` is who issued the token, `aud` is who it was issued for, `exp` is when it expires (in seconds since January 1, 1970), `iat` is when it was issued, and `jti` is the id of this token.
 
-<Callout type="warn" title="Payload không được giấu">
-Payload chỉ được viết bằng Base64url, một cách viết lại chứ không phải mã hoá, nên ai cầm token cũng đọc được. Đừng đặt email, số điện thoại hay mật khẩu vào đó.
+<Callout type="warn" title="The payload is not hidden">
+The payload is only written in Base64url, which is another way of writing it, not encryption, so anyone who holds the token can read it. Do not put an email address, a phone number or a password in it.
 </Callout>
 
-**Signature** là chữ ký tính từ hai phần đầu và một khoá bí mật. Sửa `sub` thành `binh` thì chữ ký không còn khớp, server trả 401 `invalid signature`.
+The **signature** is calculated from the first two parts and a secret key. If someone changes `sub` to `binh`, the signature no longer matches, and the server returns 401 `invalid signature`.
 
-Đọc kỹ hơn, RFC 7519: [Overview](https://www.rfc-editor.org/rfc/rfc7519#section-3), [Claims](https://www.rfc-editor.org/rfc/rfc7519#section-4.1), [Privacy](https://www.rfc-editor.org/rfc/rfc7519#section-12)
+Read more, RFC 7519: [Overview](https://www.rfc-editor.org/rfc/rfc7519#section-3), [Claims](https://www.rfc-editor.org/rfc/rfc7519#section-4.1), [Privacy](https://www.rfc-editor.org/rfc/rfc7519#section-12)
 
-### Cấu hình module
+### Configure the module
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/login.module.ts#module</include>
 
-`accessToken` là luật của token: khoá ký, người phát, người nhận, thời gian sống. Module này tự đặt một guard cho **mọi** route, nên route nào quên khai báo thì bị khoá, không bị hở.
+`accessToken` sets the rules for the token: the signing key, the issuer, the audience and the lifetime. This module sets up a guard for **every** route by itself. So a route that you forget to declare is locked, not left open.
 
-<Callout type="warn" title="Khoá ký token">
-Ai có khoá thì tự phát được token cho bất kỳ ai. Ứng dụng thật đọc khoá từ biến môi trường, không có giá trị mặc định, thiếu thì không khởi động. Khoá phải ngẫu nhiên và dài ít nhất 32 byte, ví dụ tạo bằng `openssl rand -base64 32`.
+<Callout type="warn" title="The signing key">
+Anyone who has the key can issue a token for anybody. A real application reads the key from an environment variable, has no default value, and does not start without it. The key must be random and at least 32 bytes long, for example one created with `openssl rand -base64 32`.
 </Callout>
 
-Đọc kỹ hơn, NestJS: [Register the module](https://docs.nestjs.com/security/authentication#register-the-authentication-module) về guard toàn cục, [Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app) về `accessToken`
+Read more, NestJS: [Register the module](https://docs.nestjs.com/security/authentication#register-the-authentication-module) about the global guard, [Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app) about `accessToken`
 
-### Đăng nhập và đọc người gọi
+### Log in and read the caller
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/auth.controller.ts#login</include>
 
-`@Public()` mở route này khỏi guard, `@HttpCode(200)` đổi mã 201 mặc định của `POST`. `this.tokens.issue(name)` phát token cho `sub` là `name`. Sai tên hay sai mật khẩu nhận cùng một câu trả lời. `this.tokens` là `TokenService` của thư viện, `this.accounts` giữ hai tài khoản mẫu:
+`@Public()` makes the guard let everybody through on this route, and `@HttpCode(200)` changes the default status 201 of a `POST`. `this.tokens.issue(name)` issues a token whose `sub` is `name`. A wrong name and a wrong password get the same answer. `this.tokens` is the `TokenService` of the library, and `this.accounts` holds two sample accounts:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/accounts.ts#verify</include>
 
-Không có tên đó thì `verify` vẫn băm một mật khẩu giả, nên không ai dò được tên nào có tài khoản qua thời gian trả lời.
+For an unknown name, `verify` still hashes a dummy password, so the response time does not reveal which names have an account.
 
-Client gửi token kèm mỗi request trong header `Authorization: Bearer <token>`. Guard cần biết đọc token đó ra người nào. Đó là việc của một **authentication provider**, một provider đặc biệt chuyên đọc token:
+The client sends the token with every request in the header `Authorization: Bearer <token>`. The guard needs to know how to turn that token into a user. That is the job of an **authentication provider**, a special provider that only reads tokens:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/staff-auth.provider.ts#provider</include>
 
-`JwtBearerProvider` kiểm tra chữ ký, `iss`, `aud`, `exp` của token trong header. Sau đó gọi `validate` với các claim đã kiểm tra; trả `null` thì 401. `registerProvider` báo cho guard biết có provider này.
+`JwtBearerProvider` checks the signature, `iss`, `aud` and `exp` of the token in the header. Then it calls `validate` with the checked claims, and when `validate` returns `null`, you get 401. `registerProvider` tells the guard that this provider exists.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/auth.controller.ts#me</include>
 
-`@CurrentUser()` đưa vào chính object `validate` trả ra. `GET /me` với token của `an` trả `{"name":"an","role":"BARISTA"}`, không token thì:
+`@CurrentUser()` passes in the same object that `validate` returned. `GET /me` with the token of `an` returns `{"name":"an","role":"BARISTA"}`, and without a token it returns:
 
-```text title="Kết quả"
+```text title="Output"
 {"message":"Unauthorized","statusCode":401,"errorCode":"missing_credentials"}
 ```
 
-Đọc kỹ hơn, NestJS: [Add sign-up and sign-in](https://docs.nestjs.com/security/authentication#add-sign-up-and-sign-in) về `@Public()`, [Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app) về `JwtBearerProvider`, [Read the current user](https://docs.nestjs.com/security/authentication#read-the-current-user)
+Read more, NestJS: [Add sign-up and sign-in](https://docs.nestjs.com/security/authentication#add-sign-up-and-sign-in) about `@Public()`, [Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app) about `JwtBearerProvider`, [Read the current user](https://docs.nestjs.com/security/authentication#read-the-current-user)
 
-### Access token và refresh token
+### Access tokens and refresh tokens
 
-Server kiểm tra token bằng chữ ký, không tra database, nên không "xoá" được một token đã phát. Vì vậy **access token** phải ngắn hạn, thường 5 đến 15 phút. Để người dùng khỏi đăng nhập lại mỗi 15 phút, `issue` phát thêm **refresh token** sống lâu hơn, chỉ để xin access token mới, và thu hồi được. Kết quả của `issue` là `{ accessToken, refreshToken, expiresIn }`.
+The server checks a token by its signature, without the database, so it cannot "delete" an issued token. That is why an **access token** must have a short life, usually 5 to 15 minutes. So that users do not have to log in again every 15 minutes, `issue` also issues a **refresh token**, which lives longer, is only used to ask for a new access token, and can be revoked. The result of `issue` is `{ accessToken, refreshToken, expiresIn }`.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/login/auth.controller.ts#refresh</include>
 
-Mỗi refresh token dùng được **một lần**: đổi xong nhận cái mới. Dùng lại cái cũ thì:
+Each refresh token can be used **once**: after the exchange, you receive a new one. If the old one is used again, the answer is:
 
-```text title="Kết quả"
+```text title="Output"
 {"message":"Refresh token reused","error":"Unauthorized","statusCode":401}
 ```
 
-và cả cái mới cũng hết hiệu lực: cả **phiên**, tức mọi refresh token sinh ra từ một lần đăng nhập, bị huỷ. Client gửi hai lần refresh cùng lúc cũng bị coi là dùng lại, nên phải đợi lần trước xong. Ví dụ giữ refresh token trong bộ nhớ, nên restart là mất.
+The new one stops working too: the whole **session**, meaning every refresh token from one login, is revoked. Two refresh requests sent at the same time also count as reuse, so a client has to wait for the first one. The example keeps refresh tokens in memory, so a restart loses them.
 
-Đọc kỹ hơn: [RFC 9700: Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) và [NestJS: Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app)
+Read more: [RFC 9700: Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700#section-4.14.2) and [NestJS: Issue tokens](https://docs.nestjs.com/security/authentication#issue-tokens-to-the-mobile-app)
 
-## Cơ chế hoạt động
+## How it works
 
-Giả sử kẻ trộm chép được R1:
+Suppose that a thief has copied R1:
 
-<Uml kind="sequence" title="Refresh token bị đánh cắp" caption="Token cũ xuất hiện lần thứ hai là dấu hiệu có hai người giữ nó, nên cả phiên bị huỷ." code={`
-actor u "Người dùng"
-actor t "Kẻ trộm"
+<Uml kind="sequence" title="A stolen refresh token" caption="An old token that appears a second time shows that two people hold it, so the whole session is revoked." code={`
+actor u "User"
+actor t "Thief"
 control s "Server"
-db pg "Nơi lưu token"
+db pg "Token store"
 u -> s : POST /refresh R1
-s -> pg : đánh dấu R1 đã dùng
-s --> u : access mới, R2
+s -> pg : marks R1 as used
+s --> u : new access token, R2
 t -> s : POST /refresh R1
-s -> pg : R1 đã dùng rồi, huỷ cả phiên
+s -> pg : R1 is already used, revokes the session
 s --> t : 401
 u -> s : POST /refresh R2
-s --> u : 401, phải đăng nhập lại
+s --> u : 401, log in again
 `} />
 
-Người dùng thật đăng nhập lại được, kẻ trộm thì không. Access token đã phát vẫn chạy tới khi hết hạn.
+The real user can log in again, but the thief cannot. An access token that was already issued still works until it expires.
 
-## Giải thích code
+## Code explained
 
-Dự án phòng khám cấu hình như ví dụ, thêm refresh token sống 7 ngày:
+The clinic project is configured like the example, and adds refresh tokens that live for 7 days:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/auth/auth.module.ts</include>
 
-- `forRootAsync` lấy khoá từ `ConfigService` (biến môi trường). `now` lấy giờ từ `Clock`, nhờ đó test tua được 15 phút hay 7 ngày.
-- `globalGuard: false` để tự đăng ký guard. Hai `APP_GUARD` chạy theo thứ tự khai báo: biết là ai trước, xét role sau ([bài 4](/docs/nodejs/junior/authorization)).
-- Thiếu `aud` thì token phát cho ứng dụng khác, ký cùng khoá, cũng dùng được ở đây.
+- `forRootAsync` takes the key from `ConfigService` (environment variables). `now` takes the time from `Clock`, so the tests can move forward by 15 minutes or 7 days.
+- `globalGuard: false` lets the project register the guard itself. The two `APP_GUARD` entries run in declaration order: first identify the caller, then check the role ([lesson 4](/docs/nodejs/junior/authorization)).
+- Without `aud`, a token that was issued for another application and signed with the same key would work here too.
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/auth/auth.service.ts</include>
 
-`claims: { role }` đưa role vào token. Khi refresh, `currentRole` đọc lại database để role mới tới được token sau. `validate` của dự án lấy `id` và `role` từ claim, không đọc database. Vì vậy người vừa bị gỡ role vẫn dùng được role cũ tối đa 15 phút. Cần chặn ngay thì đọc role trong `validate`. `findByCredentials` cũng làm như `verify` ở trên.
+`claims: { role }` puts the role into the token. On a refresh, `currentRole` reads the database again, so that a new role reaches the next token. The `validate` of the project takes `id` and `role` from the claims and does not read the database. So someone whose role was just removed can still use the old role for up to 15 minutes. If you need to block them at once, read the role in `validate`. `findByCredentials` also works like the `verify` above.
 
-### Nơi lưu refresh token
+### Where refresh tokens are stored
 
-Thư viện lo quy trình, bạn lo lưu trữ. Method quan trọng nhất:
+The library handles the process, and you handle the storage. This is the most important method:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/src/auth/refresh-token.store.ts#use-once</include>
 
-`UPDATE ... WHERE used_at IS NULL` vừa kiểm tra vừa đánh dấu. Tách thành `SELECT` rồi `UPDATE` thì hai lần đổi song song cùng thành công, và một token sinh ra hai phiên.
+`UPDATE ... WHERE used_at IS NULL` checks and marks in one step. If you split it into a `SELECT` and then an `UPDATE`, two exchanges that run in parallel both succeed, and one token creates two sessions.
 
-<Advanced title="Cách lưu và test nơi lưu token">
-Database chỉ giữ SHA-256 của token. Token là 256 bit ngẫu nhiên, không đoán được, nên không cần hàm băm chậm như mật khẩu.
+<Advanced title="How tokens are stored, and how the store is tested">
+The database keeps only the SHA-256 of a token. A token is 256 random bits and cannot be guessed, so it does not need a slow hash function as a password does.
 
-Thư viện có sẵn bộ test cho người viết nơi lưu trữ. Với `concurrent: true`, nó gọi song song các method của bạn, nên bắt được lỗi vừa nêu:
+The library has a ready-made set of tests for people who write a store. With `concurrent: true`, it calls your methods in parallel, so it catches the bug described above:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/refresh-token.store.test.ts</include>
 
-Và test dùng lại token cũ:
+And the test that uses an old token again:
 
 <include cwd lang="ts">projects/node-junior-clinic-api/test/integration/auth.test.ts#reuse</include>
 </Advanced>
 
-<Advanced title="Khi client là một trang web">
-JavaScript trên trang đọc được token thì một lỗi XSS (kẻ xấu chèn được script vào trang) cũng lấy được token. Với web cùng tên miền, cookie phiên `HttpOnly` (JavaScript không đọc được) thường an toàn hơn. `@nestjs/authentication` hỗ trợ cả hai. Dự án dùng token vì API phục vụ nhiều loại client.
+<Advanced title="When the client is a web page">
+If the JavaScript of a page can read the token, then an attacker who uses an XSS bug (a way to insert a script into the page) can take the token too. For a web app on the same domain, a session cookie with `HttpOnly` (JavaScript cannot read it) is usually safer. `@nestjs/authentication` supports both. The project uses tokens because its API serves many kinds of clients.
 
-Đọc kỹ hơn: [OWASP: HTML5 Security, Local Storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage)
+Read more: [OWASP: HTML5 Security, Local Storage](https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html#local-storage)
 </Advanced>
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đọc và sửa token">
-Mở [bộ bài tập](/downloads/node-junior-exercises.zip), chạy `npm ci`, rồi chạy test của ví dụ:
+<Exercise title="Warm-up: read and change a token">
+Open the [exercise project](/downloads/node-junior-exercises.zip), run `npm ci`, then run the test of the example:
 
 ```bash
 npx vitest run test/unit/login.test.ts --reporter=default --silent=false
 ```
 
-Trong kết quả, tìm payload của token. Tính `exp - iat`: được bao nhiêu, và khớp với dòng nào trong `login.module.ts`? Sau đó đổi `ttl` thành `'1h'` và chạy lại.
+In the output, find the payload of the token. Calculate `exp - iat`: what do you get, and which line in `login.module.ts` does it match? Then change `ttl` to `'1h'` and run the test again.
 
 <Solution>
-`exp - iat` là 900 giây, đúng `ttl: '15m'`. Đổi thành `'1h'` thì là 3600. Kết quả còn in `invalid signature` cho token bị sửa `sub`, và `Refresh token reused`.
+`exp - iat` is 900 seconds, which matches `ttl: '15m'`. After the change to `'1h'`, it is 3600. The output also prints `invalid signature` for the token whose `sub` was changed, and `Refresh token reused`.
 </Solution>
 </Exercise>
 
-<Exercise title="Trả thẻ khi hết ca">
-Nhân viên gọi `POST /shifts/leave` với token của mình, nhận 204. Từ đó token ấy phải bị từ chối ngay, không đợi hết 15 phút.
+<Exercise title="Hand in the badge at the end of a shift">
+A staff member calls `POST /shifts/leave` with their token and gets 204. From then on, that token must be rejected at once, without waiting for the 15 minutes to end.
 
-- Token khác của cùng nhân viên vẫn dùng được.
-- Việc kiểm tra nằm trong bước authentication, không rải ở từng controller.
-- Danh sách token bị thu hồi không được phình mãi: `deleteExpired()` xoá các dòng đã hết hạn. Đúng giây `exp` thì token đã hết hạn, nên dòng đó cũng bị xoá.
+- Other tokens of the same staff member still work.
+- The check is part of the authentication step. It is not repeated in each controller.
+- The list of revoked tokens must not grow forever: `deleteExpired()` deletes the rows that have expired. At the exact second of `exp`, a token already counts as expired, so its row is deleted too.
 
-Trong [bộ bài tập](/downloads/node-junior-exercises.zip), giữ `src/badge/badge.module.ts`, **xoá ba file còn lại** của `src/badge` rồi viết lại:
+In the [exercise project](/downloads/node-junior-exercises.zip), keep `src/badge/badge.module.ts`, **delete the other three files** of `src/badge`, then write them again:
 
-- `badge-auth.provider.ts`: `BadgeAuth`, đọc token ra nhân viên (tên, mã và hạn của token), từ chối token đã thu hồi.
-- `revoked-badges.ts`: `RevokedBadges` với `revoke(tokenId, expiresAt)` và `deleteExpired()`.
-- `shift.controller.ts`: `ShiftController`, `GET /shifts/me` trả `{ name }`, `POST /shifts/leave` trả 204.
+- `badge-auth.provider.ts`: `BadgeAuth` reads a token and returns the staff member (name, and the id and expiry of the token), and rejects revoked tokens.
+- `revoked-badges.ts`: `RevokedBadges` with `revoke(tokenId, expiresAt)` and `deleteExpired()`.
+- `shift.controller.ts`: `ShiftController`, where `GET /shifts/me` returns `{ name }` and `POST /shifts/leave` returns 204.
 
-Bảng `revoked_badge (token_id, expires_at)` đã có.
+The table `revoked_badge (token_id, expires_at)` is already there.
 
 ```bash
 npm run test:integration -- badge
 ```
 
-<Hint title="Gợi ý 1: nhận ra token">Claim `jti` là mã riêng của từng token. Thư viện tự thêm nó.</Hint>
-<Hint title="Gợi ý 2: chỗ cắm vào">`validate(claims)` được phép là `async`. Trả `null` thì request nhận 401. `exp` tính bằng giây, `new Date` cần mili giây.</Hint>
-<Hint title="Gợi ý 3: dọn dẹp">Token đã hết hạn thì bị từ chối sẵn, nên dòng của nó xoá được. Điều kiện là `expires_at <= bây giờ`. Lấy giờ từ `Clock`.</Hint>
+<Hint title="Hint 1: recognizing a token">The claim `jti` is the id of each token. The library adds it by itself.</Hint>
+<Hint title="Hint 2: where to plug in">`validate(claims)` may be `async`. When it returns `null`, the request gets 401. `exp` is in seconds, and `new Date` needs milliseconds.</Hint>
+<Hint title="Hint 3: cleaning up">An expired token is rejected anyway, so its row can be deleted. The condition is `expires_at <= now`. Take the time from `Clock`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-junior-exercises/src/badge/badge-auth.provider.ts</include>
 
-`safeParse` của Zod kiểm tra claim có đúng kiểu không.
+The `safeParse` method of Zod checks that the claims have the right types.
 
 <include cwd lang="ts">projects/node-junior-exercises/src/badge/revoked-badges.ts</include>
 
 <include cwd lang="ts">projects/node-junior-exercises/src/badge/shift.controller.ts</include>
 
-- Mỗi request tốn thêm một câu SQL, đó là giá của việc thu hồi ngay. Nhiều hệ thống chấp nhận chờ access token hết hạn để khỏi trả giá này.
-- Thư viện mặc định không cho lệch giờ (`clockTolerance` bằng 0): token bị từ chối từ đúng giây `exp`, nên xoá dòng lúc đó là an toàn. Nếu bạn đặt `clockTolerance`, phải giữ dòng thêm đúng khoảng đó, nếu không token đã thu hồi dùng lại được.
-- `deleteExpired` có thể chạy định kỳ, theo cách ở [bài 9](/docs/nodejs/junior/background-jobs).
+- Each request costs one more SQL statement. That is the price of revoking at once. Many systems prefer to wait until the access token expires, so that they do not pay this price.
+- By default, the library allows no clock difference (`clockTolerance` is 0): a token is rejected from the exact second of `exp`, so deleting the row at that moment is safe. If you set `clockTolerance`, you must keep the row for that much longer. Otherwise a revoked token can be used again.
+- `deleteExpired` can run on a schedule, in the way shown in [lesson 9](/docs/nodejs/junior/background-jobs).
 
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/badge.test.ts</include>
 </Solution>

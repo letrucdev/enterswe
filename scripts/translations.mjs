@@ -8,12 +8,12 @@ import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 
 const TRANSLATIONS = 'content/translations';
 const RECORD = 'i18n/translations.json';
-/** Lessons and the blog are written in Vietnamese, the news in English. The key is the language they are translated to. */
-const SOURCES = { en: 'content/{docs,blog}/**/*.{mdx,json}', vi: 'content/news/*.yaml' };
+/** Written in English. */
+const SOURCES = 'content/{docs,blog,news}/**/*.{mdx,json,yaml}';
 const VIETNAMESE = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
-/** Also has the letters that Vietnamese shares with French or Spanish, so only the source is tested with it. */
+/** Also has the letters that Vietnamese shares with French or Spanish, so only the translation is tested with it. */
 const ACCENTS = /[à-ỹ]/i;
-/** Words with accents that a translation keeps on purpose, see i18n/glossary. */
+/** Words with accents that an English page keeps on purpose, see i18n/glossary. */
 const KEPT = /Hà Nội|Đà Nẵng|Tiếng Việt|HÀ NỘI/g;
 
 const read = (file) => readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
@@ -21,13 +21,13 @@ const slash = (path) => path.replaceAll('\\', '/');
 const record = JSON.parse(read(RECORD));
 const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1] ?? match[0]);
 
-const languages = Object.keys(SOURCES);
+const languages = Object.keys(record);
 const getTarget = (language, path) => `${TRANSLATIONS}/${language}/${path}`;
 const getSource = (path) => `content/${path}`;
 const hash = (file) => createHash('sha256').update(read(file)).digest('hex').slice(0, 12);
 
-function listPaths(language, filter = '') {
-  return globSync(SOURCES[language]).map((file) => slash(file).slice('content/'.length)).filter((path) => path.startsWith(filter)).sort();
+function listPaths(filter = '') {
+  return globSync(SOURCES).map((file) => slash(file).slice('content/'.length)).filter((path) => path.startsWith(filter)).sort();
 }
 
 function getState(language, path) {
@@ -55,15 +55,15 @@ const PARTS = {
 /** These may move inside a sentence, so only a missing one is reported. */
 const UNORDERED = new Set(['external links', 'internal links']);
 
-/** Code with Vietnamese text in it is translated, so only its language is compared. */
-const withoutTexts = (parts, source) => parts.map((part, i) => (ACCENTS.test(source[i] ?? '') ? part.split(/\s/, 1)[0] : part));
+/** Code with Vietnamese text in it was translated, so only its language is compared. */
+const withoutTexts = (parts, translation) => parts.map((part, i) => (ACCENTS.test(translation[i] ?? '') ? part.split(/\s/, 1)[0] : part));
 
-function compare(source, target, type, language) {
+function compare(source, target, type) {
   const problems = [];
   const notes = [];
   for (const [name, find] of Object.entries(PARTS[type])) {
-    const parts = find(source);
-    const [before, after] = [parts, find(target)].map((found) => (UNORDERED.has(name) ? found.sort() : withoutTexts(found, parts)));
+    const translation = find(target);
+    const [before, after] = [find(source), [...translation]].map((found) => (UNORDERED.has(name) ? found.sort() : withoutTexts(found, translation)));
     const index = before.findIndex((part, i) => part !== after[i]);
     if (index !== -1 || before.length !== after.length) {
       const at = index === -1 ? before.length : index;
@@ -73,12 +73,12 @@ function compare(source, target, type, language) {
   if (type === 'mdx') {
     const codes = (text) => new Set(all(text.replace(/^```[\s\S]*?^```/gm, ''), /(?<!`)`([^`\n]+)`(?!`)/g));
     const translated = codes(target);
-    const lost = [...codes(source)].filter((code) => !VIETNAMESE.test(code) && !translated.has(code));
-    // Correct when a gloss was dropped, so a person decides.
+    const lost = [...codes(source)].filter((code) => !translated.has(code));
+    // Correct when an example text was translated, so a person decides.
     if (lost.length > 0) notes.push(`inline code that is not here: ${lost.slice(0, 8).join(' | ')}`);
   }
-  if (language !== 'vi') target.split('\n').forEach((line, index) => {
-    if (VIETNAMESE.test(line.replace(KEPT, ''))) problems.push(`Vietnamese in line ${index + 1}: ${line.trim().slice(0, 100)}`);
+  source.split('\n').forEach((line, index) => {
+    if (VIETNAMESE.test(line.replace(KEPT, ''))) problems.push(`Vietnamese in the English source, line ${index + 1}: ${line.trim().slice(0, 100)}`);
   });
   return { problems, notes };
 }
@@ -86,17 +86,17 @@ function compare(source, target, type, language) {
 const [command, language, filter] = process.argv.slice(2);
 if (command === 'status') {
   for (const name of language ? [language] : languages) {
-    const states = Map.groupBy(listPaths(name), (path) => getState(name, path));
+    const states = Map.groupBy(listPaths(), (path) => getState(name, path));
     console.log(`${name}: ${['current', 'stale', 'missing'].map((state) => `${states.get(state)?.length ?? 0} ${state}`).join(', ')}`);
     for (const path of states.get('stale') ?? []) console.log(`  stale ${path}`);
     if (language) for (const path of states.get('missing') ?? []) console.log(`  missing ${path}`);
   }
 } else if ((command === 'check' || command === 'stamp') && languages.includes(language)) {
-  const paths = listPaths(language, filter).filter((path) => existsSync(getTarget(language, path)));
+  const paths = listPaths(filter).filter((path) => existsSync(getTarget(language, path)));
   if (paths.length === 0) throw new Error('No translation there.');
   let failed = 0;
   for (const path of paths) {
-    const { problems, notes } = compare(read(getSource(path)), read(getTarget(language, path)), path.split('.').pop(), language);
+    const { problems, notes } = compare(read(getSource(path)), read(getTarget(language, path)), path.split('.').pop());
     for (const problem of problems) console.log(`${path}: ${problem}`);
     for (const note of notes) console.log(`${path}: check this: ${note}`);
     failed += problems.length;

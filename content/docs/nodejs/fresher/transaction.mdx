@@ -1,15 +1,15 @@
 ---
-title: "Bài 8: Transaction và locking"
-seoTitle: "Transaction và lock dòng trong Node.js với TypeORM"
-description: "Transaction trong Node.js với TypeORM: rollback, dùng đúng manager, lock dòng bằng FOR UPDATE, thứ tự lock và cách tránh deadlock."
+title: "Lesson 8: Transactions and locking"
+seoTitle: "Transactions and row locks in Node.js with TypeORM"
+description: "Transactions in Node.js with TypeORM: rollback, using the right manager, row locks with FOR UPDATE, lock order and how to avoid deadlocks."
 icon: Lock
 ---
 
-Sau bài này bạn biết gói nhiều câu lệnh thành một việc, và giữ đúng dữ liệu khi hai người cùng mua món cuối.
+After this lesson, you can wrap several statements into one unit of work, and keep the data correct when two people buy the last item.
 
-## Lý thuyết
+## Theory
 
-Ví dụ nằm ở `src/transaction/tour/` trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Mỗi file tự tạo một bảng nhỏ ghi số ly còn lại của `latte` và `mocha`, mỗi món 1 ly. Chạy:
+The examples are in `src/transaction/tour/` in the [exercise project](/downloads/node-fresher-exercises.zip). Each file creates its own small table with the number of cups left of `latte` and `mocha`, 1 cup each. Run:
 
 ```bash
 npm ci
@@ -19,200 +19,200 @@ node src/transaction/tour/rollback.ts
 
 ### Transaction
 
-Bán một ly phải trừ kho và ghi hóa đơn. Lỗi giữa hai bước thì dữ liệu dở dang. **Transaction** gom nhiều câu lệnh thành một việc: thành công hết, hoặc không có gì xảy ra.
+Selling a cup means reducing the stock and writing a receipt. An error between the two steps leaves the data half done. A **transaction** groups several statements into one unit of work: either all of them succeed, or nothing happens.
 
-`db` và `other` là hai kết nối khác nhau, và `latte` là câu `SELECT` số ly latte:
+`db` and `other` are two different connections, and `latte` is a `SELECT` statement for the number of latte cups:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/rollback.ts#rollback</include>
 
-- `BEGIN` mở transaction, `COMMIT` lưu thay đổi, `ROLLBACK` bỏ hết.
-- Mỗi transaction gắn với **một** kết nối. Vì vậy đừng gửi `BEGIN` bằng `pool.query`: mỗi lần gọi có thể rơi vào một kết nối khác.
+- `BEGIN` opens a transaction, `COMMIT` saves the changes, and `ROLLBACK` discards them all.
+- Each transaction is tied to **one** connection. So do not send `BEGIN` with `pool.query`: each call may use a different connection.
 
-```text title="Kết quả"
+```text title="Output"
 [ { cups: 0 } ]
 [ { cups: 1 } ]
 [ { cups: 1 } ]
 ```
 
-`db` thấy thay đổi của chính nó. `other` chưa thấy gì vì chưa `COMMIT`. Sau `ROLLBACK`, số cũ còn nguyên.
+`db` sees its own change. `other` does not see it yet, because there is no `COMMIT`. After `ROLLBACK`, the old number is still there.
 
-Đọc kỹ hơn: [PostgreSQL: Transactions](https://www.postgresql.org/docs/17/tutorial-transactions.html#TUTORIAL-TRANSACTIONS) và [node-postgres: Transactions](https://node-postgres.com/features/transactions)
+Read more: [PostgreSQL: Transactions](https://www.postgresql.org/docs/17/tutorial-transactions.html#TUTORIAL-TRANSACTIONS) and [node-postgres: Transactions](https://node-postgres.com/features/transactions)
 
 ### FOR UPDATE
 
-Ở [bài 2](/docs/nodejs/fresher/event-loop), hai lời gọi xen kẽ nhau ở mỗi `await`. Với database cũng vậy. Transaction không tự ngăn hai người cùng đọc "còn 1 ly" rồi cùng bán. Mặc định, mỗi câu `SELECT` chỉ thấy dữ liệu đã commit lúc nó bắt đầu, và không chặn ai. `SELECT ... FOR UPDATE` đặt một **lock** (quyền giữ riêng) lên dòng vừa đọc: transaction khác muốn lock dòng đó phải đợi bạn commit hoặc rollback. Đợi xong, nó nhận bản mới nhất đã commit của dòng, dù câu lệnh bắt đầu từ trước. `UPDATE` cũng tự lock dòng nó sửa.
+In [lesson 2](/docs/nodejs/fresher/event-loop), two calls took turns at each `await`. The same happens with a database. A transaction by itself does not stop two people from both reading "1 cup left" and then both selling it. By default, each `SELECT` sees only the data that was committed when it started, and blocks nobody. `SELECT ... FOR UPDATE` puts a **lock** (the right to hold something for yourself) on the row that it reads: another transaction that wants to lock that row must wait until you commit or roll back. After waiting, it gets the latest committed version of the row, although its statement started earlier. `UPDATE` also locks the rows that it changes.
 
-Hai kết nối `a` và `b` đóng vai hai người mua:
+The two connections `a` and `b` play two buyers:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/last-cup.ts#lock</include>
 
-- `b.query(read)` không được `await` ngay, vì nó đang phải đợi. `then` ghi sẵn việc làm khi có kết quả.
-- `setTimeout` ở đây lấy từ `node:timers/promises` và trả về Promise, nên `await setTimeout(500)` đợi nửa giây, để thấy B vẫn chưa đọc được.
+- `b.query(read)` is not awaited at once, because it has to wait. `then` states in advance what to do when the result arrives.
+- `setTimeout` here comes from `node:timers/promises` and returns a Promise, so `await setTimeout(500)` waits for half a second, to show that B still has not read anything.
 
-Chạy `node src/transaction/tour/last-cup.ts`:
+Run `node src/transaction/tour/last-cup.ts`:
 
-```text title="Kết quả"
+```text title="Output"
 A reads { cups: 1 }
 A sells the cup
 B reads { cups: 0 }
 ```
 
-B đợi A commit rồi mới đọc, và đọc được số mới. Lock dòng không giúp được khi hai request cùng **tạo** một ISBN, vì dòng chưa tồn tại. Khi đó dùng constraint `UNIQUE` ở [bài 6](/docs/nodejs/fresher/sql).
+B waits for A to commit before it reads, and it reads the new number. A row lock does not help when two requests **create** the same ISBN, because the row does not exist yet. In that case, use the `UNIQUE` constraint from [lesson 6](/docs/nodejs/fresher/sql).
 
-Đọc kỹ hơn: [PostgreSQL: Read committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) và [Row-level locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+Read more: [PostgreSQL: Read committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) and [Row-level locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
 
-### Transaction trong TypeORM
+### Transactions in TypeORM
 
-`dataSource.transaction` tự `BEGIN`, rồi `COMMIT` khi hàm bạn đưa vào chạy xong, hoặc `ROLLBACK` khi hàm ném lỗi. Ví dụ dùng entity `LoyaltyAccount`, là thẻ tích điểm:
+`dataSource.transaction` runs `BEGIN` by itself, then `COMMIT` when the function that you pass in finishes, or `ROLLBACK` when the function throws. The example uses the entity `LoyaltyAccount`, a loyalty points card:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-account.ts</include>
 
-`deposit` cộng điểm. `withdraw` trừ điểm, và ném `NotEnoughPointsError` khi thẻ không đủ. Hàm sau cộng 10 điểm cho các thẻ được chọn:
+`deposit` adds points. `withdraw` takes points away, and throws `NotEnoughPointsError` when the card does not have enough. The following function adds 10 points to the chosen cards:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/bonus.ts</include>
 
-- `manager` là manager riêng của transaction này.
-- `In(ids)`: điều kiện `id IN (...)`.
-- `order` sắp theo `id` tăng dần.
-- `lock: { mode: 'pessimistic_write' }` thêm `FOR UPDATE` vào câu `SELECT`.
-- `manager.save(account)` ghi số điểm mới.
+- `manager` is the manager that belongs to this transaction only.
+- `In(ids)`: the condition `id IN (...)`.
+- `order` sorts by `id` in ascending order.
+- `lock: { mode: 'pessimistic_write' }` adds `FOR UPDATE` to the `SELECT` statement.
+- `manager.save(account)` writes the new number of points.
 
-Test `npx vitest run test/integration/transaction-tour.test.ts` gọi hàm với hai thẻ 100 và 10 điểm, và được 110 và 20.
+The test that you run with `npx vitest run test/integration/transaction-tour.test.ts` calls the function with two cards that have 100 and 10 points, and gets 110 and 20.
 
-Đọc kỹ hơn: [TypeORM: Creating and using transactions](https://typeorm.io/docs/transactions#creating-and-using-transactions), [In](https://typeorm.io/docs/working-with-entity-manager/find-options/#advanced-options) và [Lock modes](https://typeorm.io/docs/query-builder/select-query-builder/#lock-modes)
+Read more: [TypeORM: Creating and using transactions](https://typeorm.io/docs/transactions#creating-and-using-transactions), [In](https://typeorm.io/docs/working-with-entity-manager/find-options/#advanced-options) and [Lock modes](https://typeorm.io/docs/query-builder/select-query-builder/#lock-modes)
 
-### Dùng sai manager
+### Using the wrong manager
 
-Đây là lỗi hay gặp nhất. Đoạn này cố ý viết sai:
+This is the most common mistake. This code is wrong on purpose:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#broken</include>
 
-`increment` cộng 50 vào cột `points`. Nhưng `dataSource.getRepository(...)` mượn một kết nối khác, nằm ngoài transaction. Phần ghi được commit ngay và không rollback. TypeScript không báo lỗi gì. Test sau xác nhận thẻ số 2 tăng từ 10 lên 60 điểm, dù hàm đã ném lỗi. `points()` là hàm của file test, trả điểm các thẻ theo thứ tự `id`:
+`increment` adds 50 to the column `points`. But `dataSource.getRepository(...)` borrows another connection, which is outside the transaction. That write is committed at once and is not rolled back. TypeScript reports no error. The following test confirms that card number 2 goes from 10 to 60 points, although the function threw an error. `points()` is a function of the test file that returns the points of the cards in the order of `id`:
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts#rollback</include>
 
-Đọc kỹ hơn: [TypeORM: luôn dùng manager được truyền vào](https://typeorm.io/docs/transactions#creating-and-using-transactions)
+Read more: [TypeORM: always use the manager that is passed in](https://typeorm.io/docs/transactions#creating-and-using-transactions)
 
 ### Deadlock
 
-**Deadlock** xảy ra khi A giữ dòng 1 chờ dòng 2, còn B giữ dòng 2 chờ dòng 1. Không bên nào đi tiếp được. Trong code, `lock` là câu `SELECT ... FOR UPDATE` với tên món là `$1`:
+A **deadlock** happens when A holds row 1 and waits for row 2, while B holds row 2 and waits for row 1. Neither side can go on. In the code, `lock` is a `SELECT ... FOR UPDATE` statement with the drink name as `$1`:
 
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/deadlock.ts#deadlock</include>
 
-`Promise.allSettled` đợi cả hai, kể cả khi một bên lỗi.
+`Promise.allSettled` waits for both, even when one of them fails.
 
-```text title="Kết quả"
+```text title="Output"
 deadlock detected
 ```
 
-PostgreSQL phát hiện và hủy một bên, không đoán trước được bên nào. Cách tránh: mọi nơi lock theo **cùng một thứ tự**.
+PostgreSQL detects the deadlock and cancels one side, and you cannot predict which one. To avoid it, lock in the **same order** everywhere.
 
-Đọc kỹ hơn: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+Read more: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
 
-Tóm lại:
+In short:
 
-| Vấn đề | Công cụ |
+| Problem | Tool |
 |---|---|
-| Lỗi giữa chừng để lại dữ liệu dở dang | Transaction |
-| Hai request cùng giành món cuối | Lock dòng bằng `FOR UPDATE` |
-| Hai request cùng tạo một ISBN | Constraint `UNIQUE` |
+| An error halfway leaves the data half done | Transaction |
+| Two requests compete for the last item | Row lock with `FOR UPDATE` |
+| Two requests create the same ISBN | `UNIQUE` constraint |
 
-## Cơ chế hoạt động
+## How it works
 
-Đây là `last-cup.ts`:
+This is `last-cup.ts`:
 
-<Uml kind="sequence" title="B đợi lock của A" caption="Lock được nhả khi A commit, lúc đó B mới đọc." code={`
+<Uml kind="sequence" title="B waits for the lock of A" caption="The lock is released when A commits, and only then does B read." code={`
 control a "a"
 control b "b"
 db pg "tour_stock: latte"
 a -> pg : SELECT ... FOR UPDATE
-pg --> a : cups = 1, được lock
+pg --> a : cups = 1, lock given
 b -> pg : SELECT ... FOR UPDATE
-note b,pg : B chờ
+note b,pg : B waits
 a -> pg : UPDATE cups = 0
 a -> pg : COMMIT
-pg --> b : cups = 0, được lock
+pg --> b : cups = 0, lock given
 b -> pg : COMMIT
 `} />
 
-## Giải thích code
+## Code explained
 
-Đây là lệnh mượn sách của [dự án Mượn trả sách](/docs/nodejs/fresher/project). Cái mới: nó lock **hai** dòng ở hai bảng rồi mới kiểm tra.
+This is the borrow command of the [Library lending project](/docs/nodejs/fresher/project). What is new: it locks **two** rows in two tables before it checks anything.
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#borrow</include>
 
-1. Lock dòng `member` của bạn đọc. `findOne` với `lock` là `SELECT ... FOR UPDATE` cho một dòng. Không có dòng thì ném `BusinessError` của [bài 5](/docs/nodejs/fresher/errors).
-2. Lock dòng `book`. Mọi lần mượn đều lock `member` trước, `book` sau.
-3. `now` lấy **sau khi** có lock, để giờ mượn ghi lại không sớm hơn lúc mượn thật vì phải chờ lock.
-4. `requireMemberCanBorrow` và `requireCopyAvailable`, ở cuối file đó, đếm các phiếu đang mở.
-5. `Loan.open` tạo phiếu, `manager.save` ghi nó.
+1. Lock the `member` row. `findOne` with `lock` is a `SELECT ... FOR UPDATE` for one row. When there is no row, throw the `BusinessError` of [lesson 5](/docs/nodejs/fresher/errors).
+2. Lock the `book` row. Every borrow command locks `member` first and `book` second.
+3. `now` is taken **after** the locks are held, so that waiting for a lock does not make the recorded loan time earlier than the real one.
+4. `requireMemberCanBorrow` and `requireCopyAvailable`, at the end of that file, count the open loans.
+5. `Loan.open` creates the loan, and `manager.save` writes it.
 
-Lock dòng `member` giữ được giới hạn ba cuốn: hai lệnh mượn hai sách khác nhau không chung dòng `book` nào, nhưng chung dòng `member`.
+The lock on the `member` row protects the limit of three books: two borrow commands for two different books share no `book` row, but they share the `member` row.
 
-<Uml kind="sequence" title="Hai người mượn cuốn cuối" caption="B đợi A commit, nên lúc B đếm thì phiếu của A đã có mặt." code={`
+<Uml kind="sequence" title="Two people borrow the last copy" caption="B waits for A to commit, so when B counts, the loan of A is already there." code={`
 control a "Request A"
 control b "Request B"
-db pg "Dòng book"
+db pg "book row"
 a -> pg : SELECT ... FOR UPDATE
-pg --> a : được lock
+pg --> a : lock given
 b -> pg : SELECT ... FOR UPDATE
-note b,pg : B chờ
-a -> pg : đếm: còn 1 bản
-pg --> a : hợp lệ
+note b,pg : B waits
+a -> pg : count: 1 copy left
+pg --> a : allowed
 a -> pg : INSERT loan, COMMIT
-pg --> a : nhả lock
-pg --> b : được lock
-b -> pg : đếm: còn 0 bản
-pg --> b : hết sách
-b ->> b : ROLLBACK, trả 409
+pg --> a : lock released
+pg --> b : lock given
+b -> pg : count: 0 copies left
+pg --> b : none available
+b ->> b : ROLLBACK, return 409
 `} />
 
-<Callout title="Giữ transaction ngắn">
-Đừng gọi API bên ngoài hay gửi email trong transaction. Kết nối và lock bị giữ suốt lúc chờ, và email đã gửi thì không rollback được.
+<Callout title="Keep transactions short">
+Do not call an external API or send an email inside a transaction. The connection and the locks are held the whole time you wait, and an email that was sent cannot be rolled back.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: bỏ lock">
-Trong `src/transaction/tour/last-cup.ts`, xóa chữ `FOR UPDATE`. Đoán xem ba dòng in ra đổi thế nào, rồi chạy lại.
+<Exercise title="Warm-up: remove the lock">
+In `src/transaction/tour/last-cup.ts`, delete the words `FOR UPDATE`. Guess how the three printed lines change, then run the file again.
 
 <Solution>
-```text title="Kết quả"
+```text title="Output"
 A reads { cups: 1 }
 B reads { cups: 1 }
 A sells the cup
 ```
 
-B không phải đợi nên cũng thấy còn 1 ly, và có thể bán lần nữa. Xong thì thêm lại `FOR UPDATE`.
+B does not have to wait, so it also sees 1 cup left, and may sell it again. Add `FOR UPDATE` back when you are done.
 </Solution>
 </Exercise>
 
-<Exercise title="Chuyển điểm giữa hai thẻ">
-Viết `transfer(dataSource, fromId, toId, points)` cho thẻ `LoyaltyAccount` ở trên.
+<Exercise title="Transfer points between two cards">
+Write `transfer(dataSource, fromId, toId, points)` for the `LoyaltyAccount` cards above.
 
-- Không đủ điểm thì ném `NotEnoughPointsError`, và **không thẻ nào đổi**.
-- Từ chối số điểm không phải số nguyên dương, và chuyển cho chính mình, bằng `RangeError`, loại lỗi có sẵn cho giá trị ngoài phạm vi.
-- Một thẻ không tồn tại thì ném lỗi có chữ `not found`.
-- Hai người chuyển ngược chiều cho nhau cùng lúc không gây deadlock và không mất điểm.
+- When there are not enough points, throw `NotEnoughPointsError`, and **neither card changes**.
+- Reject a number of points that is not a positive whole number, and a transfer to the same card, with `RangeError`, the built-in error for a value outside the allowed range.
+- When a card does not exist, throw an error whose message contains `not found`.
+- Two people who transfer to each other at the same time cause no deadlock and lose no points.
 
-Mở [bộ bài tập](/downloads/node-fresher-exercises.zip), file `src/transaction/loyalty-service.ts`. File đang chứa lời giải: xóa phần thân của `transfer` trước khi đọc, rồi tự viết lại. Kiểm tra bằng test có sẵn:
+Open the [exercise project](/downloads/node-fresher-exercises.zip), file `src/transaction/loyalty-service.ts`. The file contains the solution: delete the body of `transfer` before you read it, then write it again yourself. Check your work with the test that is already there:
 
 ```bash
 docker compose up -d --wait
 npx vitest run test/integration/loyalty.test.ts
 ```
 
-<Hint title="Gợi ý 1: để test rollback có ý nghĩa">Hàm vẫn đúng nếu trừ trước. Nhưng khi đó lỗi xảy ra lúc chưa ghi gì, nên test không chứng minh được rollback. Hãy ghi phần cộng trước.</Hint>
-<Hint title="Gợi ý 2: deadlock">Lock theo `id` tăng dần, không theo thứ tự gửi và nhận.</Hint>
+<Hint title="Hint 1: make the rollback test meaningful">The function is still correct if it subtracts first. But then the error happens before anything is written, so the test cannot prove the rollback. Write the addition first.</Hint>
+<Hint title="Hint 2: deadlock">Lock in ascending order of `id`, not in the order of sender and receiver.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#transfer</include>
 
-`Number.isInteger` kiểm tra số nguyên. Hàm lock cả hai thẻ bằng một câu, theo `id`, rồi tìm trong mảng thẻ nào gửi, thẻ nào nhận. `withdraw` ném `NotEnoughPointsError` khi thiếu điểm, nên cả transaction rollback.
+`Number.isInteger` checks for a whole number. The function locks both cards with one statement, ordered by `id`, then looks in the array for the sending card and the receiving card. `withdraw` throws `NotEnoughPointsError` when there are not enough points, so the whole transaction is rolled back.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts</include>
 
-Test cuối gọi 20 lệnh chuyển cùng lúc bằng `Promise.all`, nửa theo chiều này, nửa theo chiều kia.
+The last test starts 20 transfers at the same time with `Promise.all`, half of them in one direction and half in the other.
 
-Thử xóa dòng `lock` rồi chạy lại. Khi chúng tôi thử, PostgreSQL báo `deadlock detected`: hai lệnh `UPDATE` tự lock dòng, theo thứ tự ngược nhau.
+Delete the `lock` line, then run the test again. When we tried it, PostgreSQL reported `deadlock detected`: the two `UPDATE` statements locked the rows by themselves, in opposite orders.
 </Solution>
 </Exercise>

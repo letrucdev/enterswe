@@ -17,7 +17,7 @@ Cần Node.js 22 trở lên và pnpm. Trạng thái và việc tiếp theo nằm
 
 ## Viết một bài blog
 
-Tạo `content/blog/<ten-bai>.mdx`, tên file là đường dẫn của bài:
+Viết tiếng Anh trong `content/blog/<ten-bai>.mdx`, tên file là đường dẫn của bài. Bản dịch tiếng Việt cùng tên nằm trong `content/translations/vi/blog`:
 
 ```mdx
 ---
@@ -43,7 +43,7 @@ description: Một câu có từ khóa người học hay tìm, 90 đến 160 k�
 
 ## Viết bài học
 
-Cách viết nằm trong `.claude/skills/write-lesson/SKILL.md`. Kiểm tra một bài hoặc cả thư mục, `--links` thử thêm mọi link ra ngoài:
+Bài viết bằng tiếng Anh trong `content/docs`, bản dịch tiếng Việt cùng đường dẫn trong `content/translations/vi/docs`. Cách viết nằm trong `.claude/skills/write-lesson/SKILL.md`, cách dịch trong `.claude/skills/translate-content/SKILL.md`. `pnpm translations status` liệt kê bản dịch thiếu và cũ. Kiểm tra một bài hoặc cả thư mục, `--links` thử thêm mọi link ra ngoài:
 
 ```bash
 pnpm lessons:check --links content/docs/spring-boot/fresher

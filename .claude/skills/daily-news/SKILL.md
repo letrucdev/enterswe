@@ -80,8 +80,7 @@ items:
 Finish the English file first. Then translate it to Vietnamese from that file, not from the sources, and follow the
 `translate-content` skill:
 
-- Natural Vietnamese, technical terms in English as developers in Vietnam use them. Two languages, one meaning: nothing
-  is added or left out.
+- Natural Vietnamese, technical terms in English as developers in Vietnam use them. Nothing is added or left out.
 - Numbers and dates the Vietnamese way: `0,75 USD`, `ngày 17/12`.
 - The order of the stories, the topics and the links stay the same. Compare every number, name and version once more.
 

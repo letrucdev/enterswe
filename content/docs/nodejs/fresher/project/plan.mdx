@@ -1,42 +1,42 @@
 ---
-title: Kế hoạch
-seoTitle: Kế hoạch kỹ thuật dự án Express Mượn trả sách
-description: "Kế hoạch kỹ thuật cho API mượn trả sách bằng Express: công nghệ, tám quyết định thiết kế và những giới hạn đã chấp nhận."
+title: Plan
+seoTitle: Technical plan of the Express library lending project
+description: "The technical plan of a library lending API in Express: technology, eight design decisions and the limits that the project accepts."
 icon: Map
 ---
 
-## Công nghệ
+## Technology
 
-| Phần | Lựa chọn | Lý do |
+| Part | Choice | Reason |
 |---|---|---|
-| Ngôn ngữ | TypeScript 6.0 trên Node.js 26 LTS | Bắt lỗi kiểu trước khi chạy |
-| Framework | Express 5 | Nhỏ, thấy rõ request đi qua đâu, tự chuyển lỗi của hàm async |
-| Truy cập dữ liệu | TypeORM 1.1 | Có khóa dòng và transaction, dùng tiếp được với NestJS |
-| Database | PostgreSQL 17 | Có partial unique index, cần cho BR-06 |
-| Quản lý schema | Migration của TypeORM, SQL viết tay | Schema có lịch sử, chạy giống nhau ở mọi máy |
-| Kiểm tra đầu vào | Zod 4 | Một khai báo cho cả kiểu và quy tắc |
-| Kiểm thử | Vitest, Supertest | Chạy được TypeScript, gọi API không cần mở cổng cố định |
+| Language | TypeScript 6.0 on Node.js 26 LTS | Catches type errors before the code runs |
+| Framework | Express 5 | Small, shows clearly where a request goes, forwards errors of async functions by itself |
+| Data access | TypeORM 1.1 | Has row locks and transactions, can be used again with NestJS |
+| Database | PostgreSQL 17 | Has partial unique indexes, needed for BR-06 |
+| Schema management | TypeORM migrations, SQL written by hand | The schema has a history and is built the same way on every machine |
+| Input validation | Zod 4 | One declaration for both the type and the rules |
+| Testing | Vitest, Supertest | Runs TypeScript, calls the API without opening a fixed port |
 
-## Quyết định thiết kế
+## Design decisions
 
-**D-01. Không lưu số bản còn lại.** Giá trị này tính được từ tổng số bản trừ số phiếu đang mở. Lưu thêm một cột sẽ tạo ra hai nguồn dữ liệu có thể lệch nhau. Đổi lại, mỗi lần đọc phải đếm phiếu, nên có index `ix_loan_open_book`.
+**D-01. Available copies are not stored.** The value can be calculated as the total copies minus the number of open loans. One more column would create two sources of data that can disagree. The price is that every read must count loans, so there is the index `ix_loan_open_book`.
 
-**D-02. Khóa dòng khi mượn sách.** Node.js chạy JavaScript trên một luồng, nhưng hai request vẫn xen kẽ nhau ở mỗi `await`. Service khóa dòng `member` rồi dòng `book` bằng `SELECT ... FOR UPDATE`, luôn theo thứ tự đó để không deadlock.
+**D-02. Lock rows when a book is borrowed.** Node.js runs JavaScript on one thread, but two requests still interleave at every `await`. The service locks the `member` row and then the `book` row with `SELECT ... FOR UPDATE`, always in that order so that there is no deadlock.
 
-**D-03. Database giữ lớp bảo vệ cuối.** Unique constraint cho ISBN, email và phiếu đang mở vẫn đúng kể cả khi code có lỗi. Vi phạm được đổi thành 409 với mã `DATA_CONFLICT`.
+**D-03. The database keeps the last line of defense.** The unique constraints for ISBN, email and open loans still hold even when the code has a bug. A violation becomes a 409 with the code `DATA_CONFLICT`.
 
-**D-04. Service trả về DTO.** Entity không đi ra khỏi service, nên đổi tên cột không làm đổi API.
+**D-04. Services return DTOs.** Entities do not leave the service, so renaming a column does not change the API.
 
-**D-05. Lấy giờ qua `Clock`.** Test có thể cố định thời gian để kiểm tra hạn trả.
+**D-05. Time comes from `Clock`.** Tests can fix the time to check due dates.
 
-**D-06. Tham số nằm trong cấu hình.** Số phiếu tối đa và số ngày mượn đọc từ biến môi trường. Giá trị sai thì ứng dụng không khởi động.
+**D-06. Limits are configuration.** The maximum number of open loans and the loan period in days come from environment variables. With a wrong value, the application does not start.
 
-**D-07. Migration viết bằng tay.** Lệnh tự sinh của TypeORM bỏ qua thay đổi trong nội dung `CHECK` và điều kiện của index khi tên giữ nguyên.
+**D-07. Migrations are written by hand.** The command of TypeORM that generates migrations misses changes inside a `CHECK` or an index condition when the name stays the same.
 
-**D-08. `BIGINT` đọc thành số.** Mặc định driver trả về chuỗi. Mã trong hệ thống này nhỏ hơn 2^53 rất nhiều, và hợp đồng API khai báo số nguyên.
+**D-08. `BIGINT` is read as a number.** By default the driver returns a string. The ids in this system are far below 2^53, and the API contract declares integers.
 
-## Điều chưa giải quyết
+## Open questions
 
-- Gọi sai phương thức (ví dụ `DELETE /api/books/1`) trả về 404 theo mặc định của Express, chưa phải 405.
-- Tìm kiếm phải quét cả bảng `book` vì từ khóa có thể nằm giữa tên. Chấp nhận được với vài nghìn đầu sách. Level Middle sẽ học cách xử lý.
-- Ứng dụng tự chạy migration lúc khởi động. Cách này ổn khi chỉ có một bản chạy. Nhiều bản khởi động cùng lúc có thể tranh nhau.
+- A wrong method (for example `DELETE /api/books/1`) returns 404, the default of Express, not 405.
+- Search has to scan the whole `book` table because the keyword can be in the middle of a title. This is acceptable for a few thousand books. The Middle level teaches how to handle it.
+- The application runs migrations when it starts. This is fine with one running copy. Several copies that start at once can collide.

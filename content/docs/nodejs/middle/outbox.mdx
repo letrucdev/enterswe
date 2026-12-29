@@ -1,193 +1,189 @@
 ---
-title: "Bài 11: Outbox và inbox"
-seoTitle: "Transactional outbox trong NestJS với PostgreSQL"
-description: "Gửi message không mất và không trùng với transactional outbox và inbox trong NestJS: ghi cùng transaction, relay, thứ tự và nối trace."
+title: "Lesson 11: Outbox and inbox"
+seoTitle: "Transactional outbox in NestJS with PostgreSQL"
+description: "Send messages without loss or duplicates with a transactional outbox and inbox in NestJS: one transaction, the relay, ordering and tracing."
 icon: Send
 ---
 
-Lưu vào database xong mà chưa kịp gửi message thì server tắt. Học xong bài này, bạn gửi message không mất bằng outbox, và xử lý mỗi message đúng một lần bằng inbox.
+The data is saved to the database, and the server stops before it can send the message. After this lesson, you can send messages without losing them with an outbox, and process each message exactly once with an inbox.
 
-Các ví dụ nằm trong `src/examples/outbox` của [bộ bài tập](/downloads/node-middle-exercises.zip). Ở thư mục gốc của nó, bật Docker, chạy `npm ci`, rồi `npx vitest run test/integration/outbox-examples.test.ts`.
+The examples are in `src/examples/outbox` of the [exercise project](/downloads/node-middle-exercises.zip). In its root folder, start Docker, run `npm ci`, then `npx vitest run test/integration/outbox-examples.test.ts`.
 
-## Lý thuyết
+## Theory
 
 ### Dual write
 
-Pha xong một ly, quán phải làm hai việc: lưu vào PostgreSQL và báo cho màn hình. Đó là hai hệ thống khác nhau, không có transaction chung. Bài toán này gọi là **dual write**:
+When a drink is ready, the cafe has to do two things: save it in PostgreSQL and tell the screen. These are two different systems, without a shared transaction. This problem is called the **dual write**:
 
-| Thứ tự | Server tắt giữa chừng thì |
+| Order of the steps | If the server stops in the middle |
 |---|---|
-| Lưu rồi gửi | Ly đã xong mà không ai được báo |
-| Gửi rồi lưu | Màn hình báo một ly không có trong database |
+| Save, then send | The drink is ready but nobody is told |
+| Send, then save | The screen announces a drink that is not in the database |
 
-`try/catch` không cứu được: tiến trình bị tắt thì `catch` cũng không chạy.
+`try/catch` does not help: when the process is killed, `catch` does not run either.
 
-Đọc kỹ hơn: [microservices.io: Transactional outbox, Problem](https://microservices.io/patterns/data/transactional-outbox.html#problem)
+Read more: [microservices.io: Transactional outbox, Problem](https://microservices.io/patterns/data/transactional-outbox.html#problem)
 
 ### Transactional outbox
 
-Ý tưởng: đừng gửi ngay. Hãy ghi message vào một **bảng** tên `outbox`, trong cùng transaction với dữ liệu:
+The idea is not to send at once. Instead, write the message to a **table** called `outbox`, in the same transaction as the data:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/by-hand.ts#finish</include>
 
-Transaction bảo đảm có cả hai dòng, hoặc không có dòng nào. Một phần khác, gọi là **relay**, đọc bảng đó, gửi đi rồi xóa:
+The transaction guarantees that either both rows exist or neither does. Another part, called the **relay**, reads that table, sends the messages and then deletes them:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/by-hand.ts#relay</include>
 
-`send` là hàm gửi, ví dụ gửi tới Kafka. Hãy pha xong một ly lúc mất mạng, chạy `relay` và nhận lỗi. Có mạng lại, chạy `relay` hai lần:
+`send` is the function that sends, for example to Kafka. Finish a drink while the network is down, run `relay` and get an error. When the network is back, run `relay` twice:
 
-```text title="Kết quả"
+```text title="Output"
 no network
 send 1: Iced black coffee is ready
 ```
 
-`no network` là mất mạng. Dòng sau gửi tin: ly đen đá đã xong.
+The failed run did not lose the message: it stayed in the table, and the next run sent it. On the last run the table was already empty, so nothing was sent.
 
-Lần lỗi không làm mất message: nó vẫn nằm trong bảng, và lần sau được gửi. Lần cuối bảng đã rỗng nên không gửi gì.
+This example is only correct with one relay. When several relays run at the same time, they have to share the messages, and the library below takes care of that.
 
-Ví dụ này chỉ đúng khi có một relay. Nhiều relay cùng chạy thì phải chia nhau message, và phần thư viện bên dưới lo việc đó.
-
-Đọc kỹ hơn: [microservices.io: Transactional outbox, Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
+Read more: [microservices.io: Transactional outbox, Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
 
 ### Inbox
 
-Relay có thể tắt sau khi `send` xong mà chưa kịp `DELETE`. Khi chạy lại, nó gửi message đó lần nữa. Vì vậy outbox bảo đảm **không mất**, không bảo đảm **không trùng**.
+The relay can stop after `send` has finished and before the `DELETE`. When it runs again, it sends that message once more. So an outbox guarantees that messages are **not lost**, not that they are **not duplicated**.
 
-Phần không trùng là của bên nhận. **Inbox** là bảng ghi mã những message đã xử lý:
+Preventing duplicates is the job of the receiver. An **inbox** is a table that records the ids of the messages that have been processed:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/by-hand.ts#receive</include>
 
-- `ON CONFLICT DO NOTHING`: mã đã có thì không chèn, cũng không báo lỗi. Khi đó `RETURNING` không trả về dòng nào, và `work` không chạy.
-- `work` nhận cùng `manager`, nên mã message và kết quả được commit **cùng nhau**.
+- `ON CONFLICT DO NOTHING`: if the id is already there, nothing is inserted and no error is reported. Then `RETURNING` returns no row, and `work` does not run.
+- `work` gets the same `manager`, so the message id and the result are committed **together**.
 
-Dừng relay ngay sau khi gửi, rồi chạy lại. Màn hình in `receive` (nhận) mỗi khi message tới, và in `show` (hiện) trong `work`:
+Stop the relay right after it sends, then run it again. The screen prints `receive` each time a message arrives, and prints `show` inside `work`:
 
-```text title="Kết quả"
+```text title="Output"
 receive 1
 show: Iced black coffee is ready
 receive 1
 ```
 
-Message tới hai lần, nhưng chỉ được hiện một lần.
+The message arrives twice, but it is shown only once.
 
-Vì sao phải cùng transaction? Ghi mã trước rồi mới làm việc, tắt giữa chừng là mất việc đó. Ghi mã sau thì có thể làm hai lần.
+Why must it be the same transaction? If you record the id first and then do the work, and the server stops in between, the work is lost. If you record the id afterwards, the work can be done twice.
 
-Đọc kỹ hơn: [microservices.io: Idempotent consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html#solution) và [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+Read more: [microservices.io: Idempotent consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html#solution) and [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
-### Dùng thư viện
+### Using a library
 
-`@nestjs/outbox` có sẵn cả bảng, relay và inbox. Module bật nó là `OutboxModule`, cấu hình mẫu nằm ở `src/welcome/welcome.module.ts`. Quầy thu tiền ghi message bằng `Outbox`:
+`@nestjs/outbox` provides the table, the relay and the inbox. The module that turns it on is `OutboxModule`, and a sample configuration is in `src/welcome/welcome.module.ts`. The cashier records a message with `Outbox`:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/labels.ts#pay</include>
 
-- `add(manager, { topic, payload })` thay cho câu `INSERT` vào `outbox`. Luôn truyền `manager` của transaction đang chạy.
-- `notify()` bảo relay gửi ngay. Quên gọi thì relay vẫn thấy message ở lần đọc bảng kế tiếp.
+- `add(manager, { topic, payload })` replaces the `INSERT` into `outbox`. Always pass the `manager` of the running transaction.
+- `notify()` tells the relay to send at once. If you forget to call it, the relay still finds the message the next time it reads the table.
 
-Bên nhận là một method có `@OnOutboxMessage`:
+The receiver is a method with `@OnOutboxMessage`:
 
 <include cwd lang="ts">projects/node-middle-exercises/src/examples/outbox/labels.ts#label</include>
 
-```text title="Kết quả"
+```text title="Output"
 Printing the label of order 1
 ```
 
-(đang in nhãn cho đơn 1)
+`consumer` is the name of the inbox. By default, the library records the message id **after** the function has finished, so if the server stops at that moment, the label is printed twice. To record it in the same transaction, use the second parameter of the function: `context.processInTransaction(manager, work)`, which is like `receiveOnce` above.
 
-`consumer` là tên của inbox. Mặc định, thư viện ghi mã message **sau khi** hàm chạy xong, nên tắt đúng lúc đó thì nhãn in hai lần. Để ghi cùng transaction, dùng tham số thứ hai của hàm: `context.processInTransaction(manager, work)`, giống `receiveOnce` ở trên.
+Read more: [NestJS Outbox: Handle order.placed in-process](https://docs.nestjs.com/reliability/outbox#handle-orderplaced-in-process) about the two ways of recording the inbox, and [Delivery guarantees](https://docs.nestjs.com/reliability/outbox#delivery-guarantees)
 
-Đọc kỹ hơn: [NestJS Outbox: Handle order.placed in-process](https://docs.nestjs.com/reliability/outbox#handle-orderplaced-in-process) về hai cách ghi inbox, và [Delivery guarantees](https://docs.nestjs.com/reliability/outbox#delivery-guarantees)
+## How it works
 
-## Cơ chế hoạt động
+In the [Auction project](/docs/nodejs/middle/project), the receiver is behind Kafka. The steps are still the same as in the example:
 
-Trong [dự án Đấu giá](/docs/nodejs/middle/project), bên nhận nằm sau Kafka. Các bước vẫn như ví dụ:
-
-<Uml kind="sequence" title="Từ lượt trả giá tới tin báo" caption="Sau COMMIT đầu tiên, tắt ở bước nào thì relay hoặc Kafka cũng làm lại bước đó." code={`
+<Uml kind="sequence" title="From a bid to a notification" caption="After the first COMMIT, whichever step the server stops at, the relay or Kafka does that step again." code={`
 control b "BiddingService"
 db pg "PostgreSQL"
 control r "Relay"
 participant k "Kafka"
 control n "NoticeService"
-b -> pg : lượt trả giá và message, COMMIT
+b -> pg : bid and message, COMMIT
 b ->> r : notify
-r -> pg : nhận message, giữ 30 giây
-r -> k : gửi
-k --> r : đã ghi
-r -> pg : xóa message
-k ->> n : message, mã m-1
-n -> pg : ghi m-1 và tin báo, COMMIT
+r -> pg : claims the message, holds 30 seconds
+r -> k : sends
+k --> r : written
+r -> pg : deletes the message
+k ->> n : message, id m-1
+n -> pg : writes m-1 and notification, COMMIT
 `} />
 
-"Giữ 30 giây" là cách nhiều relay chia việc: trong thời gian đó, relay khác không đụng tới message này. Relay bị tắt thì sau 30 giây message được relay khác nhận.
+"Holds 30 seconds" is how several relays share the work: during that time, no other relay touches this message. If a relay is shut down, another relay claims the message after 30 seconds.
 
-## Giải thích code
+## Code explained
 
-### Ghi
+### Writing
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/messaging/auction-outbox.ts#outbox</include>
 
-- Truyền nhầm một kết nối khác thay cho `manager` thì message được lưu cả khi transaction bị hủy. `@nestjs/outbox` báo lỗi khi thứ bạn truyền vào không phải một transaction.
-- `key` là mã phiên. Relay gửi lần lượt các message cùng key, nên thứ tự được giữ từ database tới Kafka.
-- `sendNow` chỉ để nhanh hơn. Quên gọi thì message đi chậm nhất một giây.
-- `headers` mang mã trace, [bài 13](/docs/nodejs/middle/observability) giải thích.
+- If you passed another connection instead of the `manager` by mistake, the message would be saved even when the transaction is rolled back. `@nestjs/outbox` reports an error when what you pass in is not a transaction.
+- `key` is the auction id. The relay sends messages with the same key one after another, so the order is kept from the database to Kafka.
+- `sendNow` only makes it faster. If you forget to call it, the message leaves at most one second later.
+- `headers` carries the trace id, which [lesson 13](/docs/nodejs/middle/observability) explains.
 
-Nơi gọi là `LockedAuctions.change` ở [bài 8](/docs/nodejs/middle/locking): `outbox.addState` nằm trong transaction, `sendNow` nằm sau.
+The caller is `LockedAuctions.change` from [lesson 8](/docs/nodejs/middle/locking): `outbox.addState` is inside the transaction, `sendNow` is after it.
 
-### Khi Kafka ngừng lâu
+### When Kafka is down for a long time
 
-Mặc định, message lỗi đủ 20 lần thì được chuyển sang bảng **dead letter**, nơi chứa message đã bỏ cuộc. Với dự án này, điều đó sai: các message sau của cùng phiên sẽ vượt lên trước. Vì vậy cấu hình cho thử lại hơn một ngày, mỗi lần cách nhau không quá 15 giây.
+By default, a message that has failed 20 times is moved to the **dead letter** table, which holds the messages that the relay no longer tries to send. For this project, that is wrong: the later messages of the same auction would overtake it. So the configuration keeps retrying for more than a day, with at most 15 seconds between two attempts.
 
-Đừng chép con số này. Hãy tự hỏi: message này bị bỏ lại thì có sao không? Có sao thì cho thử lại lâu hơn lần ngừng dài nhất bạn dự tính.
+Do not copy this number. Ask yourself: does it matter if this message is left behind? If it does, keep retrying for longer than the longest outage that you expect.
 
-Đọc kỹ hơn: [NestJS Outbox: Retries and the dead-letter queue](https://docs.nestjs.com/reliability/outbox#retries-and-the-dead-letter-queue)
+Read more: [NestJS Outbox: Retries and the dead-letter queue](https://docs.nestjs.com/reliability/outbox#retries-and-the-dead-letter-queue)
 
-### Nhận đúng một lần
+### Receiving exactly once
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/notice/notice.service.ts#record</include>
 
-- Message này đến từ Kafka, không qua `@OnOutboxMessage`. Vì vậy dự án gọi thẳng inbox của thư viện, với tên consumer và `id` của message.
-- `received.duplicate` là `true` khi message đã xử lý rồi.
-- `sendNotice` đẩy tin tới trình duyệt, nằm ngoài transaction và có thể mất. Không sao, vì tin báo đã nằm trong database, mở trang là thấy.
+- This message comes from Kafka, not through `@OnOutboxMessage`. So the project calls the inbox of the library directly, with the consumer name and the `id` of the message.
+- `received.duplicate` is `true` when the message has already been processed.
+- `sendNotice` pushes the news to the browser. It is outside the transaction and can be lost. That is fine, because the notification is already in the database, and the user sees it when they open the page.
 
-### Không phải message nào cũng cần inbox
+### Not every message needs an inbox
 
-Tin giá mới có `version`, client bỏ qua version đã thấy, nên nhận hai lần cũng vô hại. Đó là một thao tác **idempotent**: chạy nhiều lần vẫn ra cùng kết quả. Làm được như vậy thì khỏi cần inbox.
+A new price message has a `version`, and the client ignores a version that it has already seen, so receiving it twice does no harm. This is an **idempotent** operation: running it many times gives the same result. If you can make an operation idempotent, you do not need an inbox.
 
-<Callout title="Nhớ dọn bảng">
-Bảng inbox lớn lên mãi. Dự án xóa mã cũ hơn 30 ngày, mỗi đêm một lần. Giữ lâu hơn thời gian dài nhất mà một message có thể tới lại.
+<Callout title="Remember to clean the table">
+The inbox table grows forever. The project deletes ids older than 30 days, once every night. Keep them longer than the longest time after which a message can arrive again.
 </Callout>
 
-## Thực hành
+## Practice
 
-<Exercise title="Phiếu chào mừng">
-Người đăng ký thành viên được tặng một phiếu giảm giá. Việc tặng phiếu chạy sau, không được làm chậm hay làm hỏng việc đăng ký.
+<Exercise title="Welcome coupon">
+A person who signs up as a member gets a discount coupon. The coupon is created later, and it must not slow down or break the sign-up.
 
-- Đăng ký thành công thì sớm muộn cũng có phiếu, kể cả khi server tắt ngay sau đó.
-- Đăng ký thất bại, ví dụ trùng email, thì không có phiếu nào.
-- Message tới hai lần thì vẫn chỉ có một phiếu.
+- After a successful sign-up, a coupon appears sooner or later, even if the server stops right after.
+- After a failed sign-up, for example with a duplicate email, there is no coupon.
+- A message that arrives twice still gives only one coupon.
 
-Quán chỉ có một ứng dụng, nên không cần Kafka: `@nestjs/outbox` giao message ngay trong tiến trình. Bảng `member` có `id` và `email`, bảng `welcome_coupon` có `member_id`.
+The cafe has only one application, so it does not need Kafka: `@nestjs/outbox` delivers the message inside the process. The table `member` has `id` and `email`, the table `welcome_coupon` has `member_id`.
 
-Trong `src/welcome` của bộ bài tập, xóa phần thân của `join` (file `members.ts`) và `give` (file `welcome-coupons.ts`), rồi viết lại. `join` trả về mã thành viên. Cứ để lỗi trùng email của PostgreSQL đi ra ngoài `join`: test tìm tên constraint `uq_member_email` trong lỗi đó. File `welcome.module.ts` giữ nguyên. Kiểm tra bằng:
+In `src/welcome` of the exercise project, delete the bodies of `join` (file `members.ts`) and `give` (file `welcome-coupons.ts`), then write them again. `join` returns the member id. Do not catch the duplicate email error of PostgreSQL in `join`: the test looks for the constraint name `uq_member_email` in that error. Keep the file `welcome.module.ts` as it is. Check your work with:
 
 ```bash
 npx vitest run test/integration/welcome.test.ts
 ```
 
-<Hint title="Gợi ý 1">`join` làm như `Till.pay`: `Outbox.add` nhận `manager` của `dataSource.transaction`.</Hint>
-<Hint title="Gợi ý 2">Trong `give`, mở một transaction rồi gọi `context.processInTransaction(manager, ...)` bên trong.</Hint>
+<Hint title="Hint 1">`join` works like `Till.pay`: `Outbox.add` takes the `manager` of `dataSource.transaction`.</Hint>
+<Hint title="Hint 2">In `give`, open a transaction, then call `context.processInTransaction(manager, ...)` inside it.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/welcome/members.ts</include>
 
 <include cwd lang="ts">projects/node-middle-exercises/src/welcome/welcome-coupons.ts</include>
 
-`processInTransaction` được khai báo là trả về giá trị thường hoặc `Promise`, còn `transaction` luôn cần một `Promise`. `Promise.resolve(...)` đổi cả hai thành `Promise`.
+`processInTransaction` is declared to return a plain value or a `Promise`, while `transaction` always needs a `Promise`. `Promise.resolve(...)` turns both into a `Promise`.
 
 <include cwd lang="ts">projects/node-middle-exercises/src/welcome/welcome.module.ts</include>
 
-`PostgresOutboxStore` cho thư viện biết giữ message trong PostgreSQL, qua kết nối của TypeORM. Tên `consumer` phải giữ nguyên mãi mãi. Đổi tên thì mọi message cũ trông như chưa xử lý.
+`PostgresOutboxStore` tells the library to keep the messages in PostgreSQL, through the TypeORM connection. The `consumer` name must stay the same forever. If you rename it, all old messages look unprocessed.
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/welcome.test.ts</include>
 
-Test thứ hai xóa phiếu trước khi giao lại message. Nếu không xóa, primary key của bảng phiếu cũng chặn được lần hai, và test không cho biết inbox có làm việc hay không.
+The second test deletes the coupon before it delivers the message again. Without that, the primary key of the coupon table would also block the second time, and the test would not tell whether the inbox works.
 </Solution>
 </Exercise>

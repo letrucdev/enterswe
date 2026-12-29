@@ -1,179 +1,179 @@
 ---
-title: "Bài 1: Architecture và trade-off"
-seoTitle: Monolith hay microservice? Chọn kiến trúc và viết ADR
-description: Chọn monolith, module hay microservice có lý do, và viết lý do đó thành ADR để người sau không phải đoán.
+title: "Lesson 1: Architecture and trade-offs"
+seoTitle: Monolith or microservices? Choose and write an ADR
+description: Choose between a monolith, modules and microservices with reasons, and write them in an ADR so that later readers do not have to guess.
 icon: Scale
 ---
 
-Học xong bài này, bạn trả lời được: có nên tách ứng dụng thành nhiều service không, và ghi câu trả lời thế nào để người vào đội sau một năm vẫn hiểu.
+After this lesson, you can answer two questions: should an application be split into several services, and how do you record the answer so that someone who joins the team a year later still understands it?
 
-## Lý thuyết
+## Theory
 
-### Architecture và trade-off
+### Architecture and trade-offs
 
-Đổi màu một nút mất năm phút. Đổi nơi lưu dữ liệu của cả ứng dụng mất vài tháng. **Architecture** là nhóm quyết định thứ hai: những quyết định **khó đổi về sau**, nên bạn muốn chọn đúng từ sớm.
+Changing the color of a button takes five minutes. Changing where a whole application stores its data takes months. **Architecture** is the second group of decisions: the decisions that are **hard to change later**, so you want to get them right early.
 
-Mỗi lựa chọn cho bạn một thứ và lấy đi một thứ khác. Sự đánh đổi đó gọi là **trade-off**. Bạn cần biết mình đang mất gì. Ví dụ, quán chọn chỗ lưu giỏ hàng:
+Each option gives you one thing and takes away another. This exchange is called a **trade-off**. You need to know what you are losing. For example, a cafe chooses where to store the shopping cart:
 
-| Lưu ở đâu | Được | Mất |
+| Where it is stored | You gain | You lose |
 |---|---|---|
-| Bộ nhớ của server | Rất nhanh, không cần cài thêm gì | Khởi động lại là mất giỏ, hai server không thấy giỏ của nhau |
-| PostgreSQL | Không mất giỏ, mọi server đều thấy | Mỗi lần thêm món là một lần ghi database |
+| Memory of the server | Very fast, nothing more to install | A restart loses the carts, and two servers do not see each other's carts |
+| PostgreSQL | No cart is lost, and every server sees every cart | Each added drink is one write to the database |
 
 
-Đọc kỹ hơn: [Martin Fowler: What is architecture?](https://martinfowler.com/architecture/#WhatIsArchitecture)
+Read more: [Martin Fowler: What is architecture?](https://martinfowler.com/architecture/#WhatIsArchitecture)
 
-### Monolith, module hay microservice
+### Monolith, modules or microservices
 
-Bạn đã gặp ba từ này ở [bài Modular monolith](/docs/spring-boot/middle/modules). **Deploy** là đưa một bản mới lên chạy thật. **Monolith** là một ứng dụng, deploy một lần. **Modular monolith** cũng vậy, nhưng bên trong chia thành module có **boundary**: đường ngăn quy định module này được dùng gì của module kia. **Microservice** là nhiều ứng dụng nhỏ, mỗi cái có database và lịch deploy riêng.
+You met these three words in the [Modular monolith lesson](/docs/spring-boot/middle/modules). To **deploy** is to put a new version into production. A **monolith** is one application that is deployed all at once. A **modular monolith** is too, but inside it is divided into modules with a **boundary**: a line that says what one module may use from another. **Microservices** are several small applications, each with its own database and its own deploy schedule.
 
-| | Được | Mất |
+| | You gain | You lose |
 |---|---|---|
-| Monolith | Một lần deploy, một transaction, dễ tìm lỗi | Mọi người sửa chung một chỗ, các phần dính dần vào nhau |
-| Modular monolith | Như trên, thêm boundary rõ | Phải có kỷ luật và test giữ boundary |
-| Microservice | Mỗi đội tự deploy, mỗi phần tự mở rộng | Lời gọi qua mạng có thể chậm hoặc hỏng, dữ liệu nằm nhiều nơi, phải vận hành nhiều hệ thống |
+| Monolith | One deploy, one transaction, errors are easy to find | Everyone changes the same place, and the parts slowly become tangled |
+| Modular monolith | The same, plus clear boundaries | The team needs discipline, and tests that keep the boundaries |
+| Microservices | Each team deploys on its own, each part scales on its own | Calls over the network can be slow or fail, data is in several places, and you have to operate several systems |
 
-Ví dụ: bán một ly latte phải ghi hóa đơn và trừ kho. Trong monolith, hai việc nằm chung một transaction. Khi kho là một service riêng, hóa đơn có thể đã ghi mà lời gọi trừ kho bị đứt mạng. [Bài 3](/docs/spring-boot/senior/saga) xử lý chuyện đó.
+For example, selling a latte has to write a receipt and reduce the stock. In a monolith, both happen in one transaction. When the stock is a separate service, the receipt may already be written when the network connection fails during the call that reduces the stock. [Lesson 3](/docs/spring-boot/senior/saga) deals with that.
 
-Đọc kỹ hơn: [Martin Fowler: Microservice Trade-Offs](https://martinfowler.com/articles/microservice-trade-offs.html)
+Read more: [Martin Fowler: Microservice Trade-Offs](https://martinfowler.com/articles/microservice-trade-offs.html)
 
-### Khi nào nên tách service
+### When to split a service out
 
-Lý do tốt để tách là **đội, nhịp thay đổi, hoặc tải** khác hẳn nhau:
+A good reason to split is that **teams, the pace of change, or load** are very different:
 
-| Tình huống ở quán | Nên làm |
+| Situation at the cafe | What to do |
 |---|---|
-| Hai đội liên tục phải chờ nhau để deploy | Tách phần của một đội |
-| Phần gợi ý món đổi mỗi ngày, phần thu tiền đổi mỗi tháng | Tách phần đổi nhanh |
-| Trang theo dõi đơn chịu tải gấp trăm lần phần còn lại | Tách trang đó |
-| Code rối, class nào cũng gọi class nào | Chia module. Tách service chỉ đưa mớ rối lên mạng |
-| "Công ty lớn làm vậy" | Không tách |
+| Two teams keep waiting for each other before they can deploy | Split out the part of one team |
+| The drink suggestions change every day, the payment part changes every month | Split out the part that changes fast |
+| The order tracking page has a hundred times the load of everything else | Split out that page |
+| The code is tangled, and every class calls every other class | Divide it into modules. Splitting into services only moves the tangle onto the network |
+| "Big companies do it" | Do not split |
 
-Chưa chắc thì bắt đầu bằng modular monolith. Tách một module sạch dễ hơn gộp hai service sai boundary.
+If you are not sure, start with a modular monolith. Splitting out a clean module is easier than merging two services with the wrong boundary.
 
-Muốn biết tình huống nào là của bạn, hãy đo. "Hệ thống phải nhanh" không giúp chọn. "Trang theo dõi có 2.000 lượt đọc mỗi giây, đặt đơn có 20" thì chọn được.
+To find out which situation is yours, measure. "The system must be fast" does not help you choose. "The tracking page gets 2,000 reads per second, and ordering gets 20" does.
 
-Đọc kỹ hơn: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html) về việc bắt đầu bằng monolith, và [Independent Deployment](https://martinfowler.com/articles/microservice-trade-offs.html#deployment) về lợi ích khi deploy riêng
+Read more: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html) about starting with a monolith, and [Independent Deployment](https://martinfowler.com/articles/microservice-trade-offs.html#deployment) about the benefits of deploying separately
 
 ### ADR
 
-Sáu tháng sau, không ai nhớ vì sao ngày đó lại làm thế này. **ADR** (Architecture Decision Record) là một trang ngắn ghi lại **một** quyết định và lý do của nó. Nó là file Markdown nằm trong git, cạnh code.
+Six months later, nobody remembers why something was done this way. An **ADR** (Architecture Decision Record) is a short page that records **one** decision and the reasons for it. It is a Markdown file that lives in git, next to the code.
 
-ADR sau (tiếng Anh) thêm nút "Sold out" (hết món):
+The following ADR adds a "Sold out" button:
 
 <include cwd lang="md">projects/senior-exercises/docs/examples/sold-out-by-hand.md</include>
 
-Bốn phần không được thiếu:
+Every ADR needs these four parts:
 
-- **Bối cảnh** (`Context`): vấn đề là gì vào lúc quyết định.
-- **Quyết định** (`Decision`): làm gì, viết thành câu khẳng định.
-- **Đã cân nhắc** (`Options considered`): lựa chọn khác, và vì sao không chọn.
-- **Hệ quả** (`Consequences`): được gì và mất gì.
+- **Context**: what the problem is at the time of the decision.
+- **Decision**: what you will do, written as a statement.
+- **Options considered**: the other options, and why you did not choose them.
+- **Consequences**: what you gain and what you lose.
 
-Không sửa ADR đã chấp nhận. Đổi ý thì viết ADR mới, và chỉ đổi trạng thái của ADR cũ thành "đã bị thay thế".
+Do not edit an accepted ADR. When you change your mind, write a new ADR, and only change the status of the old one to "replaced".
 
-Đọc kỹ hơn: [Microsoft Azure Well-Architected: Implement an ADR](https://learn.microsoft.com/en-us/azure/well-architected/architect-role/architecture-decision-record#implement-an-adr)
+Read more: [Microsoft Azure Well-Architected: Implement an ADR](https://learn.microsoft.com/en-us/azure/well-architected/architect-role/architecture-decision-record#implement-an-adr)
 
 ### Fitness function
 
-ADR viết "bếp không được gọi quầy thu tiền". Ba tháng sau, một người mới không đọc ADR và viết:
+An ADR says "the kitchen must not call the cash desk". Three months later, a new team member who has not read the ADR writes this:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/onerule/kitchen/Kitchen.java#kitchen</include>
 
-Tài liệu bị quên, test thì chạy mỗi lần build. Test kiểm tra architecture còn đúng như đã quyết gọi là **fitness function**. Với Java, bạn viết nó bằng thư viện **ArchUnit**:
+A document gets forgotten, but a test runs on every build. A test that checks that the architecture is still as decided is called a **fitness function**. In Java, you write it with the **ArchUnit** library:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/onerule/OneRuleTest.java#rule</include>
 
-- `ClassFileImporter` đọc class đã biên dịch trong package.
-- Luật đọc như một câu: không class nào nằm trong package `kitchen` được phụ thuộc vào class nằm trong `cashdesk`. Hai dấu chấm trong `"..kitchen.."` thay cho phần package bất kỳ ở trước và ở sau.
+- `ClassFileImporter` reads the compiled classes in a package.
+- The rule reads like a sentence: no class in the package `kitchen` may depend on a class in `cashdesk`. The two dots in `"..kitchen.."` stand for any part of the package name before and after.
 
-Gọi `rule.check(classes)` thì test đỏ, và chỉ ra từng chỗ vi phạm (đã rút gọn tên package). Số sau dấu hai chấm là số dòng. Với field, ArchUnit không biết số dòng nên in 0:
+When you call `rule.check(classes)`, the test fails and points to each violation (package names are shortened here). The number after the colon is the line number. For a field, ArchUnit does not know the line number, so it prints 0:
 
-```text title="Kết quả"
+```text title="Output"
 Architecture Violation ... was violated (3 times):
 Constructor <Kitchen.<init>()> calls constructor <CashDesk.<init>()> in (Kitchen.java:9)
 Field <Kitchen.desk> has type <CashDesk> in (Kitchen.java:0)
 Method <Kitchen.mayStart(String)> calls method <CashDesk.isPaid(String)> in (Kitchen.java:12)
 ```
 
-Đọc kỹ hơn: [ArchUnit: Package Dependency Checks](https://www.archunit.org/userguide/html/000_Index.html#_package_dependency_checks) về cách viết luật, và [Martin Fowler: lời tựa sách Building Evolutionary Architectures](https://martinfowler.com/articles/evo-arch-forward.html) về fitness function
+Read more: [ArchUnit: Package Dependency Checks](https://www.archunit.org/userguide/html/000_Index.html#_package_dependency_checks) about how to write rules, and [Martin Fowler: foreword to the book Building Evolutionary Architectures](https://martinfowler.com/articles/evo-arch-forward.html) about fitness functions
 
-## Cơ chế hoạt động
+## How it works
 
-Khi ai đề nghị tách service, hỏi lần lượt:
+When someone proposes to split out a service, ask these questions in order:
 
-<Uml kind="activity" title="Có nên tách service?" caption="Phần lớn câu hỏi dừng ở module. Đó là kết quả tốt." code={`
+<Uml kind="activity" title="Should you split out a service?" caption="Most questions end at modules. That is a good result." code={`
 dir TB
-action need "Vấn đề cụ thể là gì?"
-decision module "Chia module có giải quyết không?"
-action stay "Chia module, viết ADR"
-decision team "Có đội lo và vận hành được?"
-action wait "Chưa tách"
-action split "Tách một phần, viết ADR"
+action need "What exactly is the problem?"
+decision module "Do modules solve it?"
+action stay "Make modules, write an ADR"
+decision team "Is there a team to run it?"
+action wait "Do not split yet"
+action split "Split one part, write an ADR"
 need -> module
-module -> stay : có
-module -> team : không
-team -> wait : không
-team -> split : có
+module -> stay : yes
+module -> team : no
+team -> wait : no
+team -> split : yes
 `} />
 
-Code rối: chia module là đủ. Gợi ý món đổi mỗi ngày: chia module không đủ, vì cả ứng dụng vẫn deploy cùng lúc. Có đội lo thì tách.
+For tangled code, modules are enough. For drink suggestions that change every day, modules are not enough, because the whole application is still deployed together. If there is a team to run it, split it out.
 
-## Giải thích code
+## Code explained
 
-ADR đầy đủ này có thêm mục "When to look again" (khi nào xem lại). Nó giữ báo cáo doanh thu trong ứng dụng.
+This complete ADR has an extra section, "When to look again". It keeps the revenue report inside the application.
 
 <include cwd lang="md">projects/senior-exercises/docs/adr/0001-report-stays-in-the-application.md</include>
 
-Ba điều làm nên một ADR có ích:
+Three things make an ADR useful:
 
-- **Bối cảnh có con số**: "4 seconds" (giây), "three people" (người). Con số đổi thì biết quyết định đã hết hạn.
-- **Lựa chọn bị bỏ có lý do**, nên không ai đề xuất lại nó sau sáu tháng.
-- **Hệ quả có cả điều xấu.** ADR chỉ toàn ưu điểm là quảng cáo.
+- **The context has numbers**: "4 seconds", "three people". When the numbers change, you know that the decision is out of date.
+- **The rejected options have reasons**, so nobody proposes them again six months later.
+- **The consequences include the bad ones.** An ADR with only advantages is an advertisement.
 
-ADR nói module báo cáo chỉ biết event `SaleClosed`. Trong code, nó nghe event đó như ở bài Modular monolith:
+The ADR says that the report module knows only the `SaleClosed` event. In the code, the module listens to that event as in the Modular monolith lesson:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/report/DailyRevenue.java#listen</include>
 
-- `ON CONFLICT (day) DO UPDATE`: ngày này đã có dòng thì cộng thêm vào dòng đó, chưa có thì tạo mới. `excluded.amount` là số tiền vừa định thêm.
-- `CAFE_TIME` là múi giờ quán, để biết hóa đơn thuộc ngày nào.
+- `ON CONFLICT (day) DO UPDATE`: if there is already a row for this day, add the amount to that row, otherwise create a new one. `excluded.amount` is the amount that you tried to insert.
+- `CAFE_TIME` is the time zone of the cafe, which decides what day a receipt belongs to.
 
-Hai fitness function giữ lời hứa của ADR:
+Two fitness functions keep the promise of the ADR:
 
 <include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/ArchitectureTest.java#rule</include>
 
-Luật đầu có thêm hai phần so với ví dụ nhỏ:
+The first rule has two more parts than the small example:
 
-- `.and(not(belongToAnyOf(SaleClosed.class)))`: cấm mọi class của `sales`, trừ `SaleClosed`.
-- `.because(...)`: lý do, được in ra khi test đỏ. Người làm hỏng luật biết phải đọc ADR nào.
+- `.and(not(belongToAnyOf(SaleClosed.class)))`: forbid every class of `sales`, except `SaleClosed`.
+- `.because(...)`: the reason, which is printed when the test fails. Whoever breaks the rule knows which ADR to read.
 
-## Thực hành
+## Practice
 
-<Exercise title="Gợi ý món">
-Quán muốn gợi ý món dựa trên giỏ hàng hiện tại.
+<Exercise title="Drink suggestions">
+The cafe wants to suggest drinks based on the current shopping cart.
 
-- Đội dữ liệu viết phần này bằng Python và thay mô hình mỗi ngày.
-- Ứng dụng bán hàng viết bằng Java, deploy hai tuần một lần.
-- Thiếu gợi ý thì khách vẫn mua được.
+- The data team writes this part in Python and changes the model every day.
+- The sales application is written in Java and is deployed every two weeks.
+- Customers can still buy when there are no suggestions.
 
-Hãy chọn và viết một ADR. Nêu ít nhất hai lựa chọn bị bỏ và một dấu hiệu cho biết khi nào cần xem lại.
+Choose an option and write an ADR. Name at least two rejected options and one sign that tells you when to look at the decision again.
 
-Tải [bộ bài tập](/downloads/senior-exercises.zip), chép `docs/adr/0001-report-stays-in-the-application.md` thành `docs/adr/my-suggestions.md` rồi thay nội dung. Đừng mở `0002`: đó là lời giải. Bài này không có test. Viết xong, tự kiểm tra:
+Download the [exercise project](/downloads/senior-exercises.zip), copy `docs/adr/0001-report-stays-in-the-application.md` to `docs/adr/my-suggestions.md`, then replace the content. Do not open `0002`: it is the solution. This lesson has no test. When you have finished, check your work:
 
-1. Bối cảnh có con số nào không?
-2. Mỗi lựa chọn bị bỏ có lý do không?
-3. Hệ quả có ít nhất một điều xấu không?
-4. Dấu hiệu "xem lại" có đo hoặc nhìn thấy được không?
+1. Does the context have any numbers?
+2. Does every rejected option have a reason?
+3. Do the consequences include at least one bad one?
+4. Can you measure or see the sign for "When to look again"?
 
-<Hint title="Gợi ý 1">So với ADR báo cáo: ai viết, và họ cần deploy bao lâu một lần?</Hint>
-<Hint title="Gợi ý 2">Nếu bạn tách, trang bán hàng làm gì khi service gợi ý chậm hoặc hỏng?</Hint>
+<Hint title="Hint 1">Compare with the report ADR: who writes this part, and how often do they need to deploy?</Hint>
+<Hint title="Hint 2">If you split it out, what does the sales page do when the suggestion service is slow or fails?</Hint>
 <Solution>
-ADR này chọn tách gợi ý món thành service của đội dữ liệu. Ứng dụng bán hàng gọi nó tối đa 150 ms. Quá hạn hoặc lỗi thì hiện năm món bán chạy.
+This ADR decides to make drink suggestions a service of the data team. The sales application calls it and waits at most 150 ms. If the time runs out or the call fails, it shows the five best sellers.
 
 <include cwd lang="md">projects/senior-exercises/docs/adr/0002-suggestions-become-a-service.md</include>
 
-`deadline` là thời gian chờ tối đa của một lời gọi, giống timeout. Circuit breaker và câu trả lời thay thế đã có ở [bài Resilience](/docs/spring-boot/middle/resilience).
+A `deadline` is the longest time that a call may take, like a timeout. You learned about circuit breakers and fallback answers in the [Resilience lesson](/docs/spring-boot/middle/resilience).
 
-Cùng một công ty, hai câu trả lời ngược nhau. Khác biệt không nằm ở kỹ thuật mà ở đội và nhịp thay đổi. ADR của bạn chọn cách khác vẫn đúng, miễn là phần hệ quả nói thật.
+It is the same company, with two opposite answers. The difference is not in the technology but in the teams and the pace of change. Your ADR can choose differently and still be right, as long as the consequences are honest.
 </Solution>
 </Exercise>

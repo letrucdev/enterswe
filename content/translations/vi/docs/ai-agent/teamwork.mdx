@@ -1,0 +1,93 @@
+---
+title: "Bài 8: Dùng AI Agent trong đội"
+seoTitle: "Dùng AI Agent trong đội: pull request, review, chi phí"
+description: "Đưa AI Agent vào đội phát triển: ai chịu trách nhiệm, viết pull request, CI làm hàng rào, theo dõi chi phí và giữ kỹ năng."
+icon: Users
+---
+
+Dùng một mình thì thói quen là đủ. Dùng trong đội thì cần vài thỏa thuận, vì người khác phải đọc, chạy và sửa code đó.
+
+## Ai chịu trách nhiệm
+
+Người mở pull request chịu trách nhiệm về mọi dòng trong đó, dù ai gõ. "AI viết đoạn này" không trả lời được câu hỏi của người review.
+
+Trước khi mở pull request, tự trả lời ba câu:
+
+1. Tôi giải thích được từng thay đổi không?
+2. Tôi đã tự chạy và thấy nó hoạt động chưa?
+3. Tôi có dám nhận sửa khi nó hỏng không?
+
+## Pull request dễ review
+
+Agent làm cho viết code nhanh hơn, nhưng không làm cho người khác đọc nhanh hơn. Vì vậy giữ pull request nhỏ, một mục đích.
+
+```md title="Mẫu mô tả"
+## Làm gì
+Gia hạn phiếu mượn một lần, thêm 14 ngày. Đặc tả: specs/002-loan-renewal.
+
+## Cần xem kỹ
+- V2 thêm cột vào bảng loan đang có dữ liệu.
+- Thứ tự kiểm tra quy tắc trong requireRenewable.
+
+## Bằng chứng
+- mvn verify đạt.
+- Bỏ khóa trong renew thì test chạy song song đỏ.
+
+## Chưa làm
+- Chưa có test tự động cho AC-13, đã kiểm tra bằng tay.
+```
+
+Mục "Cần xem kỹ" và "Chưa làm" do bạn viết. Để agent tự viết mô tả thì nó hay kể lại diff, và không nói điều nó không chắc.
+
+## Thứ nên chung cho cả đội
+
+| Thứ | Ở đâu | Vì sao |
+|---|---|---|
+| Quy ước, lệnh | `AGENTS.md` | Agent của ai cũng làm giống nhau |
+| Quyền | `.claude/settings.json` | Không phải mỗi người tự nhớ cấm gì |
+| Quy trình lặp lại | Skill, subagent trong repo | Sửa một lần, cả đội dùng bản mới |
+| Hàng rào | CI, bảo vệ branch chính | Đúng cả khi người và agent cùng quên |
+
+CI chạy test, linter và quét secret trên mọi pull request, không phân biệt ai viết. Branch chính bắt buộc có người duyệt.
+
+Cũng cần thống nhất dữ liệu nào không được đưa vào công cụ AI, như dữ liệu khách hàng hoặc mã nguồn có thỏa thuận bảo mật. Đọc điều khoản của gói đội đang dùng, vì gói cá nhân và gói doanh nghiệp thường khác nhau.
+
+## Chi phí
+
+Mỗi lượt gửi lại cả context, nên phiên dài tốn hơn nhiều phiên ngắn. Trong Claude Code, `/usage` cho xem mức đã dùng. Cách giảm, từ hiệu quả nhất:
+
+1. Mở phiên mới khi đổi việc.
+2. Giao việc cụ thể, để agent không phải đọc cả dự án mà đoán.
+3. Duyệt kế hoạch trước, để không trả tiền cho code phải bỏ.
+4. Dùng model nhỏ cho việc đơn giản, và tắt MCP server không dùng.
+
+Đừng đo hiệu quả bằng số dòng code hay số pull request. Đo thời gian từ yêu cầu tới lúc chạy ổn, và số lỗi phải quay lại sửa.
+
+## Khi bạn đang học
+
+Agent làm bài hộ thì bạn có bài làm, không có kỹ năng. Với kiến thức mới, tự viết bản đầu rồi nhờ agent review. Hoặc yêu cầu nó chỉ gợi ý:
+
+```text
+Tôi đang học. Đừng viết code. Hỏi tôi từng câu để tôi tự tìm ra lỗi.
+```
+
+Thử định kỳ làm một task không có agent. Nếu không làm nổi thì bạn cũng không review nổi.
+
+<Exercise title="Review một pull request">
+Đồng nghiệp mở pull request 1.800 dòng, mô tả là "Thêm gia hạn, dọn code, nâng thư viện. AI đã review, test đạt". Bạn phản hồi thế nào?
+
+<Solution title="Một cách phản hồi">
+
+- Xin tách thành ba pull request, vì ba mục đích có rủi ro khác nhau và cần quay lui riêng.
+- Hỏi đặc tả ở đâu, và test nào ứng với từng quy tắc.
+- Hỏi phần nào người viết thấy kém chắc chắn nhất.
+- Chưa đọc từng dòng khi chưa tách. Duyệt cho qua vì dài quá là cách lỗi lọt vào production.
+
+Nhận xét vào thay đổi, không nhận xét vào việc dùng AI.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Claude Code: costs](https://code.claude.com/docs/en/costs)
+- [Google: Small CLs](https://google.github.io/eng-practices/review/developer/small-cls.html)

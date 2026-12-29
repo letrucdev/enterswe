@@ -1,0 +1,75 @@
+---
+title: "Bài 1: Skill là gì"
+seoTitle: Agent Skills là gì? Khác gì AGENTS.md và prompt
+description: "Agent Skills là gì, agent nạp skill qua ba tầng ra sao, và khi nào nên dùng skill thay cho AGENTS.md, subagent hay hook."
+icon: Layers2
+---
+
+**Skill** là một thư mục có file `SKILL.md`, chứa cách làm một loại việc. Agent luôn biết skill đó tồn tại, nhưng chỉ đọc nội dung khi cần.
+
+Định dạng này do Anthropic tạo ra rồi mở thành chuẩn chung, nên một skill dùng được ở nhiều công cụ, trong đó có Claude Code và Codex.
+
+## Ba tầng nạp
+
+<Uml kind="sequence" title="Agent dùng skill add-migration" caption="Mỗi tầng chỉ được nạp khi tầng trước cho thấy là cần." code={`
+actor u "Bạn"
+control a "Agent"
+entity m "SKILL.md"
+entity r "references"
+note a : Tầng 1, có sẵn từ đầu phiên: tên và description
+u -> a : thêm index cho bảng loan
+a -> m : Tầng 2: đọc nội dung
+m --> a : các bước, bảng nào lớn
+a -> r : Tầng 3: đọc large-tables.md
+r --> a : cách tạo index không chặn ghi
+a --> u : migration và kết quả kiểm tra
+`} />
+
+| Tầng | Nạp khi nào | Cỡ khuyên dùng |
+|---|---|---|
+| `name`, `description` | Đầu mỗi phiên | Khoảng 100 token |
+| Nội dung `SKILL.md` | Khi việc khớp với description | Dưới 500 dòng, 5.000 token |
+| File khác trong thư mục | Khi `SKILL.md` bảo đọc | Không giới hạn, chia nhỏ |
+
+Cách này gọi là **progressive disclosure**. Nhờ nó, bạn có hai mươi skill mà context đầu phiên chỉ tốn hai mươi đoạn mô tả ngắn.
+
+## Đặt điều cần nói ở đâu
+
+| Điều cần nói | Nơi đặt |
+|---|---|
+| Đúng với mọi việc trong dự án | `AGENTS.md` |
+| Chỉ đúng với một loại việc, có nhiều bước | Skill |
+| Chỉ đúng với lần này | Lời giao việc |
+| Bắt buộc, không được bỏ qua | Quyền, hook, CI |
+| Việc phụ cần context riêng | Subagent |
+
+Skill cũng là lời khuyên, không phải hàng rào. Agent có thể không gọi nó, hoặc gọi rồi vẫn bỏ sót một bước.
+
+## Khi nào nên viết
+
+Khi bạn dán cùng một đoạn chỉ dẫn vào khung chat lần thứ ba. Hoặc khi agent làm sai cùng một loại việc vì thiếu một điều chỉ đội bạn biết.
+
+Đừng viết skill cho kiến thức chung như "cách viết REST API". Model đã biết, và [bài 5](/docs/agent-skills/evaluation) cho thấy skill kiểu đó gần như không đổi được kết quả.
+
+<Exercise title="Chọn nơi đặt">
+Với mỗi câu, chọn `AGENTS.md`, skill, hook hoặc CI, hay lời giao việc:
+
+1. "Chạy test bằng `mvn test`."
+2. "Phát hành phiên bản: đổi số, viết changelog, gắn tag, báo nhóm vận hành."
+3. "Không ai được push thẳng lên `main`."
+4. "Lần này đừng đổi API vì app điện thoại chưa cập nhật."
+
+<Solution>
+
+1. `AGENTS.md`: ngắn, và việc nào cũng cần.
+2. Skill: nhiều bước, thỉnh thoảng mới dùng. Nên để người gọi, không để agent tự quyết.
+3. Bảo vệ branch trên GitHub. Lời dặn không chặn được.
+4. Lời giao việc. Nếu ràng buộc kéo dài vài tháng thì ghi vào `AGENTS.md` kèm ngày hết hạn.
+</Solution>
+</Exercise>
+
+## Tài liệu
+
+- [Agent Skills: specification](https://agentskills.io/specification)
+- [Claude Code: skills](https://code.claude.com/docs/en/skills)
+- [Codex: skills](https://learn.chatgpt.com/docs/build-skills)

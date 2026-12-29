@@ -1,20 +1,20 @@
 ---
-title: "Thực hành: gia hạn phiếu mượn"
-seoTitle: "Bài tập AI Agent: thêm một tính năng từ đặc tả"
-description: "Bài thực hành AI Agent: thêm chức năng gia hạn vào một API Spring Boot có sẵn, từ đặc tả, kế hoạch tới review và nghiệm thu."
+title: "Practice: loan renewal"
+seoTitle: "AI agent exercise: build a feature from a spec"
+description: "AI agent practice: add loan renewal to an existing Spring Boot API, going from the specification and the plan to the review and the acceptance check."
 icon: FlaskConical
 ---
 
-Bạn thêm chức năng gia hạn vào API [Mượn trả sách](/docs/spring-boot/fresher/project), để agent viết phần lớn code. Điều được luyện là giao việc, duyệt và kiểm chứng.
+You add renewal to the [Library lending](/docs/spring-boot/fresher/project) API and let the agent write most of the code. What you practice is giving tasks, approving and verifying.
 
-## Chuẩn bị
+## Preparation
 
-Cần JDK 21, Maven 3.9, Docker, Git và một coding agent. Tải hai file:
+You need JDK 21, Maven 3.9, Docker, Git and a coding agent. Download two files:
 
-- [fresher-library-api.zip](/downloads/fresher-library-api.zip): API đang chạy được.
-- [ai-agent-loan-renewal.zip](/downloads/ai-agent-loan-renewal.zip): đặc tả mới, cấu hình mẫu và lời giải.
+- [fresher-library-api.zip](/downloads/fresher-library-api.zip): the working API.
+- [ai-agent-loan-renewal.zip](/downloads/ai-agent-loan-renewal.zip): the new specification, sample configuration and solution.
 
-Trong thư mục `fresher-library-api` đã giải nén:
+In the extracted `fresher-library-api` folder:
 
 ```bash
 git init
@@ -25,122 +25,122 @@ docker compose up -d
 mvn verify
 ```
 
-`mvn verify` phải đạt trước khi bắt đầu. Nếu không, bạn sẽ không biết lỗi là của ai.
+`mvn verify` must pass before you start. If it does not, you will not know who caused an error.
 
-Sau đó chép `specs/002-loan-renewal` vào `specs/`. Đọc hai file trong thư mục `claude` rồi mới chép chúng vào `.claude/`. Chưa mở thư mục `solution`.
+Then copy `specs/002-loan-renewal` into `specs/`. Read the two files in the `claude` folder before you copy them into `.claude/`. Do not open the `solution` folder yet.
 
-## Đặc tả
+## Specification
 
-Dưới đây là nội dung `spec.md` bằng tiếng Việt, file trong zip viết bằng tiếng Anh. Mã quy tắc và tiêu chí nối tiếp đặc tả 001 đã có trong dự án.
+Below is the content of `spec.md`, which is also in the zip file. The codes of the rules and criteria continue from specification 001, which is already in the project.
 
-## Bối cảnh
+## Context
 
-Bạn đọc hay gọi điện xin giữ sách thêm. Thủ thư đang phải nhận trả rồi cho mượn lại, nên lịch sử mượn bị sai: một lần đọc thành hai phiếu.
+Members often call to keep a book longer. The librarian has to record a return and lend the book again, so the loan history is wrong: one reading becomes two loans.
 
-## Mục tiêu
+## Goals
 
-Thủ thư gia hạn được một phiếu đang mở, và phiếu vẫn là một.
+The librarian can renew an open loan, and it stays one loan.
 
-## Ngoài phạm vi
+## Out of scope
 
-- Bạn đọc tự gia hạn. API vẫn chỉ dành cho thủ thư.
-- Chặn gia hạn khi có người khác chờ cuốn sách, vì hệ thống chưa có đặt trước.
-- Hủy một lần gia hạn.
+- Members renewing by themselves. The API is still for the librarian only.
+- Refusing a renewal when someone else is waiting for the book, because the system has no reservations yet.
+- Undoing a renewal.
 
-## Quy tắc nghiệp vụ
+## Business rules
 
-Mã nối tiếp đặc tả 001.
+The codes continue from specification 001.
 
-| Mã | Quy tắc | Mã lỗi khi vi phạm |
+| Code | Rule | Error code when broken |
 |---|---|---|
-| BR-11 | Chỉ gia hạn được phiếu đang mở. | `LOAN_ALREADY_RETURNED` |
-| BR-12 | Bạn đọc bị khóa không được gia hạn. | `MEMBER_LOCKED` |
-| BR-13 | Phiếu đã quá hạn không được gia hạn. Đúng thời điểm `dueAt` vẫn còn hạn. | `LOAN_OVERDUE` |
-| BR-14 | Mỗi phiếu được gia hạn tối đa 1 lần. | `RENEWAL_LIMIT_REACHED` |
-| BR-15 | Hạn mới là hạn cũ cộng đúng 14 ngày (14 x 24 giờ), không tính từ lúc bấm gia hạn. | |
+| BR-11 | Only an open loan can be renewed. | `LOAN_ALREADY_RETURNED` |
+| BR-12 | A locked member cannot renew. | `MEMBER_LOCKED` |
+| BR-13 | An overdue loan cannot be renewed. Exactly at `dueAt` the loan is not overdue yet. | `LOAN_OVERDUE` |
+| BR-14 | A loan can be renewed at most once. | `RENEWAL_LIMIT_REACHED` |
+| BR-15 | The new due time is the old due time plus exactly 14 days (14 x 24 hours), not counted from the time of the renewal. | |
 
-Hệ thống kiểm tra theo thứ tự: phiếu tồn tại, BR-11, BR-12, BR-13, BR-14. Lỗi đầu tiên gặp phải là lỗi được trả về.
+The system checks in this order: the loan exists, BR-11, BR-12, BR-13, BR-14. The first error found is the one returned.
 
-## Đặc tả use case
+## Use case specifications
 
-### UC-07 Gia hạn phiếu mượn
+### UC-07 Renew a loan
 
-- **Tác nhân:** Thủ thư
-- **Luồng chính:** Thủ thư gửi mã phiếu. Hệ thống kiểm tra các quy tắc theo thứ tự đã nêu, đổi hạn trả theo BR-15, trả về phiếu với hạn mới và số lần đã gia hạn.
-- **Luồng lỗi:** Phiếu không tồn tại thì trả về 404. Vi phạm một quy tắc thì trả về 409, và phiếu giữ nguyên.
-- **Kết quả:** Số bản còn lại của đầu sách không đổi.
+- **Actor:** Librarian
+- **Main flow:** The librarian sends the loan id. The system checks the rules in the order above, moves the due time by BR-15 and returns the loan with the new due time and the number of renewals.
+- **Error flow:** A loan that does not exist returns 404. A broken rule returns 409, and the loan stays as it was.
+- **Result:** The available copies of the book do not change.
 
-## Tiêu chí nghiệm thu
+## Acceptance criteria
 
-- **AC-09:** Cho phiếu còn hạn, khi gia hạn, thì hạn mới muộn hơn hạn cũ đúng 14 ngày và số lần gia hạn là 1.
-- **AC-10:** Cho phiếu đã gia hạn một lần, khi gia hạn nữa, thì trả về 409 với mã `RENEWAL_LIMIT_REACHED` và hạn trả không đổi.
-- **AC-11:** Cho phiếu quá hạn, khi gia hạn, thì trả về 409 với mã `LOAN_OVERDUE`.
-- **AC-12:** Cho phiếu còn hạn, khi hai request gia hạn tới cùng lúc, thì chỉ một request thành công.
-- **AC-13:** Cho phiếu mượn đã có từ trước khi nâng cấp, khi xem phiếu, thì số lần gia hạn là 0.
+- **AC-09:** Given a loan that is not overdue, when it is renewed, then the new due time is exactly 14 days after the old one and the number of renewals is 1.
+- **AC-10:** Given a loan that was renewed once, when it is renewed again, then the answer is 409 with the code `RENEWAL_LIMIT_REACHED` and the due time does not change.
+- **AC-11:** Given an overdue loan, when it is renewed, then the answer is 409 with the code `LOAN_OVERDUE`.
+- **AC-12:** Given a loan that is not overdue, when two renewal requests arrive at the same time, then only one of them succeeds.
+- **AC-13:** Given a loan that existed before the upgrade, when it is viewed, then its number of renewals is 0.
 
-## Danh sách task
+## Task list
 
-Làm theo thứ tự. Mỗi task kết thúc bằng một lần chạy test và một commit.
+Work in order. Every task ends with a test run and a commit.
 
-- [ ] **T-15** Migration thêm số lần gia hạn vào bảng `loan`, và trường tương ứng trong `Loan`. (BR-14, AC-13)
-- [ ] **T-16** `LoanTest`: hạn mới và số lần gia hạn. (BR-15)
-- [ ] **T-17** `LoanServiceTest` cho từng quy tắc, viết trước khi có code và nhìn nó thất bại. (BR-11 đến BR-14)
-- [ ] **T-18** `LoanService.renew` cho đến khi T-17 đạt. (UC-07)
-- [ ] **T-19** `POST /api/loans/{id}/renew`, thêm `renewalCount` vào response, cập nhật `openapi.yaml`. (UC-07)
-- [ ] **T-20** `LibraryFlowIT`: gia hạn với PostgreSQL thật, gồm trường hợp hai request song song. (AC-09, AC-10, AC-12)
-- [ ] **T-21** Điền bảng nghiệm thu AC-09 đến AC-13.
+- [ ] **T-15** A migration that adds the number of renewals to the `loan` table, and the matching field in `Loan`. (BR-14, AC-13)
+- [ ] **T-16** `LoanTest`: the new due time and the number of renewals. (BR-15)
+- [ ] **T-17** `LoanServiceTest` for every rule, written before the code and seen to fail. (BR-11 to BR-14)
+- [ ] **T-18** `LoanService.renew` until T-17 passes. (UC-07)
+- [ ] **T-19** `POST /api/loans/{id}/renew`, add `renewalCount` to the response, update `openapi.yaml`. (UC-07)
+- [ ] **T-20** `LibraryFlowIT`: renewal with a real PostgreSQL, including two requests in parallel. (AC-09, AC-10, AC-12)
+- [ ] **T-21** Fill in the acceptance table for AC-09 to AC-13.
 
-## Các bước
+## Steps
 
-| Bước | Bạn làm | Xong khi |
+| Step | What you do | Done when |
 |---|---|---|
-| 1. Lập kế hoạch | Dùng yêu cầu ở [bài 4](/docs/ai-agent/explore-and-plan), trả lời câu hỏi của agent | Bạn duyệt kế hoạch và lưu vào `plan.md` cạnh đặc tả |
-| 2. Dữ liệu và entity | Giao T-15, T-16 | `mvn test` đạt, `V1` không đổi |
-| 3. Test trước | Giao T-17, dặn chưa viết `renew` thật | Bạn thấy test đỏ vì thiếu quy tắc, không phải vì lỗi biên dịch |
-| 4. Code | Giao T-18, T-19 | Test của bước 3 xanh và không bị sửa |
-| 5. Database thật | Giao T-20 | `mvn verify` đạt |
-| 6. Review | Mở phiên mới, dùng `spec-reviewer` | Mỗi vấn đề được sửa hoặc có lý do bỏ qua |
-| 7. Nghiệm thu | Tự làm T-21 | Mỗi tiêu chí AC có bằng chứng |
+| 1. Plan | Use the request in [lesson 4](/docs/ai-agent/explore-and-plan) and answer the questions of the agent | You approve the plan and save it in `plan.md` next to the specification |
+| 2. Data and entity | Give T-15 and T-16 | `mvn test` passes, `V1` is unchanged |
+| 3. Tests first | Give T-17, and say not to write the real `renew` yet | You see tests fail because the rules are missing, not because of compile errors |
+| 4. Code | Give T-18 and T-19 | The tests of step 3 pass and were not changed |
+| 5. Real database | Give T-20 | `mvn verify` passes |
+| 6. Review | Open a new session and use `spec-reviewer` | Each problem is fixed or there is a reason to ignore it |
+| 7. Acceptance check | Do T-21 yourself | Each AC criterion has evidence |
 
-Commit sau mỗi task. Agent đi sai thì quay về commit trước, viết lại yêu cầu và làm lại, thay vì vá trên code sai.
+Commit after each task. When the agent goes the wrong way, go back to the last commit, write the request again and redo the task, instead of patching wrong code.
 
-## Tự phá để thử test
+## Break the code to test the tests
 
-Làm từng cái, chạy test, rồi trả lại như cũ:
+Do each of these, run the tests, then restore the code:
 
-- Bỏ khóa trong `renew`, thay `findWithLockById` bằng `findById`.
-- Tính hạn mới từ thời điểm hiện tại thay vì từ hạn cũ.
-- Đổi chỗ hai lần kiểm tra BR-12 và BR-13.
+- Remove the lock in `renew` by replacing `findWithLockById` with `findById`.
+- Calculate the new due time from the current time instead of from the old due time.
+- Swap the two checks of BR-12 and BR-13.
 
-Lần nào test vẫn xanh thì bạn còn thiếu một test.
+Each time the tests still pass, you are missing a test.
 
-## Bảng nghiệm thu
+## Acceptance table
 
-Bằng chứng trong lời giải:
+Evidence in the solution:
 
 - **AC-09:** `renewMovesTheDueDateBy14Days`, `renewalIsStoredAndKeepsTheCopyOut`
 - **AC-10:** `renewFailsTheSecondTime`
 - **AC-11:** `renewReportsOverdueBeforeTheLimit`
 - **AC-12:** `onlyOneOfTwoParallelRenewalsSucceeds`
-- **AC-13:** kiểm tra bằng tay: tạo phiếu ở bản cũ, nâng lên bản mới, xem lại phiếu
+- **AC-13:** checked by hand: create a loan with the old version, upgrade to the new version, view the loan again
 
-AC-13 trong lời giải chưa có test tự động. Viết được test đó, chạy Flyway tới `V1`, thêm một phiếu rồi chạy tiếp `V2`, là bạn đã làm tốt hơn lời giải.
+The solution has no automated test for AC-13. If you can write that test (run Flyway up to `V1`, add a loan, then run `V2`), you have done better than the solution.
 
-## Lời giải
+## Solution
 
-Lời giải là một patch áp vào bản sạch của `fresher-library-api`, đã chạy `mvn verify` đạt. Mở sau khi tự làm xong, rồi so cách làm, không so từng chữ.
+The solution is a patch for a clean copy of `fresher-library-api`, and `mvn verify` passes with it. Open it after you have done the work yourself, then compare the approach, not every word.
 
-<Solution title="Xem renewal.patch">
+<Solution title="View renewal.patch">
 
 <include cwd lang="diff">projects/ai-agent-loan-renewal/solution/renewal.patch</include>
 </Solution>
 
-Ba chỗ đáng xem:
+Three places are worth a look:
 
-- `renew` khóa phiếu bằng `findWithLockById` như `returnBook`. Nhờ vậy, request thứ hai thấy số lần gia hạn mới.
-- `V2` đặt `DEFAULT 0`, nên phiếu cũ có giá trị đúng mà không cần lệnh cập nhật riêng.
-- Test thứ tự lỗi dựng một phiếu vi phạm hai quy tắc cùng lúc. Phiếu chỉ vi phạm một quy tắc thì không phát hiện được thứ tự sai.
+- `renew` locks the loan with `findWithLockById`, as `returnBook` does. So the second request sees the new number of renewals.
+- `V2` sets `DEFAULT 0`, so old loans have the right value without a separate update statement.
+- The test for the order of errors builds a loan that breaks two rules at once. A loan that breaks only one rule cannot reveal a wrong order.
 
-## Nhìn lại
+## Look back
 
-Viết ba dòng: agent hiểu sai điều gì, bạn phát hiện nhờ đâu, và dòng nào nên thêm vào `AGENTS.md`. Lần sau bạn bắt đầu từ ba dòng đó.
+Write three lines: what the agent misunderstood, how you noticed it, and which line should be added to `AGENTS.md`. Next time, you start from these three lines.

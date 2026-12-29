@@ -1,12 +1,12 @@
 ---
 title: Database
-description: "Tách database của nền tảng giao hàng: một bảng dùng chung thành ba database, và những bước nhỏ ở giữa."
+description: "Splitting the database of the delivery platform: one shared table becomes three databases, with small steps in between."
 icon: Database
 ---
 
-## Đích đến
+## The target
 
-<Uml kind="erd" title="orders" caption="Database của order-service. Đây là database của ứng dụng cũ, sau khi bỏ phần tài xế." code={`
+<Uml kind="erd" title="orders" caption="The database of order-service. It is the database of the old application, after the courier part is removed." code={`
 dir TB
 entity zone "zone_fee"
 | PK zone : varchar(20)
@@ -33,11 +33,11 @@ entity d "delivery"
 | -- version : bigint
 | -- cancelling_at : timestamptz
 | -- created_at : timestamptz
-zone ||--o{ d : giá của
-wallet ||--o{ entry : gồm
+zone ||--o{ d : "sets the fee of"
+wallet ||--o{ entry : contains
 `} />
 
-<Uml kind="erd" title="dispatch và tracking" caption="Hai database riêng. Không có foreign key nào đi qua boundary (ranh giới giữa các service), chỉ có cùng mã đơn." code={`
+<Uml kind="erd" title="dispatch and tracking" caption="Two separate databases. No foreign key crosses a boundary between services. The databases only share the delivery id." code={`
 dir TB
 entity courier "courier"
 | PK id : varchar(64)
@@ -61,35 +61,35 @@ entity track "tracking"
 | UQ code : varchar(32)
 | -- status : varchar(20)
 | -- courier_name : varchar(100)
-courier ||--o{ job : giữ
+courier ||--o{ job : holds
 `} />
 
-`orders` và `dispatch` còn có `outbox_message` và `processed_message`.
+`orders` and `dispatch` also have `outbox_message` and `processed_message`.
 
-## Quyết định
+## Decisions
 
-**`courier_name` được chép sang ba nơi.** Mỗi service trả lời được mà không cần hỏi service khác. Giá phải trả: tài xế đổi tên thì đơn cũ vẫn ghi tên cũ, và ở đây điều đó đúng ý.
+**`courier_name` is copied to three places.** Each service can answer without asking another service. The price is that when a courier changes their name, old deliveries still show the old name, and here that is what we want.
 
-**`tracking` không có địa chỉ và phí.** Dữ liệu không được chép sang thì không thể lộ ra từ đó.
+**`tracking` has no addresses and no fees.** Data that is not copied over cannot leak from there.
 
-**`job` xóa địa chỉ khi đơn kết thúc.** Constraint `ck_job_details` cho phép thiếu địa chỉ chỉ khi đơn đã đóng.
+**`job` deletes the addresses when the delivery ends.** The constraint `ck_job_details` allows missing addresses only when the delivery is closed.
 
-**Không service nào đọc database của service khác.** Khi deploy, mỗi service chỉ có tài khoản của database mình. Trên máy phát triển, `compose.yaml` dùng chung một tài khoản cho gọn. Cần dữ liệu thì nghe message hoặc gọi API.
+**No service reads the database of another service.** When deployed, each service only has the account of its own database. On a development machine, `compose.yaml` uses one shared account to keep things simple. If you need data, listen to messages or call an API.
 
-## Quy tắc nào được database bảo vệ
+## Which rules the database protects
 
-| Quy tắc | Constraint |
+| Rule | Constraint |
 |---|---|
-| BR-01 Ví không âm | `ck_wallet_balance` |
-| BR-02 Một key, một đơn | `uq_delivery_key` |
-| BR-05 Mỗi tài xế một đơn | `uq_job_active_courier`, là index duy nhất có `WHERE` |
-| BR-08 Hoàn đúng một lần | `uq_wallet_entry_reference` trên khách và giá trị `refund:42` |
+| BR-01 The wallet is not negative | `ck_wallet_balance` |
+| BR-02 One key, one delivery | `uq_delivery_key` |
+| BR-05 One delivery per courier | `uq_job_active_courier`, a unique index with a `WHERE` |
+| BR-08 Refunded exactly once | `uq_wallet_entry_reference` on the customer and the value `refund:42` |
 
-Quy tắc trải qua hai database thì không constraint nào giữ được. Đó là việc của saga.
+No constraint can protect a rule that spans two databases. That is the job of the saga.
 
-## Đường đi: mở rộng
+## The way there: expand
 
-Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **Mỗi file là một transaction ngắn và lock một bảng.** Bước nào buộc phải lock hai bảng thì chờ ngắn rồi thử lại.
+The files V3 to V8 run while the old application is still serving. **Each file is one short transaction and locks one table.** A step that has to lock two tables waits only briefly and then tries again.
 
 <include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V3__expand_delivery.sql#expand</include>
 
@@ -97,8 +97,8 @@ Các file V3 tới V8 chạy khi ứng dụng cũ vẫn đang phục vụ. **M�
 
 <include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/migration/V7__drop_courier_foreign_key.sql#retry</include>
 
-## Đường đi: thu gọn
+## The way there: contract
 
-Hai file này nằm ở thư mục khác, `db/contract`. Mặc định chúng **không** chạy. Người vận hành bật chúng bằng `FLYWAY_LOCATIONS` ở một lần deploy riêng, khi không còn bản nào dùng phần chuyển tiếp. Nếu mặc định là chạy thì pod mới đầu tiên của một rolling update đã xóa bảng, trong khi các pod cũ vẫn đang đọc.
+These two files are in another folder, `db/contract`. By default they do **not** run. The operator switches them on with `FLYWAY_LOCATIONS` in a separate deployment, when no instance uses the transitional part any more. If they ran by default, the first new pod of a rolling update would drop tables while the old pods are still reading them.
 
 <include cwd lang="sql">projects/senior-delivery-platform/order-service/src/main/resources/db/contract/V10__drop_courier.sql</include>

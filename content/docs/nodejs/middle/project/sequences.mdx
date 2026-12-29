@@ -1,96 +1,96 @@
 ---
-title: Sequence
-seoTitle: Sequence diagram của hệ thống đấu giá
-description: "Sequence diagram của dự án đấu giá: hai người trả cùng một giá, trả giá lúc phiên đang đóng, tiền về hai lần, giá mới tới mọi server."
+title: Sequences
+seoTitle: Sequence diagrams of the auction system
+description: "Sequence diagrams of the auction project: two equal bids, a bid while the auction closes, money arriving twice, a new price on every server."
 icon: ArrowRightLeft
 ---
 
-## AC-01 Hai người trả cùng một giá
+## AC-01 Two people bid the same amount
 
-<Uml kind="sequence" title="AC-01 Cùng trả 510.000" caption="Người đến sau đợi lock, rồi thấy giá đã đổi." code={`
-control a "Lượt của A"
-control b "Lượt của B"
+<Uml kind="sequence" title="AC-01 Both bid 510,000" caption="The second bid waits for the lock, then sees that the price has changed." code={`
+control a "Bid of A"
+control b "Bid of B"
 db pg "PostgreSQL"
-a -> pg : SELECT phiên 12 FOR UPDATE
-b -> pg : SELECT phiên 12 FOR UPDATE
-note b,pg : B đợi lock của A
-a -> pg : giá 510.000, lượt trả giá, outbox
+a -> pg : SELECT auction 12 FOR UPDATE
+b -> pg : SELECT auction 12 FOR UPDATE
+note b,pg : B waits for the lock of A
+a -> pg : price 510,000, bid, outbox
 a -> pg : COMMIT
-pg --> b : phiên 12, giá 510.000
-b ->> b : cần ít nhất 520.000
+pg --> b : auction 12, price 510,000
+b ->> b : needs at least 520,000
 b -> pg : ROLLBACK
 `} />
 
-A nhận 201. B nhận 409 `BID_TOO_LOW` kèm `minimumNextBid`.
+A gets 201. B gets 409 `BID_TOO_LOW` with `minimumNextBid`.
 
-## AC-10 Trả giá đúng lúc đóng phiên
+## AC-10 A bid right when the auction closes
 
-<Uml kind="sequence" title="AC-10 Ai có lock trước" caption="Cả hai hỏi giờ sau khi đã có lock, nên không thể cùng thắng." code={`
-control job "Job đóng phiên"
-control b "Lượt trả giá"
+<Uml kind="sequence" title="AC-10 Who gets the lock first" caption="Both ask for the time after they hold the lock, so they cannot both win." code={`
+control job "Closing job"
+control b "Bid"
 db pg "PostgreSQL"
-alt lượt trả giá có lock trước
-b -> pg : lock, còn 5 ms
-b -> pg : nhận, dời giờ thêm 2 phút, COMMIT
+alt the bid gets the lock first
+b -> pg : lock, 5 ms left
+b -> pg : accept, add 2 minutes, COMMIT
 job -> pg : lock
-job ->> job : chưa tới giờ, ngủ tiếp
-else job có lock trước
-job -> pg : lock, đã hết giờ
-job -> pg : đóng phiên, tạo quyền mua, COMMIT
+job ->> job : not time yet, sleep again
+else the job gets the lock first
+job -> pg : lock, time is up
+job -> pg : close, create right to buy, COMMIT
 b -> pg : lock
 b ->> b : AUCTION_NOT_OPEN
 end
 `} />
 
-Còn 5 ms mà job đã chạy? Job thức dậy, thấy chưa tới giờ và cũng ngủ tiếp. Đồng hồ của Redis hay của server lệch một chút vì vậy không sao.
+What if the job runs while there are still 5 ms left? The job wakes up, sees that it is not time yet and also goes back to sleep. So a small difference between the clock of Redis and the clock of the server does no harm.
 
-## AC-17 và AC-18 Tiền về
+## AC-17 and AC-18 Money arrives
 
-<Uml kind="sequence" title="Thông báo thanh toán" caption="Ba lớp chặn: mã thông báo, trạng thái khoản thanh toán, và trạng thái của quyền mua." code={`
-participant g "Cổng thanh toán"
+<Uml kind="sequence" title="Payment notification" caption="Three layers of protection: the notification id, the status of the payment, and the status of the right to buy." code={`
+participant g "Payment gateway"
 control p "Payments"
 control o "Offers"
 db pg "PostgreSQL"
-g -> p : thông báo n-1, có chữ ký
-p -> pg : lock phiên
+g -> p : notification n-1, signed
+p -> pg : lock auction
 p -> pg : INSERT n-1 ON CONFLICT DO NOTHING
-opt đã có n-1
-p --> g : 204, không làm gì thêm
+opt n-1 already exists
+p --> g : 204, nothing more
 end
-p -> pg : CREATED thành SUCCEEDED
+p -> pg : CREATED to SUCCEEDED
 p -> o : paid
-alt quyền mua còn mở
-o -> pg : PAID, SOLD, cọc APPLIED
-else đã quá hạn
+alt right to buy still open
+o -> pg : PAID, SOLD, deposit APPLIED
+else already expired
 p -> pg : INSERT refund
 end
 p -> pg : COMMIT
 p --> g : 204
 `} />
 
-Thông báo lặp vẫn nhận 204. Trả lỗi thì cổng thanh toán sẽ gửi mãi.
+A repeated notification still gets 204. If the answer were an error, the payment gateway would keep sending it forever.
 
-## AC-20 Hoàn tiền
+## AC-20 Refund
 
-<Uml kind="sequence" title="Một lần thử hoàn tiền" caption="Nhận việc trước, gọi sau. Tắt ở giữa thì lần sau gọi lại với cùng key." code={`
+<Uml kind="sequence" title="One refund attempt" caption="Claim the work first, call later. If the server stops in between, the next run calls again with the same key." code={`
 control r "Refunds"
 db pg "PostgreSQL"
-participant g "Cổng thanh toán"
-r -> pg : UPDATE attempts + 1, giờ thử kế tiếp
-pg --> r : 1 dòng, việc này của mình
-r -> g : hoàn, Idempotency-Key theo khoản hoàn
-alt hoàn được
+participant g "Payment gateway"
+r -> pg : UPDATE attempts + 1, next attempt time
+pg --> r : 1 row, the work is mine
+r -> g : refund, Idempotency-Key per refund
+alt refund succeeds
 g --> r : 200
-r -> pg : lock phiên, SUCCEEDED, tin báo
-else lỗi
-g --> r : lỗi hoặc hết giờ
-r ->> r : ngủ tới giờ thử kế tiếp
+r -> pg : lock auction, SUCCEEDED, notice
+else failure
+g --> r : error or timeout
+r ->> r : sleep until the next attempt
 end
 `} />
 
-## AC-22 Giá mới tới mọi người xem
+## AC-22 A new price reaches every viewer
 
-<Uml kind="sequence" title="Từ commit tới màn hình" caption="Trả lời cho C không đợi bất kỳ bước nào ở sau." code={`
+<Uml kind="sequence" title="From commit to screen" caption="The answer to C does not wait for any of the later steps." code={`
 actor c "C"
 control s2 "Server 2"
 participant k "Kafka"
@@ -98,11 +98,11 @@ control s1 "Server 1"
 participant r "Redis"
 actor a "A"
 c -> s2 : POST /bids
-s2 ->> s2 : COMMIT giá và outbox
+s2 ->> s2 : COMMIT price and outbox
 s2 --> c : 201
-s2 ->> k : relay gửi trạng thái
-k ->> s2 : giao cho một server
-s2 ->> r : phát vào phòng auction:12
-r ->> s1 : cùng tin
-s1 ->> a : auction, 510.000
+s2 ->> k : relay sends the state
+k ->> s2 : delivered to one server
+s2 ->> r : publish to room auction:12
+r ->> s1 : same message
+s1 ->> a : auction, 510,000
 `} />

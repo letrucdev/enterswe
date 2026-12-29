@@ -1,43 +1,43 @@
 ---
-title: Giải thích source mẫu
-seoTitle: "Giải thích source: API mượn trả sách với Express"
-description: "Đọc source mẫu API mượn trả sách bằng Express: ráp ứng dụng trong main.ts, cấu hình, trả sách, tìm phiếu và những chỗ đáng tự hỏi."
+title: Sample source explained
+seoTitle: "Source explained: library lending API with Express"
+description: "Read the sample source of a library lending API in Express: how main.ts connects the parts, configuration, returning books, finding loans and questions to ask."
 icon: FileCode
 ---
 
-Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+Read this page after you have built it yourself. If your work differs from the sample source and still meets every criterion, it is still correct.
 
-Phần mượn sách, tìm sách, xử lý lỗi và test cho locking đã được giải thích ở [bài 8](/docs/nodejs/fresher/transaction), [bài 7](/docs/nodejs/fresher/typeorm), [bài 5](/docs/nodejs/fresher/errors) và [bài 9](/docs/nodejs/fresher/testing). Trang này nói phần còn lại.
+Borrowing, searching for books, error handling and the tests for locking are explained in [lesson 8](/docs/nodejs/fresher/transaction), [lesson 7](/docs/nodejs/fresher/typeorm), [lesson 5](/docs/nodejs/fresher/errors) and [lesson 9](/docs/nodejs/fresher/testing). This page covers the rest.
 
-## Nơi ráp mọi thứ
+## Where everything is put together
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/main.ts</include>
 
-- Đây là nơi duy nhất gọi `new` cho service và chọn đồng hồ thật. Service nhận thứ nó cần qua constructor. Đó là **dependency injection**, chưa cần thư viện nào.
-- `await` ở ngoài cùng: không kết nối được database hoặc migration lỗi thì ứng dụng dừng ngay, thay vì chạy rồi lỗi ở request đầu tiên.
-- Khi nhận `SIGTERM`, server ngừng nhận request mới, làm nốt request đang chạy, rồi mới đóng kết nối database.
+- This is the only place that calls `new` for the services and picks the real clock. A service receives what it needs through its constructor. That is **dependency injection**, and it needs no library yet.
+- The `await` is at the top level: if the database cannot be reached or a migration fails, the application stops at once, instead of starting and then failing on the first request.
+- When it receives `SIGTERM`, the server stops taking new requests, finishes the requests that are running, and only then closes the database connection.
 
-## Cấu hình
+## Configuration
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/config.ts</include>
 
-Biến môi trường cũng là dữ liệu từ ngoài, nên đi qua Zod. Gõ nhầm `LOAN_MAX_OPEN=three` thì ứng dụng không khởi động, và thông báo nêu đúng tên biến.
+Environment variables are also data from outside, so they go through Zod. If you type `LOAN_MAX_OPEN=three` by mistake, the application does not start, and the message names that variable.
 
-## Kết nối database
+## Database connection
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/database/data-source.ts</include>
 
-`parseInt8` làm `BIGINT` về dạng số. Mặc định driver trả chuỗi, vì số của JavaScript chỉ chính xác tới 2^53. Mã sách không bao giờ lớn tới đó.
+`parseInt8` turns `BIGINT` into a number. By default the driver returns a string, because JavaScript numbers are only exact up to 2^53. A book id never gets that large.
 
-## Trả sách và tìm phiếu
+## Returning a book and searching loans
 
 <include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#return-and-search</include>
 
-- `returnBook` lock phiếu bằng `tables: ['loan']`. Không ghi thì câu lệnh lock luôn dòng sách và dòng bạn đọc được ghép vào, nên một lệnh mượn cùng cuốn đó phải đợi vô ích.
-- `search` tính `now` một lần rồi dùng cho cả điều kiện lọc lẫn trường `overdue`, nên hai chỗ không lệch nhau.
+- `returnBook` locks the loan with `tables: ['loan']`. Without this option, the statement also locks the joined book row and member row, so a request to borrow the same book would have to wait for no reason.
+- `search` computes `now` once and uses it both for the filter condition and for the `overdue` field, so the two cannot disagree.
 
-## Tự hỏi sau khi so sánh
+## Questions to ask yourself after comparing
 
-1. Quy tắc nào bạn đặt ở route mà source mẫu đặt ở service?
-2. Bỏ lock trong code của bạn thì test nào đỏ?
-3. Hai bản ứng dụng khởi động cùng lúc trên database trống thì chuyện gì xảy ra với migration?
+1. Which rules did you put in a route that the sample source puts in a service?
+2. If you remove a lock from your code, which test fails?
+3. If two copies of the application start at the same time on an empty database, what happens to the migration?

@@ -1,13 +1,13 @@
 ---
-title: Sequence
-description: "Sequence diagram của dự án mượn trả sách: các object gọi nhau ra sao khi mượn, khi trả, và khi hai người cùng mượn cuốn cuối."
+title: Sequences
+description: "Sequence diagrams of the library lending project: how objects call each other on a loan, on a return, and when two people want the last copy."
 icon: ArrowRightLeft
 ---
 
-## UC-04 Mượn sách
+## UC-04 Borrow a book
 
-<Uml kind="sequence" title="UC-04 Mượn sách" caption="Service lock bạn đọc và đầu sách trước khi kiểm tra, rồi mới tạo phiếu." code={`
-actor lib "Thủ thư"
+<Uml kind="sequence" title="UC-04 Borrow a book" caption="The service locks the member and the book before the checks, and only then creates the loan." code={`
+actor lib "Librarian"
 boundary web "LoanController"
 control svc "LoanService"
 db pg "PostgreSQL"
@@ -17,11 +17,11 @@ svc -> pg : SELECT member FOR UPDATE
 pg --> svc : member
 svc -> pg : SELECT book FOR UPDATE
 pg --> svc : book
-svc ->> svc : kiểm tra BR-03, BR-09, BR-04, BR-06, BR-05
-alt vi phạm quy tắc
+svc ->> svc : check BR-03, BR-09, BR-04, BR-06, BR-05
+alt a rule is broken
 svc --> web : BusinessException
-web --> lib : 409 kèm mã lỗi
-else hợp lệ
+web --> lib : 409 with the error code
+else allowed
 svc -> pg : INSERT loan
 pg --> svc : id
 svc --> web : LoanResponse
@@ -29,36 +29,36 @@ web --> lib : 201 Created
 end
 `} />
 
-Diagram rút gọn: các câu đếm phiếu nằm trong bước kiểm tra, và `ApiExceptionHandler` là nơi đổi exception thành 409.
+The diagram is simplified: the statements that count loans are part of the check step, and `ApiExceptionHandler` is the place that turns the exception into a 409.
 
-## Hai người cùng mượn cuốn cuối
+## Two people borrow the last copy
 
-Không có lock, cả hai transaction cùng đếm thấy còn một bản, rồi cùng thêm phiếu. `FOR UPDATE` buộc transaction thứ hai phải đợi.
+Without a lock, both transactions count and see one copy left, and then both add a loan. `FOR UPDATE` forces the second transaction to wait.
 
-<Uml kind="sequence" title="AC-06 Hai request song song" caption="B đợi cho tới khi A commit, nên lúc B đếm thì phiếu của A đã có mặt." code={`
+<Uml kind="sequence" title="AC-06 Two requests in parallel" caption="B waits until A commits, so when B counts, the loan of A is already there." code={`
 control a "Transaction A"
 control b "Transaction B"
-db pg "Dòng book"
+db pg "book row"
 a -> pg : SELECT ... FOR UPDATE
-pg --> a : được lock
+pg --> a : locked
 b -> pg : SELECT ... FOR UPDATE
-note b,pg : B chờ
-a -> pg : đếm: còn 1 bản
-pg --> a : hợp lệ
+note b,pg : B waits
+a -> pg : count: 1 copy left
+pg --> a : allowed
 a -> pg : INSERT loan, COMMIT
-pg --> a : nhả lock
-pg --> b : được lock
-b -> pg : đếm: còn 0 bản
-pg --> b : hết
+pg --> a : lock released
+pg --> b : locked
+b -> pg : count: 0 copies left
+pg --> b : none left
 b ->> b : BOOK_UNAVAILABLE, ROLLBACK
 `} />
 
-Mọi flow đều lock bạn đọc trước, sách sau. Nếu có flow làm ngược lại, hai transaction có thể mỗi bên giữ một lock và chờ nhau mãi, gọi là deadlock.
+Every flow locks the member first and the book second. If one flow locked them in the opposite order, two transactions could each hold one lock and wait for each other forever. This is called a deadlock.
 
-## UC-05 Trả sách
+## UC-05 Return a book
 
-<Uml kind="sequence" title="UC-05 Trả sách" caption="Lock phiếu mượn để hai lệnh trả song song không cùng thành công." code={`
-actor lib "Thủ thư"
+<Uml kind="sequence" title="UC-05 Return a book" caption="The loan is locked so that two return requests in parallel cannot both succeed." code={`
+actor lib "Librarian"
 boundary web "LoanController"
 control svc "LoanService"
 entity loan "Loan"
@@ -67,20 +67,20 @@ lib -> web : POST /api/loans/{id}/return
 web -> svc : returnBook(id)
 svc -> pg : SELECT loan FOR UPDATE
 pg --> svc : loan
-alt không có phiếu
+alt no such loan
 svc --> web : LOAN_NOT_FOUND
 web --> lib : 404
-else đã trả
+else already returned
 svc --> web : LOAN_ALREADY_RETURNED
 web --> lib : 409
-else đang mở
+else still open
 svc -> loan : returnAt(now)
-loan --> svc : xong
-svc -> pg : UPDATE loan khi commit
+loan --> svc : done
+svc -> pg : UPDATE loan on commit
 pg --> svc : ok
 svc --> web : LoanResponse
 web --> lib : 200 OK
 end
 `} />
 
-Không có bước nào cộng lại số bản. Phiếu đóng thì số phiếu đang mở giảm, và số bản còn lại tự tăng theo.
+No step adds a copy back. When a loan is closed, the number of open loans goes down, so the number of available copies goes up by itself.

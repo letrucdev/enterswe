@@ -1,160 +1,160 @@
 ---
-title: "Bài 4: Authorization"
-seoTitle: Authorization trong Spring Boot theo role và chủ sở hữu
-description: "Authorization trong Spring Boot: đúng role chưa đủ, phần lớn lỗi lộ dữ liệu đến từ việc quên hỏi dữ liệu này của ai."
+title: "Lesson 4: Authorization"
+seoTitle: Authorization in Spring Boot by role and ownership
+description: "Authorization in Spring Boot: the right role is not enough, and most data leaks come from forgetting to ask whose data this is."
 icon: UserCheck
 ---
 
-Authorization là quyết định người đã đăng nhập được làm gì. Học xong bài này, bạn chặn được theo role, và chặn được người này xem hay sửa dữ liệu của người kia.
+Authorization is deciding what a logged-in user may do. After this lesson, you can block access by role, and you can stop one person from reading or changing the data of another.
 
-## Lý thuyết
+## Theory
 
-### Kiểm tra role ngay trên method
+### Checking the role on the method itself
 
-Ở [bài 2](/docs/spring-boot/junior/spring-security) bạn chặn theo đường dẫn. **Method security** chặn ngay ở method, nên gọi từ đâu cũng bị kiểm tra. Quán có hai method:
+In [lesson 2](/docs/spring-boot/junior/spring-security) you blocked access by path. **Method security** blocks at the method, so the check happens wherever the call comes from. The cafe has two methods:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoard.java#role</include>
 
-`@PreAuthorize` chứa một biểu thức, được tính **trước** khi method chạy. Sai thì method không chạy. `hasRole('MANAGER')` là người gọi có **role** (vai trò) quản lý. Chia quyền theo role như vậy gọi là **RBAC** (role-based access control).
+`@PreAuthorize` holds an expression that is evaluated **before** the method runs. If it is false, the method does not run. `hasRole('MANAGER')` means that the caller has the manager **role**. Giving permissions by role like this is called **RBAC** (role-based access control).
 
-Một đoạn chạy thử, đăng nhập giả là `an`, một pha chế:
+This code tries it out, with a fake login as the barista `an`:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoardDemo.java#main</include>
 
-```text title="Kết quả (dòng đầu)"
+```text title="Output (first line)"
 Access Denied
 ```
 
-- `@EnableMethodSecurity` trên class `PriceBoardDemo` bật method security. Thiếu nó thì `@PreAuthorize` không có tác dụng, và không có cảnh báo nào.
-- `TestingAuthenticationToken` là người đăng nhập giả: tên, mật khẩu (bỏ trống), quyền. `SecurityContextHolder` giữ người đang gọi.
-- `attempt` là hàm của ví dụ: in kết quả, hoặc in thông báo của `AccessDeniedException`. Trong web, lỗi này thành 403 nếu đã đăng nhập. Chưa đăng nhập thì chain có HTTP Basic trả 401.
-- `tryTips` là phần còn lại của ví dụ, ở mục sau.
+- `@EnableMethodSecurity` on the class `PriceBoardDemo` turns method security on. Without it, `@PreAuthorize` has no effect, and there is no warning.
+- `TestingAuthenticationToken` is a fake logged-in user: name, password (left empty) and authorities. `SecurityContextHolder` holds the current caller.
+- `attempt` is a function of the example: it prints the result, or it prints the message of `AccessDeniedException`. On the web, this exception becomes 403 when the user is logged in. When the user is not logged in, a chain with HTTP Basic returns 401.
+- `tryTips` is the rest of the example, in the next section.
 
-Đọc kỹ hơn: [Spring Security: Method Security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html) và [@PreAuthorize](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#use-preauthorize)
+Read more: [Spring Security: Method Security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html) and [@PreAuthorize](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#use-preauthorize)
 
-### Kiểm tra chủ sở hữu
+### Checking the owner
 
-Đúng role chưa đủ. Khách A đăng nhập đúng, đổi số trong `/gift-cards/7` thành `/gift-cards/8` và xem được thẻ của khách B. Bạn phải hỏi thêm: **dữ liệu này có phải của họ không**? OWASP, một tổ chức viết hướng dẫn bảo mật web, xếp nhóm lỗi này, broken access control, số một trong Top 10:2025.
+The right role is not enough. Customer A logs in correctly, changes the number in `/gift-cards/7` to `/gift-cards/8` and can see the card of customer B. You have to ask one more question: **does this data belong to them**? OWASP, an organization that writes web security guidance, ranks this group of flaws, broken access control, number one in the Top 10:2025.
 
-Method thứ hai của `PriceBoard` hỏi đúng câu đó, và `tryTips` gọi nó hai lần, vẫn với `an`:
+The second method of `PriceBoard` asks exactly that question, and `tryTips` calls it twice, still as `an`:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoard.java#owner</include>
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoardDemo.java#tips</include>
 
-```text title="Kết quả"
+```text title="Output"
 Tips of an
 Access Denied
 ```
 
-Trong biểu thức `#owner == authentication.name`:
+In the expression `#owner == authentication.name`:
 
-- `#owner` là giá trị của tham số `owner`.
-- `authentication` là người đang gọi, `name` là tên của họ.
+- `#owner` is the value of the parameter `owner`.
+- `authentication` is the current caller, and `name` is their name.
 
-Nên `an` đọc được tip của mình, không đọc được của `binh`.
+So `an` can read their own tips, but not those of `binh`.
 
-Khi chủ sở hữu nằm trong database, biểu thức gọi một bean bằng `@tênBean`, ví dụ `@reviewAccess.isAuthor(#id, authentication)`.
+When the owner is stored in the database, the expression calls a bean with `@beanName`, for example `@reviewAccess.isAuthor(#id, authentication)`.
 
-Đọc kỹ hơn: [OWASP: A01 Background](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/#background) về thứ hạng, [Description](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/#description) về loại lỗi và [Spring Security: Using Method Parameters](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#using_method_parameters) cho `#owner`, [Using a Custom Bean in SpEL](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#_using_a_custom_bean_in_spel) cho `@tênBean`
+Read more: [OWASP: A01 Background](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/#background) about the ranking, [Description](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/#description) about this kind of flaw and [Spring Security: Using Method Parameters](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#using_method_parameters) for `#owner`, [Using a Custom Bean in SpEL](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#_using_a_custom_bean_in_spel) for `@beanName`
 
-### Lọc theo chủ trong query
+### Filtering by owner in the query
 
-Khi **đọc** dữ liệu, cách khó quên hơn là đưa chủ sở hữu vào **query** (câu hỏi gửi tới database). Bạn đã biết viết query từ tên method. Ví dụ với đơn đặt chỗ:
+When you **read** data, a way that is harder to forget is to put the owner into the **query** (the question sent to the database). You already know how to write a query from a method name. For example, with reservations:
 
 ```java
 Optional<Reservation> findByIdAndGuest(Long id, String guest);
 ```
 
-Spring Data sinh `WHERE id = ? AND guest = ?`. Đơn của người khác và đơn không tồn tại đều cho `Optional` rỗng, và controller trả 404. Trong controller, `Authentication user` là một tham số Spring tự đưa vào, `user.getName()` là tên để lọc.
+Spring Data generates `WHERE id = ? AND guest = ?`. A reservation of someone else and a reservation that does not exist both give an empty `Optional`, and the controller returns 404. In the controller, `Authentication user` is a parameter that Spring passes in by itself, and `user.getName()` is the name to filter by.
 
-Trả 403 cho dữ liệu của người khác là đã nói với họ rằng dữ liệu đó có thật. Khi mã là số tăng dần, họ đếm được bạn có bao nhiêu khách. Vì thế nên trả 404.
+Returning 403 for the data of someone else tells the caller that the data really exists. When the ids are increasing numbers, they can count how many customers you have. So return 404 instead.
 
-Kiểm tra role không cần dữ liệu, nên làm được ngay ở filter hoặc đầu method. Kiểm tra chủ sở hữu phải biết dữ liệu của ai, nên thường phải hỏi database.
+A role check needs no data, so it can be done in a filter or at the start of a method. An owner check has to know whose data it is, so it usually has to ask the database.
 
-| | `@PreAuthorize` | Điều kiện trong query |
+| | `@PreAuthorize` | Condition in the query |
 |---|---|---|
-| Hợp với | Hành động: sửa, xóa, duyệt | Đọc một dòng, đọc danh sách |
-| Khi không được phép | 403 | 404 |
-| Với danh sách | Không lọc được bằng điều kiện này | Lọc ngay trong SQL |
+| Good for | Actions: update, delete, approve | Reading one row, reading a list |
+| When not allowed | 403 | 404 |
+| With a list | This condition cannot filter it | Filtered directly in SQL |
 
-Đọc kỹ hơn: [Spring Data JPA: Query Creation](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.query-creation) và [RFC 9110: 404 Not Found](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5)
+Read more: [Spring Data JPA: Query Creation](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.query-creation) and [RFC 9110: 404 Not Found](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.5)
 
-## Cơ chế hoạt động
+## How it works
 
-Bạn gọi `board.readTips("binh")`, nhưng `board` thật ra là một **proxy**: object Spring đặt trước object thật, như với `@Transactional`.
+You call `board.readTips("binh")`, but `board` is really a **proxy**: an object that Spring puts in front of the real object, as with `@Transactional`.
 
-<Uml kind="sequence" title="board.readTips(&quot;binh&quot;) khi an đăng nhập" caption="Proxy tính biểu thức trước. Sai thì method thật không được gọi." code={`
+<Uml kind="sequence" title="board.readTips(&quot;binh&quot;) when the user an is logged in" caption="The proxy evaluates the expression first. If it is false, the real method is not called." code={`
 actor app "PriceBoardDemo"
 boundary proxy "Proxy"
 control ctx "SecurityContext"
 entity board "PriceBoard"
 app -> proxy : readTips("binh")
-proxy -> ctx : ai đang gọi?
+proxy -> ctx : who is calling?
 ctx --> proxy : an
-note proxy : "binh" khác "an"
+note proxy : "binh" is not "an"
 proxy --> app : AccessDeniedException
 `} />
 
-Vì vậy gọi `this.changePrices()` từ trong cùng class thì **không được kiểm tra**: lời gọi không đi qua proxy.
+That is why `this.changePrices()`, called from inside the same class, is **not checked**: the call does not go through the proxy.
 
-Đọc kỹ hơn: [Spring Framework: Understanding AOP Proxies](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html#aop-understanding-aop-proxies)
+Read more: [Spring Framework: Understanding AOP Proxies](https://docs.spring.io/spring-framework/reference/core/aop/proxying.html#aop-understanding-aop-proxies)
 
-## Giải thích code
+## Code explained
 
-Đánh giá của khách: chỉ tác giả được sửa lời. Quản lý xóa được, nhưng không sửa được lời của khách.
+In customer reviews, only the author may change the text. A manager may delete a review, but may not change what the customer wrote.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/review/ReviewService.java#rules</include>
 
-`or` là "một trong hai đúng". `reviewAccess` là bean này, tra database xem người gọi có phải tác giả:
+`or` means that one of the two has to be true. `reviewAccess` is the bean below, which asks the database whether the caller is the author:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/review/ReviewAccess.java</include>
 
-`@EnableMethodSecurity` của ứng dụng nằm trong class `MethodSecurity` cùng package. Test nói rõ cả điều được phép và điều bị cấm. `@WithMockUser("an")` đặt sẵn người dùng `an` vào `SecurityContext`, nên test được service mà không cần đăng nhập.
+The `@EnableMethodSecurity` of the application is on the class `MethodSecurity` in the same package. The test states both what is allowed and what is forbidden. `@WithMockUser("an")` puts the user `an` into the `SecurityContext` in advance, so the service can be tested without logging in.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/review/ReviewServiceIT.java#rules</include>
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đổi vai">
-Tải [bộ bài tập](/downloads/junior-exercises.zip), mở package `examples.authzbasics` và chạy `PriceBoardDemo`.
+<Exercise title="Warm-up: change roles">
+Download the [exercise project](/downloads/junior-exercises.zip), open the package `examples.authzbasics` and run `PriceBoardDemo`.
 
-1. Đổi `"ROLE_BARISTA"` thành `"ROLE_MANAGER"`. Đoán ba dòng in ra rồi chạy.
-2. Sửa `PriceBoard` để quản lý đọc được tip của mọi người, người khác chỉ đọc của mình. Xong thì hoàn tác cả hai, vì `PriceBoardDemoTest` kiểm tra bản gốc.
+1. Change `"ROLE_BARISTA"` to `"ROLE_MANAGER"`. Guess the three printed lines, then run it.
+2. Change `PriceBoard` so that a manager can read the tips of everyone, and other users only their own. Undo both changes when you are done, because `PriceBoardDemoTest` checks the original version.
 
 <Solution>
-Bước 1: `Price board updated`, `Tips of an`, `Access Denied`. Role quản lý không tự mở dữ liệu của người khác.
+Step 1: `Price board updated`, `Tips of an`, `Access Denied`. The manager role alone does not give access to the data of other people.
 
-Bước 2: `@PreAuthorize("hasRole('MANAGER') or #owner == authentication.name")`. Dòng cuối thành `Tips of binh`.
+Step 2: `@PreAuthorize("hasRole('MANAGER') or #owner == authentication.name")`. The last line becomes `Tips of binh`.
 </Solution>
 </Exercise>
 
-<Exercise title="Thẻ quà tặng">
-Viết `GiftCardService` trên bảng `gift_card`:
+<Exercise title="Gift cards">
+Write `GiftCardService` on the table `gift_card`:
 
-- `Optional<GiftCard> find(String code, Authentication user)` và `List<GiftCard> list(Authentication user)`.
-- Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ.
-- Thu ngân (role `CASHIER`) thấy mọi thẻ.
-- Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**.
-- Chưa đăng nhập thì không gọi được gì: ném `AuthenticationCredentialsNotFoundException`. `@PreAuthorize` tự ném lỗi này.
+- `Optional<GiftCard> find(String code, Authentication user)` and `List<GiftCard> list(Authentication user)`.
+- A customer only sees their own cards, both in the list and when viewing one card.
+- A cashier (role `CASHIER`) sees every card.
+- A card of someone else and a card that does not exist must give **the same result**.
+- A caller who is not logged in cannot call anything: throw `AuthenticationCredentialsNotFoundException`. `@PreAuthorize` throws this exception by itself.
 
-Trong `src/main/java/com/example/cafe/giftcard`, xóa `GiftCardService.java` (lời giải), giữ entity và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy. Lệnh này chỉ chạy một integration test (test chạy cùng database thật). Test tự tạo PostgreSQL tạm trong Docker rồi tự xóa ([bài 9](/docs/spring-boot/junior/testcontainers)), nên không cần `docker compose up`:
+In `src/main/java/com/example/cafe/giftcard`, delete `GiftCardService.java` (the solution), keep the entity and the repository, then write it again. Check your work while Docker Desktop is running. This command runs only one integration test (a test that runs against a real database). The test creates a temporary PostgreSQL in Docker by itself and deletes it afterwards ([lesson 9](/docs/spring-boot/junior/testcontainers)), so you do not need `docker compose up`:
 
 ```bash
 mvn test -Dtest=GiftCardServiceIT
 ```
 
-<Hint title="Gợi ý 1">Khách và thu ngân cần hai query khác nhau. Đừng đọc hết rồi lọc bằng Java.</Hint>
-<Hint title="Gợi ý 2: chưa đăng nhập">`@PreAuthorize("isAuthenticated()")` đặt trên class áp dụng cho mọi method của nó.</Hint>
-<Hint title="Gợi ý 3: đọc role">`user.getAuthorities()` là danh sách quyền, `getAuthority()` cho tên như `ROLE_CASHIER`.</Hint>
+<Hint title="Hint 1">A customer and a cashier need two different queries. Do not read everything and then filter in Java.</Hint>
+<Hint title="Hint 2: not logged in">`@PreAuthorize("isAuthenticated()")` on the class applies to every method of the class.</Hint>
+<Hint title="Hint 3: reading the role">`user.getAuthorities()` is the list of authorities, and `getAuthority()` returns a name such as `ROLE_CASHIER`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/giftcard/GiftCardService.java</include>
 
-- `find` trả `Optional` rỗng cho cả hai trường hợp, nên controller chỉ có một nhánh 404.
-- Việc chọn phạm vi nằm ở một method `seesEverything`. Thêm role mới thì chỉ sửa một chỗ.
+- `find` returns an empty `Optional` in both cases, so the controller has only one 404 branch.
+- The choice of what a user may see is made in one method, `seesEverything`. When you add a role, you only change one place.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/giftcard/GiftCardServiceIT.java</include>
 
-Đọc kỹ hơn: [Spring Security: Annotations at the Class Level](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#class-or-interface-annotations)
+Read more: [Spring Security: Annotations at the Class Level](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#class-or-interface-annotations)
 </Solution>
 </Exercise>

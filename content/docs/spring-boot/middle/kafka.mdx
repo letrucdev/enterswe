@@ -1,138 +1,138 @@
 ---
-title: "Bài 7: Message broker"
-seoTitle: "Kafka với Spring Boot: gửi, nhận, xử lý message lặp"
-description: "Kafka với Spring Boot: gửi việc cho nơi khác làm sau, giữ đúng thứ tự, chịu được message lặp, và dead letter topic khi message hỏng."
+title: "Lesson 7: Message broker"
+seoTitle: "Kafka with Spring Boot: send, receive, handle duplicates"
+description: "Kafka with Spring Boot: hand work to another part to do later, keep the right order, handle duplicate messages, and use a dead letter topic."
 icon: MessagesSquare
 ---
 
-Học xong bài này, bạn gửi được một việc cho nơi khác làm sau, và viết được bên nhận không làm sai khi một message tới hai lần hoặc bị hỏng.
+After this lesson, you can hand work to another part to do later, and write a receiver that stays correct when a message arrives twice or is broken.
 
-## Lý thuyết
+## Theory
 
 ### Message broker
 
-Khi hóa đơn được trả tiền, quán cần cộng doanh thu, trừ kho, tích điểm. Gọi lần lượt thì chậm, và một nơi hỏng là hỏng hết.
+When a sale is paid, the cafe has to add it to the revenue, subtract from the stock and add loyalty points. Calling these parts one by one is slow, and when one of them fails, everything fails.
 
-**Message broker** là một server đứng giữa để giữ và chuyển message. Bên gửi ghi lại một lần: "hóa đơn đã trả". Ai cần thì tự đọc, vào lúc của mình. Bên gửi gọi là **producer**, bên nhận gọi là **consumer**. Khóa học dùng broker tên là **Kafka**.
+A **message broker** is a server in the middle that keeps messages and passes them on. The sender writes one message, once: "the sale has been paid". Every part that needs the message reads it by itself, when it is ready. The sender is called the **producer**, and the receiver is called the **consumer**. This course uses a broker called **Kafka**.
 
-Đọc kỹ hơn: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology)
+Read more: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology)
 
-### Topic và cách gửi
+### Topics and sending
 
-**Topic** là nơi chứa một loại message, như một cuốn sổ chỉ ghi thêm vào cuối. Ở ví dụ này, quầy thu ngân ghi món khách gọi vào topic `drink-calls`:
+A **topic** is the place that holds one kind of message, like a notebook where you can only write at the end. In this example, the cashier counter writes the drinks that customers order to the topic `drink-calls`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/DrinkCaller.java#send</include>
 
-- `KafkaTemplate` là bean có sẵn của Spring Boot để gửi message. `<String, String>` là kiểu của key và của nội dung.
-- `send` nhận tên topic, **key**, rồi nội dung. Key ở đây là mã chi nhánh, phần sau nói nó để làm gì.
-- `send` trả về một `CompletableFuture`, tức kết quả sẽ có sau. `join()` đợi Kafka báo đã nhận, và ném lỗi nếu gửi không được.
+- `KafkaTemplate` is a ready-made bean of Spring Boot for sending messages. `<String, String>` gives the types of the key and of the content.
+- `send` takes the topic name, the **key**, then the content. The key here is the branch id, and the next section says what it is for.
+- `send` returns a `CompletableFuture`, a result that arrives later. `join()` waits until Kafka confirms that it has received the message, and throws an error if the message could not be sent.
 
-Đọc kỹ hơn: [Spring Boot: Sending a Message](https://docs.spring.io/spring-boot/reference/messaging/kafka.html#messaging.kafka.sending)
+Read more: [Spring Boot: Sending a Message](https://docs.spring.io/spring-boot/reference/messaging/kafka.html#messaging.kafka.sending)
 
-<Advanced title="Khi chưa kết nối được tới Kafka">
-Lúc đó chính `send` đợi tối đa `max.block.ms` rồi ném lỗi, chưa chạy tới `join()`. Mặc định là 60 giây, bộ bài tập đặt 3 giây.
+<Advanced title="When there is no connection to Kafka">
+In that case, `send` itself waits for up to `max.block.ms` and then throws an error, before the code reaches `join()`. The default is 60 seconds, and the exercise project sets 3 seconds.
 
-Đọc kỹ hơn: [Apache Kafka: max.block.ms](https://kafka.apache.org/44/configuration/producer-configs/#max.block.ms)
+Read more: [Apache Kafka: max.block.ms](https://kafka.apache.org/44/configuration/producer-configs/#max.block.ms)
 </Advanced>
 
-### Partition, key và offset
+### Partitions, keys and offsets
 
-Nếu chỉ một người đọc cuốn sổ, việc xử lý không thể nhanh hơn người đó. Vì vậy Kafka chia topic thành nhiều **partition**, để nhiều server cùng đọc. Bạn khai báo topic và số partition trong một bean, Spring Boot tạo chúng lúc khởi động:
+If only one person reads the notebook, the work cannot go faster than that person. So Kafka divides a topic into several **partitions**, and several servers can read at the same time. You declare the topic and its number of partitions in a bean, and Spring Boot creates them at startup:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/CallTopics.java#topics</include>
 
-Đây là bên nhận. `@KafkaListener` bảo Spring gọi method này mỗi khi có message mới:
+This is the receiver. `@KafkaListener` tells Spring to call this method each time there is a new message:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/Bar.java#make</include>
 
-`ConsumerRecord` là message kèm thông tin của nó: `key()`, `value()` là nội dung, `partition()` và `offset()`. Phần `isBlank` dùng ở mục "Dead letter topic". `q1` gọi White coffee và Peach tea, `q2` gọi Cold brew:
+A `ConsumerRecord` is a message together with its information: `key()`, `value()` for the content, `partition()` and `offset()`. The `isBlank` part is used in the section "Dead letter topic". `q1` orders White coffee and Peach tea, and `q2` orders Cold brew:
 
-```text title="Kết quả"
+```text title="Output"
 Making White coffee for q1, partition 2, offset 0
 Making Peach tea for q1, partition 2, offset 1
 Making Cold brew for q2, partition 1, offset 0
 ```
 
-Tự chạy bằng `mvn test "-Dtest=DrinkCallsIT"` trong [bộ bài tập](/downloads/middle-exercises.zip), khi Docker đang bật.
+Run it yourself with `mvn test "-Dtest=DrinkCallsIT"` in the [exercise project](/downloads/middle-exercises.zip), while Docker is running.
 
-- Cùng key thì vào cùng partition, miễn là số partition không đổi: hai món của `q1` đều ở partition 2.
-- **Offset** là số thứ tự của message trong partition, bắt đầu từ 0.
-- Kafka chỉ giữ thứ tự **trong một partition**. Món của `q1` được pha đúng thứ tự gọi, còn giữa `q1` và `q2` thì không có gì bảo đảm. Vì vậy hãy chọn key là thứ cần giữ thứ tự.
+- Messages with the same key go to the same partition, as long as the number of partitions does not change: both drinks of `q1` are in partition 2.
+- The **offset** is the sequence number of a message inside its partition, starting from 0.
+- Kafka only keeps the order **inside one partition**. The drinks of `q1` are made in the order in which they were ordered, but nothing is guaranteed between `q1` and `q2`. So choose as the key the thing whose order you need to keep.
 
-Đọc kỹ hơn: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) về partition và key, [Spring Kafka: Configuring Topics](https://docs.spring.io/spring-kafka/reference/kafka/configuring-topics.html) về `TopicBuilder`
+Read more: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) on partitions and keys, [Spring Kafka: Configuring Topics](https://docs.spring.io/spring-kafka/reference/kafka/configuring-topics.html) on `TopicBuilder`
 
-<Advanced title="Thêm partition sau này">
-Khi số partition đổi, key cũ có thể sang partition khác, và thứ tự của key đó không còn được giữ. Vì vậy hãy chọn số partition đủ dùng từ đầu.
+<Advanced title="Adding partitions later">
+When the number of partitions changes, an old key can move to another partition, and the order of that key is no longer kept. So choose a number of partitions that is large enough from the start.
 
-Đọc kỹ hơn: [Apache Kafka: Modifying topics](https://kafka.apache.org/44/operations/basic-kafka-operations/#modifying-topics)
+Read more: [Apache Kafka: Modifying topics](https://kafka.apache.org/44/operations/basic-kafka-operations/#modifying-topics)
 </Advanced>
 
 ### Consumer group
 
-Màn hình trong quán cũng cần biết món vừa gọi. Nó đọc cùng topic, nhưng với `groupId` khác:
+The screen in the cafe also needs to know which drinks have just been ordered. It reads the same topic, but with another `groupId`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/Bar.java#others</include>
 
-**Consumer group** là nhóm server cùng làm một việc.
+A **consumer group** is a group of servers that do the same job together.
 
-- **Khác nhóm**: mỗi nhóm nhận đủ mọi message. Cả `bar` và `screen` đều thấy ba món.
-- **Cùng nhóm**: các server chia nhau partition, mỗi partition chỉ giao cho một server. Ba partition thì tối đa ba server làm việc, server thứ tư ngồi chơi.
+- **Different groups**: each group receives every message. Both `bar` and `screen` see all three drinks.
+- **Same group**: the servers share the partitions among them, and each partition is given to only one server. With three partitions, at most three servers work, and a fourth server sits idle.
 
-Kafka không xóa message sau khi đọc, mà giữ theo thời hạn đặt cho topic. Mỗi nhóm nhớ offset của riêng mình. Nhóm mới chưa có offset thì đọc từ message cũ nhất còn giữ, nhờ dòng `auto-offset-reset: earliest` trong `application.yml`.
+Kafka does not delete a message after it is read. It keeps every message for a period of time that is set for the topic. Each group remembers its own offset. A new group has no offset yet, so it starts from the oldest message that Kafka still keeps, because of the line `auto-offset-reset: earliest` in `application.yml`.
 
-Đọc kỹ hơn: [Apache Kafka: Consumer Position](https://kafka.apache.org/44/design/design/#consumer-position) về nhóm và offset, [auto.offset.reset](https://kafka.apache.org/44/configuration/consumer-configs/#auto.offset.reset) về nhóm mới, [Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) về thời hạn giữ message
+Read more: [Apache Kafka: Consumer Position](https://kafka.apache.org/44/design/design/#consumer-position) on groups and offsets, [auto.offset.reset](https://kafka.apache.org/44/configuration/consumer-configs/#auto.offset.reset) on a new group, [Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) on how long messages are kept
 
-### Message có thể tới hai lần
+### A message can arrive twice
 
-Consumer xử lý xong rồi mới báo offset cho Kafka. Nếu nó tắt đúng giữa hai bước đó, Kafka tưởng message chưa được xử lý và giao lại. Vì vậy consumer phải **idempotent**: nhận một message một lần hay nhiều lần thì kết quả vẫn thế.
+A consumer first processes a message and then reports the offset to Kafka. If the consumer stops exactly between these two steps, Kafka thinks that the message has not been processed and delivers it again. So a consumer must be **idempotent**: the result is the same whether it receives a message once or several times.
 
-Cách làm: mỗi message có một id, và database nhớ những id đã xử lý. Chạy câu này hai lần với cùng một id:
+To do this, give each message an id, and let the database remember the processed ids. Run this statement twice with the same id:
 
 ```sql
 INSERT INTO processed_message (consumer, message_id)
 VALUES ('bar', '6f1b1c3e-0000-4000-8000-000000000001') ON CONFLICT DO NOTHING;
 ```
 
-```text title="Kết quả"
+```text title="Output"
 INSERT 0 1
 INSERT 0 0
 ```
 
-Số cuối là số dòng đã thêm. Lần hai là 0, vì primary key `(consumer, message_id)` đã có. Thấy 0 thì bỏ qua message.
+The last number is the number of rows that were added. The second time it is 0, because the primary key `(consumer, message_id)` already exists. When you see 0, skip the message.
 
-Đọc kỹ hơn: [Apache Kafka: Message Delivery Semantics](https://kafka.apache.org/44/design/design/#message-delivery-semantics) về lý do tới hai lần, [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html) về bảng ghi nhớ
+Read more: [Apache Kafka: Message Delivery Semantics](https://kafka.apache.org/44/design/design/#message-delivery-semantics) on why a message arrives twice, [Idempotent Consumer](https://microservices.io/patterns/communication-style/idempotent-consumer.html) on the table that remembers
 
 ### Dead letter topic
 
-Kafka giữ thứ tự, nên một message không xử lý được sẽ chặn mọi message sau nó trong partition. Cách thoát: thử vài lần, vẫn lỗi thì chuyển sang một topic riêng cho con người xem, gọi là **dead letter topic**. Theo quy ước của Spring, tên topic đó thêm đuôi `-dlt`. Nó phải có ít nhất số partition như topic gốc, vì message được chuyển sang partition cùng số.
+Kafka keeps the order, so a message that cannot be processed blocks every message after it in the partition. The solution is to try a few times and, if it still fails, to move the message to a separate topic for a person to check. This topic is called a **dead letter topic**. By the convention of Spring, the name of that topic gets the suffix `-dlt`. It must have at least as many partitions as the original topic, because a message is moved to the partition with the same number.
 
-`make` ném lỗi khi tên món trống. Method này đọc những message bị chuyển đi:
+`make` throws an error when the drink name is blank. This method reads the messages that were moved:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/Bar.java#review</include>
 
-`q1` gửi một món trống, rồi gửi Iced black coffee:
+`q1` sends a blank drink, then Iced black coffee:
 
-```text title="Kết quả của make và review"
+```text title="Output of make and review"
 Someone must check the message of q1
 Making Iced black coffee for q1, partition 2, offset 3
 ```
 
-Món trống có offset 2, và món sau nó vẫn được pha.
+The blank drink has offset 2, and the drink after it is still made.
 
-Đọc kỹ hơn: [Spring Kafka: Publishing Dead-letter Records](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#dead-letters)
+Read more: [Spring Kafka: Publishing Dead-letter Records](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#dead-letters)
 
-## Cơ chế hoạt động
+## How it works
 
-<Uml kind="component" title="Topic drink-calls, hai nhóm" caption="Mỗi nhóm nhận đủ mọi message. Trong một nhóm, các server chia nhau partition." code={`
+<Uml kind="component" title="Topic drink-calls, two groups" caption="Each group receives every message. Inside one group, the servers share the partitions." code={`
 dir TB
 component p "DrinkCaller"
 group t "Topic drink-calls"
 artifact p1 "Partition 1" @t
 artifact p2 "Partition 2" @t
-group g1 "Nhóm bar"
+group g1 "Group bar"
 component a1 "Server A" @g1
 component a2 "Server B" @g1
-group g2 "Nhóm screen"
+group g2 "Group screen"
 component b1 "Server A" @g2
 p -> p1 : key q2
 p -> p2 : key q1
@@ -142,80 +142,80 @@ p1 -> b1
 p2 -> b1
 `} />
 
-Hình bỏ partition 0, vì chưa có key nào rơi vào đó.
+The diagram leaves out partition 0, because no key has gone into it yet.
 
-## Giải thích code
+## Code explained
 
-Topic `sales` chứa hóa đơn đã trả. Điểm mới so với ví dụ nhỏ: nội dung là JSON, và message lặp được bỏ qua.
+The topic `sales` holds the sales that have been paid. Two things are new compared with the small example: the content is JSON, and duplicate messages are skipped.
 
-### Gửi một object
+### Sending an object
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/SalePaid.java</include>
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/SaleProducer.java#send</include>
 
-`json.writeValueAsString` đổi object thành chuỗi JSON. Trong `application.yml`, `acks: all` nói khi nào thì tính là gửi được. Kafka giữ mỗi partition thành nhiều bản sao trên các server khác nhau, gọi là **replica**, và phải đợi mọi replica đang theo kịp nhận xong.
+`json.writeValueAsString` turns the object into a JSON string. In `application.yml`, `acks: all` says when a message counts as sent. Kafka keeps several copies of each partition on different servers, called **replicas**. With `all`, a message only counts as sent when every replica that is up to date has received it.
 
-Đọc kỹ hơn: [Apache Kafka: acks](https://kafka.apache.org/44/configuration/producer-configs/#acks)
+Read more: [Apache Kafka: acks](https://kafka.apache.org/44/configuration/producer-configs/#acks)
 
-### Nhận, và bỏ qua message lặp
+### Receiving, and skipping duplicates
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/BranchTotals.java#listen</include>
 
-1. Tham số là `SalePaid`, vì `KafkaConfig` có một bean `RecordMessageConverter` đổi JSON sang kiểu của tham số.
-2. `INSERT` ghi nhớ id. `jdbc` là `JdbcClient` của Spring: `params` điền vào các dấu `?`, `update()` chạy câu lệnh và trả về số dòng đã thêm, 0 nghĩa là message lặp.
-3. `ON CONFLICT ... DO UPDATE`: chi nhánh chưa có dòng thì thêm, có rồi thì cộng `excluded.amount`, tức số tiền vừa gửi vào.
+1. The parameter is a `SalePaid`, because `KafkaConfig` has a `RecordMessageConverter` bean that converts JSON to the type of the parameter.
+2. The `INSERT` remembers the id. `jdbc` is the `JdbcClient` of Spring: `params` fills in the `?` marks, `update()` runs the statement and returns the number of rows added, and 0 means that the message is a duplicate.
+3. `ON CONFLICT ... DO UPDATE`: if the branch has no row yet, add one. If it has a row, add `excluded.amount` to it, which is the amount that was just sent in.
 
-Hai câu lệnh nằm trong **một transaction**. Tách ra thì có lúc nhớ mà chưa làm, hoặc làm mà chưa nhớ.
+The two statements are in **one transaction**. If you split them, the id is sometimes remembered but the work is not done, or the work is done but the id is not remembered.
 
-Đọc kỹ hơn: [Spring Kafka: Message Conversion](https://docs.spring.io/spring-kafka/reference/kafka/serdes.html#messaging-message-conversion) về JSON, [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+Read more: [Spring Kafka: Message Conversion](https://docs.spring.io/spring-kafka/reference/kafka/serdes.html#messaging-message-conversion) on JSON, [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
-### Khi message hỏng
+### When a message is broken
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/KafkaConfig.java#errors</include>
 
-`ExponentialBackOff(100, 2)` nghỉ 100 ms, rồi mỗi lần nghỉ gấp đôi. `setMaxAttempts(3)` cho thử thêm ba lần. Sau đó `DeadLetterPublishingRecoverer` gửi message sang topic có đuôi `-dlt`. JSON hỏng thì chuyển ngay, vì thử lại cũng vô ích.
+`ExponentialBackOff(100, 2)` waits 100 ms, then twice as long each time. `setMaxAttempts(3)` allows three more tries. After that, `DeadLetterPublishingRecoverer` sends the message to the topic with the suffix `-dlt`. Broken JSON is moved at once, because trying again is useless.
 
-Đọc kỹ hơn: [Spring Kafka: DefaultErrorHandler](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#default-eh)
+Read more: [Spring Kafka: DefaultErrorHandler](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#default-eh)
 
-<Callout title="Dead letter topic cần người đọc">
-Đặt cảnh báo khi nó có message mới, nếu không nó chỉ là chỗ giấu lỗi.
+<Callout title="A dead letter topic needs a reader">
+Set up an alert for new messages in it. Otherwise it is only a place where errors hide.
 </Callout>
 
-<Advanced title="Hai test cho message lặp và message hỏng">
-Kafka làm việc ở thread khác, nên test không biết khi nào xong. `await().untilAsserted(...)` kiểm tra lại nhiều lần cho tới khi đúng, hoặc hết giờ thì báo lỗi.
+<Advanced title="Two tests for duplicate and broken messages">
+Kafka works on another thread, so a test does not know when the work is done. `await().untilAsserted(...)` checks again and again until the check passes, or reports an error when the time is over.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/sales/SalesIT.java#repeat</include>
 
-Trong test thứ hai, chuỗi `not json` hỏng với cả hai nhóm đọc topic này, còn `Robusta` chỉ hỏng với nhóm trừ kho ở bài thực hành. Vì vậy có thêm ba message trong dead letter topic.
+In the second test, the string `not json` fails for both groups that read this topic, while `Robusta` only fails for the stock group of the exercise. That is why there are three more messages in the dead letter topic.
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/sales/SalesIT.java#poison</include>
 </Advanced>
 
-## Thực hành
+## Practice
 
-<Exercise title="Trừ kho hạt cà phê">
-Mỗi hóa đơn dùng một lượng hạt, có trong message `sales`. Viết consumer trừ vào bảng `bean_stock`, gồm cột `bean` (tên hạt) và `grams` (số gam còn lại).
+<Exercise title="Subtracting from the coffee bean stock">
+Each sale uses an amount of beans, which is in the message of the topic `sales`. Write a consumer that subtracts it from the table `bean_stock`, with the columns `bean` (the name of the bean) and `grams` (the grams that are left).
 
-- Nhận đủ mọi message, không giành với `branch-totals`.
-- Message lặp chỉ trừ một lần. Ghi message đã xử lý vào `processed_message` với `consumer` là `bean-stock`.
-- Không đủ hạt thì message vào dead letter topic, và những message sau vẫn chạy.
-- Không dùng class `SalePaid` của bên gửi.
+- It receives every message, without competing with `branch-totals`.
+- A duplicate message subtracts only once. Record the processed messages in `processed_message` with `bean-stock` as `consumer`.
+- When there are not enough beans, the message goes to the dead letter topic, and the messages after it are still processed.
+- Do not use the class `SalePaid` of the sender.
 
-Tải [bộ bài tập](/downloads/middle-exercises.zip) và mở thư mục đó bằng IDE. Lời giải là `BeanStock.java` trong `src/main/java/com/example/cafe/beans`: xóa file này rồi tự viết lại. Bật Docker và kiểm tra:
+Download the [exercise project](/downloads/middle-exercises.zip) and open the folder in your IDE. The solution is `BeanStock.java` in `src/main/java/com/example/cafe/beans`: delete this file and write it again yourself. Start Docker and check your work:
 
 ```bash
 mvn test "-Dtest=SalesIT"
 ```
 
-<Hint title="Gợi ý 1">Nhóm khác nhau thì nhận độc lập với nhau, nên đặt một `groupId` riêng.</Hint>
-<Hint title="Gợi ý 2">Khai báo một record chỉ có những trường bạn cần. Trường thừa trong JSON được bỏ qua.</Hint>
-<Hint title="Gợi ý 3">Thêm `AND grams >= ?` vào câu `UPDATE`. Không sửa được dòng nào nghĩa là không đủ hạt, khi đó hãy ném exception.</Hint>
+<Hint title="Hint 1">Different groups receive independently of each other, so give your consumer its own `groupId`.</Hint>
+<Hint title="Hint 2">Declare a record that has only the fields that you need. Extra fields in the JSON are ignored.</Hint>
+<Hint title="Hint 3">Add `AND grams >= ?` to the `UPDATE` statement. When no row is changed, there are not enough beans, so throw an exception.</Hint>
 <Solution>
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/beans/BeanStock.java#listen</include>
 
-Khi ném exception, dòng trong `processed_message` cũng bị rollback. Nhờ vậy, sau khi nhập thêm hạt, bạn gửi lại message từ dead letter topic thì nó vẫn được xử lý.
+When the exception is thrown, the row in `processed_message` is rolled back too. So after you add more beans, you can send the message from the dead letter topic again, and it is still processed.
 
-Dùng chung class giữa hai bên có vẻ tiện, nhưng khi đó đổi tên một trường là phải deploy cả hai cùng lúc.
+Sharing a class between the two sides looks convenient, but then renaming one field forces you to deploy both at the same time.
 </Solution>
 </Exercise>

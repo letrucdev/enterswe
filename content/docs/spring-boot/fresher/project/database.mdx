@@ -1,10 +1,10 @@
 ---
 title: Database
-description: "Thiết kế database cho hệ thống mượn trả sách: ERD, và lý do đứng sau từng constraint, partial unique index và migration."
+description: "Database design of the library lending system: the ERD, and the reason behind each constraint, partial unique index and migration."
 icon: Database
 ---
 
-<Uml kind="erd" title="Library" caption="Một bạn đọc và một đầu sách đều có thể có nhiều phiếu mượn." code={`
+<Uml kind="erd" title="Library" caption="A member and a book can both have many loans." code={`
 dir LR
 entity member "member"
 | PK id : bigint
@@ -26,31 +26,31 @@ entity book "book"
 | -- author : varchar(120)
 | -- total_copies : integer
 | -- created_at : timestamptz
-member ||--o{ loan : mượn
-loan }o--|| book : của
+member ||--o{ loan : borrows
+loan }o--|| book : of
 `} />
 
-## Quyết định
+## Decisions
 
-**`loan` là bảng riêng, không phải cột trong `book`.** Quan hệ giữa bạn đọc và sách là nhiều với nhiều, lại có dữ liệu của riêng nó là các mốc thời gian.
+**`loan` is its own table, not a column in `book`.** The relationship between members and books is many-to-many, and it has data of its own: the times of borrowing, due and return.
 
-**Không có cột số bản còn lại.** Con số này tính được từ `total_copies` trừ số phiếu đang mở. Lưu thêm thì có hai nguồn, và sớm muộn chúng sẽ lệch.
+**There is no column for the available copies.** The number can be calculated: `total_copies` minus the number of open loans. Storing it too would create two sources of data, and sooner or later they would disagree.
 
-**`isbn` không làm primary key.** Nó có thể nhập sai và cần sửa. Primary key là `id` không mang nghĩa, còn `isbn` có constraint `UNIQUE`.
+**`isbn` is not the primary key.** It can be typed wrong and need a correction. The primary key is `id`, which has no meaning, and `isbn` has a `UNIQUE` constraint.
 
-**`due_at` được lưu dù tính được.** Khi thư viện đổi số ngày mượn, phiếu cũ phải giữ hạn đã báo cho bạn đọc.
+**`due_at` is stored although it can be calculated.** When the library changes the number of days of a loan, old loans must keep the due date that the member was told.
 
-**`ON DELETE RESTRICT`.** Không xóa được sách hay bạn đọc còn lịch sử mượn.
+**`ON DELETE RESTRICT`.** A book or a member that still has a loan history cannot be deleted.
 
-## Quy tắc nào được database bảo vệ
+## Which rules the database protects
 
-| Quy tắc | Constraint | Service có kiểm tra không |
+| Rule | Constraint | Does the service check it too? |
 |---|---|---|
-| BR-01 ISBN không trùng | `uq_book_isbn` | Có, để báo lỗi rõ |
-| BR-02 Số bản từ 1 đến 1000 | `ck_book_total_copies` | Có, bằng validation |
-| BR-06 Không mượn hai bản cùng đầu sách | `uq_loan_open_member_book` | Có |
-| BR-10 Email không trùng | `uq_member_email` | Có |
-| BR-04, BR-05 Giới hạn và còn bản | Không, vì phải đếm nhiều dòng | Có, kèm row lock |
+| BR-01 Unique ISBN | `uq_book_isbn` | Yes, to report a clear error |
+| BR-02 From 1 to 1000 copies | `ck_book_total_copies` | Yes, with validation |
+| BR-06 No two copies of the same book | `uq_loan_open_member_book` | Yes |
+| BR-10 Unique email | `uq_member_email` | Yes |
+| BR-04, BR-05 Loan limit and copies left | None, because many rows must be counted | Yes, with row locks |
 
 ## Partial unique index
 
@@ -58,7 +58,7 @@ loan }o--|| book : của
 UNIQUE (member_id, book_id) WHERE returned_at IS NULL
 ```
 
-Điều kiện `WHERE` khiến index chỉ chứa phiếu đang mở. Bạn đọc mượn lại cuốn đã trả thì được, còn giữ hai bản cùng lúc thì không. Một `UNIQUE` thường sẽ cấm cả việc mượn lại.
+Because of the `WHERE` condition, the index holds only open loans. A member can borrow a book again after returning it, but cannot hold two copies at the same time. A normal `UNIQUE` would also forbid borrowing again.
 
 ## Migration
 

@@ -1,0 +1,65 @@
+---
+title: Database
+description: "Thiết kế database cho hệ thống mượn trả sách: ERD, và lý do đứng sau từng constraint, partial unique index và migration."
+icon: Database
+---
+
+<Uml kind="erd" title="Library" caption="Một bạn đọc và một đầu sách đều có thể có nhiều phiếu mượn." code={`
+dir LR
+entity member "member"
+| PK id : bigint
+| -- full_name : varchar(120)
+| UQ email : varchar(254)
+| -- status : varchar(10)
+| -- created_at : timestamptz
+entity loan "loan"
+| PK id : bigint
+| FK book_id : bigint
+| FK member_id : bigint
+| -- borrowed_at : timestamptz
+| -- due_at : timestamptz
+| -- returned_at : timestamptz
+entity book "book"
+| PK id : bigint
+| UQ isbn : varchar(13)
+| -- title : varchar(200)
+| -- author : varchar(120)
+| -- total_copies : integer
+| -- created_at : timestamptz
+member ||--o{ loan : mượn
+loan }o--|| book : của
+`} />
+
+## Quyết định
+
+**`loan` là bảng riêng, không phải cột trong `book`.** Quan hệ giữa bạn đọc và sách là nhiều với nhiều, lại có dữ liệu của riêng nó là các mốc thời gian.
+
+**Không có cột số bản còn lại.** Con số này tính được từ `total_copies` trừ số phiếu đang mở. Lưu thêm thì có hai nguồn, và sớm muộn chúng sẽ lệch.
+
+**`isbn` không làm primary key.** Nó có thể nhập sai và cần sửa. Primary key là `id` không mang nghĩa, còn `isbn` có constraint `UNIQUE`.
+
+**`due_at` được lưu dù tính được.** Khi thư viện đổi số ngày mượn, phiếu cũ phải giữ hạn đã báo cho bạn đọc.
+
+**`ON DELETE RESTRICT`.** Không xóa được sách hay bạn đọc còn lịch sử mượn.
+
+## Quy tắc nào được database bảo vệ
+
+| Quy tắc | Constraint | Service có kiểm tra không |
+|---|---|---|
+| BR-01 ISBN không trùng | `uq_book_isbn` | Có, để báo lỗi rõ |
+| BR-02 Số bản từ 1 đến 1000 | `ck_book_total_copies` | Có, bằng validation |
+| BR-06 Không mượn hai bản cùng đầu sách | `uq_loan_open_member_book` | Có |
+| BR-10 Email không trùng | `uq_member_email` | Có |
+| BR-04, BR-05 Giới hạn và còn bản | Không, vì phải đếm nhiều dòng | Có, kèm row lock |
+
+## Partial unique index
+
+```text
+UNIQUE (member_id, book_id) WHERE returned_at IS NULL
+```
+
+Điều kiện `WHERE` khiến index chỉ chứa phiếu đang mở. Bạn đọc mượn lại cuốn đã trả thì được, còn giữ hai bản cùng lúc thì không. Một `UNIQUE` thường sẽ cấm cả việc mượn lại.
+
+## Migration
+
+<include cwd lang="sql">projects/fresher-library-api/src/main/resources/db/migration/V1__create_library_tables.sql</include>

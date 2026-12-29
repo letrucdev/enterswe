@@ -1,55 +1,55 @@
 ---
-title: Giải thích source mẫu
-seoTitle: "Giải thích source: API mượn trả sách với Spring Boot"
-description: "Đọc source mẫu của dự án mượn trả sách: lock dòng khi mượn, tìm sách không bị N+1, và gom xử lý lỗi về một chỗ."
+title: Sample source explained
+seoTitle: "Source explained: library lending with Spring Boot"
+description: "Read the sample source of the lending project: row locks when borrowing, book search without N+1, and error handling in one place."
 icon: FileCode
 ---
 
-Đọc trang này sau khi đã tự làm. Bài của bạn khác source mẫu mà vẫn đạt mọi tiêu chí thì vẫn đúng.
+Read this page after you have built it yourself. If your code differs from the sample source and still meets every criterion, it is still correct.
 
-## Mượn sách
+## Borrowing a book
 
 <include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/service/LoanService.java</include>
 
-- Class có `@Transactional(readOnly = true)`, method ghi có `@Transactional` riêng. Quên đánh dấu một method ghi thì lỗi lộ ra ngay khi test.
-- Thứ tự kiểm tra trong `requireMemberCanBorrow` theo đúng đặc tả, vì client nhận lỗi đầu tiên gặp phải.
-- `now` lấy một lần **sau khi** có lock. Lấy trước khi lock thì thời gian chờ làm mốc mượn bị lùi về quá khứ.
-- `LoanPolicy` đưa số 3 và 14 ngày ra cấu hình. Trong code không có con số nào phải đoán nghĩa.
+- The class has `@Transactional(readOnly = true)`, and each method that writes has its own `@Transactional`. If you forget to mark a method that writes, the error shows up as soon as you test it.
+- The order of the checks in `requireMemberCanBorrow` follows the specification exactly, because the client receives the first error that is found.
+- `now` is read once, **after** the lock is taken. If it were read before the lock, the borrowing time would be too early by the time spent waiting.
+- `LoanPolicy` moves the number 3 and the 14 days into the configuration. The code has no number whose meaning you have to guess.
 
 ## Row lock
 
 <include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/repository/MemberRepository.java</include>
 
-`PESSIMISTIC_WRITE` trở thành `SELECT ... FOR UPDATE`. Lock bạn đọc là để giữ BR-04: hai lệnh mượn hai cuốn khác nhau của cùng một người không lock chung dòng sách nào, nhưng lock chung dòng bạn đọc.
+`PESSIMISTIC_WRITE` becomes `SELECT ... FOR UPDATE`. The member is locked to keep BR-04: two requests of the same person that borrow two different books do not lock any common book row, but they do lock the same member row.
 
-## Tìm sách không bị N+1
+## Searching books without N+1
 
 <include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/repository/BookRepository.java</include>
 
-- `left join ... and l.returnedAt is null` đặt điều kiện trong `on`. Đặt nó ở `where` vẫn giữ được sách chưa ai mượn, nhưng làm mất những sách mà mọi phiếu đều đã trả.
-- `count(l.id)` bỏ qua dòng ghép rỗng, giống bài SQL.
-- `countQuery` viết riêng vì pagination chỉ cần đếm sách, không cần ghép với phiếu.
+- `left join ... and l.returnedAt is null` puts the condition in `on`. A condition in `where` would still keep the books that nobody has borrowed, but it would lose the books whose loans have all been returned.
+- `count(l.id)` skips the empty joined rows, as in the SQL lesson.
+- `countQuery` is written separately, because pagination only needs to count books and does not need to join them with loans.
 
-## Entity giữ quy tắc của mình
+## The entity keeps its own rules
 
 <include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/domain/Loan.java</include>
 
-Không có setter. Cách duy nhất để đóng phiếu là `returnAt`, và nó từ chối lần thứ hai. Thời gian được truyền vào từ ngoài nên test không phụ thuộc giờ của máy.
+There are no setters. The only way to close a loan is `returnAt`, and it refuses a second call. The time is passed in from outside, so tests do not depend on the clock of the machine.
 
-## Lỗi về một chỗ
+## Errors in one place
 
 <include cwd lang="java">projects/fresher-library-api/src/main/java/com/example/library/web/ApiExceptionHandler.java</include>
 
-`handleConflict` là lớp cuối. Hai request cùng tạo một ISBN có thể cùng qua bước `existsByIsbn`. Khi đó `UNIQUE` chặn một trong hai, và client nhận 409 thay vì 500.
+`handleConflict` is the last layer of protection. Two requests that create the same ISBN can both pass the `existsByIsbn` step. Then `UNIQUE` stops one of the two, and that client receives 409 instead of 500.
 
-## Test chạy song song
+## Tests that run in parallel
 
 <include cwd lang="java">projects/fresher-library-api/src/test/java/com/example/library/LibraryFlowIT.java</include>
 
-Test hai thread chỉ có nghĩa trên database thật. Nó không khẳng định ai thắng, chỉ khẳng định đúng một người thắng. Muốn chắc là test bắt được lỗi, đổi `findWithLockById` thành `findById` trong `borrow` rồi chạy lại vài lần.
+A test with two threads only makes sense on a real database. It does not check who wins. It only checks that exactly one person wins. To make sure that the test catches the bug, change `findWithLockById` to `findById` in `borrow`, then run the test a few times.
 
-## Tự hỏi sau khi so sánh
+## Questions to ask yourself after comparing
 
-1. Quy tắc nào bạn đặt ở controller mà source mẫu đặt ở service?
-2. Bạn có lưu số bản còn lại không? Nếu có, điều gì xảy ra khi hai lệnh trả chạy song song?
-3. Test của bạn có thất bại khi bỏ lock không?
+1. Which rule did you put in the controller that the sample source puts in the service?
+2. Do you store the number of available copies? If you do, what happens when two return requests run in parallel?
+3. Does your test fail when you remove the lock?

@@ -1,197 +1,195 @@
 ---
-title: "Bài 1: API design"
-seoTitle: "Thiết kế REST API: version, pagination, idempotency"
-description: "Thiết kế REST API tốt hơn: đổi API mà không làm hỏng client cũ, pagination, và nhận một yêu cầu hai lần mà chỉ làm một lần."
+title: "Lesson 1: API design"
+seoTitle: "REST API design: versions, pagination, idempotency"
+description: "Design better REST APIs: change an API without breaking old clients, return lists page by page, and do the work only once when a request arrives twice."
 icon: Route
 ---
 
-Học xong bài này, bạn đổi được API mà không làm hỏng app cũ, trả danh sách theo từng trang, và giữ cho số dư không bị cộng hai lần khi client gửi lại yêu cầu.
+After this lesson, you can change an API without breaking old apps, return a list page by page, and make sure that a balance is not increased twice when a client sends a request again.
 
-## Lý thuyết
+## Theory
 
-### Breaking change
+### Breaking changes
 
-Khách chưa cập nhật app vẫn gọi API của bạn. Thay đổi làm client cũ chạy sai gọi là **breaking change**. Client dưới đây chỉ biết đồ uống có `name` và `price`:
+Customers who have not updated their app still call your API. A change that makes an old client behave wrongly is called a **breaking change**. The client below only knows that a drink has a `name` and a `price`:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/apidesign/OldClient.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 Drink[name=Latte, price=45000]
 Drink[name=Latte, price=null]
 ```
 
-`Drink` là record có hai trường trên. `JsonMapper` là class của thư viện Jackson, và `readValue` đổi JSON thành object. Thêm `size` không sao, vì Jackson 3 mặc định bỏ qua trường lạ. Đổi `price` thành `cost` thì client mất giá tiền.
+`Drink` is a record with the two fields above. `JsonMapper` is a class of the Jackson library, and `readValue` turns JSON into an object. Adding `size` is harmless, because Jackson 3 ignores unknown fields by default. If you rename `price` to `cost`, the client loses the price.
 
-| Thay đổi | Client cũ có hỏng không |
+| Change | Does the old client break? |
 |---|---|
-| Thêm trường vào response | Không, nếu client bỏ qua trường lạ |
-| Thêm tham số không bắt buộc | Không |
-| Đổi tên, đổi kiểu, bỏ trường | Có |
-| Thêm tham số bắt buộc | Có |
+| Add a field to the response | No, if the client ignores unknown fields |
+| Add an optional parameter | No |
+| Rename a field, change its type or remove it | Yes |
+| Add a required parameter | Yes |
 
-Hai dòng đầu cứ làm. Hai dòng sau cần một **version** (phiên bản) mới chạy song song với bản cũ.
+You can simply make the changes in the first two rows. The last two rows need a new **version** that runs next to the old one.
 
-Đọc kỹ hơn: [Jackson: FAIL_ON_UNKNOWN_PROPERTIES](https://javadoc.io/static/tools.jackson.core/jackson-databind/3.1.0/tools.jackson.databind/tools/jackson/databind/DeserializationFeature.html)
+Read more: [Jackson: FAIL_ON_UNKNOWN_PROPERTIES](https://javadoc.io/static/tools.jackson.core/jackson-databind/3.1.0/tools.jackson.databind/tools/jackson/databind/DeserializationFeature.html)
 
 ### API versioning
 
-Spring Framework 7 cho hai method cùng đường dẫn, khác version. Quán đổi địa chỉ chi nhánh từ một chuỗi thành một object:
+Spring Framework 7 allows two methods with the same path and different versions. The cafe changes the address of a branch from a string to an object:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/branch/BranchController.java#versions</include>
 
-Cấu hình trong `application.yml` nói client ghi version ở header `API-Version`, không ghi thì là 1:
+The configuration in `application.yml` says that the client writes the version in the header `API-Version`, and that the version is 1 when the header is missing:
 
 ```yaml title="application.yml"
 spring.mvc.apiversion.use.header: API-Version
 spring.mvc.apiversion.default: "1"
 ```
 
-`@GetMapping(version = "2")` chỉ nhận request có version 2. `BranchV1`, `BranchV2` và `Address` là các record, tức hai hình dạng response. Khi gọi `/branches`:
+`@GetMapping(version = "2")` only receives requests with version 2. `BranchV1`, `BranchV2` and `Address` are records, which are the two shapes of the response. When you call `/branches`:
 
-```text title="Kết quả"
-Không có header:  [{"name":"District 1","address":"12 Le Loi, District 1"}]
+```text title="Output"
+No header:        [{"name":"District 1","address":"12 Le Loi, District 1"}]
 API-Version: 2    [{"name":"District 1","address":{"street":"12 Le Loi","district":"District 1"}}]
 API-Version: 9    status 400
 ```
 
-Muốn tự gọi thử thì chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run`, và ở cửa sổ terminal khác gõ `curl.exe -H "API-Version: 2" http://localhost:8080/branches`.
+To call it yourself, run `docker compose up -d --wait`, then `mvn spring-boot:run`, and type `curl.exe -H "API-Version: 2" http://localhost:8080/branches` in another terminal window.
 
-Đọc kỹ hơn: [Spring Framework: API Version](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-version) về `version` trên method, [Spring Boot: API Versioning](https://docs.spring.io/spring-boot/reference/web/servlet.html#web.servlet.spring-mvc.api-versioning) về cấu hình
+Read more: [Spring Framework: API Version](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-version) about `version` on a method, [Spring Boot: API Versioning](https://docs.spring.io/spring-boot/reference/web/servlet.html#web.servlet.spring-mvc.api-versioning) about the configuration
 
 ### Pagination, sorting, filtering
 
-Quán có 100.000 đánh giá thì không thể trả hết trong một response. **Pagination** là trả từng trang. Spring Data nhận một `PageRequest` và trả về một `Page`:
+A cafe with 100,000 reviews cannot return all of them in one response. **Pagination** means returning one page at a time. Spring Data takes a `PageRequest` and returns a `Page`:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/apidesign/ReviewPaging.java#page</include>
 
-```text title="Kết quả với 3 đánh giá"
+```text title="Output with 3 reviews"
 Will come back
 A bit sweet
 Total: 3 reviews, 2 pages
 ```
 
-`Will come back` là "sẽ quay lại", `A bit sweet` là "hơi ngọt".
+- `PageRequest.of(0, 2, sort)`: the first page (counting from 0), with 2 rows per page.
+- `Sort.by(Sort.Direction.DESC, "id")`: **sorting** by `id`, largest first.
+- `reviews` is the repository of the review table, like the repositories in the Spring Data JPA lesson. `findAll(request)` is already there.
+- `getContent` returns the rows of the page. `getTotalElements` and `getTotalPages` return the total number of rows and of pages.
 
-- `PageRequest.of(0, 2, sort)`: trang đầu tiên (đếm từ 0), mỗi trang 2 dòng.
-- `Sort.by(Sort.Direction.DESC, "id")`: **sorting** theo `id`, lớn trước.
-- `reviews` là repository của bảng đánh giá, giống các repository ở bài Spring Data JPA. `findAll(request)` có sẵn.
-- `getContent` là các dòng của trang. `getTotalElements` và `getTotalPages` là tổng số dòng, số trang.
+The test `ReviewPagingIT` runs this code with three reviews.
 
-Test `ReviewPagingIT` chạy đoạn này với ba đánh giá.
+Three rules:
 
-Ba quy tắc:
+- The **page size** has a default and a maximum. Without a maximum, `size=1000000` can crash the server.
+- **Sorting:** the client only chooses from a list of allowed values, and never sends a column name of its own. The last sort column must hold unique values, such as `id`. Otherwise two pages can repeat rows or miss rows.
+- **Filtering** happens in SQL. Do not load everything and then filter in Java. For example, `findByStatus(status, request)`.
 
-- **Kích thước trang** có mức mặc định và mức tối đa. Thiếu mức tối đa thì `size=1000000` làm sập server.
-- **Sorting:** client chỉ chọn trong danh sách cho phép, không gửi tên cột tùy ý. Cột sắp xếp sau cùng phải có giá trị không trùng nhau, ví dụ `id`, nếu không hai trang có thể lặp hoặc sót dòng.
-- **Filtering** (lọc) làm trong SQL, không tải hết về rồi lọc bằng Java. Ví dụ `findByStatus(status, request)`.
-
-Đọc kỹ hơn: [Spring Data JPA: Paging, Iterating Large Results, Sorting & Limiting](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html#repositories.special-parameters) về `PageRequest`, [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html) về thứ tự không trùng
+Read more: [Spring Data JPA: Paging, Iterating Large Results, Sorting & Limiting](https://docs.spring.io/spring-data/jpa/reference/repositories/query-methods-details.html#repositories.special-parameters) about `PageRequest`, [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html) about why the order must be unique
 
 ### Idempotency key
 
-Một method là **idempotent** khi gửi một lần hay nhiều lần đều có cùng tác dụng. HTTP định nghĩa `GET`, `PUT`, `DELETE` như vậy, còn `POST` thì không. Mạng đứt sau khi server đã nạp tiền, client gửi lại `POST`, và số dư được cộng hai lần dù khách chỉ trả một lần.
+A method is **idempotent** when sending a request once or many times has the same effect. HTTP defines `GET`, `PUT` and `DELETE` this way, but not `POST`. Suppose the network drops after the server has added the money. The client sends the `POST` again, and the balance is increased twice although the customer paid only once.
 
-**Idempotency key** là một mã client tạo cho mỗi yêu cầu, gửi lại thì giữ nguyên. Server nhớ kết quả theo mã đó:
+An **idempotency key** is a code that the client creates for each request and keeps when it sends the request again. The server remembers the result under that code:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/apidesign/TopUpByHand.java#main</include>
 
-```text title="Kết quả"
+```text title="Output"
 150000
 150000
 250000
 ```
 
-`answers` là một `Map` từ key sang số dư đã trả lời. Lần thứ hai với `K1` không cộng tiền nữa. Bản này chỉ để hiểu ý: `Map` mất khi tắt ứng dụng, và hai thread cùng gọi có thể cộng hai lần.
+`answers` is a `Map` from a key to the balance that was answered. The second request with `K1` does not add money again. This version only shows the idea: the `Map` is lost when the application stops, and two threads that call at the same time can add the money twice.
 
-Đọc kỹ hơn: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) và bản nháp chuẩn [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2)
+Read more: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) and the draft standard [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2)
 
-## Cơ chế hoạt động
+## How it works
 
-Ứng dụng thật giữ key trong database. Vẫn là 50.000 đồng và key `K1` như trên:
+A real application keeps the key in the database. It is still 50,000 VND and the key `K1` as above:
 
-<Uml kind="sequence" title="Nạp tiền khi mạng đứt" caption="Lần gửi thứ hai nhận lại đúng kết quả của lần đầu, tiền chỉ cộng một lần." code={`
+<Uml kind="sequence" title="A top-up when the network drops" caption="The second request gets exactly the result of the first one, and the money is added only once." code={`
 actor app "Client"
 control svc "TopUpService"
 db pg "PostgreSQL"
 app -> svc : POST, key = K1
 svc -> pg : INSERT top_up(K1)
-pg --> svc : thêm được 1 dòng
-svc -> pg : cộng tiền, COMMIT
-pg --> svc : số dư 150.000
-note app,svc : trả lời bị mất trên đường về
-app -> svc : POST lại, key = K1
+pg --> svc : 1 row inserted
+svc -> pg : add money, COMMIT
+pg --> svc : balance 150,000
+note app,svc : the response is lost on the way back
+app -> svc : POST again, key = K1
 svc -> pg : INSERT top_up(K1)
-pg --> svc : thêm được 0 dòng
-svc -> pg : đọc kết quả cũ của K1
-pg --> svc : số dư 150.000
-svc --> app : 200, số dư 150.000
+pg --> svc : 0 rows inserted
+svc -> pg : read the old result of K1
+pg --> svc : balance 150,000
+svc --> app : 200, balance 150,000
 `} />
 
-Key và khoản tiền phải nằm **trong cùng một transaction**. Tách ra thì ứng dụng chết ở giữa sẽ để lại key mà không có tiền, hoặc ngược lại.
+The key and the money must be saved **in the same transaction**. If they are separate and the application stops in between, you are left with a key without the money, or the money without the key.
 
-## Giải thích code
+## Code explained
 
-Đây là `TopUpByHand` làm lại với database. `JdbcClient` chạy câu SQL bạn tự viết: `sql` nhận câu lệnh, `params` điền các dấu `?`, `update` trả về số dòng bị tác động. Với câu đọc, `query(...).single()` đổi một dòng thành object.
+This is `TopUpByHand` written again with a database. `JdbcClient` runs SQL that you write yourself: `sql` takes the statement, `params` fills in the `?` marks, and `update` returns the number of affected rows. For a read, `query(...).single()` turns one row into an object.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/topup/TopUpService.java#topup</include>
 
-- `ON CONFLICT DO NOTHING`: key đã có thì không thêm và không báo lỗi. Database quyết định ai tới trước. Viết `SELECT` kiểm tra rồi mới `INSERT` thì hai yêu cầu song song cùng thấy "chưa có".
-- Khi hai yêu cầu cùng key chạy song song, `INSERT` thứ hai **đợi** transaction đầu kết thúc. Vì vậy `replay` đọc được kết quả đã xong.
-- `RETURNING balance` trả luôn số dư mới.
-- Cùng key nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ.
+- `ON CONFLICT DO NOTHING`: if the key already exists, nothing is inserted and no error is raised. The database decides which request came first. If you check with a `SELECT` and then `INSERT`, two parallel requests both see "not there yet".
+- When two requests with the same key run in parallel, the second `INSERT` **waits** until the first transaction ends. That is why `replay` can read the finished result.
+- `RETURNING balance` returns the new balance at once.
+- The same key with different content is a mistake of the client, so the answer is 422 instead of silently returning the old result.
 
-Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID key`. `UUID` là mã dài 128 bit. `UUID.randomUUID()` lấy 122 bit ngẫu nhiên, nên hầu như không bao giờ trùng. Test gửi hai yêu cầu cùng lúc bằng hàm `twice` của project:
+The controller reads the key from the header with `@RequestHeader("Idempotency-Key") UUID key`. A `UUID` is a code that is 128 bits long. `UUID.randomUUID()` takes 122 random bits, so two codes are practically never the same. The test sends two requests at the same time with the `twice` function of the project:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/topup/TopUpIT.java#repeat</include>
 
-Đọc kỹ hơn: [PostgreSQL: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT), [Spring MVC: @RequestHeader](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestheader.html), [Spring Framework: JdbcClient](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html#jdbc-JdbcClient) và [RFC 9110: 422 Unprocessable Content](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.21) về mã 422, [Idempotency-Key: Error Handling](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2.7) về việc dùng lại key
+Read more: [PostgreSQL: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT), [Spring MVC: @RequestHeader](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestheader.html), [Spring Framework: JdbcClient](https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html#jdbc-JdbcClient) and [RFC 9110: 422 Unprocessable Content](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.21) about status 422, [Idempotency-Key: Error Handling](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2.7) about reusing a key
 
-## Thực hành
+## Practice
 
-<Exercise title="Khởi động: đóng vai client cũ">
-Tải [bộ bài tập](/downloads/junior-exercises.zip), mở bằng IntelliJ IDEA hoặc VS Code. Mở `OldClient` trong package `examples.apidesign` và bấm Run cạnh `main`.
+<Exercise title="Warm-up: act as the old client">
+Download the [exercise project](/downloads/junior-exercises.zip) and open it with IntelliJ IDEA or VS Code. Open `OldClient` in the package `examples.apidesign` and click Run next to `main`.
 
-1. Trong chuỗi `added`, đổi `45000` thành `"45k"`, viết trong code là `\"45k\"`. Đoán xem chuyện gì xảy ra, rồi chạy.
-2. Hoàn tác. Đổi `record Drink` để đọc được thêm `size`, rồi chạy lại. Xong thì hoàn tác, vì `ApiDesignExamplesTest` kiểm tra bản gốc.
+1. In the string `added`, change `45000` to `"45k"`, which you write as `\"45k\"` in the code. Guess what happens, then run it.
+2. Undo the change. Change `record Drink` so that it can also read `size`, then run it again. Undo this too when you are done, because `ApiDesignExamplesTest` checks the original version.
 
 <Solution>
-Bước 1: chương trình dừng với `InvalidFormatException`, vì `"45k"` không đổi được thành số. Đổi kiểu cũng là breaking change.
+Step 1: the program stops with `InvalidFormatException`, because `"45k"` cannot be turned into a number. Changing a type is a breaking change too.
 
-Bước 2: `record Drink(String name, Long price, String size)`. Dòng đầu in `Drink[name=Latte, price=45000, size=L]`. Dòng sau có `size=null`: client mới cũng phải chịu được response thiếu trường.
+Step 2: `record Drink(String name, Long price, String size)`. The first line prints `Drink[name=Latte, price=45000, size=L]`. The second line has `size=null`: a new client must also handle a response in which a field is missing.
 </Solution>
 </Exercise>
 
-<Exercise title="Danh sách lần bán">
-Viết `GET /sales` trên bảng `sale` trong `V1__create_cafe_tables.sql`.
+<Exercise title="List of sales">
+Write `GET /sales` on the table `sale` in `V1__create_cafe_tables.sql`.
 
-- Lọc theo `status`, không gửi thì lấy tất cả.
-- `sort` nhận `NEWEST` (bán gần nhất trước, mặc định) hoặc `HIGHEST_TOTAL` (tổng tiền lớn trước). Giá trị khác trả 400.
-- `page` đếm từ 0. `size` mặc định 20, tối đa 100. Quá thì trả 400. `page` âm hoặc `size` nhỏ hơn 1 cũng trả 400.
-- Hai lần bán có cùng giờ hoặc cùng tổng tiền thì `id` lớn đứng trước.
-- Response có `items` (mỗi phần tử có `id`, `soldAt`, `status`, `total`), `totalItems` và `totalPages`.
+- Filter by `status`. If it is not sent, return all sales.
+- `sort` accepts `NEWEST` (latest sale first, the default) or `HIGHEST_TOTAL` (largest total first). Any other value returns 400.
+- `page` counts from 0. `size` is 20 by default and at most 100. A larger value returns 400. A negative `page` or a `size` below 1 also returns 400.
+- When two sales have the same time or the same total, the larger `id` comes first.
+- The response has `items` (each element has `id`, `soldAt`, `status`, `total`), `totalItems` and `totalPages`.
 
-Trong `src/main/java/com/example/cafe/sale`, xóa `SaleController.java` và `SaleSort.java` (đó là lời giải), giữ ba file còn lại, rồi viết trong thư mục này.
+In `src/main/java/com/example/cafe/sale`, delete `SaleController.java` and `SaleSort.java` (they are the solution), keep the other three files, then write your code in this folder.
 
-Kiểm tra khi Docker Desktop đang chạy. Lệnh này chỉ chạy một integration test (test chạy cùng database thật). Test tự tạo PostgreSQL tạm trong Docker rồi tự xóa ([bài 9](/docs/spring-boot/junior/testcontainers)), nên không cần `docker compose up`:
+Check your work while Docker Desktop is running. This command runs only one integration test (a test that runs against a real database). The test creates a temporary PostgreSQL in Docker by itself and deletes it afterwards ([lesson 9](/docs/spring-boot/junior/testcontainers)), so you do not need `docker compose up`:
 
 ```bash
 mvn test -Dtest=SaleControllerIT
 ```
 
-<Hint title="Gợi ý 1: tham số">`@RequestParam(defaultValue = "20")` đặt giá trị mặc định, `required = false` cho phép bỏ trống. Đặt `@Min`, `@Max` ngay trên tham số thì Spring tự trả 400.</Hint>
-<Hint title="Gợi ý 2: sorting">Khai báo `sort` là một enum. Spring tự đổi chữ thành enum và trả 400 khi không khớp. Mỗi hằng của enum giữ sẵn một `Sort`.</Hint>
-<Hint title="Gợi ý 3: trả trang">Đừng trả thẳng `Page` ra JSON. Tạo record chỉ gồm những gì bạn cam kết với client. `page.map(...)` đổi từng phần tử.</Hint>
+<Hint title="Hint 1: parameters">`@RequestParam(defaultValue = "20")` sets a default value, and `required = false` allows the parameter to be left out. Put `@Min` and `@Max` directly on the parameter and Spring returns 400 by itself.</Hint>
+<Hint title="Hint 2: sorting">Declare `sort` as an enum. Spring turns the text into the enum by itself and returns 400 when it does not match. Each constant of the enum holds a ready `Sort`.</Hint>
+<Hint title="Hint 3: returning a page">Do not return `Page` directly as JSON. Create a record with only what you promise to the client. `page.map(...)` converts each element.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/sale/SaleSort.java</include>
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/sale/SaleController.java</include>
 
-- Danh sách cho phép nằm trong kiểu dữ liệu, nên không có chỗ nào ghép tên cột từ request vào SQL.
-- `id` ở cuối mỗi `Sort` giữ thứ tự ổn định giữa các trang.
-- Controller gọi thẳng repository vì ở đây chưa có quy tắc nghiệp vụ. Khi có thì chuyển vào service.
+- The list of allowed values is part of the type, so there is no place where a column name from the request is joined into SQL.
+- The `id` at the end of each `Sort` keeps the order stable between pages.
+- The controller calls the repository directly because there is no business rule here yet. When there is one, move it into a service.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/sale/SaleControllerIT.java</include>
 
-Đọc kỹ hơn: [Spring MVC: @RequestParam](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestparam.html) và [Validation](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
+Read more: [Spring MVC: @RequestParam](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestparam.html) and [Validation](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
 </Solution>
 </Exercise>
