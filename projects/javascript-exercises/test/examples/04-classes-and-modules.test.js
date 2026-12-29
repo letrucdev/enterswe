@@ -4,7 +4,7 @@ import { outputOf } from '../helpers/output-of.js';
 
 describe('bài 4: class và module', () => {
   it('creates an object from a class', async () => {
-    expect(await outputOf(() => import('../../src/examples/04-classes-and-modules/class.js'))).toEqual(['Trà đào: 35000đ', 'true function']);
+    expect(await outputOf(() => import('../../src/examples/04-classes-and-modules/class.js'))).toEqual(['Trà đào: 35000đ', 'true function 0']);
   });
 
   it('hides a private field', async () => {
