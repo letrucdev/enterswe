@@ -9,9 +9,10 @@ Code của level Fresher. Package `examples` là code được giải thích tro
 | `config`, `examples/boot`, `examples/receipt` | Spring Boot hoạt động thế nào |
 | `menu`, `examples/web`, `examples/table` | REST API |
 | `member`, `examples/checking`, `examples/reservation` | Validation và error handling |
-| `sql/` | SQL và database design |
-| `order`, `examples/supply` | Spring Data JPA |
-| `loyalty` | Service và Transaction, Testing |
+| `sql/basics.sql`, `sql/` | SQL và database design |
+| `order`, `examples/topping`, `examples/supply` | Spring Data JPA |
+| `loyalty`, `examples/menuimport`, `examples/supply` | Service và Transaction |
+| `loyalty`, `examples/cupprice`, `examples/table` | Testing |
 
 ```bash
 docker compose up -d
