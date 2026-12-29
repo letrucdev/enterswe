@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
+// #region race
 let cupsLeft = 1;
 
 async function sellLastCup(customer: string): Promise<void> {
@@ -13,3 +14,4 @@ async function sellLastCup(customer: string): Promise<void> {
 }
 
 await Promise.all([sellLastCup('An'), sellLastCup('Binh')]);
+// #endregion race

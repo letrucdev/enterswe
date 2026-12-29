@@ -5,52 +5,164 @@ description: "TypeScript cần cho backend Node.js: kiểu biến mất lúc ch�
 icon: Braces
 ---
 
+Học xong bài này, bạn trả lời được: kiểu của TypeScript có chặn được dữ liệu sai lúc chương trình chạy không, và bạn dùng kiểu nào khi viết backend. Bài [TypeScript cơ bản](/docs/javascript/typescript) đã giới thiệu ngôn ngữ, bài này chọn phần backend cần.
+
+Ví dụ nằm trong [bộ bài tập](/downloads/node-fresher-exercises.zip). Giải nén, mở terminal trong thư mục đó, chạy `npm ci` một lần, rồi chạy từng file bằng `node`, như `node src/typescript/basics/erased.ts`. Chưa cài Node.js thì xem [Cài môi trường](/docs/nodejs/setup).
+
 ## Lý thuyết
 
-TypeScript kiểm tra kiểu **trước khi chạy**, rồi xóa sạch phần kiểu. Chương trình chạy thật chỉ là JavaScript.
+### Kiểu bị xóa lúc chạy
 
-Từ đó suy ra điều quan trọng nhất của bài: kiểu không bảo vệ bạn khỏi dữ liệu từ bên ngoài. Viết `req.body as BookRequest` thì TypeScript tin lời, còn client vẫn gửi được bất cứ thứ gì. [Bài 4](/docs/nodejs/fresher/validation) xử lý chỗ này.
+Server nhận dữ liệu từ bên ngoài, ví dụ từ trình duyệt, và TypeScript không nhìn thấy dữ liệu đó. TypeScript kiểm tra kiểu **trước khi chạy**, rồi xóa sạch phần kiểu. Việc này gọi là **type erasure** (xóa kiểu).
 
-Những phần dùng nhiều nhất ở backend:
+<include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/erased.ts</include>
 
-| Cú pháp | Nghĩa | Dùng khi |
-|---|---|---|
-| `'ACTIVE' \| 'LOCKED'` | Một trong các giá trị này | Trạng thái, loại |
-| `string \| null` | Có thể không có giá trị | Cột cho phép `NULL` |
-| `unknown` | Chưa biết là gì, phải kiểm tra trước | Lỗi bắt được, dữ liệu ngoài |
-| `any` | Tắt kiểm tra | Tránh dùng |
-| `Promise<T>` | Sẽ có `T` sau này | Mọi việc chờ I/O |
-
-## Cơ chế hoạt động
-
-**Thu hẹp kiểu** (narrowing) là cách TypeScript hiểu thêm sau mỗi lần bạn kiểm tra. Sau `if (!book) throw ...`, kiểu `Book | null` chỉ còn `Book`.
-
-Node.js bản mới chạy thẳng được file `.ts` bằng cách xóa phần kiểu:
-
-```bash
-node src/async/race.ts
+```text title="Kết quả"
+41
 ```
 
-Nó **không kiểm tra kiểu**, và không chạy được cú pháp cần sinh thêm code như `enum` hay decorator. Vì vậy một dự án vẫn cần `tsc`:
+- `JSON.parse` biến chuỗi JSON thành object.
+- `as { guests: number }` là **type assertion**: bạn cam đoan với TypeScript về kiểu, và nó tin bạn mà không kiểm tra gì lúc chạy.
 
-- `tsc` để kiểm tra kiểu, chạy trong CI.
-- `tsc` để biên dịch sang JavaScript khi dự án dùng decorator, như entity của [TypeORM](/docs/nodejs/fresher/typeorm).
+`guests` thật ra là chuỗi `"4"`, nên `+ 1` nối chuỗi thành `41` thay vì `5`. Kiểu không bảo vệ bạn khỏi dữ liệu bên ngoài. [Bài 4](/docs/nodejs/fresher/validation) chặn chỗ này.
 
-## Giải thích code
+Đọc kỹ hơn: [TypeScript: Type Assertions](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-assertions)
 
-Dự án mẫu khai báo mọi mã lỗi ở một chỗ:
+### Union type
 
-<include cwd lang="ts">projects/node-fresher-library-api/src/error/error-code.ts</include>
+Một đơn hàng chỉ có vài trạng thái, và ghi chú thì có thể không có. **Union type** liệt kê các khả năng, nối bằng `|`. Một chuỗi cụ thể như `'PAID'` cũng là một kiểu, gọi là **literal type**.
 
-- `as const` giữ nguyên từng giá trị, thay vì mở rộng thành `string` và `number`.
-- `keyof typeof ERROR_CODES` tạo kiểu từ chính object đó. Thêm một mã lỗi thì kiểu tự có thêm, và gõ sai tên mã là lỗi biên dịch.
-- Cách này thay cho `enum`, và chạy được khi Node.js chỉ xóa kiểu.
+<include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/union.ts</include>
+
+```text title="Kết quả"
+chờ trả tiền
+đã trả tiền (MANG ĐI)
+```
+
+- `type OrderStatus = ...` đặt tên cho một kiểu. Gõ `label('PAYD', null)` là lỗi biên dịch.
+- `string | null`: chuỗi, hoặc không có giá trị. Cột database cho phép `NULL` thường có kiểu này.
+- Sau `if (note === null) { return ... }`, TypeScript biết `note` chắc chắn là `string`, nên cho gọi `toUpperCase()`. Việc hiểu thêm sau mỗi lần kiểm tra gọi là **narrowing** (thu hẹp kiểu).
+
+Hàm `async` trả về kiểu `Promise<T>`: giá trị kiểu `T` sẽ có sau, như `Promise<string>`. Mọi việc phải chờ, như đọc database, có kiểu này.
+
+Đọc kỹ hơn: [TypeScript: Functions which return promises](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#functions-which-return-promises), [Union Types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#union-types) và [Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
+
+### unknown và any
+
+Trong `catch`, giá trị bắt được có thể là bất cứ thứ gì, vì JavaScript cho `throw` cả số lẫn chuỗi. `unknown` nghĩa là "chưa biết là gì": bạn phải kiểm tra trước khi dùng. `any` thì tắt kiểm tra, nên tránh dùng.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/unknown.ts</include>
+
+```text title="Kết quả"
+hết sữa
+hết đá
+lỗi không rõ
+```
+
+`instanceof Error` hỏi "đây có phải object tạo từ `Error` không", còn `typeof` cho biết loại giá trị đơn giản. Bỏ hai `if` rồi viết `problem.message` là lỗi biên dịch.
+
+Đọc kỹ hơn: [TypeScript: unknown](https://www.typescriptlang.org/docs/handbook/2/functions.html#unknown) và [instanceof narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#instanceof-narrowing)
+
+### as const và keyof typeof
+
+Bạn có một bảng giá, và muốn kiểu "cỡ ly" tự cập nhật theo bảng đó.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/sizes.ts</include>
+
+```text title="Kết quả"
+35000
+```
+
+- `25_000` là số 25000, dấu `_` chỉ để dễ đọc.
+- `as const` làm object chỉ đọc, và giữ đúng từng giá trị (`25000`) thay vì mở rộng thành `number`.
+- `typeof PRICES` lấy kiểu của object, `keyof` lấy tên các thuộc tính. Kết quả là `'small' | 'large'`. Thêm cỡ mới vào `PRICES` thì `Size` tự có thêm.
+
+Đọc kỹ hơn: [as const](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference), [keyof](https://www.typescriptlang.org/docs/handbook/2/keyof-types.html) và [typeof](https://www.typescriptlang.org/docs/handbook/2/typeof-types.html) trong tài liệu TypeScript
+
+### Discriminated union và never
+
+Trả bằng tiền mặt thì có số tiền nhận, trả bằng thẻ thì có tên ngân hàng. Bạn viết một union của nhiều object, mỗi object có một trường chung với giá trị cố định, ở đây là `method`. Đó là **discriminated union**.
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/typescript/basics/payment.ts</include>
+
+```text title="Kết quả"
+thẻ ACB
+```
+
+- Trong `case 'card'`, TypeScript biết có `bank`. Đọc `payment.received` ở đó là lỗi.
+- **never** là kiểu không có giá trị nào. Vào `default`, mọi loại đã được xử lý, nên `payment` còn kiểu `never`.
+- `satisfies never` yêu cầu TypeScript kiểm tra điều đó. Thêm loại mới mà quên `case`, nó báo lỗi ngay.
+- `throw` vẫn cần, vì dữ liệu lúc chạy có thể khác kiểu đã khai báo.
+
+Đọc kỹ hơn: [Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions), [Exhaustiveness checking](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#exhaustiveness-checking) và [satisfies](https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-9.html#the-satisfies-operator)
+
+### tsc và chạy file .ts bằng node
+
+Node.js bản mới chạy thẳng file `.ts` bằng cách xóa phần kiểu. Nó **không kiểm tra kiểu**. Muốn kiểm tra, bạn chạy `tsc`, công cụ của TypeScript:
+
+```bash
+npx tsc
+```
+
+Trong bộ bài tập, lệnh này kiểm tra cả dự án và không in gì khi không có lỗi. Dự án thật vẫn cần `tsc` để:
+
+- kiểm tra kiểu trong **CI** (máy tự chạy kiểm tra mỗi khi code được đẩy lên);
+- biên dịch ra JavaScript khi dùng cú pháp mà Node.js không xóa được, như `enum` hay decorator của [TypeORM](/docs/nodejs/fresher/typeorm).
 
 <Callout title="import type">
 Import chỉ dùng làm kiểu thì viết `import type`. Khi chạy thẳng file `.ts`, một import thường tới `interface` sẽ báo lỗi vì thứ đó không tồn tại lúc chạy.
 </Callout>
 
+Đọc kỹ hơn: [Node.js: Type stripping](https://nodejs.org/api/typescript.html#type-stripping) và [TypeScript features](https://nodejs.org/api/typescript.html#typescript-features)
+
+## Cơ chế hoạt động
+
+Hai công cụ làm hai việc khác nhau với cùng file `erased.ts`:
+
+<Uml kind="flow" title="tsc kiểm tra, node chạy" caption="Node.js không đợi tsc: file có lỗi kiểu vẫn chạy được." code={`
+dir TB
+box file "erased.ts"
+box tsc "npx tsc"
+| kiểm tra kiểu, báo lỗi nếu sai
+box node "node erased.ts"
+| xóa phần kiểu, không kiểm tra
+box out "In ra 41"
+file -> tsc
+file -> node
+node -> out
+`} />
+
+## Giải thích code
+
+[Dự án mẫu](/docs/nodejs/fresher/project) khai báo mọi mã lỗi của API ở một chỗ. Đây là `as const` và `keyof typeof` của `sizes.ts`, trên một bảng lớn hơn:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/error/error-code.ts</include>
+
+1. Ba hằng số đầu đặt tên cho các mã trạng thái HTTP (số báo kết quả của một request, [bài 3](/docs/nodejs/fresher/express) nói kỹ).
+2. `ERROR_CODES` là bảng: mỗi tên lỗi có `status` và `detail`, và `as const` giữ đúng từng giá trị.
+3. `ErrorCode` là union của mọi tên lỗi. Gõ sai tên mã là lỗi biên dịch.
+4. Cách này thay cho `enum`, và chạy được khi Node.js chỉ xóa kiểu.
+
 ## Thực hành
+
+<Exercise title="Khởi động: thêm ví điện tử">
+Mở `src/typescript/basics/payment.ts`.
+
+1. Thêm vào `Payment` loại thứ ba: `{ method: 'momo'; phone: string }`. Chưa sửa gì khác.
+2. Chạy `node src/typescript/basics/payment.ts`, rồi chạy `npx tsc`. Hai lệnh khác nhau ở đâu?
+3. Sửa để `npx tsc` không còn lỗi.
+
+<Solution>
+`node` vẫn in `thẻ ACB`, vì nó không kiểm tra kiểu. `npx tsc` báo lỗi ở dòng `satisfies never`: loại `momo` không gán được cho `never`.
+
+Thêm một `case` trước `default` là hết lỗi:
+
+```ts
+case 'momo':
+  return `momo ${payment.phone}`;
+```
+</Solution>
+</Exercise>
 
 <Exercise title="Doanh thu từ các sự kiện đơn hàng">
 Quán lưu lịch sử đơn hàng thành danh sách sự kiện:
@@ -59,21 +171,25 @@ Quán lưu lịch sử đơn hàng thành danh sách sự kiện:
 - `refunded`: có `orderId` và `amount`, hoàn một phần tiền.
 - `cancelled`: chỉ có `orderId`, cả đơn không tính.
 
-Viết kiểu `OrderEvent` và hàm `revenue(events)`. Khi ai đó thêm loại sự kiện thứ tư mà quên xử lý, code phải **không biên dịch được**.
+Viết kiểu `OrderEvent` và hàm `revenue(events)` trả về tổng tiền còn giữ, export cả hai. Khi ai đó thêm loại sự kiện thứ tư mà quên xử lý, code phải **không biên dịch được**.
 
-<Hint title="Gợi ý 1: kiểu">Dùng union của ba object, mỗi object có `type` là một chuỗi cố định. TypeScript dựa vào `type` để biết trường nào có mặt.</Hint>
-<Hint title="Gợi ý 2: quên xử lý">Ở nhánh `default`, biến chỉ còn kiểu `never` nếu mọi loại đã được xử lý. Tìm hiểu `satisfies never`.</Hint>
+File `src/typescript/order-events.ts` đang chứa lời giải: xóa hết nội dung rồi tự viết. Kiểm tra bằng:
+
+```bash
+npx vitest run test/unit/order-events.test.ts
+npx tsc
+```
+
+<Hint title="Gợi ý 1: kiểu">Dùng discriminated union, trường chung là `type`.</Hint>
+<Hint title="Gợi ý 2: nhớ tiền từng đơn">`Map` là bảng khóa và giá trị: `new Map<number, number>()`, rồi `set(id, tiền)`, `get(id)` (không có thì `undefined`), `delete(id)`, `values()`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-fresher-exercises/src/typescript/order-events.ts</include>
 
-- Trong `case 'refunded'`, TypeScript biết có `amount`. Đọc `event.total` ở đó là lỗi biên dịch.
-- Nhánh `default` vẫn ném lỗi, vì dữ liệu lúc chạy có thể khác với kiểu đã khai báo.
+- `keptByOrder` là một [`Map`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Map) từ số đơn tới số tiền còn giữ.
+- `?? 0`: nếu vế trái là `undefined` hoặc `null` thì dùng 0.
+- `[...keptByOrder.values()]` đổi các số tiền thành mảng, `reduce` cộng dồn chúng, bắt đầu từ 0.
+- Phần `default` là cách làm của `payment.ts`.
 
 <include cwd lang="ts">projects/node-fresher-exercises/test/unit/order-events.test.ts</include>
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [TypeScript: Narrowing](https://www.typescriptlang.org/docs/handbook/2/narrowing.html)
-- [Node.js: chạy TypeScript](https://nodejs.org/api/typescript.html)
