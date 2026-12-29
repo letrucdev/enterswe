@@ -20,7 +20,7 @@ export function useTranslationOf() {
   };
 }
 
-export function LanguageMenu({ fullName }: { fullName?: boolean }) {
+export function LanguageMenu() {
   const { lang: current, openLanguages, t } = useSite();
   const getTranslation = useTranslationOf();
   if (openLanguages.length < 2) return null;
@@ -31,10 +31,10 @@ export function LanguageMenu({ fullName }: { fullName?: boolean }) {
         className="flex h-9 items-center gap-1.5 px-2 text-xs font-medium text-fd-muted-foreground transition-colors hover:text-fd-foreground"
       >
         <Languages className="size-4" aria-hidden />
-        {fullName ? languages[current].name : current.toUpperCase()}
+        {languages[current].name}
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Positioner align="end" sideOffset={4} collisionPadding={8} className="z-50">
+        <Popover.Positioner align="start" sideOffset={4} collisionPadding={8} className="z-50">
           <Popover.Popup className="w-64 border bg-fd-popover text-fd-popover-foreground">
             <nav aria-label={t.changeLanguage}>
               <ul className="divide-y">

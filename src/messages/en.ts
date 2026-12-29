@@ -19,7 +19,7 @@ export const en: Messages = {
       backend: { title: 'Backend', summary: 'Choose one framework and go from Fresher to Senior.' },
       frontend: { title: 'Frontend', summary: 'The web platform, and UI libraries that you can use with any framework.' },
       operations: { title: 'Operations', summary: 'Put an application on a server and keep it running.' },
-      ai: { title: 'AI and process', summary: 'Go from a requirement to correct code, with AI working beside you.' },
+      ai: { title: 'AI', summary: 'Go from a requirement to correct code, with AI working beside you.' },
     },
     tracks: {
       java: { title: 'Java', summary: 'Six lessons to review basic Java before you learn Spring Boot.' },
@@ -126,6 +126,7 @@ export const en: Messages = {
     project: (name) => `Project: ${name}`,
     trackOpen: 'Ready',
     trackPlanned: 'In progress',
+    testedWith: 'Versions used in the lessons',
     reportTranslation: 'Report a translation error',
   },
 

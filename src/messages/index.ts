@@ -79,6 +79,7 @@ export interface Messages {
     project: Filled;
     trackOpen: string;
     trackPlanned: string;
+    testedWith: string;
     reportTranslation: string;
   };
   skills: { readFrom: string; readOn: Filled; onRequest: string; automatic: string; lines: Counted; references: Counted; scripts: Counted };

@@ -73,7 +73,7 @@ export const vi: Messages = {
       backend: { title: 'Backend', summary: 'Chọn một framework để đi từ Fresher tới Senior.' },
       frontend: { title: 'Frontend', summary: 'Nền web và thư viện UI dùng lại được ở mọi framework.' },
       operations: { title: 'Vận hành', summary: 'Đưa ứng dụng lên server và giữ cho nó chạy.' },
-      ai: { title: 'AI và quy trình', summary: 'Đi từ yêu cầu tới code đúng, có AI làm cùng.' },
+      ai: { title: 'AI', summary: 'Đi từ yêu cầu tới code đúng, có AI làm cùng.' },
     },
     tracks: {
       java: { title: 'Java', summary: 'Sáu bài ôn lại Java căn bản trước khi học Spring Boot.' },
@@ -180,6 +180,7 @@ export const vi: Messages = {
     project: (name) => `Dự án ${name}`,
     trackOpen: 'Đã có bài',
     trackPlanned: 'Đang soạn',
+    testedWith: 'Phiên bản dùng trong bài',
     reportTranslation: 'Báo lỗi bản dịch',
   },
 

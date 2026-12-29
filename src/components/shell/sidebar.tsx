@@ -153,9 +153,9 @@ function Body() {
           ),
         )}
       </nav>
-      <div className="flex min-h-10 shrink-0 items-center gap-2 border-t ps-4 pe-2 text-xs text-fd-muted-foreground">
-        {track?.stack}
-        <span className="ms-auto flex shrink-0 items-center"><LanguageMenu /><ThemeToggle /></span>
+      <div className="flex min-h-10 shrink-0 items-center justify-between border-t px-2">
+        <LanguageMenu />
+        <ThemeToggle />
       </div>
     </>
   );

@@ -26,7 +26,7 @@ export async function GET(_req: Request, { params }: RouteContext<'/[lang]/og/do
       title={title}
       description={description}
       icon={(track ?? field)?.icon ?? Map}
-      note={track?.stack}
+      note={track?.stack?.join(', ')}
     />,
   );
 }

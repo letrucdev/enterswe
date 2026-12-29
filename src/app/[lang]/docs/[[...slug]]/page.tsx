@@ -35,6 +35,7 @@ export default async function Page(props: PageProps<'/[lang]/docs/[[...slug]]'>)
   const { body: MDX, toc } = await page.data.load();
   const markdownUrl = href(getPageMarkdownUrl(splitPath(page.url).path));
   const docsHome = getDocsHome(site);
+  const track = findTrack(site.groups, page.url);
 
   const breadcrumb = [docsHome, ...getDocsTrail(site, page.url), { name: page.data.title, url: page.url }].filter(({ url }) => url !== undefined);
 
@@ -48,7 +49,7 @@ export default async function Page(props: PageProps<'/[lang]/docs/[[...slug]]'>)
           }}
         />
       )}
-      {findTrack(site.groups, page.url) && (
+      {track && (
         <JsonLd
           data={getArticleJsonLd({
             type: 'Article',
@@ -63,6 +64,12 @@ export default async function Page(props: PageProps<'/[lang]/docs/[[...slug]]'>)
       )}
       <DocsTitle>{page.data.title}</DocsTitle>
       <DocsDescription className="mb-0">{page.data.description}</DocsDescription>
+      {track?.stack && track.href === page.url && (
+        <dl className="flex flex-wrap items-center gap-2 text-sm">
+          <dt className="text-fd-muted-foreground">{t.lesson.testedWith}</dt>
+          {track.stack.map((version) => <dd key={version} className="border px-2 py-0.5">{version}</dd>)}
+        </dl>
+      )}
       <div className="flex flex-row flex-wrap items-center gap-2 border-b pt-2 pb-6">
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover markdownUrl={markdownUrl} githubUrl={getPageGithubUrl(page.data.info.fullPath)} />

@@ -38,7 +38,7 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Logo | Máy tính cổ vẽ phối cảnh, màn hình đen có ký hiệu Enter (`src/components/shell/logo.tsx`). Favicon là bản nhìn thẳng theo lưới 16px (`src/app/icon.svg`, `favicon.ico`), icon điện thoại là `apple-icon.png`. Màu cố định, dùng chung cho nền sáng và tối |
 | Tên miền | `www.enterswe.dev`, bản không có `www` chuyển hướng sang đó (cấu hình trên Vercel). Địa chỉ `spring-training-opal.vercel.app` chuyển hướng 308 trong `next.config.mjs` |
 | Hình chia sẻ (OG) | Mẫu "máy tính" cho trang chủ và trang không có hình riêng, một mẫu chung cho bài học, blog, tin tức. Đã chọn trong ba mẫu, hai mẫu bỏ là terminal và màn hình có ký hiệu Enter lớn |
-| Nhóm mảng | Theo lĩnh vực: Nền tảng, Backend, Frontend, Vận hành, AI và quy trình. Đường dẫn bài học không đổi |
+| Nhóm mảng | Theo lĩnh vực: Nền tảng, Backend, Frontend, Vận hành, AI. Đường dẫn bài học không đổi |
 | Frontend | Nền web, thư viện UI, React và Next.js, Angular |
 | AI | AI Agent trong phát triển, Agent Skills (danh mục đọc từ repo `agent-skills` và bài hướng dẫn), ứng dụng với LLM, nền tảng LLM |
 | Blog | `/blog`, file MDX trong repo, tác giả hiện là `letrucdev`. Có nhãn, chuỗi bài, link tới mảng, bản nháp ẩn ở production, RSS. Không viết bài thay chủ dự án |

@@ -102,7 +102,7 @@ not here, so that every project uses the same words.
 | Vietnamese | English |
 |---|---|
 | Lộ trình | Roadmap |
-| Mảng | Track for one course, field for a group (Foundations, Backend, Frontend, Operations, AI and process) |
+| Mảng | Track for one course, field for a group (Foundations, Backend, Frontend, Operations, AI) |
 | Chặng | Stage |
 | Khóa (học) | Course |
 | Đang soạn | In progress (the label on the site), being written in prose |

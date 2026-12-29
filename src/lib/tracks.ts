@@ -10,8 +10,8 @@ interface TrackEntry {
   /** Its lessons are in `content/docs/<id>`, its texts in `src/messages`. */
   id: string;
   icon: LucideIcon;
-  /** Versions the lessons are tested with. */
-  stack?: string;
+  /** Versions the lessons are tested with, shown on the first page of the track. */
+  stack?: readonly string[];
 }
 
 interface GroupEntry {
@@ -27,8 +27,8 @@ const entries = [
     id: 'foundations',
     icon: Layers,
     tracks: [
-      { id: 'java', icon: Coffee, stack: 'Java 21' },
-      { id: 'javascript', icon: Braces, stack: 'Node.js 26, TypeScript 6' },
+      { id: 'java', icon: Coffee, stack: ['Java 21'] },
+      { id: 'javascript', icon: Braces, stack: ['Node.js 26', 'TypeScript 6'] },
       { id: 'linux', icon: Terminal },
       { id: 'network', icon: Network },
       { id: 'git', icon: GitBranch },
@@ -39,8 +39,8 @@ const entries = [
     id: 'backend',
     icon: Server,
     tracks: [
-      { id: 'spring-boot', icon: Leaf, stack: 'Spring Boot 4.2, Java 21' },
-      { id: 'nodejs', icon: Hexagon, stack: 'Express 5, NestJS 12, Node.js 26' },
+      { id: 'spring-boot', icon: Leaf, stack: ['Spring Boot 4.2', 'Java 21'] },
+      { id: 'nodejs', icon: Hexagon, stack: ['Node.js 26', 'TypeScript 6', 'Express 5', 'NestJS 12'] },
     ],
   },
   {
