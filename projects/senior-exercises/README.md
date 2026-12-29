@@ -28,6 +28,8 @@ Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `cafe_se
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe_senior_test mvn verify
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+
 ## Bảng của once-only-spring-boot-starter
 
 ```sql

@@ -69,6 +69,8 @@ Máy không có Docker thì dùng PostgreSQL cài sẵn, với tài khoản `del
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_HOST=localhost:5432 mvn verify
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+
 ## Đưa lên Kubernetes
 
 ```bash

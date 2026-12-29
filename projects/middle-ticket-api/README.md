@@ -34,6 +34,8 @@ Máy không có Docker nhưng có PostgreSQL thì chạy cùng một Kafka và m
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/tickets_test mvn spring-boot:test-run
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+
 Cách này dùng khóa webhook `test-only-secret`.
 
 ## Xem metric, trace và log

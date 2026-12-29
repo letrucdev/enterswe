@@ -11,7 +11,7 @@ Bạn đã đóng gói ứng dụng thành image ở [level Junior](/docs/spring
 
 ### Pod và Deployment
 
-Với ba bản trên nhiều máy, phải có ai đó canh: bản nào chết thì chạy bản khác. **Kubernetes** làm việc đó trên một nhóm máy gọi là **cluster**, mỗi máy là một **node**. Bạn viết ra trạng thái **mong muốn**, rồi Kubernetes làm cho thực tế giống như vậy.
+Khi ứng dụng chạy nhiều bản trên nhiều máy, phải có ai đó canh: bản nào chết thì chạy bản khác. **Kubernetes** làm việc đó trên một nhóm máy gọi là **cluster**, mỗi máy là một **node**. Bạn viết ra trạng thái **mong muốn**, rồi Kubernetes làm cho thực tế giống như vậy.
 
 File mô tả trạng thái đó gọi là **manifest**. Quán muốn luôn có ba bản của ứng dụng thực đơn:
 
@@ -53,7 +53,7 @@ Tiến trình đang chạy chưa chắc ứng dụng đã khỏe. **Probe** là 
 - `httpGet`: gọi HTTP. Status code từ 200 tới 399 là khỏe.
 - `periodSeconds: 10`, `failureThreshold: 6`: hỏi mỗi 10 giây, hỏng sáu lần liền mới khởi động lại.
 
-Hai đường dẫn này có sẵn trong Spring Boot Actuator, và chỉ nhìn chính ứng dụng. Chúng tôi thử tắt PostgreSQL khi ứng dụng bài tập Junior đang chạy:
+Spring Boot Actuator có sẵn hai đường dẫn này, chỉ nhìn chính ứng dụng. Chúng tôi thử tắt PostgreSQL khi ứng dụng bài tập Junior đang chạy:
 
 ```text title="Kết quả sau khi tắt database"
 /actuator/health            503  DOWN, trả lời sau 30 giây
@@ -61,7 +61,7 @@ Hai đường dẫn này có sẵn trong Spring Boot Actuator, và chỉ nhìn c
 /actuator/health/readiness  200  UP
 ```
 
-Quy tắc quan trọng nhất của bài: **liveness không được kiểm tra database**. Nếu nó trỏ vào `/actuator/health`, database chậm một phút là mọi pod bị khởi động lại cùng lúc. Khởi động lại cũng không sửa được database.
+Quy tắc quan trọng nhất: **liveness không được kiểm tra database**. Nếu nó trỏ vào `/actuator/health`, database chậm một phút là mọi pod bị khởi động lại cùng lúc. Khởi động lại cũng không sửa được database.
 
 Readiness cũng không nhìn database. Nếu có, mọi pod cùng rời khỏi Service, và khách không nhận được cả câu báo lỗi của ứng dụng.
 
@@ -83,7 +83,7 @@ Ngoài **heap** (vùng chứa các object), JVM còn dùng bộ nhớ cho thread
 
 ### Mật khẩu và tài khoản của pod
 
-Manifest nằm trong Git, nên ghi mật khẩu vào đó là ai đọc được code cũng thấy. Hãy để nó trong một **Secret**, đối tượng của Kubernetes dành cho mật khẩu. Cấu hình không bí mật thì dùng **ConfigMap**, theo cùng cách. File `password.txt` chỉ chứa mật khẩu và không đưa vào Git:
+Manifest nằm trong Git, nên ghi mật khẩu vào đó là ai đọc được code cũng thấy. Hãy để nó trong một **Secret**, đối tượng của Kubernetes dành cho mật khẩu. Cấu hình không bí mật thì dùng **ConfigMap**, theo cùng cách. File `password.txt` chỉ chứa mật khẩu, không đưa vào Git:
 
 ```bash
 kubectl create secret generic cafe-menu "--from-file=spring.datasource.password=password.txt"
@@ -109,7 +109,7 @@ Vẫn còn một khoảng hở: mỗi node giữ một danh sách pod để chuy
 <include cwd lang="yaml">projects/senior-exercises/k8s/menu/deployment.yaml#stop</include>
 
 - `preStop`: việc chạy trước `SIGTERM`. Trong 5 giây `sleep`, ứng dụng vẫn phục vụ. Cách viết này cần Kubernetes từ 1.32.
-- `terminationGracePeriodSeconds`: hạn cho cả quá trình. Quá hạn thì pod bị tắt cứng bằng `SIGKILL`. Nó phải lớn hơn 5 giây đợi cộng 30 giây của Spring, nên ở đây là 40.
+- `terminationGracePeriodSeconds`: hạn cho cả quá trình, ghi ngang hàng với `containers`. Quá hạn thì pod bị tắt cứng bằng `SIGKILL`. Nó phải lớn hơn 5 giây đợi cộng 30 giây của Spring, nên ở đây là 40.
 
 Đọc kỹ hơn: [Spring Boot: Graceful Shutdown](https://docs.spring.io/spring-boot/reference/web/graceful-shutdown.html) về việc làm nốt request, và [Kubernetes Container Lifecycle](https://docs.spring.io/spring-boot/how-to/deployment/cloud.html#howto.deployment.cloud.kubernetes.container-lifecycle) về `preStop`
 
@@ -150,7 +150,7 @@ Mặc định mỗi pod mở tối đa 10 kết nối tới PostgreSQL. 30 pod l
 </Advanced>
 
 <Advanced title="HorizontalPodAutoscaler và replicas">
-**HorizontalPodAutoscaler** (HPA) tự tăng, giảm số pod theo tải, trong khoảng `minReplicas` tới `maxReplicas`. Manifest có cả `replicas` lẫn HPA thì mỗi lần `kubectl apply` kéo số pod về con số trong file, ngay giữa giờ cao điểm. Đã có HPA thì bỏ `replicas`.
+**HorizontalPodAutoscaler** (HPA) tự tăng, giảm số pod theo tải, trong khoảng `minReplicas` tới `maxReplicas`. Manifest có cả `replicas` lẫn HPA thì mỗi lần `kubectl apply` kéo số pod về con số trong file, ngay giờ cao điểm. Đã có HPA thì bỏ `replicas`.
 
 Đọc kỹ hơn: [Kubernetes: Migrating Deployments to horizontal autoscaling](https://kubernetes.io/docs/concepts/workloads/autoscaling/horizontal-pod-autoscale/#migrating-deployments-and-statefulsets-to-horizontal-autoscaling)
 </Advanced>

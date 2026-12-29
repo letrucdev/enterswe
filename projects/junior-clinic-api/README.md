@@ -44,6 +44,8 @@ Máy không có Docker thì dùng PostgreSQL cài sẵn, với database `clinic_
 SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://localhost:5432/clinic_test mvn verify
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
+
 ## Tài liệu đặc tả
 
 - `specs/001-appointments/spec.md`: yêu cầu, quy tắc nghiệp vụ, tiêu chí nghiệm thu

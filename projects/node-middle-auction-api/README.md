@@ -56,6 +56,8 @@ k6 run load/bidding.js                  # 200 request đọc và 50 lượt tr�
 node load/watchers.mjs                  # 1.000 người cùng theo dõi một phiên
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:OIDC_ISSUER = "http://localhost:9100/realms/auction"`.
+
 Mỗi lần chạy `seed.mjs` là một bộ khóa mới, nên khởi động lại ứng dụng trước khi chạy lại nó.
 
 ## Tài liệu đặc tả

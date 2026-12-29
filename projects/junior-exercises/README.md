@@ -29,4 +29,6 @@ Database của `compose.yaml` chạy ở cổng 5435. Máy không có Docker th�
 SPRING_PROFILES_ACTIVE=local-db TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe_test mvn verify
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "local-db"`.
+
 Các tài khoản và khóa trong project này chỉ dùng để học.

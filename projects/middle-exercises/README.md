@@ -33,11 +33,13 @@ SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/ca
 SPRING_PROFILES_ACTIVE=no-docker TEST_DB_URL=jdbc:postgresql://localhost:5432/cafe mvn spring-boot:test-run
 ```
 
+Biến đặt ở đầu lệnh như trên dùng cho Git Bash, macOS và Linux. Trong PowerShell, đặt từng biến trước rồi mới chạy lệnh, ví dụ `$env:SPRING_PROFILES_ACTIVE = "no-docker"`.
+
 Thử tải cần dữ liệu trong `sql/seed.sql` và ứng dụng đang chạy:
 
 ```bash
 psql "postgresql://cafe:cafe@localhost:5437/cafe" -f sql/seed.sql
-mvn gatling:test -Dgatling.simulationClass=com.example.cafe.load.SalesSimulation
+mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.SalesSimulation"
 ```
 
 Các tài khoản và khóa trong project này chỉ dùng để học.
