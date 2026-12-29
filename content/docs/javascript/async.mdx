@@ -11,7 +11,7 @@ Học xong bài này, bạn trả lời được: `await` chờ cái gì, và l�
 
 ### Vì sao chờ kiểu bất đồng bộ
 
-Đọc file hay gọi database mất nhiều thời gian, mà JavaScript chạy code của bạn trên một luồng. Đứng chờ thì mọi việc khác dừng lại. Vì vậy Node.js nhận việc chờ, cho code chạy tiếp, và gọi callback khi xong. Cách này gọi là **bất đồng bộ** (asynchronous).
+Đọc file hay gọi database mất nhiều thời gian, mà JavaScript chạy code của bạn trên một **thread** (một dòng thực thi). Đứng chờ thì mọi việc khác dừng lại. Vì vậy Node.js nhận việc chờ, cho code chạy tiếp, và gọi callback khi xong. Cách này gọi là **bất đồng bộ** (asynchronous).
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/order-of-run.js</include>
 
@@ -43,11 +43,11 @@ Hết vải
 
 `brew` trả về ngay một Promise còn đang chờ. `then` đăng ký callback cho giá trị, `catch` cho lỗi.
 
-Đọc kỹ hơn: [MDN: Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description)
+Đọc kỹ hơn: [MDN: Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description), và về `new Promise`: [Promise() constructor](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise#parameters)
 
 ### async và await
 
-`await` viết việc chờ như code tuần tự: tạm dừng tới khi Promise xong, rồi trả về giá trị. Function có `await` phải khai báo `async`, và luôn trả về một Promise. Trong ES module, `await` còn dùng được ở ngoài mọi function.
+`await` giúp viết việc chờ giống như code chạy tuần tự: nó tạm dừng tới khi Promise xong, rồi trả về giá trị. Function có `await` phải khai báo `async`, và luôn trả về một Promise. Trong ES module, `await` còn dùng được ở ngoài mọi function.
 
 <include cwd lang="js">projects/javascript-exercises/src/examples/05-async/await.js</include>
 
@@ -60,7 +60,7 @@ Phục vụ xong
 
 `await` chỉ tạm dừng `serve`. Bên gọi nhận Promise và chạy tiếp, nên dòng "Quầy vẫn nhận khách" in ra trước khi pha xong.
 
-Đọc kỹ hơn: [MDN: Async functions and execution order](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#async_functions_and_execution_order)
+Đọc kỹ hơn: [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await), và về Promise mà `async` trả về: [async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#description)
 
 ### try và catch
 
@@ -139,11 +139,15 @@ serve --> main : "Phục vụ xong"
 - `ENOENT` là mã lỗi "không có file". Trường hợp này coi là thực đơn rỗng.
 - Lỗi khác, như file viết sai JSON, được `throw` tiếp. Nuốt nó đi thì bạn không biết dữ liệu đã hỏng.
 
-`src/cafe/print-menu.js` gọi function này và in tên các món:
+Chạy `node src/cafe/print-menu.js`, file này gọi `loadMenu` rồi in tên các món:
 
-```bash
-node src/cafe/print-menu.js
+```text title="Kết quả"
+[ 'Đen đá', 'Trà đào' ]
 ```
+
+Nó đưa cho `loadMenu` địa chỉ `new URL('menu.json', import.meta.url)`. `import.meta.url` là địa chỉ của chính file đang chạy, nên `menu.json` được tìm cạnh file đó, dù bạn mở terminal ở đâu.
+
+Đọc kỹ hơn: [Node.js: import.meta.url](https://nodejs.org/api/esm.html#importmetaurl)
 
 ## Thực hành
 
@@ -151,18 +155,18 @@ node src/cafe/print-menu.js
 Trong `src/examples/05-async/await.js`, đổi `const result = serve();` thành `const result = await serve();`. Đoán thứ tự bốn dòng rồi chạy `node src/examples/05-async/await.js`.
 
 <Solution>
-`Bắt đầu pha`, `Bạc xỉu đã xong`, `Quầy vẫn nhận khách`, `Phục vụ xong`. Giờ file chờ `serve` xong hẳn mới đi tiếp.
+`Bắt đầu pha`, `Bạc xỉu đã xong`, `Quầy vẫn nhận khách`, `Phục vụ xong`. Giờ file chờ `serve` xong hẳn mới đi tiếp. Xong thì đổi file về như cũ, nếu không `npm test` sẽ báo lỗi ở ví dụ này.
 </Solution>
 </Exercise>
 
 <Exercise title="Đặt món">
-Trong [bộ bài tập](/downloads/javascript-exercises.zip) (chạy `npm ci` một lần), mở `src/solutions/05-async/place-order.js`, xóa phần thân `placeOrder` rồi viết lại.
+Trong [bộ bài tập](/downloads/javascript-exercises.zip) (chạy `npm ci` một lần), file `src/solutions/05-async/place-order.js` đang chứa lời giải: trước khi đọc nó, xóa phần thân `placeOrder`, rồi tự viết.
 
 `placeOrder(names, findDrink, saveOrder)` nhận tên các món và hai function `async`: `findDrink(name)` trả về `{ name, price }` hoặc ném lỗi, `saveOrder({ items, total })` trả về mã đơn.
 
 - Tìm mọi món **cùng lúc**, `items` giữ thứ tự của `names`.
-- Thành công thì trả về `{ ok: true, orderId, total }`.
-- Tìm hoặc lưu bị lỗi thì trả về `{ ok: false, message }`. Thiếu món thì không lưu.
+- `total` là tổng `price` các món. Thành công thì trả về `{ ok: true, orderId, total }`, với `orderId` là mã `saveOrder` trả về.
+- Tìm hoặc lưu bị lỗi thì trả về `{ ok: false, message }`, với `message` là `error.message` của lỗi bắt được. Thiếu món thì không lưu.
 
 ```bash
 npx vitest run test/solutions/05-async.test.js

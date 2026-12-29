@@ -20,7 +20,11 @@ describe('bài 1: kiểu dữ liệu', () => {
   });
 
   it('shows truthy and falsy values', async () => {
-    expect(await outputOf(() => import('../../src/examples/01-types/truthiness.js'))).toEqual(['false false false false', 'false true true true', 'Không ghi chú']);
+    expect(await outputOf(() => import('../../src/examples/01-types/truthiness.js'))).toEqual(['false false false false', 'false true true true']);
+  });
+
+  it('combines conditions with &&, || and !', async () => {
+    expect(await outputOf(() => import('../../src/examples/01-types/logic.js'))).toEqual(['true', 'true', 'false', 'Không ghi chú', '']);
   });
 
   it('gives defaults with ?? and ?.', async () => {
@@ -32,7 +36,7 @@ describe('bài 1: kiểu dữ liệu', () => {
   });
 
   it('turns text into a number', async () => {
-    expect(await outputOf(() => import('../../src/examples/01-types/parse.js'))).toEqual(['25000 NaN 0 0', 'true false false']);
+    expect(await outputOf(() => import('../../src/examples/01-types/parse.js'))).toEqual(['25000 NaN 0 0', '0 true 25000', 'false true false']);
   });
 
   it('builds strings with template literals', async () => {

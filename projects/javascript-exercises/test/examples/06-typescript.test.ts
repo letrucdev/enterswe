@@ -9,6 +9,10 @@ describe('bài 6: TypeScript cơ bản', () => {
     expect(await run(() => import('../../src/examples/06-typescript/annotations.ts'))).toEqual(['Trà đào 1 70000']);
   });
 
+  it('types a callback', async () => {
+    expect(await run(() => import('../../src/examples/06-typescript/callback-type.ts'))).toEqual(['30000']);
+  });
+
   it('loses the types at run time', async () => {
     expect(await run(() => import('../../src/examples/06-typescript/erased.ts'))).toEqual(['string', '50000', '250005000']);
   });

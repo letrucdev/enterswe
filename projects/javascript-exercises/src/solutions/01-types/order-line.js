@@ -1,6 +1,6 @@
 export function orderLine(order) {
   const price = Number(order.price);
-  if (order.price === null || order.price === '' || !Number.isSafeInteger(price) || price < 0) {
+  if (order.price === null || String(order.price).trim() === '' || !Number.isSafeInteger(price) || price < 0) {
     return null;
   }
   const quantity = order.quantity ?? 1;

@@ -19,4 +19,4 @@ Cần Node.js 26 LTS, tối thiểu 24.12. Không cần database hay Docker.
 
 Ví dụ chạy thẳng được, chẳng hạn `node src/examples/05-async/await.js`. File `.ts` của bài 6 cũng vậy.
 
-Làm bài thực hành: xóa phần thân trong file của `src/solutions`, viết lại, rồi chạy test của bài đó, ví dụ `npx vitest run test/solutions/01-types.test.js`.
+Làm bài thực hành: xóa phần thân trong file của `src/solutions`, viết lại, rồi chạy test của bài đó, ví dụ `npx vitest run test/solutions/01-types.test.js`. Bài 6 thì xóa toàn bộ nội dung `checkout.ts`, vì bạn tự viết cả các kiểu.
