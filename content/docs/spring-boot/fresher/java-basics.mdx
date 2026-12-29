@@ -1,17 +1,17 @@
 ---
 title: "Bài 1: Java cần cho Spring"
 seoTitle: Java cần biết trước khi học Spring Boot
-description: "Java cần cho Spring Boot: record, interface, stream và Optional, bốn thứ xuất hiện trong hầu hết code Spring hiện đại."
+description: "Java cần cho Spring Boot: record, lambda, stream và Optional, bốn thứ xuất hiện trong hầu hết code Spring hiện đại."
 icon: Coffee
 ---
 
-Học xong bài này, bạn đọc được bốn thứ xuất hiện khắp code Spring: record, lambda, stream và `Optional`. Class, interface và collection xem ở mảng Java: [Class và object](/docs/java/classes), [Interface và inheritance](/docs/java/interfaces), [Collection và generic](/docs/java/collections).
+Học xong bài này, bạn đọc được bốn thứ xuất hiện khắp code Spring: record, lambda, stream và Optional. Class, interface và collection xem ở mảng Java: [Class và object](/docs/java/classes), [Interface và inheritance](/docs/java/interfaces), [Collection và generic](/docs/java/collections).
 
 ## Lý thuyết
 
 ### Record
 
-Một món đã bán chỉ cần giữ tên và giá. Viết class thường thì phải tự viết constructor, hàm đọc, `equals` và `toString`. **Record** là class chỉ để chứa dữ liệu, compiler viết sẵn những thứ đó:
+Một món đã bán chỉ cần giữ tên và giá. Viết class thường thì phải tự viết constructor, hàm đọc, `equals`, `hashCode` và `toString`. **Record** là class chỉ để chứa dữ liệu, compiler viết sẵn những thứ đó:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/Cup.java#record</include>
 
@@ -23,11 +23,11 @@ Cup[drink=Trà đào, price=45000]
 true
 ```
 
-- `(String drink, long price)` khai báo hai trường. Chúng là `final`, nên tạo xong không đổi được. Nhiều thread dùng chung được nếu bản thân giá trị trong trường cũng không đổi, như `String` hay số.
-- `cup.price()` là hàm đọc, tên trùng tên trường.
-- `equals` so giá trị các trường, nên hai object khác nhau vẫn bằng nhau.
+- `(String drink, long price)` khai báo hai field. Chúng là `final`, nên tạo xong không đổi được. Nhiều **thread** (luồng chạy song song trong cùng chương trình) dùng chung được nếu bản thân giá trị trong field cũng không đổi, như `String` hay số.
+- `cup.price()` là hàm đọc, tên trùng tên field.
+- `equals` so giá trị các field: hai object riêng biệt nhưng có cùng giá trị thì bằng nhau.
 - `45_000` là 45000, dấu `_` chỉ để dễ đọc.
-- Khối `public Cup { ... }` là **compact constructor**: nó chạy trước khi các trường được gán. Nhờ vậy không bao giờ có một `Cup` giá 0.
+- Khối `public Cup { ... }` là **compact constructor**: nó chạy trước khi các field được gán. Nhờ vậy không bao giờ có một `Cup` giá 0.
 
 Spring dùng record rất nhiều cho dữ liệu vào và ra của API.
 
@@ -44,9 +44,10 @@ Interface nói cần làm gì, không nói làm thế nào, nên code gọi inte
 36000
 ```
 
-- `price -> price / 2`: bên trái là tham số, bên phải là giá trị trả về.
+- `price -> price / 2`: bên trái là parameter, bên phải là giá trị trả về.
 - `LambdaDemo::tenPercentOff` là **method reference**: dùng một method đã có làm cách thực hiện.
 - Dạng `Cup::drink` mà bạn sắp gặp nghĩa là `cup -> cup.drink()`.
+- Lambda có nhiều dòng thì đặt trong `{ }` và phải viết `return`.
 
 Đọc kỹ hơn: [dev.java: Writing Your First Lambda Expression](https://dev.java/learn/language/fp/lambdas/first-lambdas/) và [Method References](https://dev.java/learn/language/fp/lambdas/method-references/#writing)
 
@@ -67,7 +68,7 @@ Bạn cần tên các món giá không quá 30.000. **Stream** mô tả một ch
 
 `filter` và `map` là bước trung gian, chúng chưa chạy gì khi được khai báo. Chỉ **bước kết thúc** như `toList()` mới làm cả chuỗi chạy. Phần Cơ chế hoạt động cho bạn thấy điều đó.
 
-Đọc kỹ hơn: [dev.java: Creating a Pipeline with Intermediate Operations](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#intermediate-operations)
+Đọc kỹ hơn: [dev.java: Creating a Pipeline with Intermediate Operations](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#intermediate-operations), [Mapping](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#mapping) và [Filtering](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#filtering)
 
 ### Cộng, gom nhóm, tìm lớn nhất
 
@@ -83,10 +84,10 @@ Với `sold` là ba ly đã bán (hai Đen đá 25.000, một Trà đào 45.000)
 
 - `mapToLong` đổi stream thành stream số `long`, nên có sẵn `sum()`.
 - `collect` là bước kết thúc gom theo ý bạn. `groupingBy(Cup::drink, ...)` chia ly theo tên, `summingLong(Cup::price)` cộng giá trong mỗi nhóm. Thay bằng `counting()` thì đếm số ly.
-- `TreeMap::new` chọn loại map xếp theo mã ký tự của tên (nên `T` đứng trước `Đ`), để lần nào in cũng cùng thứ tự. Có thể bỏ tham số này.
+- `TreeMap::new` chọn loại map xếp theo mã ký tự của tên (nên `T` đứng trước `Đ`), để lần nào in cũng cùng thứ tự. Có thể bỏ parameter này.
 - `entrySet()` là các cặp tên và tổng. `max` lấy cặp lớn nhất theo `comparingLong(Map.Entry::getValue)`, `map` lấy tên của cặp đó. `orElse` được giải thích ngay dưới đây.
 
-Đọc kỹ hơn: [dev.java: Collecting in a Map with Grouping By](https://dev.java/learn/api/collections-and-streams/streams/using-collectors/#groupingBy) và [Extracting the Maximum](https://dev.java/learn/api/collections-and-streams/streams/terminal-operations/#max-min)
+Đọc kỹ hơn: [dev.java: Collecting in a Map with Grouping By](https://dev.java/learn/api/collections-and-streams/streams/using-collectors/#groupingBy), [Specialized Streams of Numbers](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#stream-of-numbers) cho `mapToLong` và `sum`, và [Extracting the Maximum](https://dev.java/learn/api/collections-and-streams/streams/terminal-operations/#max-min)
 
 ### Optional
 
@@ -101,13 +102,14 @@ Optional.empty
 Đen đá
 ```
 
+- `MENU` là danh sách chỉ có một món, Đen đá giá 25.000. `0L` là số 0 kiểu `long`.
 - `findFirst()` trả `Optional` chứa phần tử đầu tiên, hoặc rỗng.
 - `map` biến đổi giá trị nếu có. `orElse` đưa giá trị thay thế khi rỗng.
 - `orElseThrow()` lấy giá trị, ném exception khi rỗng. Dùng khi bắt buộc phải có.
 
-Đừng gọi thẳng `get()`, vì nó làm bạn quên trường hợp rỗng. `Optional` dành cho kiểu trả về, không dùng cho trường hay tham số.
+Đừng gọi thẳng `get()`, vì nó làm bạn quên trường hợp rỗng. `Optional` dành cho kiểu trả về, không dùng cho field hay parameter.
 
-Đọc kỹ hơn: [dev.java: Using Optionals](https://dev.java/learn/api/collections-and-streams/streams/optionals/#intro)
+Đọc kỹ hơn: [dev.java: Using Optionals](https://dev.java/learn/api/collections-and-streams/streams/optionals/#intro) và [Opening an Optional Object](https://dev.java/learn/api/collections-and-streams/streams/optionals/#opening)
 
 ### Giờ, khoảng thời gian và enum
 
@@ -126,7 +128,7 @@ BAR
 - `LocalTime` là giờ trong ngày, `Duration` là một khoảng thời gian. `PT5H` nghĩa là 5 giờ.
 - `reduce` bắt đầu từ `Duration.ZERO` rồi cộng dồn từng phần tử, nên danh sách rỗng cho kết quả 0.
 
-Đọc kỹ hơn: [dev.java: What are enums?](https://dev.java/learn/language/oop/classes-objects/enums/#intro) và [The Date Time API](https://dev.java/learn/api/date-time-regex/date-time/)
+Đọc kỹ hơn: [dev.java: What are enums?](https://dev.java/learn/language/oop/classes-objects/enums/#intro), [LocalTime](https://dev.java/learn/api/date-time-regex/date-time/local-time/), [Duration](https://dev.java/learn/api/date-time-regex/date-time/period-duration/) và [Reducing](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#reducing)
 
 ## Cơ chế hoạt động
 
@@ -143,7 +145,7 @@ filter Trà đào
 
 `Stream.of` tạo stream từ các giá trị, `startsWith` kiểm tra chuỗi bắt đầu bằng gì. Dòng "chưa có gì chạy" in ra trước, dù `filter` được viết ở trên nó.
 
-<Uml kind="sequence" title="LazyDemo" caption="Khai báo filter chưa làm gì. toList() mới kéo từng phần tử đi qua chuỗi." code={`
+<Uml kind="sequence" title="LazyDemo" caption="Khai báo filter chưa làm gì. toList() mới kéo từng phần tử đi hết chuỗi rồi tới phần tử sau, không tạo danh sách tạm ở giữa." code={`
 control main "main"
 entity stream "Stream"
 control filter "lambda của filter"
@@ -197,7 +199,7 @@ Kết quả là `[Trà đào, Bạc xỉu]`, `3` và `75000`. Phải gọi `stre
 <Exercise title="Báo cáo doanh thu">
 Viết record `SaleItem(String drink, int quantity, long unitPrice)` và class `SalesReport` có constructor nhận `List<SaleItem>`.
 
-- Số lượng nhỏ hơn 1 thì ném `IllegalArgumentException`.
+- `new SaleItem(...)` với số lượng nhỏ hơn 1 thì ném `IllegalArgumentException`.
 - `long revenue()` trả tổng doanh thu.
 - `Map<String, Long> revenueByDrink()` trả doanh thu theo từng món.
 - `Optional<String> bestSeller()` trả tên món có doanh thu cao nhất, và không lỗi khi chưa bán gì.
