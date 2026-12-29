@@ -10,7 +10,7 @@ export const en: Messages = {
     homeDescription:
       'A software engineering roadmap: backend, frontend, operations and AI. The Spring Boot course goes from Fresher to Senior with diagrams, exercises and projects.',
     imageAlt: 'Step into the world of Software Engineering',
-    imageLines: ['Step into the world of', 'Software', 'Engineering'],
+    imageLines: ['Step into the', 'world of Software', 'Engineering'],
   },
 
   tracks: {
