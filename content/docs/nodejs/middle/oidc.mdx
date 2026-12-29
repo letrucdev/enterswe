@@ -5,17 +5,34 @@ description: "Giao việc đăng nhập cho Keycloak qua OpenID Connect, còn AP
 icon: LogIn
 ---
 
+Học xong bài này, bạn giao được việc đăng nhập cho một server riêng, và trả lời được: API phải kiểm tra những gì trước khi tin một token do nơi khác phát.
+
 ## Lý thuyết
 
-[Bài 3 Junior](/docs/nodejs/junior/jwt) để API tự giữ mật khẩu và tự phát token. Khi có thêm ứng dụng thứ hai, mỗi nơi một bộ tài khoản, và bạn phải bảo vệ nhiều kho mật khẩu.
+### Identity provider
 
-**OAuth 2.0** tách việc cấp quyền ra một server riêng. **OpenID Connect (OIDC)** là lớp thêm vào trên nó để trả lời câu "người dùng này là ai". Server đó gọi là **identity provider**. Khóa học dùng Keycloak vì nó miễn phí và chạy được trên máy của bạn.
+Ở [bài 3 Junior](/docs/nodejs/junior/jwt), API tự giữ mật khẩu và tự phát token. Giờ công ty có thêm ứng dụng chấm công. Nếu ứng dụng nào cũng giữ tài khoản riêng, nhân viên phải nhớ nhiều mật khẩu, còn bạn phải bảo vệ nhiều kho mật khẩu.
 
-| Vai trò | Trong dự án |
+Cách giải quyết: dành một server cho việc đăng nhập, dùng chung cho mọi ứng dụng. Server đó gọi là **identity provider**. Khóa học dùng **Keycloak**: miễn phí, chạy được trên máy của bạn.
+
+Các bên theo hai chuẩn:
+
+- **OAuth 2.0**: cách một ứng dụng xin quyền gọi API thay cho người dùng.
+- **OpenID Connect (OIDC)**: lớp thêm vào trên OAuth 2.0, trả lời câu "người dùng này là ai".
+
+| Vai trò theo chuẩn | Trong dự án |
 |---|---|
-| Client | Trang web trong `public/` |
-| Identity provider | Keycloak |
-| Resource server | API NestJS |
+| Client: ứng dụng xin token | Trang web trong `public/` |
+| Identity provider: nơi phát token | Keycloak |
+| Resource server: nơi nhận token | API NestJS |
+
+Trong Keycloak, một nhóm người dùng, client và vai trò gọi là **realm**. Dự án có một realm tên `auction`.
+
+Đọc kỹ hơn: [OpenID Connect Core: Overview](https://openid.net/specs/openid-connect-core-1_0.html#Overview) về các bước của OIDC, và [Keycloak: Core concepts and terms](https://www.keycloak.org/docs/latest/server_admin/index.html#core-concepts-and-terms) về realm và client
+
+### Ba loại token
+
+Đăng nhập xong, trang web nhận ba token:
 
 | Token | Ai đọc | Dùng để |
 |---|---|---|
@@ -23,57 +40,138 @@ icon: LogIn
 | ID token | Client | Biết ai vừa đăng nhập. **Không** gửi tới API |
 | Refresh token | Identity provider | Lấy access token mới |
 
+Đây là payload của một access token do Keycloak của dự án phát cho tài khoản `quantri`, đã lược bớt:
+
+```json title="Access token"
+{
+  "iss": "http://localhost:9000/realms/auction",
+  "aud": "auction-api",
+  "azp": "auction-web",
+  "sub": "862f7a71-eabc-40dd-aade-6b347bb548b0",
+  "exp": 1798546443,
+  "preferred_username": "quantri",
+  "realm_access": { "roles": ["ADMIN"] }
+}
+```
+
+- `iss`: nơi phát hành. `aud` (audience): token này **dành cho** ai. `azp`: client đã xin token.
+- `sub`: mã người dùng, không bao giờ đổi. `exp`: hết hạn lúc nào, tính bằng giây.
+- `realm_access`: vai trò. Đây là claim riêng của Keycloak, không thuộc chuẩn chung.
+
+ID token có `aud` là `auction-web`. Nó dành cho trang web, nên API phải từ chối.
+
+Đọc kỹ hơn: [OpenID Connect Core: ID Token](https://openid.net/specs/openid-connect-core-1_0.html#IDToken), [OAuth 2.0: Access Token](https://www.rfc-editor.org/rfc/rfc6749#section-1.4) và [Refresh Token](https://www.rfc-editor.org/rfc/rfc6749#section-1.5)
+
+### Authorization Code và PKCE
+
+Người dùng gõ mật khẩu trên trang của Keycloak, không phải trên trang của bạn. Sau đó Keycloak chuyển trình duyệt về trang của bạn, kèm một **code** dùng một lần trên URL. Trang web đổi code lấy token. Luồng này tên là **Authorization Code**.
+
+Code nằm trên URL nên có thể bị chép. **PKCE** làm cho kẻ chép được code cũng không đổi được token. Trước khi đăng nhập, trang web tạo hai chuỗi. Kết quả dưới dùng verifier mẫu của chuẩn PKCE:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/oidc/pkce.ts#pkce</include>
+
+```text title="Kết quả"
+verifier:  dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk
+challenge: E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM
+```
+
+- `randomBytes(32)`: 32 byte ngẫu nhiên. `base64url`: viết chúng bằng những ký tự dùng được trên URL.
+- **Verifier** là bí mật, trang web giữ lại. **Challenge** là hash SHA-256 của nó, được gửi đi lúc bắt đầu đăng nhập. Không tính ngược từ challenge ra verifier được.
+- Lúc đổi code, trang web mới gửi verifier. Keycloak tính lại hash và so với challenge đã nhận. Kẻ trộm không có verifier nên bị từ chối.
+
+Chạy thử trong [bộ bài tập](/downloads/node-middle-exercises.zip): `npm ci`, rồi `node src/examples/oidc/pkce.ts`.
+
+Đọc kỹ hơn: [RFC 7636: Protocol Flow](https://www.rfc-editor.org/rfc/rfc7636#section-1.1) về PKCE, và [RFC 9700: Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc9700#name-authorization-code-grant) về việc ứng dụng trên trình duyệt bắt buộc phải dùng nó
+
+### Chữ ký bằng hai khóa
+
+Ở level Junior, một khóa vừa ký vừa kiểm tra. Nếu Keycloak đưa khóa đó cho API, thì API cũng tự phát được token giả. Vì vậy Keycloak dùng hai khóa: **private key** để ký, **public key** chỉ để kiểm tra.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/oidc/signature.ts#signature</include>
+
+```text title="Kết quả"
+true
+false
+```
+
+`sign` cần private key, `verify` chỉ cần public key. Sửa một chữ trong nội dung thì chữ ký không còn khớp.
+
+Keycloak đăng các public key ở một địa chỉ ai cũng đọc được. Danh sách đó tên là **JWKS** (JSON Web Key Set). Mỗi khóa có một mã `kid`, và header của token ghi `kid` của khóa đã ký nó.
+
+Đọc kỹ hơn: [Keycloak: Certificate endpoint](https://www.keycloak.org/securing-apps/oidc-layers#_certificate_endpoint) về JWKS, và [Validating access tokens](https://www.keycloak.org/securing-apps/oidc-layers#_validating_access_tokens) về việc tự kiểm tra bằng public key
+
+### Bốn phép kiểm tra
+
+Chữ ký đúng vẫn chưa đủ, vì Keycloak ký token cho mọi ứng dụng bằng cùng một khóa. API phải kiểm tra bốn thứ: chữ ký, `exp`, `iss` và `aud`. `JwtBearerProvider` của `@nestjs/authentication` lo cả bốn:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/auth/cafe-auth.ts#auth</include>
+
+- `issuer`, `audience`: giá trị mà `iss` và `aud` phải khớp. `jwks`: nơi tải public key. `realm` ở đây là tên API ghi trong câu trả lời 401, không phải realm của Keycloak.
+- `registerProvider` báo cho guard toàn cục dùng cách kiểm tra này.
+- `validate` chỉ chạy khi token đã qua bốn phép kiểm tra. Nó đổi claim thành object của ứng dụng. Trả về `null` thì request nhận 401.
+
+Controller nhận object đó qua `@CurrentUser()`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/oidc/who-am-i.ts#controller</include>
+
+| Token gửi tới `GET /me` | Kết quả |
+|---|---|
+| Hợp lệ | 200, `{ "id": "user-7", "username": "lan" }` |
+| Payload bị thay, chữ ký giữ nguyên | 401 |
+| Đã hết hạn | 401 |
+| Do nơi khác phát hành | 401 |
+| Phát cho ứng dụng `payroll` | 401 |
+
+Dòng cuối là chỗ hay bị quên. Bỏ qua `aud` thì token của ứng dụng khác cũng gọi được API này.
+
+Đọc kỹ hơn: [RFC 9068: Validating JWT Access Tokens](https://www.rfc-editor.org/rfc/rfc9068#name-validating-jwt-access-token)
+
 ## Cơ chế hoạt động
 
-Ứng dụng có người dùng nên đi luồng **Authorization Code với PKCE**:
-
-<Uml kind="sequence" title="Đăng nhập với PKCE" caption="Mật khẩu chỉ được gõ trên trang của Keycloak. Lấy trộm được code cũng không đổi được token, vì thiếu verifier." code={`
+<Uml kind="sequence" title="Đăng nhập với PKCE" caption="Mật khẩu chỉ được gõ trên trang của Keycloak." code={`
 actor u "Người dùng"
 boundary c "Trang web"
 control k "Keycloak"
 control a "API"
-c -> c : tạo verifier, tính hash
-c -> k : /auth kèm hash
+c -> c : tạo verifier và challenge
+c -> k : /auth kèm challenge
 u -> k : nhập mật khẩu
 k --> c : chuyển về kèm code
 c -> k : /token với code và verifier
-k --> c : access token, ID token
+k --> c : access, ID và refresh token
 c -> a : gọi API với access token
 a -> k : lấy public key, chỉ khi chưa có
 k --> a : JWKS
 a --> c : dữ liệu
 `} />
 
-API không gọi Keycloak ở mỗi request. Nó tải **public key** (tập khóa này gọi là JWKS), giữ lại một thời gian rồi tự kiểm tra chữ ký.
-
-Có bốn thứ phải kiểm tra: chữ ký, hạn dùng (`exp`), nơi phát hành (`iss`), và **token này dành cho ai** (`aud`). Bỏ qua `aud` thì token của một ứng dụng khác trong cùng công ty cũng gọi được API của bạn.
+API không gọi Keycloak ở mỗi request. Nó giữ public key lại, mười phút tải lại một lần, và tự kiểm tra chữ ký.
 
 ## Giải thích code
 
-### Phía trình duyệt
+Trong [dự án Đấu giá](/docs/nodejs/middle/project), thư viện `keycloak-js` đi hết các bước trên trình duyệt. `S256` là cách tính challenge bằng SHA-256:
 
 <include cwd lang="js">projects/node-middle-auction-api/public/app.js#login</include>
 
-Thư viện `keycloak-js` đi hết các bước trong sơ đồ. `S256` là cách tính hash của verifier.
-
-### Phía API
+Phía API giống `CafeAuth`, chỉ thêm vai trò:
 
 <include cwd lang="ts">projects/node-middle-auction-api/src/auth/jwt-auth.provider.ts#provider</include>
 
-- `JwtBearerProvider` lo cả bốn phép kiểm tra. `validate` chỉ đổi claim thành `Caller` của ứng dụng, và chỉ chạy khi token đã hợp lệ.
-- Claim chứa vai trò **không có chuẩn chung**. Keycloak đặt ở `realm_access.roles`, nơi khác đặt chỗ khác. Hãy đọc nó ở đúng một chỗ như trên.
-- `ROLES.filter` chỉ giữ vai trò mà ứng dụng biết. Keycloak còn thêm vai trò của riêng nó, như `offline_access`.
-- `sub` là mã người dùng. Lưu `sub` làm khóa, đừng lưu email: email đổi được, và có thể được cấp lại cho người khác.
+- `config.get` đọc biến môi trường. Địa chỉ JWKS phải là `https`, trừ khi nó ở chính máy của bạn.
+- Claim chứa vai trò không có chuẩn chung, nên chỉ đọc nó ở đúng một chỗ như trên. `ROLES.filter` giữ lại vai trò mà ứng dụng biết, vì Keycloak còn có vai trò riêng, như `offline_access`.
+- Lưu dữ liệu theo `sub`, đừng theo email: email đổi được, và có thể được cấp lại cho người khác.
 
-<Callout title="Hai chỗ hay vướng với Keycloak">
-Mặc định, access token của Keycloak **không có** `aud` là API của bạn. Phải thêm một **audience mapper** cho client, dự án đã làm sẵn trong `docker/keycloak/realm.json`. Và địa chỉ JWKS phải là `https`, trừ khi nó ở chính máy của bạn.
+<Callout title="Mặc định, access token của Keycloak không dành cho API của bạn">
+Bạn phải thêm một **audience mapper** cho client thì `aud` mới có tên API. Dự án đã làm sẵn trong `docker/keycloak/realm.json`.
 </Callout>
 
-### Khi Keycloak ngừng
+Đọc kỹ hơn: [Keycloak: Hardcoded audience](https://www.keycloak.org/docs/latest/server_admin/index.html#_audience_hardcoded), [Role mappings in the token](https://www.keycloak.org/docs/latest/server_admin/index.html#_oidc_token_role_mappings) và [OpenID Connect Core: Claim Stability](https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability) về `sub` và email
 
-API đã có public key thì vẫn chạy bình thường. Server **vừa khởi động** mà chưa lấy được khóa thì trả 500 cho request có token, rồi tự hỏi lại sau.
+<Advanced title="Khi Keycloak ngừng, hoặc khi một tài khoản bị khóa">
+API đã có public key thì vẫn chạy bình thường: tải lại không được thì nó dùng tiếp khóa cũ. Server **vừa khởi động** mà chưa lấy được khóa thì trả 500 cho request có token, rồi tự hỏi lại sau.
 
-Mặt trái: khóa một tài khoản ở Keycloak không làm access token cũ mất hiệu lực. Vì vậy access token nên sống ngắn, vài phút.
+Mặt trái của việc không hỏi Keycloak: khóa một tài khoản ở đó không làm access token cũ mất hiệu lực. Vì vậy access token chỉ nên sống vài phút.
+</Advanced>
 
 ## Thực hành
 
@@ -84,12 +182,18 @@ Quán muốn mỗi khách có một biệt danh in trên ly. Tài khoản nằm 
 - `PUT /profile` đổi biệt danh. Lần đăng nhập sau không được đổi nó về như cũ.
 - Mười request đầu tiên tới cùng lúc vẫn chỉ tạo một hồ sơ, và cả mười đều nhận 200.
 
+Bộ bài tập đã có lời giải. Controller và entity trong `src/profile` giữ nguyên. Mở `profile.service.ts`, thay phần thân của `findOrCreate` và `rename` bằng `throw new Error('TODO');` rồi tự viết lại. Kiểm tra bằng test có sẵn, nhớ bật Docker trước:
+
+```bash
+npx vitest run test/integration/profile.test.ts
+```
+
 <Hint title="Gợi ý 1">Identity provider không báo cho bạn khi có khách mới. Bạn chỉ biết tới họ khi token của họ tới lần đầu.</Hint>
-<Hint title="Gợi ý 2">`ON CONFLICT DO NOTHING` không báo lỗi khi dòng đã có. Trong TypeORM là `orIgnore()`.</Hint>
+<Hint title="Gợi ý 2">`ON CONFLICT DO NOTHING` không báo lỗi khi dòng đã có. Trong query builder của TypeORM là `.insert().values(...).orIgnore().execute()`.</Hint>
 <Solution>
 <include cwd lang="ts">projects/node-middle-exercises/src/profile/profile.service.ts</include>
 
-Đường dẫn không có mã khách, nên không có cách nào xem hay sửa hồ sơ của người khác.
+Request thua cuộc đua không ghi được gì, nên phải đọc lại dòng mà request thắng đã tạo. Đường dẫn không có mã khách, nên không có cách nào xem hay sửa hồ sơ của người khác.
 
 <include cwd lang="ts">projects/node-middle-exercises/test/integration/profile.test.ts</include>
 
@@ -97,10 +201,3 @@ Quán muốn mỗi khách có một biệt danh in trên ly. Tài khoản nằm 
 - Dòng `pg_sleep` mở sẵn các kết nối database. Bản đầu của test thiếu dòng này: request thứ nhất làm xong trước khi các request khác có kết nối, nên bỏ `orIgnore()` đi mà test vẫn xanh.
 </Solution>
 </Exercise>
-
-## Tài liệu
-
-- [OpenID Connect Core 1.0](https://openid.net/specs/openid-connect-core-1_0.html)
-- [RFC 7636: PKCE](https://www.rfc-editor.org/rfc/rfc7636)
-- [RFC 9700: Best Current Practice for OAuth 2.0 Security](https://www.rfc-editor.org/rfc/rfc9700)
-- [Keycloak: Audience support](https://www.keycloak.org/docs/latest/server_admin/index.html#audience-support)

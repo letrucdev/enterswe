@@ -10,7 +10,7 @@ export class CacheRedis extends Redis implements OnApplicationShutdown {
       enableOfflineQueue: false,
       maxRetriesPerRequest: 0,
     });
-    // Without a listener, a lost connection ends the process.
+    // Without a listener, ioredis prints every failed attempt to connect.
     this.on('error', () => undefined);
   }
 
