@@ -10,12 +10,12 @@ Code của level Senior. Package `examples` là code được giải thích tron
 | CQRS và event sourcing | `examples/firstevents`, `examples/giftcard` | `cardreport` |
 | Contract giữa các service | `examples/firstcontract`, `senior-delivery-platform` | `pricefeed` |
 | System security | `examples/firstsecurity`, `senior-delivery-platform` | `signing` |
-| Kubernetes | `senior-delivery-platform` | `k8s` |
-| Zero-downtime deployment | `senior-delivery-platform` | `hours`, `db/hours` |
-| SLO và vận hành | `senior-delivery-platform` | `slo`, `docs/postmortem.md` |
-| JVM và performance | `examples/profiling` | `stocktake` |
-| Mở rộng Spring bằng starter | `request-log-spring-boot-starter` | `once-only-spring-boot-starter` |
-| Technical leadership | `examples/points` | `points`, `docs/review-points.md` |
+| Kubernetes | `k8s/menu`, `senior-delivery-platform` | `k8s/after.yaml` |
+| Zero-downtime deployment | `sql/zero-downtime`, `senior-delivery-platform` | `hours`, `db/hours` |
+| SLO và vận hành | `examples/budget`, `ops/menu`, `senior-delivery-platform` | `slo`, `ops/alerts.yaml`, `docs/postmortem.md` |
+| JVM và performance | `examples/memory`, `examples/profiling` | `stocktake` |
+| Mở rộng Spring bằng starter | `com.example.welcome`, `examples/table`, `request-log-spring-boot-starter` | `once-only-spring-boot-starter` |
+| Technical leadership | `docs/examples`, `examples/points` | `points`, `docs/review-points.md` |
 
 ```bash
 mvn test      # không cần database
