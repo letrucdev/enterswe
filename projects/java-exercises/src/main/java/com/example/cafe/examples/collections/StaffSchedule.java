@@ -24,9 +24,9 @@ public class StaffSchedule {
 
     public static void main(String[] args) {
         StaffSchedule schedule = new StaffSchedule();
-        schedule.assign("T2", "An");
-        schedule.assign("T2", "Bình");
-        schedule.assign("T2", "An");
-        System.out.println(schedule.staffOn("T2") + " " + schedule.staffOn("T3"));
+        schedule.assign("Mon", "An");
+        schedule.assign("Mon", "Binh");
+        schedule.assign("Mon", "An");
+        System.out.println(schedule.staffOn("Mon") + " " + schedule.staffOn("Tue"));
     }
 }

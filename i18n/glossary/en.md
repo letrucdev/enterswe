@@ -25,6 +25,7 @@ not here, so that every project uses the same words.
 | Cà phê sữa, cà phê sữa đá | Milk coffee, iced milk coffee |
 | Cà phê muối | Salt coffee |
 | Cà phê trứng | Egg coffee |
+| Trà | Tea |
 | Trà đào | Peach tea |
 | Trà vải | Lychee tea |
 | Trà sữa | Milk tea |
@@ -35,7 +36,9 @@ not here, so that every project uses the same words.
 | Nước cam, nước lọc | Orange juice, water |
 | Bánh, bánh sừng bò | Cake, croissant |
 | ít đá, ít đường | less ice, less sugar |
-| ly | cup |
+| ly, số ly | cup, cups |
+| Món | Drink, or Item when it is not always a drink |
+| Hết món, sắp hết, còn | Sold out, almost sold out, available |
 
 ## People and places
 
@@ -43,6 +46,7 @@ not here, so that every project uses the same words.
 |---|---|
 | Bình, Đức | Binh, Duc |
 | Khách A, khách lẻ | Customer A, walk-in customer |
+| T2, T3 (days) | Mon, Tue |
 | Tài xế A, nhân viên A | Driver A, staff A |
 | Bàn 5 | Table 5 |
 | Góc Phố, Quán Gió | Corner Cafe, Breeze Cafe |

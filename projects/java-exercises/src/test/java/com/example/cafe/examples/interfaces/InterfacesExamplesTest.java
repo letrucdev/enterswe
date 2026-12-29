@@ -9,12 +9,12 @@ class InterfacesExamplesTest {
 
     @Test
     void printsValues() {
-        assertThat(of(() -> CashDemo.main(null))).containsExactly("Thu 30000 tiền mặt");
+        assertThat(of(() -> CashDemo.main(null))).containsExactly("Received 30000 in cash");
         assertThat(of(() -> PolymorphismDemo.main(null)))
-                .containsExactly("Thu 30000 tiền mặt", "Quẹt thẻ 30000");
-        assertThat(of(() -> InheritanceDemo.main(null))).containsExactly("Món latte", "Món trà (đá)");
-        assertThat(of(() -> SlipDemo.main(null))).containsExactly("== Phiếu bếp ==");
-        assertThat(of(() -> TillDemo.main(null))).containsExactly("Thu 45000 tiền mặt", "Quẹt thẻ 45000");
+                .containsExactly("Received 30000 in cash", "Charged 30000 to card");
+        assertThat(of(() -> InheritanceDemo.main(null))).containsExactly("Item latte", "Item tea (iced)");
+        assertThat(of(() -> SlipDemo.main(null))).containsExactly("== Kitchen slip ==");
+        assertThat(of(() -> TillDemo.main(null))).containsExactly("Received 45000 in cash", "Charged 45000 to card");
     }
 
     @Test
@@ -25,6 +25,6 @@ class InterfacesExamplesTest {
 
     @Test
     void deskUsesTheRealImplementations() {
-        assertThat(new OrderDesk(new FixedPriceList(), new Cash()).order("latte", 2)).isEqualTo("Thu 60000 tiền mặt");
+        assertThat(new OrderDesk(new FixedPriceList(), new Cash()).order("latte", 2)).isEqualTo("Received 60000 in cash");
     }
 }

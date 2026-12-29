@@ -22,6 +22,6 @@ class ReceiptTest {
 
     @Test
     void formatsTwoLines() {
-        assertThat(Receipt.format(" latte ", 2, 30_000)).isEqualTo("Món: latte x 2\nTổng: 60000 đồng");
+        assertThat(Receipt.format(" latte ", 2, 30_000)).isEqualTo("Drink: latte x 2\nTotal: 60000 VND");
     }
 }

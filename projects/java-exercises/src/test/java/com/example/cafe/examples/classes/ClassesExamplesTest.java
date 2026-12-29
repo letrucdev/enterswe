@@ -12,10 +12,10 @@ class ClassesExamplesTest {
     void printsValues() {
         assertThat(of(() -> CupDemo.main(null))).containsExactly("latte 2", "null 0");
         assertThat(of(() -> DrinkDemo.main(null)))
-                .containsExactly("Tạo latte", "Tạo trà", "latte 35000", "trà 20000");
-        assertThat(of(() -> TableDemo.main(null))).containsExactly("false", "false", "true", "true", "Bàn 5");
+                .containsExactly("Creating latte", "Creating tea", "latte 35000", "tea 20000");
+        assertThat(of(() -> TableDemo.main(null))).containsExactly("false", "false", "true", "true", "Table 5");
         assertThat(of(() -> RecordDemo.main(null))).containsExactly("Seat[table=5, chair=1]", "true", "5");
-        assertThat(of(() -> MemberCard.main(null))).containsExactly("An: 5 điểm");
+        assertThat(of(() -> MemberCard.main(null))).containsExactly("An: 5 points");
     }
 
     @Test

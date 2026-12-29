@@ -15,7 +15,7 @@ public class CheckedDemo {
         try {
             System.out.println(readMenu(Path.of("menu.txt")));
         } catch (IOException exception) {
-            System.out.println("Không đọc được " + exception.getMessage());
+            System.out.println("Could not read " + exception.getMessage());
         }
     }
     // #endregion main

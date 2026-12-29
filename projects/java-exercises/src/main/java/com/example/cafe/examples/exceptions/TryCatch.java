@@ -6,17 +6,17 @@ public class TryCatch {
     static void takeOrder(String text) {
         try {
             int cups = Integer.parseInt(text);
-            System.out.println("Số ly: " + cups);
+            System.out.println("Cups: " + cups);
         } catch (NumberFormatException exception) {
-            System.out.println("Không phải số: " + text);
+            System.out.println("Not a number: " + text);
         } finally {
-            System.out.println("Đóng đơn");
+            System.out.println("Order closed");
         }
     }
 
     public static void main(String[] args) {
         takeOrder("2");
-        takeOrder("hai");
+        takeOrder("two");
     }
     // #endregion main
 }

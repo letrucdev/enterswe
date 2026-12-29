@@ -4,7 +4,7 @@ package com.example.cafe.examples.interfaces;
 public class Cash implements PaymentMethod {
     @Override
     public String pay(long amount) {
-        return "Thu " + amount + " tiền mặt";
+        return "Received " + amount + " in cash";
     }
 }
 // #endregion cash

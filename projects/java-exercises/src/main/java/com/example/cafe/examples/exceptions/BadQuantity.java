@@ -8,13 +8,13 @@ public class BadQuantity {
     }
 
     static void takeOrder(String text) {
-        System.out.println("Số ly: " + parseQuantity(text));
+        System.out.println("Cups: " + parseQuantity(text));
     }
 
     public static void main(String[] args) {
         takeOrder("2");
-        takeOrder("hai");
-        System.out.println("Xong");
+        takeOrder("two");
+        System.out.println("Done");
     }
     // #endregion main
 }

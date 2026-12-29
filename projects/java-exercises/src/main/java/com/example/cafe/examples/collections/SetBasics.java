@@ -9,9 +9,9 @@ public class SetBasics {
     public static void main(String[] args) {
         Set<String> drinks = new LinkedHashSet<>();
         System.out.println(drinks.add("latte"));
-        System.out.println(drinks.add("trà"));
+        System.out.println(drinks.add("tea"));
         System.out.println(drinks.add("latte"));
-        System.out.println(drinks + " " + drinks.contains("trà"));
+        System.out.println(drinks + " " + drinks.contains("tea"));
     }
     // #endregion main
 }

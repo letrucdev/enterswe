@@ -21,17 +21,17 @@ class ExceptionsExamplesTest {
     @Test
     void printsValues() {
         assertThat(of(() -> TryCatch.main(null)))
-                .containsExactly("Số ly: 2", "Đóng đơn", "Không phải số: hai", "Đóng đơn");
-        assertThat(of(() -> ThrowDemo.main(null))).containsExactly("Số ly phải từ 1: 0");
-        assertThat(of(() -> CheckedDemo.main(null))).containsExactly("Không đọc được menu.txt");
-        assertThat(of(() -> OutOfStockDemo.main(null))).containsExactly("Hết món: latte");
+                .containsExactly("Cups: 2", "Order closed", "Not a number: two", "Order closed");
+        assertThat(of(() -> ThrowDemo.main(null))).containsExactly("Cups must be at least 1: 0");
+        assertThat(of(() -> CheckedDemo.main(null))).containsExactly("Could not read menu.txt");
+        assertThat(of(() -> OutOfStockDemo.main(null))).containsExactly("Sold out: latte");
         assertThat(of(() -> ResourceDemo.main(null)))
-                .containsExactly("Bật máy", "Pha cà phê", "Tắt máy", "Hết nước");
+                .containsExactly("Machine on", "Making coffee", "Machine off", "Out of water");
     }
 
     @Test
     void countsDrinksOfAMenuFile(@TempDir Path folder) throws IOException {
-        Path menu = Files.writeString(folder.resolve("menu.txt"), "latte\n\ntrà\n");
+        Path menu = Files.writeString(folder.resolve("menu.txt"), "latte\n\ntea\n");
         assertThat(SafeMenuLoader.countDrinks(menu)).isEqualTo(2);
         assertThatThrownBy(() -> SafeMenuLoader.countDrinks(folder.resolve("missing.txt")))
                 .isInstanceOf(UncheckedIOException.class);

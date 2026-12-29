@@ -18,11 +18,11 @@ public class TipBox {
     // #region shares
     static void printShares(long[] tips, int staff) {
         if (staff <= 0) {
-            System.out.println("Không có nhân viên để chia");
+            System.out.println("No staff to share with");
             return;
         }
         long total = sum(tips);
-        System.out.println("Mỗi người " + total / staff + ", dư " + total % staff);
+        System.out.println("Each gets " + total / staff + ", remainder " + total % staff);
     }
     // #endregion shares
 

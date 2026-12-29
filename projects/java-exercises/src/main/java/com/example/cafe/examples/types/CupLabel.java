@@ -4,10 +4,10 @@ public class CupLabel {
 
     // #region label
     static String label(String customer, String drink, long price) {
-        String name = customer == null || customer.isBlank() ? "Khách" : customer.strip();
+        String name = customer == null || customer.isBlank() ? "Customer" : customer.strip();
         return """
                 %s
-                %s: %d đồng""".formatted(name, drink.strip().toUpperCase(), price);
+                %s: %d VND""".formatted(name, drink.strip().toUpperCase(), price);
     }
     // #endregion label
 

@@ -1,23 +1,23 @@
 # Java exercises
 
-Code của mảng Java. Package `examples` là code được giải thích trong bài, các package còn lại là lời giải bài thực hành.
+Code of the Java track. The `examples` package is the code that the lessons explain. The other packages are the solutions of the exercises.
 
-Cần JDK 21 trở lên và Maven 3.9 trở lên.
+You need JDK 21 or newer and Maven 3.9 or newer.
 
-| Package | Bài học |
+| Package | Lesson |
 |---|---|
-| `types` | Kiểu dữ liệu và String |
-| `flow` | Control flow và method |
-| `classes` | Class và object |
-| `interfaces` | Interface và inheritance |
-| `collections` | Collection và generic |
+| `types` | Data types and String |
+| `flow` | Control flow and methods |
+| `classes` | Classes and objects |
+| `interfaces` | Interfaces and inheritance |
+| `collections` | Collections and generics |
 | `exceptions` | Exception |
 
 ```bash
-mvn verify                        # biên dịch và chạy mọi test
-mvn test -Dtest=ReceiptTest       # chỉ test của một bài
-mvn compile                       # biên dịch, rồi chạy một ví dụ:
+mvn verify                        # compile and run every test
+mvn test -Dtest=ReceiptTest       # only the test of one lesson
+mvn compile                       # compile, then run one example:
 java -cp target/classes com.example.cafe.examples.types.Primitives
 ```
 
-Nút Run của IDE cạnh method `main` cũng chạy được. Test trong `examples` so đúng từng dòng in ra, nên khi bạn sửa một ví dụ thì test của ví dụ đó sẽ fail.
+The Run button of your IDE next to a `main` method works too. The tests of `examples` compare every printed line, so when you change an example, its test fails.

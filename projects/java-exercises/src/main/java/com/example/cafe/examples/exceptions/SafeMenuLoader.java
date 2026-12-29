@@ -21,7 +21,7 @@ public class SafeMenuLoader {
             }
             return count;
         } catch (IOException exception) {
-            throw new UncheckedIOException("Không đọc được menu " + file, exception);
+            throw new UncheckedIOException("Could not read menu " + file, exception);
         }
     }
     // #endregion loader

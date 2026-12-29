@@ -12,7 +12,7 @@ class OrderLineTest {
     @Test
     void computesTotals() {
         assertThat(latte.subtotal()).isEqualTo(60_000);
-        assertThat(OrderLine.total(new OrderLine[] {latte, new OrderLine("trà", 1, 20_000)})).isEqualTo(80_000);
+        assertThat(OrderLine.total(new OrderLine[] {latte, new OrderLine("tea", 1, 20_000)})).isEqualTo(80_000);
     }
 
     @Test

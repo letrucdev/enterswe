@@ -22,7 +22,7 @@ public class Table {
 
     @Override
     public String toString() {
-        return "Bàn " + number;
+        return "Table " + number;
     }
     // #endregion object-methods
 }

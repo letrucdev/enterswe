@@ -9,7 +9,7 @@ public class MapBasics {
     public static void main(String[] args) {
         Map<String, Integer> stock = new LinkedHashMap<>();
         stock.put("latte", 5);
-        stock.put("trà", 8);
+        stock.put("tea", 8);
         stock.put("latte", 4);
         System.out.println(stock);
         System.out.println(stock.get("mocha"));

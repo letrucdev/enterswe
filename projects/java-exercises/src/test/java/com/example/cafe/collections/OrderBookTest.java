@@ -14,7 +14,7 @@ class OrderBookTest {
     @BeforeEach
     void takeOrders() {
         book.add(1, "latte");
-        book.add(2, "trà");
+        book.add(2, "tea");
         book.add(1, "latte");
     }
 
@@ -32,7 +32,7 @@ class OrderBookTest {
 
     @Test
     void summarisesAllTables() {
-        assertThat(book.distinctDrinks()).containsExactlyInAnyOrder("latte", "trà");
-        assertThat(book.countByDrink()).containsEntry("latte", 2).containsEntry("trà", 1).hasSize(2);
+        assertThat(book.distinctDrinks()).containsExactlyInAnyOrder("latte", "tea");
+        assertThat(book.countByDrink()).containsEntry("latte", 2).containsEntry("tea", 1).hasSize(2);
     }
 }

@@ -9,7 +9,7 @@ public class Drink {
     public Drink(String name, long price) {
         this.name = name;
         this.price = price;
-        System.out.println("Tạo " + name);
+        System.out.println("Creating " + name);
     }
 
     public void raisePrice(long amount) {

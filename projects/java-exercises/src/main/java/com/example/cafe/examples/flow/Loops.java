@@ -9,9 +9,9 @@ public class Loops {
         for (long price : prices) {
             sum += price;
         }
-        System.out.println("Tổng " + sum);
+        System.out.println("Total " + sum);
         for (int i = 0; i < prices.length; i++) {
-            System.out.println("Món " + (i + 1) + ": " + prices[i]);
+            System.out.println("Item " + (i + 1) + ": " + prices[i]);
         }
     }
     // #endregion main

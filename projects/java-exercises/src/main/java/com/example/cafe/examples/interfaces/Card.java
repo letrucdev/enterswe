@@ -4,7 +4,7 @@ package com.example.cafe.examples.interfaces;
 public class Card implements PaymentMethod {
     @Override
     public String pay(long amount) {
-        return "Quẹt thẻ " + amount;
+        return "Charged " + amount + " to card";
     }
 }
 // #endregion card
