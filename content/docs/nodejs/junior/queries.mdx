@@ -1,11 +1,11 @@
 ---
 title: "Bài 7: Query và index"
-seoTitle: "Đọc EXPLAIN và phân trang keyset với PostgreSQL"
-description: "Đọc EXPLAIN ANALYZE để biết index có được dùng không, lọc theo ngày đúng múi giờ, và phân trang keyset thay cho OFFSET trong Node.js."
+seoTitle: "Đọc EXPLAIN và keyset pagination với PostgreSQL"
+description: "Đọc EXPLAIN ANALYZE để biết index có được dùng không, lọc theo ngày đúng múi giờ, và keyset pagination thay cho OFFSET trong Node.js."
 icon: ChartColumn
 ---
 
-Học xong bài này, bạn đọc được kế hoạch chạy của một câu SQL, biết vì sao có index mà vẫn chậm, và phân trang một danh sách dài.
+Học xong bài này, bạn đọc được kế hoạch chạy của một câu SQL, biết vì sao có index mà vẫn chậm, và làm **pagination** (chia trang) cho một danh sách dài.
 
 ## Lý thuyết
 
@@ -29,7 +29,7 @@ Index Scan using ix_receipt_id on receipt (actual rows=1 loops=1)
 - `TEMP TABLE`: bảng tạm, tự mất khi đóng kết nối. `generate_series(1, 100000)` sinh các số từ 1 tới 100000.
 - `ANALYZE receipt`: cập nhật thống kê của bảng. PostgreSQL dựa vào đó để chọn kế hoạch.
 - `COSTS OFF`: giấu các con số ước lượng.
-- `actual rows`: số dòng trả về. `loops`: số lần chạy.
+- `loops`: số lần bước đó chạy. `actual rows`: số dòng trung bình của **mỗi** lần chạy.
 
 | Dòng trong kế hoạch | Nghĩa |
 |---|---|
@@ -74,7 +74,7 @@ Parallel Seq Scan on sale (actual rows=276 loops=2)
 Execution Time: 27.697 ms
 ```
 
-`AT TIME ZONE` đổi thời điểm thành giờ địa phương, `::date` lấy phần ngày. `Parallel` nghĩa là hai tiến trình chia nhau đọc bảng, nên `loops=2`. Cách viết thứ hai để nguyên cột:
+`AT TIME ZONE` đổi thời điểm thành giờ địa phương, `::date` lấy phần ngày. `Parallel` nghĩa là hai tiến trình chia nhau đọc bảng, nên `loops=2`, và 276 là trung bình của mỗi tiến trình: cả hai đọc được khoảng 551 dòng. Cách viết thứ hai để nguyên cột:
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#range</include>
 
@@ -103,9 +103,9 @@ Nó đọc rồi bỏ 150.000 dòng, nên trang càng sâu càng chậm. `Backwa
 
 Đọc kỹ hơn: [PostgreSQL 17: LIMIT and OFFSET](https://www.postgresql.org/docs/17/queries-limit.html)
 
-### Phân trang keyset
+### Keyset pagination
 
-**Phân trang keyset** nhớ dòng cuối của trang trước, rồi hỏi "20 dòng tiếp theo sau dòng đó". PostgreSQL so được cả một cặp giá trị: `(sold_at, id) < (x, y)` so `sold_at` trước, bằng nhau mới so tới `id`.
+**Keyset pagination** nhớ dòng cuối của trang trước, rồi hỏi "20 dòng tiếp theo sau dòng đó". PostgreSQL so được cả một cặp giá trị: `(sold_at, id) < (x, y)` so `sold_at` trước, bằng nhau mới so tới `id`.
 
 <include cwd lang="sql">projects/node-junior-exercises/sql/explain.sql#keyset</include>
 
@@ -123,13 +123,15 @@ Dòng cuối trang trước có `id = 50001`. `InitPlan 1` là câu con lấy `s
 | Có dòng mới chen vào giữa lúc xem | Lặp dòng ở trang sau | Không lặp |
 | Nhảy tới trang 57 | Được | Không |
 
-Bảng quản trị có số trang dùng `OFFSET`. Danh sách cuộn mãi và API đồng bộ dùng keyset.
+Bảng quản trị có số trang dùng `OFFSET`. Danh sách cuộn mãi, và API để hệ thống khác đồng bộ dữ liệu, dùng keyset.
 
 Đọc kỹ hơn: [PostgreSQL 17: Row Constructor Comparison](https://www.postgresql.org/docs/17/functions-comparisons.html#ROW-WISE-COMPARISON)
 
 ### Một ngày ở quán
 
 Lọc theo ngày cần biết "ngày 15/12 ở Việt Nam" bắt đầu lúc nào. `Temporal`, có sẵn từ Node.js 26, tách hai khái niệm: `Temporal.PlainDate` là một ngày trên lịch, `Date` là một thời điểm.
+
+Chạy bằng `node src/examples/queries/clinic-day.ts` trong bộ bài tập:
 
 <include cwd lang="ts">projects/node-junior-exercises/src/examples/queries/clinic-day.ts#day</include>
 
@@ -143,7 +145,7 @@ Lọc theo ngày cần biết "ngày 15/12 ở Việt Nam" bắt đầu lúc nà
 
 Đọc kỹ hơn: [MDN: Temporal.PlainDate.prototype.toZonedDateTime](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Temporal/PlainDate/toZonedDateTime)
 
-### Phân trang bằng query builder
+### Pagination bằng query builder
 
 Điều kiện client không gửi thì không thêm vào câu SQL. Với [query builder](/docs/nodejs/fresher/typeorm) bạn đã học:
 
@@ -177,7 +179,9 @@ seq -> e
 idx -> e
 `} />
 
-Bảng rất nhỏ, hoặc điều kiện khớp phần lớn bảng, thì đọc cả bảng rẻ hơn. Vì vậy hãy thử với dữ liệu giống thật. Con số trên máy bạn sẽ khác ở đây.
+<Advanced title="Khi nào có index mà không dùng">
+Bảng rất nhỏ, hoặc điều kiện khớp phần lớn bảng, thì đọc cả bảng rẻ hơn. Vì vậy hãy thử với dữ liệu giống thật. Thời gian đo trên máy bạn sẽ khác trong bài, còn các bước của kế hoạch thì giống.
+</Advanced>
 
 ## Giải thích code
 
@@ -213,7 +217,18 @@ docker cp sql/examples/composite-index.sql lesson-pg:/
 docker exec lesson-pg psql -U postgres -f composite-index.sql
 ```
 
-`sql/explain.sql` chạy cùng cách, sau `sql/schema.sql`. Xong thì `docker rm -f lesson-pg`.
+<Advanced title="Chạy lại số đo của bài">
+
+```bash
+docker cp sql/schema.sql lesson-pg:/
+docker cp sql/explain.sql lesson-pg:/
+docker exec lesson-pg psql -U postgres -f schema.sql
+docker exec lesson-pg psql -U postgres -f explain.sql
+```
+
+</Advanced>
+
+Xong thì `docker rm -f lesson-pg`.
 
 <Solution>
 Có dùng, vì `table_no` là cột đầu của index:

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Starts an image of the clinic API the way production does, and checks what no unit test can see.
 # Usage: bash smoke-test.sh <image>
+# #region setup
 set -euo pipefail
 
 image=$1
@@ -22,9 +23,11 @@ fail() {
 docker network create "$name" >/dev/null
 docker run --detach --name "$name-db" --network "$name" \
   --env POSTGRES_USER=clinic --env POSTGRES_PASSWORD=clinic postgres:17-alpine >/dev/null
+# #endregion setup
 
-if docker run --rm "$image" >/dev/null 2>&1; then
-  fail "starts without a secret"
+# The output must name the secret: without a database the application stops anyway.
+if output=$(docker run --rm "$image" 2>&1) || [[ $output != *CLINIC_JWT_SECRET* ]]; then
+  fail "does not refuse to start without a secret"
 fi
 
 docker run --detach --name "$name-app" --network "$name" --publish "127.0.0.1:$port:8080" \
@@ -37,7 +40,7 @@ curl --silent --fail --output /dev/null --retry 30 --retry-delay 1 --retry-all-e
 
 [ "$(docker exec "$name-app" id -u)" != 0 ] || fail "runs as root"
 
-docker stop --time 10 "$name-app" >/dev/null
+docker stop --timeout 10 "$name-app" >/dev/null
 [ "$(docker inspect --format '{{.State.ExitCode}}' "$name-app")" = 0 ] || fail "does not stop cleanly"
 
 echo "OK: $image"

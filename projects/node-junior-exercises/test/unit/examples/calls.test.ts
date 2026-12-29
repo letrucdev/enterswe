@@ -1,5 +1,8 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { runScript } from './run-script.ts';
+
+// Each test starts Node.js, which a busy machine can take long to do.
+vi.setConfig({ testTimeout: 30_000 });
 
 const run = (name: string) => runScript(`src/examples/calls/${name}.ts`);
 
