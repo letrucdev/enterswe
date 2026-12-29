@@ -1,0 +1,101 @@
+---
+title: "Project: Clinic appointments"
+seoTitle: "NestJS project for juniors: clinic appointment API"
+description: "A NestJS project with sample source: a clinic appointment API with JWT, three roles, private data, automatic reminders, Docker and CI."
+icon: Stethoscope
+---
+
+You get an approved specification and build the system from it yourself. The Fresher project has one trusted user. This project has three roles, and anyone may try to see the data of somebody else.
+
+## What you will practice
+
+| Part of the project | Related lesson |
+|---|---|
+| Login, token exchange, detecting a leaked token | [Lesson 3](/docs/nodejs/junior/jwt) |
+| The appointment of somebody else is answered as if it did not exist | [Lesson 4](/docs/nodejs/junior/authorization) |
+| Two people book the same time slot | [Lesson 6](/docs/nodejs/junior/concurrency) |
+| Filtering by the date at the clinic, in a way that can use an index | [Lesson 7](/docs/nodejs/junior/queries) |
+| Sending reminders, retrying, no duplicates | [Lesson 8](/docs/nodejs/junior/external-services), [Lesson 9](/docs/nodejs/junior/background-jobs) |
+| Tests on a real database, logs, image, pipeline | [Lesson 10](/docs/nodejs/junior/testing), [Lesson 11](/docs/nodejs/junior/observability), [Lesson 12](/docs/nodejs/junior/docker-ci) |
+
+## Specification shared with Spring Boot
+
+The requirements and the API contract do not depend on the language, so both tracks share these pages:
+
+<LinkGrid>
+  <LinkCell href="/docs/spring-boot/junior/project/spec" title="1. Requirements specification">Scope, fourteen rules, nine use cases, acceptance criteria.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/user-flow" title="2. User flow">The paths of the patient and the doctor, and the life cycle of an appointment.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/database" title="3. Database">ERD, exclusion constraint and partial unique index.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/sequences" title="4. Sequences">Login, concurrent booking, reminders.</LinkCell>
+  <LinkCell href="/docs/spring-boot/junior/project/api" title="5. API contract">Endpoints, permissions, error codes, OpenAPI.</LinkCell>
+</LinkGrid>
+
+When you read those pages, remember four points where the Node.js version differs:
+
+- **A login session is stored in two tables.** `login_session` keeps the session, `refresh_token` keeps each token. The library also needs the used tokens to notice a second use.
+- **401 and 403 have a body** in the Problem Details format, like every other error.
+- **Errors in URL parameters** also have `code` and `errors`.
+- **A call with the wrong HTTP method** gets 404, not 405.
+
+## Only for Node.js
+
+<LinkGrid>
+  <LinkCell href="/docs/nodejs/junior/project/plan" title="6. Plan">The technology, nine decisions and what is not solved.</LinkCell>
+  <LinkCell href="/docs/nodejs/junior/project/tasks" title="7. Tasks">Eighteen tasks in order.</LinkCell>
+  <LinkCell href="/docs/nodejs/junior/project/source" title="8. Sample source explained">Read it after you have built it yourself.</LinkCell>
+  <LinkCell href="/docs/nodejs/junior/project/checklist" title="9. Acceptance check">Evidence for each criterion.</LinkCell>
+</LinkGrid>
+
+## Structure
+
+The Fresher project is split by layer: `web`, `service`, `domain`. This project has five features. If you split by layer, a change to one feature makes you open every folder. If you split by feature, you open only one.
+
+<Uml kind="package" title="src" caption="An arrow points to what a package depends on. The shared folders common, config, error, database and health are not drawn." code={`
+dir TB
+package reminder "reminder"
+| claim work, send reminders
+package appointment "appointment"
+| book, cancel, move, record result
+package slot "slot"
+| time slots of a doctor
+package auth "auth"
+| login, tokens, guards
+package account "account"
+| users, roles
+appointment ..> slot
+appointment ..> auth
+appointment ..> account
+slot ..> auth
+slot ..> account
+auth ..> account
+slot ..> appointment : entity only
+account ..> auth : only @Roles
+`} />
+
+Two pairs depend on each other. `slot` needs the entity `Appointment` to know which slots are still free, and `account` uses the `@Roles` decorator of `auth`. The Nest modules do not import each other in a circle, so the application still starts normally.
+
+`reminder` has no arrow, but it changes the `appointment` table with SQL. A dependency through the database is easy to forget, because it does not show up as an `import`.
+
+## How to do it
+
+1. Read pages 1 to 6. For each rule, ask yourself: who could break it, and what stops them?
+2. Create a new folder, run `npm init`, and copy `specs/`, `compose.yaml`, `docker/`, `tsconfig.json`, `tsconfig.build.json` and `eslint.config.js` from the sample source. These are your input, not the solution. Set `"type": "module"` in `package.json`, then install the libraries:
+
+   ```bash
+   npm install @nestjs/common @nestjs/core @nestjs/platform-express @nestjs/config @nestjs/typeorm @nestjs/authentication @nestjs/http-client @nestjs/schedule @nestjs/terminus nestjs-pino pino pino-http typeorm pg zod reflect-metadata rxjs
+   npm install -D typescript@6.0 vitest supertest @nestjs/testing @testcontainers/postgresql eslint typescript-eslint @types/express @types/node @types/pg @types/supertest
+   ```
+
+3. Do the tasks one at a time. At the end of each phase, compare with the sample source.
+4. Fill in the acceptance table.
+
+## Sample source
+
+Download [node-junior-clinic-api.zip](/downloads/node-junior-clinic-api.zip). The tests only need Docker to be running:
+
+```bash
+npm ci
+npm run verify
+```
+
+To run the application, you also need a signing key to sign the tokens. The `README.md` of the source shows how to create it.

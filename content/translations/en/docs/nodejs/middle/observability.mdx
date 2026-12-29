@@ -1,0 +1,199 @@
+---
+title: "Lesson 13: Observability"
+seoTitle: "OpenTelemetry in NestJS: traces through Kafka, metrics"
+description: "Monitor a NestJS application with OpenTelemetry: a trace from the request through the outbox and Kafka, business metrics and setup for ESM."
+icon: Activity
+---
+
+A bid is slow, and it goes through HTTP, PostgreSQL, Kafka and sometimes two servers. After this lesson, you can find where it is slow, and measure what the logs do not tell you.
+
+The examples are in `src/examples/metrics` of the [exercise project](/downloads/node-middle-exercises.zip). In its root folder, run `npm ci`, then `npx vitest run test/unit/metrics-examples.test.ts`.
+
+## Theory
+
+### Three kinds of data
+
+[Junior lesson 11](/docs/nodejs/junior/observability) has logs and health checks. When one piece of work goes through many places, you need all three kinds:
+
+| Kind | Answers | Example |
+|---|---|---|
+| Metric | Is something unusual? | How many seconds late an auction closes |
+| Trace | **Where** is it slow or failing? | 200 ms are spent in the third SQL statement |
+| Log | What exactly happened? | The error message and the stack trace |
+
+**OpenTelemetry** is a common standard for creating and sending these three kinds. When you change where the data is stored, you do not have to change the code.
+
+Read more: [OpenTelemetry: Signals](https://opentelemetry.io/docs/concepts/signals/)
+
+### Metrics
+
+**Metrics** are numbers that are collected over time. The cafe wants to know how long it takes to make a drink. Storing every cup is too much, so we count the number of cups that fall into each range. This kind of metric is called a **histogram**:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/metrics/brewing.ts#histogram</include>
+
+- `meter` is the object that creates metrics, which you get with `metrics.getMeter('cafe-api')`. If you get it before OpenTelemetry is configured, all data is lost, without an error.
+- `explicitBucketBoundaries` are the limits between the ranges: up to 30 seconds, up to 60, up to 120, and over 120.
+- `record(value, attributes)` records one measurement. An **attribute** is a label that splits the data, here the kind of drink.
+
+Record four coffees that took 25, 40, 50 and 200 seconds, and one tea that took 100 seconds:
+
+```text title="Output"
+[ [ 'COFFEE', [ 1, 2, 0, 1 ] ], [ 'TEA', [ 0, 0, 1, 0 ] ] ]
+```
+
+Two coffees are in the range of 30 to 60 seconds. From these counts, a metrics system can estimate the p95: the value below which 95% of the cups are.
+
+The second kind is a **gauge**: a number of this moment, such as the number of customers in the queue. You do not record it. Instead, you let OpenTelemetry ask for it each time it sends the data:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/metrics/brewing.ts#gauge</include>
+
+With `length` as the function that counts the customers in the queue, the first export records `3`, and when the queue is empty the next one records `0`. A histogram only gets new numbers when some work finishes. A gauge always has a number, even when everything stands still.
+
+Read more: [OpenTelemetry JS: Using Histograms](https://opentelemetry.io/docs/languages/js/instrumentation/#using-histograms) and [Using Observable Gauges](https://opentelemetry.io/docs/languages/js/instrumentation/#using-observable-async-gauges)
+
+### Cardinality
+
+Each combination of attribute values is a separate sequence of data, called a **series**. Above there are two series: coffee and tea. The number of series of a metric is called its **cardinality**. We tried using the order id as an attribute, with 3,000 orders. The library keeps at most 2,000 series, and the last series, with the attribute `otel.metric.overflow`, collects everything that does not fit:
+
+```text title="Output"
+2000 series, the last one holds 1001 orders
+```
+
+So it costs memory, and from the 2,000th order on, you can no longer tell the orders apart. If you raise the limit, the system that stores the metrics has to store every series. **Ids belong in traces and logs**, and a metric attribute should only have a few values.
+
+Read more: [OpenTelemetry: Cardinality limits](https://opentelemetry.io/docs/concepts/signals/metrics/#cardinality-limits)
+
+### Trace, span and traceparent
+
+A **trace** tells the story of one piece of work from start to end. It consists of many **spans**, and each span is a part of the work with a start time and an end time: receiving a request, running a SQL statement, sending a message. The longest span is the slow place.
+
+When the work moves to another place, that place must know which trace it belongs to. This information travels in a header called `traceparent`:
+
+| Part, separated by `-` | Meaning |
+|---|---|
+| `00` | Version |
+| 32 characters | Trace id, the same along the whole path |
+| 16 characters | Id of the calling span, which is the parent span |
+| `01` | This trace is recorded |
+
+The OpenTelemetry libraries write and read this header by themselves with HTTP and Kafka. When you have to do it yourself, you use two functions:
+
+```ts
+propagation.inject(context.active(), headers); // write the traceparent of the current work into headers
+propagation.extract(ROOT_CONTEXT, headers); // read it back from headers
+```
+
+The **context** is where OpenTelemetry keeps the current span. `ROOT_CONTEXT` is an empty context, without any span.
+
+Read more: [OpenTelemetry: Spans](https://opentelemetry.io/docs/concepts/signals/traces/#spans), [Manual context propagation](https://opentelemetry.io/docs/languages/js/propagation/#manual-context-propagation) and [W3C: traceparent](https://www.w3.org/TR/trace-context/#traceparent-header)
+
+## How it works
+
+This is one bid in the [Auction project](/docs/nodejs/middle/project):
+
+<Uml kind="sequence" title="One trace through the outbox and Kafka" caption="The relay runs outside the request, so it has to restore the saved traceparent." code={`
+boundary c "Browser"
+control a "API"
+db pg "PostgreSQL"
+control r "Relay"
+participant k "Kafka"
+control n "Consumer"
+c -> a : POST /bids
+a -> pg : saves with traceparent
+r -> pg : reads the outbox
+note r : restores traceparent
+r -> k : sends it along
+k ->> n : same trace
+`} />
+
+HTTP and Kafka are connected automatically. Only the **outbox breaks the trace**: the relay runs on its own schedule, not inside any request.
+
+## Code explained
+
+### Reconnecting at the outbox
+
+When it records a message, the project calls `inject` to copy `traceparent` into the `headers` column of the outbox. When it sends the message, it restores exactly that trace:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/traced-kafka.transport.ts#transport</include>
+
+- `ClientProxyTransport(KAFKA_CLIENT)` is the part of `@nestjs/outbox` that sends to Kafka. This class only wraps `publish`.
+- `context.with(ctx, fn)` runs the function with `ctx` as the current context, so the span that sends to Kafka belongs to the old trace.
+
+BullMQ breaks a trace in the same way, and the package `bullmq-otel` already takes care of it. Pass it to both the queue and `@Processor`.
+
+Read more: [BullMQ: Telemetry, Getting started](https://docs.bullmq.io/guide/telemetry/getting-started)
+
+### Loading before everything else
+
+OpenTelemetry modifies libraries **while they are being imported**. If the application imports `pg` first, it is too late. So the configuration is in a separate file and runs through Node.js flags:
+
+```bash
+node "--experimental-loader=@opentelemetry/instrumentation/hook.mjs" --import ./dist/telemetry/register.js dist/main.js
+```
+
+`--import` runs the configuration file before the application. The project uses ES modules, so it needs the first flag too. We tried removing it: the application still ran and reported no error, but spans were missing and the Kafka consumer had no trace.
+
+Read more: [OpenTelemetry JS: ESM support](https://github.com/open-telemetry/opentelemetry-js/blob/main/doc/esm-support.md#instrumentation-hook-required-for-esm)
+
+<Advanced title="Less noise with a sampler">
+The relay queries the database every second. Without a filter, most traces would be those empty queries. A **sampler** decides which traces are recorded:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/telemetry/register.ts#sampler</include>
+
+`kind` tells where a span starts: `SERVER` is receiving a request, `CONSUMER` is receiving a message or a job. A trace that starts with something else, such as the query of the relay, is dropped.
+
+Read more: [OpenTelemetry: Sampling](https://opentelemetry.io/docs/concepts/sampling/) and [Span Kind](https://opentelemetry.io/docs/concepts/signals/traces/#span-kind)
+</Advanced>
+
+### Business metrics
+
+CPU and RAM do not tell you whether an auction closes on time. The specification promises "closes within 1 second", so measure exactly that with a histogram:
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/telemetry/close-metrics.ts</include>
+
+When Redis loses its data, the sweep from [lesson 9](/docs/nodejs/middle/bullmq) still closes the auction, only up to 30 seconds late, and the logs show no error. This metric is the only thing that tells you.
+
+### Try it
+
+In the folder of the [project source](/downloads/node-middle-auction-api.zip), run:
+
+```bash
+docker compose --profile observability up -d --wait
+```
+
+This command starts Grafana, where you view the data, and Tempo, where traces are stored. Follow the README to create `.env`, remove the `#` in front of `OTEL_EXPORTER_OTLP_ENDPOINT`, then run `npm start`. The `npm run dev` command does not load the tracing part. Place one bid, take the `trace_id` from the log, then look for it in Tempo in Grafana, http://localhost:3000, where both the username and the password are `admin`.
+
+## Practice
+
+<Exercise title="How long do customers wait?">
+The cafe wants to know how long customers wait for their drinks, in three groups: coffee, tea, blended drinks.
+
+- Measure the time from payment until the drink is ready, so that the p95 of each group can be seen.
+- When the coffee machine breaks and no order finishes any more, there must be a number that shows it.
+- One hundred orders must not create one hundred series.
+
+In `src/telemetry/bar-metrics.ts` of the exercise project, keep the type `DrinkKind` and the class `OpenOrders`, delete the content of `BarMetrics` and write it again. The test needs these names:
+
+- The metrics `order.wait` and `order.oldest_wait`, both in seconds. The attribute of `order.wait` is called `kind`.
+- When no order is waiting, `order.oldest_wait` records 0.
+- `constructor(open: OpenOrders)`, `onModuleInit()` and `finished(kind, paidAt, finishedAt)`.
+- Get the `meter` in a field of the class, because the test configures OpenTelemetry after it imports this file.
+
+`open.oldestSince()` returns the payment time of the order that has waited the longest, or `null` when there is no order. Check your work with:
+
+```bash
+npx vitest run test/unit/bar-metrics.test.ts
+```
+
+<Hint title="Hint 1">A histogram only gets data when an order **finishes**. When the cafe is stuck, it is silent, and looks exactly like a time without customers.</Hint>
+<Hint title="Hint 2">Add a gauge for the age of the oldest order. The callback of `addCallback` may be an `async` function.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/telemetry/bar-metrics.ts</include>
+
+The age of the oldest order keeps growing when everything stops. The project has a number with the same idea: the number of messages that are waiting in the outbox, which grows when Kafka is down.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/bar-metrics.test.ts</include>
+
+Choose the limits of a histogram around the number that you care about: the default limits do not know how many minutes a coffee takes.
+</Solution>
+</Exercise>

@@ -126,6 +126,26 @@ not here, so that every project uses the same words.
 | Trong lúc chờ bài | While the lessons are being written |
 | Câu hỏi hay gặp | Common questions |
 | Bắt đầu / Bắt đầu từ đâu | Get started / Where to start |
+| Trình tự (title), Biểu đồ trình tự | Sequences, sequence diagram |
+| Level Fresher (title) | Fresher level (the same for the other levels) |
+| Đăng nhập | log in (verb), login (noun). "sign in" only in the title of a page of another site |
+| Hủy (đơn, lịch) / transaction bị hủy | cancel, cancelled / rolled back |
+| Giờ của quán, giờ phòng khám | the time zone of the cafe, clinic time |
+| Hóa đơn | tab (still open), receipt (printed), or the word of the class or table in the code |
+| Người giao, tài xế | courier |
+| Phiếu | loan (library), slip (order of a table), ticket (kitchen, queue), coupon (gift) |
+| Lượt quét | sweep |
+| Cầu dao đang ngắt | the circuit breaker is open |
+| Dồn tải (cache) | cache stampede |
+| Phiên (đăng nhập) | session |
+| Đồ giả (test) | fake |
+| Class cha, class con | parent class, child class |
+| Bảng nối | join table |
+| Hạn trả | due time |
+| Đổi token | exchange a token |
+| Bàn giao | handover |
+| Bên gửi / bên nhận | provider / consumer (contract), sender / receiver (message) |
+| Spelling | American: behavior, organizer, defense. Exception: cancelled, as in the code |
 
 ## Texts that repeat on many pages
 
@@ -142,7 +162,7 @@ Use exactly these, so that the same page of two projects looks the same.
 | Các mảng | Tracks |
 | Các bài | Lessons |
 | Tài liệu | References |
-| Công nghệ, Quyết định thiết kế, Điều chưa giải quyết | Technology, Design decisions, What is not solved |
+| Công nghệ, Quyết định thiết kế, Điều chưa giải quyết | Technology, Design decisions, Open questions |
 | Đặc tả use case | Use case specifications |
 | Tự hỏi sau khi so sánh | Questions to ask yourself after comparing |
 | Kiểm tra bằng tay | Check by hand |

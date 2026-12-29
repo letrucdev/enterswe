@@ -1,0 +1,182 @@
+---
+title: "Lesson 10: Observability"
+seoTitle: "Observability in Spring Boot: metrics, traces, logs"
+description: "Observability in Spring Boot: link metrics, traces and logs, so that you can go from a bad chart to the right request and the right log line."
+icon: Activity
+---
+
+After this lesson, you can go from a bad chart to the exact request that failed, and then to its exact log line.
+
+## Theory
+
+### Three kinds of data
+
+At [Junior level](/docs/spring-boot/junior/observability), a request id links the log lines of **one** application. Now one purchase goes through the API, the database, Kafka and another application that processes the message. **Observability** is the ability to know what happens inside a system only from what it sends out:
+
+| Kind of data | It answers | Cost |
+|---|---|---|
+| Metrics | Is something wrong? Since when? | Cheap, because they are only numbers over time |
+| Traces | At which step is it slow or broken? | Medium, usually only a part is kept |
+| Logs | What exactly happened? | The most expensive when you keep many of them |
+
+Read more: [Spring Boot: Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html)
+
+### Metrics, tags and gauges
+
+A **metric** is a number that is measured again and again over time. Spring Boot measures with the library **Micrometer**. This example counts the cups that were sold and the drinks that are waiting:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/meters/CupMeters.java#meters</include>
+
+```text title="Output"
+cafe.cups(COUNTER)[size='large']; count=1.0
+cafe.cups(COUNTER)[size='small']; count=2.0
+cafe.waiting(GAUGE)[]; value=1.0
+```
+
+- The **registry** is the place that keeps all metrics. In a Spring Boot application, you receive the bean `MeterRegistry` through the constructor.
+- A **counter** only goes up, and `increment()` adds 1.
+- A **tag** is a label that divides a metric, with a name and a value: `size` is `small` or `large`.
+- A **gauge** is a number that can go up and down. You do not update it yourself. Instead, you give it a function. Micrometer calls the function each time it needs the value, so `waiting::size` gives 1 although the drink was added later.
+
+Look at the two `cafe.cups` lines: each value of a tag is **a separate series of numbers**. Two cup sizes make two series. If you use the order id as a tag, each order adds one more series, and the metric system runs out of memory. The number of different values of a tag is called its **cardinality**. The tags of a metric must have a low cardinality.
+
+Read more: Micrometer on [Counters](https://docs.micrometer.io/micrometer/reference/concepts/counters.html), [Gauges](https://docs.micrometer.io/micrometer/reference/concepts/gauges.html) and [Tag Values](https://docs.micrometer.io/micrometer/reference/concepts/naming.html#_tag_values)
+
+### Traces and spans
+
+A metric says that the order page is slow, but not where it is slow. A **trace** is the whole path of one request. It consists of several **spans**, and each span is a step with a start time and an end time.
+
+You mark a step with an `Observation`. Here, taking an order contains the brewing:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/meters/CounterOrder.java#spans</include>
+
+`createNotStarted` takes the name of the step and an `ObservationRegistry`, a ready-made bean of Spring Boot. `observe` runs the code and measures from its start to its end.
+
+Spring Boot adds two ids to every log line by itself, in the form `[trace id-span id]`. The time, the thread name and the package name are left out here:
+
+```text title="Output"
+[c4e199682bf6d0bfe62b95f679d229ac-ab65cb5bcd2e82ab] CounterOrder : Order taken
+[c4e199682bf6d0bfe62b95f679d229ac-6688119a81662c03] CounterOrder : Brewing done
+```
+
+Run it yourself with `mvn test "-Dtest=CounterOrderIT"`, while Docker is running. The first half is the same: one **trace id**, which means the same request. The second half is different: two spans, which means two steps. When you search the logs by the trace id, you find every line of that request.
+
+Read more: [OpenTelemetry: Spans](https://opentelemetry.io/docs/concepts/signals/traces/#spans), [Spring Boot: Observability](https://docs.spring.io/spring-boot/reference/actuator/observability.html) on `Observation`, [Logging Correlation IDs](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.logging) on the ids in the log
+
+### A trace that goes through several applications
+
+For two applications to share a trace id, they have to send it to each other. It travels in a standard header called `traceparent`:
+
+```text title="traceparent"
+00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+```
+
+The four parts are: the version, the trace id, the span of the sender, and a flag that says whether this trace is stored. Sending these ids along like this is called **context propagation**. Spring Boot does it by itself when you make HTTP calls with the `RestClient.Builder` that you receive from Spring. Kafka has headers too, but you have to turn it on, see the section Code explained.
+
+Read more: [OpenTelemetry: Propagation](https://opentelemetry.io/docs/concepts/context-propagation/#propagation) on the header, [Spring Boot: Propagating Traces](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.propagating-traces) on `RestClient`
+
+## How it works
+
+The trace id follows the request through both HTTP and Kafka. The worker is the application that reads messages from Kafka:
+
+<Uml kind="sequence" title="One trace through three places" caption="Each place creates its own span but keeps the same trace id, so you can find the logs of all three with one id." code={`
+boundary c "Client"
+control a "API"
+participant k "Kafka"
+control w "Worker"
+c -> a : POST, traceparent 4bf9...-span1
+note a : log has trace id 4bf9
+a ->> k : message, header traceparent 4bf9...-span2
+k ->> w : message, same header
+note w : log has trace id 4bf9
+`} />
+
+How to use this when something goes wrong: a metric shows that the error rate has gone up, you open a trace that failed, you see which step is broken, then you search the logs by that trace id.
+
+## Code explained
+
+### Measuring a piece of work yourself
+
+Spring Boot already measures HTTP requests, outgoing calls, database connections and Kafka. You only add the business part, here a batch of roasted coffee:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/roast/Roaster.java#observe</include>
+
+One measurement gives **both** a metric and a span. The metric here is a **timer**: it counts how many times the work runs and adds up the time. The new part is the two kinds of labels:
+
+- `lowCardinalityKeyValue`: few values, such as the roast level. It appears on both the metric and the span.
+- `highCardinalityKeyValue`: many values, such as the batch number. It appears only on the span.
+
+The test proves that two batches with different numbers are still one series, counted 2 times. The first three lines connect by hand the parts that Spring Boot connects for you in an application:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/RoasterTest.java#tags</include>
+
+Read more: [Micrometer: DefaultMeterObservationHandler](https://docs.micrometer.io/micrometer/reference/observation/components.html#micrometer-observation-default-meter-handler)
+
+### Through Kafka
+
+`application.yml` turns on `observation-enabled: true` for both `spring.kafka.template` (the sending side) and `spring.kafka.listener` (the receiving side). This test takes the trace id at the time of sending, then compares it with the trace id that the receiver sees:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/TraceIT.java#kafka</include>
+
+Read more: [Spring Kafka: Micrometer Observation](https://docs.spring.io/spring-kafka/reference/kafka/micrometer.html#observation)
+
+<Advanced title="Keeping the trace through the outbox">
+With the outbox of [lesson 8](/docs/spring-boot/middle/outbox), a message is sent by another thread, at another time. The trace breaks if you do not store `traceparent` in the table. The Event tickets project does this, and has a test for the whole chain:
+
+<include cwd lang="java">projects/middle-ticket-api/src/test/java/com/example/tickets/payment/PaymentFlowIT.java#trace</include>
+</Advanced>
+
+### Seeing it on a screen
+
+`spring-boot-starter-opentelemetry` sends the data with the OTLP protocol, so any tool that understands OTLP can receive it. The Event tickets project comes with Grafana, a web page that draws charts and shows traces. In [middle-ticket-api](/downloads/middle-ticket-api.zip), start it, then run the application with sending turned on. The application needs a key for the payment webhook, set here to a temporary value:
+
+```bash
+docker compose --profile observability up -d --wait
+mvn spring-boot:run "-Dspring-boot.run.arguments=--OTLP_ENABLED=true --TRACE_SAMPLING=1 --PAYMENT_WEBHOOK_SECRET=for-learning-only"
+```
+
+Open `http://localhost:8080/api/v1/events` a few times, then open `http://localhost:3000`.
+
+In a real environment, keeping every trace is too much. Keeping only a part is called **sampling**: `management.tracing.sampling.probability` is 0.1 by default, which means 10%. The exercise project sets it to 1 so that you see everything.
+
+Read more: [Spring Boot: Sampling](https://docs.spring.io/spring-boot/reference/actuator/tracing.html#actuator.micrometer-tracing.sampling)
+
+<Advanced title="Turning off the sending of traces without breaking the trace">
+Your machine has nothing that receives OTLP, so the exercise project turns sending off with `management.tracing.export.otlp.enabled=false`. Do not use `management.tracing.export.enabled=false`: when we tried it, that line also turned off passing the trace id on to other applications.
+</Advanced>
+
+<Callout title="What to set alerts on">
+Set alerts on things that users feel: the error rate, the response time, orders that are stuck. If the CPU is high but users are still fine, there is no need to wake anyone at 3 in the morning.
+</Callout>
+
+## Practice
+
+<Exercise title="Is the outbox stuck?">
+If `OutboxRelay` stops sending, customers can still order, so nobody notices. Add a metric called `cafe.outbox.lag` that you can set an alert on.
+
+- The metric keeps going up while a message is stuck.
+- At a busy time, when there are many messages but they are still sent steadily, the metric does not go up.
+
+The value is in **seconds**, and it is 0 when no message is waiting. So which time should you measure?
+
+Open the [exercise project](/downloads/middle-exercises.zip), file `OutboxLag.java` in the package `outboxlag`. Delete the body of the constructor and write it again, keeping the constant `NAME`. Start Docker and check your work:
+
+```bash
+mvn test "-Dtest=OutboxLagIT"
+```
+
+While the application is running, you can read this metric at `/actuator/metrics/cafe.outbox.lag`.
+
+<Hint title="Hint 1">The number of waiting messages also goes up at a busy time. The age of the oldest message does not.</Hint>
+<Hint title="Hint 2">Use a `Gauge` like `cafe.waiting`, with a function that asks the database.</Hint>
+<Hint title="Hint 3">In PostgreSQL, `extract(epoch FROM now() - min(created_at))` is the number of seconds since the oldest message was created. When there is no message, it is `NULL`, and `coalesce(..., 0)` turns `NULL` into 0.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/outboxlag/OutboxLag.java#gauge</include>
+
+`baseUnit("seconds")` records the unit of the number. The test adds three messages: one already sent, one that has waited 90 seconds, and one just created. Only the message that has waited longest decides the result:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/outboxlag/OutboxLagIT.java#lag</include>
+
+A reasonable alert is "more than 60 seconds, for 2 minutes". The query is fast thanks to the index that only contains unsent messages.
+</Solution>
+</Exercise>

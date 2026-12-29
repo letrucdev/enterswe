@@ -1,0 +1,179 @@
+---
+title: "Lesson 11: Load testing"
+seoTitle: Load testing a Spring Boot application with Gatling
+description: "Load testing with Gatling: set targets as numbers, read percentiles, find the bottleneck, fix it, then measure again."
+icon: Gauge
+---
+
+After this lesson, you can answer with numbers: how many requests per second your application can handle, and what makes it slow.
+
+## Theory
+
+### Targets that you can measure
+
+"The system must be fast" cannot be checked. "95% of read requests finish in under 100 ms at 200 requests per second" can. The second sentence has all three parts: how much load, what is measured, and which limit counts as a pass. A target like this is called an **SLO** (Service Level Objective).
+
+**Load testing** is sending a realistic amount of requests to a system and then comparing the results with the target.
+
+Read more: [Gatling: Understand how SLOs work](https://docs.gatling.io/concepts/slos/#understand-how-slos-work)
+
+### Percentile
+
+You measure 100 requests: 99 of them take 10 ms, and one takes 5 seconds. Which number describes the experience of users correctly?
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/percentile/Percentiles.java#percentiles</include>
+
+```text title="Output"
+Average: 59.9
+p95: 10
+p100: 5000
+```
+
+An average of about 60 ms sounds fine, but no request took 60 ms, and the average hides the person who had to wait 5 seconds.
+
+A **percentile** shows the experience of most users. Sort all results from fastest to slowest: p95 is the value that 95% of requests are faster than or equal to. Here p95 is 10 ms, while p100, the slowest request, is 5,000 ms. So look at several percentiles together, usually p50, p95, p99 and the largest value. In this example, p99 is still 10 ms, and only the largest value shows the 5 seconds.
+
+Read more: [Google SRE: Worrying About Your Tail](https://sre.google/sre-book/monitoring-distributed-systems/#worrying-about-your-tail-or-instrumentation-and-performance-Yms9Ck)
+
+### Open model and closed model
+
+A load testing tool creates **virtual users**. There are two ways to decide when another user appears:
+
+| Way of creating load | Meaning | It is like |
+|---|---|---|
+| Open model | N users **arrive** every second, no matter how fast or slow the system is | Visitors of a website who read news or look at products |
+| Closed model | There are always N users, and each one starts a new task only after the last one is done | Staff who use an internal application |
+
+Suppose that the system can only answer 550 requests per second. With an open model of 1,000 users per second, 450 more users have to queue every second, and the waiting time keeps growing. With a closed model of 50 users, when the system slows down, those 50 users also send more slowly, so the queue is never longer than 50. You do not see the overload. For a public website, use the open model.
+
+Read more: [Gatling: Open vs closed workload models](https://docs.gatling.io/testing-concepts/workload-models/#open-vs-closed-workload-models)
+
+### Bottleneck
+
+The **bottleneck** is the slowest part, which decides the speed of the whole system. Its sign is a **queue**: work arrives faster than it is finished. Check in this order:
+
+1. The **connection pool**: the database connections that the application shares. When they are all in use, a request has to wait.
+2. Slow queries.
+3. The CPU.
+4. External services.
+
+Spring Boot has ready-made metrics for the connection pool, which you can see at `/actuator/metrics`. Their names start with `hikaricp`, after the library HikariCP.
+
+Read more: [Spring Boot: DataSource Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html#actuator.metrics.supported.jdbc)
+
+## How it works
+
+Measuring once is not enough. You repeat this loop until you reach the target:
+
+<Uml kind="activity" title="The loop" caption="Change only one thing each time. If you change two things, you do not know which one had an effect." code={`
+dir TB
+start s
+action g "Set the target"
+action m "Measure"
+decision d "Reached?"
+action f "Find the bottleneck"
+action x "Change one thing"
+end e
+s -> g
+g -> m
+m -> d
+d -> e : yes
+d -> f : not yet
+f -> x
+x -> m
+`} />
+
+## Code explained
+
+### The simulation
+
+This course measures with **Gatling**. A simulation is a Java class in `src/test`. Read it in four parts:
+
+1. **What a user does**: `scenario` gives a name, and `exec` adds an action. The action here is one `GET` request, and `check` requires the status code 200.
+2. **How many users**: `injectOpen` is the open model. `rampUsersPerSec` goes up slowly from 1 to `PER_SECOND` in 5 seconds, then `constantUsersPerSec` keeps that rate for 15 seconds.
+3. **Where the requests go**: `baseUrl` is the address of the application. `shareConnections` lets all virtual users share connections.
+4. **The targets**: `slos`. No errors, and a p95 under 100 ms. If they are not reached, the command `mvn gatling:test` fails.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/load/SalesSimulation.java#simulation</include>
+
+`KEYSET` chooses one of the two kinds of pagination from [lesson 5](/docs/spring-boot/middle/query-performance). `KEYSET` and `PER_SECOND` take their values from the command, and the defaults are offset and 100 per second. This command measures keyset at 1,000 per second, after you have prepared the application and the data as in the section Practice:
+
+```bash
+mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.SalesSimulation" "-DperSecond=1000" "-Dkeyset=true"
+```
+
+Read more: [Gatling: Injection](https://docs.gatling.io/concepts/injection/#open-model) on part 2, [Acceptance criteria](https://docs.gatling.io/concepts/simulation/#acceptance-criteria) on part 4
+
+### Reading the results
+
+The table `sale` has 300,000 rows from `sql/seed.sql`, and the page that is read comes after 150,000 rows. These numbers were measured on a machine with 16 cores, with the application, the database and Gatling all on the same machine:
+
+| Endpoint | Load | p50 | p95 | Reaches the 100 ms target |
+|---|---|---|---|---|
+| Offset | 100 per second | 14 ms | 17 ms | Yes |
+| Offset | 1,000 per second | 4,591 ms | 11,418 ms | No |
+| Keyset | 1,000 per second | 1 ms | 1 ms | Yes |
+
+At 100 per second, everything looks fine. At 1,000, the system can only answer about 550 per second, and the rest queue up.
+
+Where do they queue? Look at two metrics while the test is running:
+
+```text
+GET /actuator/metrics/hikaricp.connections.active     10
+GET /actuator/metrics/hikaricp.connections.pending    190
+```
+
+All 10 connections are busy, and 190 requests are waiting for a connection. During an overload, even the request that asks for a metric has to queue. When you set `management.server.port`, Actuator gets its own port and does not queue with the API.
+
+The first reaction is to make the pool larger. But each query still reads 150,000 rows, so a larger pool only moves the queue into the database. The `EXPLAIN` of lesson 5 shows the real cause, and after the change to keyset, the queue disappears.
+
+Read more: [Spring Boot: Customizing the Management Server Port](https://docs.spring.io/spring-boot/reference/actuator/monitoring.html#actuator.monitoring.customizing-management-server-port)
+
+### Three ways to get wrong measurements
+
+- **Measuring while the JVM is still cold:** the JVM needs a few seconds to compile hot code, which is code that runs often. That is why the simulation raises the load slowly before it keeps it steady.
+- **The load generator is the bottleneck:** the first version of this simulation opened a new connection for each virtual user, ran out of network ports and reported the error `Address already in use`, although there was nothing wrong with the API. `shareConnections` fixed that. Read the kind of error before you blame the system.
+- **Too little data:** with a table of 100 rows, every query is fast.
+
+Read more: [Gatling: shareConnections](https://docs.gatling.io/reference/script/http/protocol/#shareconnections)
+
+## Practice
+
+<Exercise title="Does the cache make it faster?">
+Write a simulation that compares `GET /drinks/1` (with the Redis cache) with `GET /drinks/1/uncached` (asks the database directly), each endpoint at 500 requests per second.
+
+- The two parts run one after the other, so that they do not affect each other.
+- The target is a p95 under 50 ms for both.
+- Write down your prediction before you run it.
+
+Open the [exercise project](/downloads/middle-exercises.zip). The solution is `MenuSimulation.java` in `src/test/java/com/example/cafe/load`: delete the part between the two lines `#region` and `#endregion`, then write it again yourself.
+
+Prepare the application, in the first terminal:
+
+```bash
+docker compose up -d --wait
+mvn spring-boot:run "-Dspring-boot.run.optimizedLaunch=false"
+```
+
+By default, `spring-boot:run` prefers a fast startup and optimizes hot code less. When you turn that off, the numbers are closer to those in real use. The first run creates the tables. Open a second terminal, add the data, then measure:
+
+```bash
+docker compose cp sql/seed.sql postgres:tmp
+docker compose exec postgres psql -U cafe -d cafe -f tmp/seed.sql
+mvn gatling:test "-Dgatling.simulationClass=com.example.cafe.load.MenuSimulation"
+```
+
+Gatling prints the p95 and each target in the terminal, with the path to an HTML report. Run the last command twice and use only the second result, because in the first run, the part that runs first meets a cold JVM. Then swap the order of the two parts and measure again, to make sure that the order does not distort the result.
+
+<Hint title="Hint 1">`a.andThen(b)` runs the simulation part `b` when `a` is done. `a` and `b` are results of `injectOpen`.</Hint>
+<Hint title="Hint 2">Set a separate target for each request by its name: `slo.request("cached")`.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/load/MenuSimulation.java#simulation</include>
+
+On the machine of this course, both have a p95 of 1 ms. Finding one row by its primary key is already as fast as asking Redis, so the cache here only adds a place where things can go wrong. A cache helps when the query is heavy, or when the database is the part that is overloaded and you want to take work away from it.
+
+Your results may be different. What matters is that you decide from measurements, not from a feeling.
+
+Read more: [Gatling: Sequential scenarios](https://docs.gatling.io/concepts/injection/#sequential-scenarios)
+</Solution>
+</Exercise>

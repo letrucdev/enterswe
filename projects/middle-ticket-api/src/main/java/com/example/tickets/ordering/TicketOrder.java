@@ -80,12 +80,12 @@ class TicketOrder {
      * @return whether the order is now paid
      */
     boolean acceptPayment() {
-        switch (status) {
-            case PENDING -> status = OrderStatus.PAID;
-            case EXPIRED, CANCELLED -> status = OrderStatus.REFUND_DUE;
+        status = switch (status) {
+            case PENDING -> OrderStatus.PAID;
+            case EXPIRED, CANCELLED -> OrderStatus.REFUND_DUE;
             case PAID, REFUND_DUE, REFUNDED -> throw new IllegalStateException(
                     "Order " + id + " was paid twice, status " + status);
-        }
+        };
         return status == OrderStatus.PAID;
     }
 

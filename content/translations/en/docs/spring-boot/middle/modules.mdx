@@ -1,0 +1,202 @@
+---
+title: "Lesson 2: Modular monolith"
+seoTitle: Modular monolith with Spring Boot
+description: "What a modular monolith is: split a Spring Boot application into modules by business area, let them talk through events, and test the boundaries."
+icon: Boxes
+---
+
+After this lesson, you can split an application into parts that do not get tangled with each other, and you have a test that fails when someone breaks a boundary, the line between two parts.
+
+## Theory
+
+### Module
+
+At Junior level, you split packages by feature. When the application grows, packages are not enough: any class can call any other class.
+
+For example, the cashier counter is in the package `counter`. The cash drawer `CashDrawer` is the private business of the counter, so it is in the sub-package `counter.internal`.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/border/counter/Counter.java#counter</include>
+
+A **module** is a package with two parts: a part for others to use, and an internal part. Here `Counter` is the part for others to use, and `internal` is the internal part.
+
+But the drink bar, in the package `bar`, opens the cash drawer itself, without asking the cashier counter:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/border/bar/Bar.java#bar</include>
+
+Java still compiles this. `CashDrawer` has to be `public` so that `Counter`, which is in another package, can use it. And once it is `public`, `Bar` can use it too. When the counter changes to another kind of drawer one day, the bar breaks too.
+
+Read more: [Spring Modulith: Advanced Application Modules](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.advanced)
+
+### A tool that protects the boundaries
+
+**Spring Modulith** is a library that checks the boundaries that Java does not protect. It uses one convention:
+
+- Each package directly under the root package is a module.
+- A `public` class directly in that package is the part for the outside.
+- A sub-package is the internal part, even if a class in it is `public`.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/border/BorderDemo.java#main</include>
+
+```text title="Output, shortened"
+Counter
+Bar
+Module 'bar' depends on non-exposed type ...counter.internal.CashDrawer within module 'counter'!
+```
+
+- `ApplicationModules.of(...)` reads the compiled classes in the root package. The application does not have to start.
+- The first two lines are the names of the two modules. `detectViolations()` returns a list of violations. A "non-exposed type" is a class that is not meant for the outside.
+
+The full output has three violations like the one above, because `Bar` touches `CashDrawer` in three places: the field declaration, the `new` call, and the call of `open()`.
+
+Read more: Spring Modulith on [the package convention](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.simple) and [Verifying Application Module Structure](https://docs.spring.io/spring-modulith/reference/verification.html)
+
+### Talking through events
+
+When the barista has made a drink, the waiter has to bring it to the table. If the barista calls the waiter directly, the barista has to know who the waiter is. In a real cafe, the barista only needs to **ring a bell**.
+
+An **event** is an object that says that something has happened. Its name is in the past tense: `record DrinkReady(String drink)`. The publisher does not know who listens. A listener registers itself with `@EventListener`:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/Waiter.java#waiter</include>
+
+Spring looks at the type of the parameter, `DrinkReady`, to know which event this method listens to.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/bell/BellDemo.java#main</include>
+
+```text title="Output"
+The waiter brings white coffee to the table
+The barista makes the next cup
+```
+
+The waiter brings the cup to the table, and then the barista makes the next cup.
+
+The order of the two lines shows something important: `publishEvent` waits until all listeners have finished before it goes on. Everything runs on the same thread, and in the same transaction if there is one.
+
+Read more: Spring Framework on [@EventListener](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation) and [the publisher waiting for the listeners](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events)
+
+### Circular dependencies
+
+Ordering calls the kitchen to make a drink. The kitchen in turn uses the class `Order` of ordering. When two packages need each other like this, it is called a **circular dependency**: you cannot change or test either side on its own.
+
+The most common way to remove it is to reverse the direction with an event. Instead of "ordering calls the kitchen", let "ordering say that there is a new order" and let the kitchen listen:
+
+<Uml kind="package" title="Before and after" caption="In tangled, the two packages need each other. In modular, the kitchen and the loyalty card know about ordering, while ordering does not know who is listening." code={`
+dir TB
+group before "tangled"
+group after "modular"
+package o1 "ordering" @before
+package k1 "kitchen.internal" @before
+package k2 "kitchen" @after
+package l2 "loyalty" @after
+package o2 "ordering" @after
+o1 ..> k1 : calls Stove
+k1 ..> o1 : uses Order
+k2 ..> o2 : listens to OrderPlaced
+l2 ..> o2 : listens to OrderPlaced
+`} />
+
+Read more: [Spring Modulith: Working with Application Events](https://docs.spring.io/spring-modulith/reference/events.html)
+
+### Modular monolith
+
+To **deploy** an application is to put it into real use. A **monolith** is an application that is deployed once, all in one block. A **modular monolith** is also deployed once, but inside it has several modules with boundaries. **Microservices** turn each part into a separate application, and these applications call each other over the network.
+
+| | Monolith without modules | Modular monolith | Microservices |
+|---|---|---|---|
+| Deploy | Once | Once | Once for each service |
+| Shared transaction | Yes | Yes | No |
+| Who protects the boundaries | Nobody | Tests | The network |
+| Operating cost | Low | Low | High |
+
+Start with a modular monolith. You fix a wrong boundary inside one application with one refactoring. You fix a wrong boundary between two services with a whole project.
+
+Read more: [Martin Fowler: Monolith First](https://martinfowler.com/bliki/MonolithFirst.html)
+
+## How it works
+
+This is what happens in `BellDemo`:
+
+<Uml kind="sequence" title="Publish an event" caption="The publisher knows only ApplicationContext, not Waiter. publishEvent returns after Waiter has finished." code={`
+actor app "main"
+control ctx "ApplicationContext"
+entity w "Waiter"
+note ctx : at startup, remembers that Waiter listens to DrinkReady
+app -> ctx : publishEvent(DrinkReady)
+ctx ->> ctx : find who listens to DrinkReady
+ctx -> w : on(event)
+w --> ctx : done
+ctx --> app : returns
+app ->> app : make the next cup
+`} />
+
+Everything runs one step after another, so when `Waiter` throws an exception, `main` receives that exception too. To separate the two sides completely, use messages, which you learn in [lesson 7](/docs/spring-boot/middle/kafka) and [lesson 8](/docs/spring-boot/middle/outbox).
+
+## Code explained
+
+The package `examples/modular` is the cafe split into modules, like the `modular` part of the diagram "Before and after". One thing is new: each module declares which modules it may use.
+
+### Declaring a module
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/package-info.java#kitchen</include>
+
+`package-info.java` is the file for annotations on a whole package. Its `import` line comes after the `package` line. `allowedDependencies` lists the modules that may be used: the kitchen may only use `ordering`. A module that declares nothing may use every module.
+
+Read more: [Spring Modulith: Explicit Application Module Dependencies](https://docs.spring.io/spring-modulith/reference/fundamentals.html#modules.explicit-dependencies)
+
+### Ordering and the kitchen
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/ordering/OrderDesk.java#desk</include>
+
+`ApplicationEventPublisher` is the part of `ApplicationContext` that can only publish events. A bean that needs to publish events receives it through its constructor. `PriceList` is in `ordering.internal`.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/kitchen/BrewQueue.java#listener</include>
+
+`CopyOnWriteArrayList` is a list that many threads can write to, which is needed because all requests share the same bean.
+
+### Tests that protect the boundaries
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#verify</include>
+
+`verify()` throws an error when there is any violation. So the first test fails as soon as someone adds a wrong `import`. The second test runs on the tangled version, `tangled`, so you can see that the tool catches both the cycle (`Cycle detected`) and the access to an internal part.
+
+<Callout title="How to split correctly">
+Split by what users do (book tickets, pay, issue tickets), not by technical layer (controller, service, repository). A sign of a good split: most changes stay inside one module.
+</Callout>
+
+## Practice
+
+<Exercise title="Loyalty card">
+Each drink gives the customer one stamp on their card. Write the module `loyalty` in `examples/modular`:
+
+- The class `StampCard` is a bean (`@Component`) with a method `stampsOf(customer)` that returns the number of stamps. Both are `public`, because the test is in another package.
+- Do not change any line in `ordering`.
+- `loyalty` must not use `kitchen`. `ModularTest` still passes.
+
+Download the [exercise project](/downloads/middle-exercises.zip), delete the folder `loyalty` in `src/main/java/com/example/cafe/examples/modular` and write it again yourself. `ModularTest` uses `StampCard`, so the tests do not compile until you have finished. Check your work with this command, which does not need Docker:
+
+```bash
+mvn test "-Dtest=ModularTest"
+```
+
+When you are done, make `OrderDesk` also receive `StampCard` through its constructor and call `stampsOf`. Run the test again and read the error, then undo the change.
+
+<Hint title="Hint 1">`OrderPlaced` already has all the information you need: the customer, the drink and the number of cups.</Hint>
+<Hint title="Hint 2">Declare `allowedDependencies = "ordering"` in `package-info.java`.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/loyalty/package-info.java#loyalty</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/modular/loyalty/StampCard.java#card</include>
+
+`stamps.merge(order.customer(), order.quantity(), Integer::sum)`: if the customer is not there yet, store the number of cups. If the customer is there, add to the number. `ConcurrentHashMap` is a map that many threads can write to.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/modular/ModularTest.java#event</include>
+
+When `ordering` calls back into `loyalty`, `verify()` reports two violations:
+
+```text title="Output, shortened"
+- Cycle detected: Slice loyalty -> Slice ordering -> Slice loyalty
+- Module 'ordering' depends on module 'loyalty' via ...OrderDesk -> ...StampCard. Allowed targets: none.
+```
+
+A `Slice` here is a module. The two modules form a cycle, and `ordering` is not allowed to use any module (`allowedDependencies = {}`).
+</Solution>
+</Exercise>

@@ -23,7 +23,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(ex.code());
     }
 
-    /** Last line of defence: a unique constraint caught what two parallel requests both passed. */
+    /** Last line of defense: a unique constraint caught what two parallel requests both passed. */
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleConflict(DataIntegrityViolationException ex) {
         logger.warn("Database constraint violated", ex);

@@ -1,0 +1,180 @@
+---
+title: "Lesson 4: WebSocket with Socket.IO"
+seoTitle: "WebSocket in NestJS with Socket.IO: gateway, room"
+description: "Push data to the browser with WebSocket in NestJS: gateways, rooms, authentication on connection and disconnecting when the token expires."
+icon: Radio
+---
+
+After this lesson, you can build a screen that changes by itself when the data changes, and you can answer this question: why can a guard not stop a client that only listens?
+
+## Theory
+
+### When the server needs to speak first
+
+A customer waiting for coffee looks at their phone to see whether their cup is ready. HTTP only answers when it is asked, so the server cannot send news by itself. There are three ways:
+
+| Way | How it works | Suitable when |
+|---|---|---|
+| Polling | The client asks again every few seconds | A delay of a few seconds is fine, and few people are watching |
+| Server-Sent Events | One HTTP response that does not end, in one direction only, from the server | The client only needs to receive |
+| WebSocket | One connection that stays open, in both directions | The client needs to send and receive all the time |
+
+A **WebSocket** is only a pipe: it does not reconnect by itself, and it does not know who needs which message. **Socket.IO** is a library on top of it that adds those things. Because it attaches extra information to each message, the client must use the Socket.IO library too.
+
+Read more: [MDN: The WebSocket API](https://developer.mozilla.org/en-US/docs/Web/API/WebSockets_API), [MDN: Using server-sent events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events/Using_server-sent_events) and [Socket.IO: What Socket.IO is not](https://socket.io/docs/v4/#what-socketio-is-not)
+
+### Events and replies
+
+With Socket.IO, the two sides send **events** to each other: a name, with data. This server receives the `follow` event:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/bell.ts#open</include>
+
+- `connection` happens each time a client connects. `socket` is the connection of that one client.
+- `socket.on('follow', ...)`: run this function when the client sends the `follow` event.
+- `answer` is a function to reply with. This reply is called an **acknowledgement**. The `join` line is explained in the next section.
+
+On the client side, `emitWithAck` sends an event and waits for the reply:
+
+```ts
+console.log(await lan.emitWithAck('follow', 12)); // Following order 12
+```
+
+Read more: [Socket.IO: Basic emit](https://socket.io/docs/v4/emitting-events/#basic-emit) and [Acknowledgements](https://socket.io/docs/v4/emitting-events/#acknowledgements)
+
+### Room
+
+When order 12 is ready, only the people who are waiting for order 12 need to know. A **room** is a named group of connections. For order 12, `roomOf` gives the name `order:12`. `socket.join` puts the connection into that room, and the next piece of code sends a message to the whole room:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/bell.ts#ring</include>
+
+Lan follows order 12, Minh follows order 13:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/demo.ts#clients</include>
+
+```text title="Output"
+Following order 12
+Following order 13
+Lan received: Order 12 is ready
+```
+
+`io(...)` opens a connection from the client side. Minh receives nothing, because Minh's connection is in another room.
+
+A room belongs to a **connection**, not to a person. If the network drops and the client reconnects, that is a new connection, so the client has to send `follow` again.
+
+Try it in the [exercise project](/downloads/node-middle-exercises.zip): run `npm ci`, then `node src/examples/websocket/demo.ts`.
+
+Read more: [Socket.IO: Joining and leaving](https://socket.io/docs/v4/rooms/#joining-and-leaving) and [Disconnection](https://socket.io/docs/v4/rooms/#disconnection)
+
+### Gateway
+
+In NestJS, the class that receives events is called a **gateway**. It is like a controller, but for WebSocket:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/websocket/bell.gateway.ts#gateway</include>
+
+- `@WebSocketGateway`: opens Socket.IO on the same port as HTTP. `transports` allows only WebSocket, and [lesson 5](/docs/nodejs/middle/realtime-scaling) explains why.
+- `@SubscribeMessage('follow')` replaces `socket.on`. Whatever the method returns is exactly what the client gets as the reply. The exception: if the object has an `event` field, NestJS sends it as a new event, and the client waits for the reply forever.
+- `@ConnectedSocket()` passes in the connection, `@MessageBody()` passes in the data. `@WebSocketServer()` injects the `Server` object.
+- `server.emit` without `to(...)` sends to **every** connection.
+
+A gateway is a provider, so you have to declare it in the `providers` of a module.
+
+Read more: [NestJS: Gateways](https://docs.nestjs.com/websockets/gateways)
+
+### A client that only listens
+
+This is the biggest trap of the lesson. The application already has the global guard from [lesson 1](/docs/nodejs/middle/oidc). A client **without a token** connects to `BellGateway`:
+
+| What the client does | Result |
+|---|---|
+| Sends `follow` | Rejected: it receives the `exception` event, with the `message` `Unauthorized` |
+| Sends nothing, and the server calls `announce` | It still receives the message |
+
+A guard only runs when the client **sends a message**. A client that only connects and listens sends nothing, so it is never checked.
+
+The fix is to check the token as soon as the client connects, in the `handleConnection` method. NestJS calls this method for each new client, but it does not run guards for it. You have to call the `WsAuthenticator` of `@nestjs/authentication` yourself. Inject it through the constructor like any provider, `private readonly authenticator: WsAuthenticator`, then:
+
+```ts
+async handleConnection(client: Socket) { await this.authenticator.authenticateConnection(client); }
+```
+
+It looks for the token in the two places where a client can send it when it connects: the `Authorization: Bearer ...` header, and `auth: { token }` in the Socket.IO options. If the token is missing or wrong, it disconnects the client and returns `null`.
+
+Read more: [NestJS: GraphQL and WebSockets](https://docs.nestjs.com/security/authentication#graphql-and-websockets) about `WsAuthenticator`, and [NestJS: Lifecycle hooks](https://docs.nestjs.com/websockets/gateways#lifecycle-hooks) about `handleConnection`
+
+## How it works
+
+<Uml kind="sequence" title="Lan follows order 12" caption="A reply goes back to the one who asked. A room message goes to every connection in the room." code={`
+boundary lan "Lan"
+boundary minh "Minh"
+control s "Server"
+lan -> s : follow 12
+s ->> s : join order:12
+s --> lan : Following order 12
+minh -> s : follow 13
+s ->> s : join order:13
+s --> minh : Following order 13
+note s : ring(12)
+s ->> lan : order, Order 12 is ready
+`} />
+
+## Code explained
+
+The [Auction project](/docs/nodejs/middle/project) uses this channel **only for watching** prices. Placing a bid is still a `POST`, because REST already has status codes, rate limits (a limit on the number of calls, [lesson 12](/docs/nodejs/middle/resilience)) and idempotency. Do not build those again on top of WebSocket.
+
+### Authentication on connection
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/live.gateway.ts#connection</include>
+
+A token lives for only a few minutes, but a connection can stay open for hours. `setTimeout` disconnects the client at the moment when the token expires: `exp` is in seconds, so you have to multiply it by 1,000. The client gets a new token and connects again. `clearTimeout` cancels the timer when the client leaves by itself. Otherwise the server keeps the objects of connections that are already closed.
+
+### Join the room first, then read the price
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/live/live.gateway.ts#watch</include>
+
+- If you read the price first and join the room afterwards, a bid that arrives between the two steps is lost.
+- Data from the client is `unknown`, and you must validate it like the body of an HTTP request.
+- There is a limit on the number of rooms. Without it, one client could join a million rooms.
+- The price is read from the database, not from the cache. A person who has just arrived should not start with an old price.
+
+### The client side
+
+<include cwd lang="js">projects/node-middle-auction-api/public/app.js#live</include>
+
+- `auth` is a function, so each connection asks for a new token. If you set a fixed string, a reconnection would carry an expired token.
+- When the network drops, Socket.IO reconnects by itself. But when the **server disconnects on purpose**, the client does nothing until you call `connect()`.
+- `version` helps to ignore messages that arrive late. Lesson 5 explains it.
+
+Read more: [Socket.IO: auth](https://socket.io/docs/v4/client-options/#auth) and [the reasons for a disconnection](https://socket.io/docs/v4/client-socket-instance/#disconnect)
+
+<Advanced title="A message sent right after connecting">
+NestJS does not wait for `handleConnection` to finish before it accepts messages. A message that arrives early is still handled before the connection is closed. So you need both layers: `handleConnection` blocks clients that only listen, and the global guard checks each message.
+</Advanced>
+
+## Practice
+
+<Exercise title="Is my drink ready?">
+A customer looks at their phone to see whether their cup is ready. Write the gateway:
+
+- A connection without a token is closed.
+- A connection is also closed when its token expires. The provided test does not check this.
+- The client sends the `follow` event with `{ orderId }`, and gets back the current status. After that, each time the status changes, the client receives the `order` event with `{ orderId, status }`.
+- A client that asks about the order of another person, or about an order that does not exist, gets `ORDER_NOT_FOUND`, and receives no message about that order.
+
+Open `src/pickup/pickup.gateway.ts` in the exercise project. Replace the bodies of `handleConnection`, `follow` and `sendStatus` with `throw new Error('TODO');`, then write them again yourself. The type `Answer` at the top of the file shows what `follow` must return: for data in the wrong shape, the code is `VALIDATION_FAILED`. Check your work, and remember to start Docker first:
+
+```bash
+npx vitest run test/integration/pickup.test.ts
+```
+
+<Hint title="Hint 1">In the auction project, everybody may see the price. Here they may not, so the order of the steps is a little different.</Hint>
+<Hint title="Hint 2">A test of "nothing is received" can easily pass by mistake: the message has simply not arrived yet. Look at the provided test: it asks one more question on the same connection. When the reply arrives, the other message, if there is one, must already have arrived before it.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/pickup/pickup.gateway.ts</include>
+
+Check the owner of the order before joining the room, and read the status **after** joining. You need both queries: the first one keeps strangers out, and the second one does not miss a change that happens in between.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/integration/pickup.test.ts</include>
+
+The test opens a real port and uses the real `socket.io-client`. Calling the methods of the gateway directly would be faster, but it could not show whether a connection is really closed.
+</Solution>
+</Exercise>

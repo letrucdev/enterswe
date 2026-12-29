@@ -1,0 +1,182 @@
+---
+title: "Lesson 5: Promises and async"
+seoTitle: "Promise and async/await in JavaScript"
+description: "Review asynchronous JavaScript: why waiting works this way, Promise, async/await, catching errors with try/catch, Promise.all and a forgotten await."
+icon: Timer
+---
+
+After this lesson, you can explain what `await` waits for, and where you catch its errors.
+
+## Theory
+
+### Why waiting is asynchronous
+
+Reading a file or calling a database takes a long time, and JavaScript runs your code on one **thread** (one line of execution). If that thread waited, all other work would stop. So Node.js takes over the waiting, lets your code continue, and calls a callback when the work is done. This is called **asynchronous** execution.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/order-of-run.js</include>
+
+```text title="Output"
+1. Take the order
+2. Greet the next customer
+3. The drink is ready
+```
+
+`setTimeout(callback, 100)` schedules the callback to be called after at least 100 ms, and returns at once. [Event loop](/docs/nodejs/fresher/event-loop) explains who calls the callback.
+
+Read more: [Node.js: Blocking vs non-blocking](https://nodejs.org/en/learn/asynchronous-work/overview-of-blocking-vs-non-blocking#comparing-code)
+
+### Promises
+
+Callbacks inside callbacks are very hard to read. A **Promise** is an object that stands for a result that will arrive later. It is waiting (`pending`), successful (`fulfilled`, with a value) or failed (`rejected`, with an error). Here is `brew`, a function that imitates a slow job, used by the next examples:
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/brew.js</include>
+
+`new Promise` takes a function that runs at once. Calling `resolve(value)` means success, and `reject(error)` means failure.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/promise.js</include>
+
+```text title="Output"
+Promise { <pending> }
+Iced black coffee is ready
+Out of lychee
+```
+
+`brew` returns at once a Promise that is still waiting. `then` registers a callback for the value, and `catch` one for the error.
+
+Read more: [MDN: Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description), and about `new Promise`: [Promise() constructor](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise#parameters)
+
+### async and await
+
+`await` lets you write waiting like code that runs line by line: it pauses until the Promise is done, then returns the value. A function that contains `await` must be declared `async`, and it always returns a Promise. In an ES module, you can also use `await` outside all functions.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/await.js</include>
+
+```text title="Output"
+Start brewing
+The counter still takes customers
+White coffee is ready
+Finished serving
+```
+
+`await` only pauses `serve`. The caller receives a Promise and keeps running, so the line "The counter still takes customers" is printed before the brewing is done.
+
+Read more: [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await), and about the Promise that `async` returns: [async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#description)
+
+### try and catch
+
+When a Promise fails, `await` **throws** the error, and you catch it with `try/catch`.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/try-catch.js</include>
+
+```text title="Output"
+Sorry: Out of lychee
+Clean the counter
+```
+
+Wherever the code in `try` fails, it jumps from there to `catch`, and `error` is what was thrown. `finally` runs whether there was an error or not. If you cannot handle the error, write `throw error;` to pass it on to the caller.
+
+Read more: [MDN: Handling rejected promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#handling_rejected_promises) and [finally](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch#the_finally_block)
+
+### Promise.all
+
+Two drinks that do not depend on each other can be made at the same time. `Promise.all` takes an array of Promises and waits for all of them.
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/promise-all.js</include>
+
+```text title="Output"
+start Peach tea
+start Iced black coffee
+done Iced black coffee
+done Peach tea
+[ 'Peach tea', 'Iced black coffee' ]
+```
+
+`sleep(ms)` returns a Promise that is done after `ms` milliseconds. It is the built-in Promise version of `setTimeout` in Node.js, renamed with `as sleep` in the import. Both jobs start at once, so the total time is close to the time of the longest job. The results keep the order of the input array, whichever job finishes first. If one Promise fails, `Promise.all` fails at once, but the other jobs keep running.
+
+Read more: [MDN: Promise.all](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#description) and [fail-fast](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#promise.all_fail-fast_behavior)
+
+### Forgetting await
+
+<include cwd lang="js">projects/javascript-exercises/src/examples/05-async/forgot-await.js</include>
+
+```text title="Output"
+Yours: [object Promise]
+Yours: Iced black coffee is ready
+```
+
+Without `await`, you have the Promise, not the result, and usually no error tells you about it.
+
+<Callout type="warn" title="Errors that try/catch does not catch">
+Call `brew('Lychee tea')` inside `try` without `await`: the code continues, and `catch` does not run. A moment later the Promise fails, nothing handles it, and by default Node.js stops the whole program.
+</Callout>
+
+Read more: [MDN: await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#awaiting_a_promise_to_be_fulfilled) and [Node.js: unhandled rejections](https://nodejs.org/api/cli.html#--unhandled-rejectionsmode)
+
+## How it works
+
+<Uml kind="sequence" title="How await.js runs" caption="At await, serve pauses and hands control back to its caller." code={`
+control main "await.js"
+control serve "serve"
+control brew "brew"
+main -> serve : serve()
+serve -> brew : brew('White coffee')
+brew --> serve : pending Promise
+serve --> main : pending Promise
+note main : prints "The counter still takes customers"
+brew ->> serve : done after 50 ms
+note serve : prints "White coffee is ready"
+serve --> main : "Finished serving"
+`} />
+
+## Code explained
+
+Reading the menu from a file is real waiting:
+
+<include cwd lang="js">projects/javascript-exercises/src/cafe/load-menu.js</include>
+
+- `readFile` from `node:fs/promises`, the built-in library for reading and writing files, returns a Promise. `'utf8'` makes it return a string.
+- `JSON.parse` turns the string into an array.
+- `ENOENT` is the error code for "no such file". In this case the menu counts as empty.
+- Other errors, such as a file with invalid JSON, are thrown again with `throw`. If you hide them, you do not know that the data is broken.
+
+Run `node src/cafe/print-menu.js`. This file calls `loadMenu` and then prints the names of the drinks:
+
+```text title="Output"
+[ 'Iced black coffee', 'Peach tea' ]
+```
+
+`print-menu.js` gives `loadMenu` the address `new URL('menu.json', import.meta.url)`. `import.meta.url` is the address of the file that is running, so `menu.json` is looked for next to that file, wherever you open the terminal.
+
+Read more: [Node.js: import.meta.url](https://nodejs.org/api/esm.html#importmetaurl)
+
+## Practice
+
+<Exercise title="Warm-up: change one await">
+In `src/examples/05-async/await.js`, change `const result = serve();` to `const result = await serve();`. Guess the order of the four lines, then run `node src/examples/05-async/await.js`.
+
+<Solution>
+`Start brewing`, `White coffee is ready`, `The counter still takes customers`, `Finished serving`. Now the file waits until `serve` is completely done before it continues. When you are done, change the file back, otherwise `npm test` reports an error for this example.
+</Solution>
+</Exercise>
+
+<Exercise title="Place an order">
+In the [exercise project](/downloads/javascript-exercises.zip) (run `npm ci` once), the file `src/solutions/05-async/place-order.js` contains the solution: before you read it, delete the body of `placeOrder`, then write it yourself.
+
+`placeOrder(names, findDrink, saveOrder)` receives the names of the drinks and two `async` functions: `findDrink(name)` returns `{ name, price }` or throws an error, and `saveOrder({ items, total })` returns the order code.
+
+- Find all drinks **at the same time**, and `items` keeps the order of `names`.
+- `total` is the sum of the `price` of the drinks. On success, return `{ ok: true, orderId, total }`, where `orderId` is the code that `saveOrder` returns.
+- If finding or saving fails, return `{ ok: false, message }`, where `message` is the `error.message` of the caught error. If a drink is missing, do not save.
+
+```bash
+npx vitest run test/solutions/05-async.test.js
+```
+
+<Hint title="Hint 1">`names.map(...)` gives an array of Promises.</Hint>
+<Hint title="Hint 2">There are two places where you must `await`. Without `await` before `saveOrder`, `catch` does not catch its error.</Hint>
+<Solution>
+<include cwd lang="js">projects/javascript-exercises/src/solutions/05-async/place-order.js</include>
+
+One `try` covers both steps. If `Promise.all` fails, the `saveOrder` line never runs.
+</Solution>
+</Exercise>

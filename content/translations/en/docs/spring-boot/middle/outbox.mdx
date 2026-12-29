@@ -1,0 +1,210 @@
+---
+title: "Lesson 8: Transactional outbox"
+seoTitle: Transactional outbox pattern with Spring Boot
+description: "What a transactional outbox is: save data and send a message about it, so that you never have one of them without the other."
+icon: Send
+---
+
+After this lesson, you can save data and send a message about that data, and you never have one without the other.
+
+## Theory
+
+### Two places to write to, no shared transaction
+
+A customer orders drinks to pick up. The application saves the order in the database, then tells the drink bar through Kafka. This code looks fine, but it is wrong:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/handover/RiskyPickup.java#risky</include>
+
+Run it while Kafka is down: the line that sends throws an error, but the `INSERT` has already committed. The database has 1 order, and the drink bar knows nothing about it. An application that stops suddenly between the two statements leaves exactly the same result. Run it yourself with `mvn test "-Dtest=RiskyPickupIT"` in the [exercise project](/downloads/middle-exercises.zip), while Docker is running.
+
+A database transaction does not include Kafka, so changing the order does not help either:
+
+| Approach | What goes wrong |
+|---|---|
+| Commit, then send | A stop halfway **loses the message** |
+| Send, then commit | A failed commit leaves **a message about an order that does not exist** |
+| Send inside the transaction | As above, and the user has to wait for Kafka while a database connection is held |
+
+Read more: [Transactional outbox: Forces](https://microservices.io/patterns/data/transactional-outbox.html#forces)
+
+### Write the message to the database first
+
+The order and the message must both exist, or neither of them. A database transaction does exactly this, as long as both are in the database.
+
+**Transactional outbox** means: write the message to a table, in the **same transaction** as the data. An outbox is where letters wait to be sent. In this example, something goes wrong halfway, so the transaction is rolled back:
+
+<include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#cancelled</include>
+
+```text title="Output"
+ orders | messages
+--------+----------
+      0 |        0
+```
+
+`ROLLBACK` removes both rows. If the transaction ends with `COMMIT` instead, both of them stay:
+
+<include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#placed</include>
+
+```text title="Output"
+ orders | messages
+--------+----------
+      1 |        1
+```
+
+`7` and `8` are made-up order numbers, used as the key of the message. The Java code below takes the real order number. At this point, nothing has been sent to Kafka yet. So customers can still order while Kafka is down.
+
+These statements are in `sql/outbox.sql`. To run them yourself, start the database and run the application once, so that it creates the tables:
+
+```bash
+docker compose up -d --wait
+mvn spring-boot:run
+```
+
+Then **stop the application** with Ctrl + C, because while it is running, it sends the message before you can look at it. The two tables must still be empty for your counts to match the ones here:
+
+```bash
+docker compose cp sql/outbox.sql postgres:tmp
+docker compose exec postgres psql -U cafe -d cafe -f tmp/outbox.sql
+```
+
+Read more: [Transactional outbox: Solution](https://microservices.io/patterns/data/transactional-outbox.html#solution)
+
+### Relay: a background job sends the messages
+
+A background job, a piece of work that nobody waits for, reads the outbox table and sends each message. It is called the **relay**, because it passes messages on. The column `sent_at` says which messages have been sent, and `NULL` means not yet:
+
+<include cwd lang="sql">projects/middle-exercises/sql/outbox.sql#relay</include>
+
+```text title="Output"
+ message_key |  payload
+-------------+-----------
+ 8           | Peach tea
+
+ waiting
+---------
+       0
+```
+
+The relay sends **first** and writes `sent_at` **after** that. If it stops in between, the message is not marked, so it is sent again the next time. Doing it the other way round loses the message. The consumer can deal with a message that is sent twice, but nobody can bring back a message that is lost.
+
+So the consumer must be able to skip duplicate messages, as in [lesson 7](/docs/spring-boot/middle/kafka). An outbox and such a consumer always go together.
+
+Read more: [Transactional outbox: Result context](https://microservices.io/patterns/data/transactional-outbox.html#result-context) on sending twice, [Polling publisher](https://microservices.io/patterns/data/polling-publisher.html) on the relay
+
+## How it works
+
+This is the whole path in the exercise project. `PickupService` takes the order, and `OutboxJob` calls `OutboxRelay` every 0.5 seconds with `@Scheduled`:
+
+<Uml kind="sequence" title="Outbox" caption="No message is lost, whichever step the application stops at. The cost is that a message can be sent twice." code={`
+control s "PickupService"
+db pg "PostgreSQL"
+control r "OutboxRelay"
+participant k "Kafka"
+s -> pg : INSERT pickup_order
+s -> pg : INSERT outbox_message
+s -> pg : COMMIT
+loop every 0.5 seconds
+r -> pg : read unsent messages
+r -> k : send
+k --> r : received
+r -> pg : write sent_at, COMMIT
+end
+`} />
+
+## Code explained
+
+This part does the three steps above again, in Java. Two things are new: a caller who forgets to open a transaction is stopped, and only one server sends.
+
+### Writing the message
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#outbox</include>
+
+`message_key` becomes the key of the message in Kafka. The index at the end only contains the rows that have not been sent, so finding them stays fast when the table has grown large.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/PickupService.java#place</include>
+
+`@Transactional` covers both writes. `RETURNING id` returns the id that was just generated, which is used as the key. `UUID.randomUUID()` is the id of the message, so that the consumer can recognize a duplicate.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/Outbox.java#add</include>
+
+**Propagation** decides what a method does with the transaction of its caller. By default, it opens a new one if there is none. `MANDATORY` does the opposite: if there is none, it throws `IllegalTransactionStateException`. This is what you need here, because when a caller forgets `@Transactional`, the order and the message are in two transactions again.
+
+Read more: [Spring Framework: Propagation.MANDATORY](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Propagation.html#MANDATORY)
+
+### Sending
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/OutboxRelay.java#relay</include>
+
+1. `pg_try_advisory_xact_lock` asks for an **advisory lock**: a lock on a number that you choose, which you met in [lesson 6](/docs/spring-boot/middle/locking). If another server holds it, the function returns `false` at once, and this server does nothing in this round. If two servers send at the same time, the order gets mixed up.
+2. Read at most 100 unsent messages, in the order in which they were written.
+3. Send them and wait with `join()`. An error is thrown out of the method, and the whole transaction is rolled back: no message of this round is marked, not even those that have already been sent. The next run sends all of them again.
+
+Point 3 has a consequence: a message that can never be sent holds back the whole batch. In this test, the second message is 2 million characters long, while Kafka only accepts about 1 MB by default:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/handover/StuckMessageIT.java#stuck</include>
+
+The message `Peach tea` has been sent, but it is still one of the 2 waiting messages, and it is sent once more in every round. A consumer can skip the duplicates, but you need an alert, see [lesson 10](/docs/spring-boot/middle/observability).
+
+This version sends the messages one by one to keep it easy to understand. The Event tickets project sends the whole batch before it waits, which is much faster. When there is an error, it still marks the messages that were sent before the error.
+
+Read more: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS) on point 1, [Apache Kafka: max.request.size](https://kafka.apache.org/44/configuration/producer-configs/#max.request.size) on the limit of 1 MB
+
+### Tests
+
+The tests call `relay.relay()` directly instead of waiting for the background job. The method returns the number of messages that were sent:
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#rollback</include>
+
+`transaction` is a `TransactionTemplate`: it runs a piece of code in a transaction, and `setRollbackOnly()` asks for that transaction to be rolled back.
+
+<Advanced title="A test while Kafka is down">
+`relayWithoutBroker()` creates a relay that points to an address where there is no Kafka. The first attempt to send fails, the message stays in the table, and the real relay can send it later.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/outbox/OutboxIT.java#away</include>
+</Advanced>
+
+<Callout title="Clean up the table">
+The outbox table grows forever if you do not delete the rows that have been sent. Have a background job that deletes rows that are older than a few days.
+</Callout>
+
+<Advanced title="Other choices for the relay">
+| Choice | When |
+|---|---|
+| A library such as Namastack Outbox | You want load sharing, retries and cleanup of old rows to be ready made |
+| Debezium | It reads the log of the database directly, so no background job is needed. The cost is one more system to operate |
+
+Read more: [Transaction log tailing](https://microservices.io/patterns/data/transaction-log-tailing.html) on reading the log, and [Debezium: Outbox Event Router](https://debezium.io/documentation/reference/stable/transformations/outbox-event-router.html)
+</Advanced>
+
+## Practice
+
+<Exercise title="Welcome coupon">
+A customer who has just registered as a member gets a welcome coupon. The tables `member` and `coupon` already exist in `V1__create_cafe_tables.sql`.
+
+- `join` returns the id of the new member, and publishes a message to the topic `members` through the outbox.
+- A consumer creates the coupon. A duplicate message does not create a second coupon.
+- Registering with an email address that is already used is rejected with `DuplicateKeyException`, the error that Spring throws when `UNIQUE` is violated, and no message is published.
+- The message does not contain the email address.
+
+Open the [exercise project](/downloads/middle-exercises.zip), package `member`. In `MemberService`, delete the body of `join`. In `WelcomeCoupons`, delete `@KafkaListener` and the body of `on`. Keep the method names, the parameters and the record `MemberJoined`, because the tests use them. The project does not compile until `join` returns a value. When you have written them, start Docker and run:
+
+```bash
+mvn test "-Dtest=MemberIT"
+```
+
+<Hint title="Hint 1">Reuse the `Outbox` of the example. `join` is like `PickupService.place`: add a row, then call `outbox.add`.</Hint>
+<Hint title="Hint 2">Do you need the table `processed_message`? Look at the constraints of the table `coupon`.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/member/MemberService.java#join</include>
+
+The column `email` is `UNIQUE`, so a duplicate email address makes the `INSERT` throw an error. The transaction rolls back and `outbox.add` is not called.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/member/WelcomeCoupons.java#listen</include>
+
+You do not need `processed_message`: `UNIQUE (member_id, kind)` already blocks a second coupon.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/member/MemberIT.java#coupon</include>
+
+A message stays in Kafka for many days and many places can read it, so do not put personal data in it.
+</Solution>
+</Exercise>

@@ -1,0 +1,190 @@
+---
+title: "Lesson 9: Background jobs"
+seoTitle: "NestJS cron jobs that are safe on many servers"
+description: "Run scheduled jobs in NestJS with the right time zone, and use PostgreSQL so that two servers can run without doing the same work twice."
+icon: CalendarClock
+---
+
+A **background job** is work whose result nobody is waiting for: reminding patients of appointments every morning, cleaning up old data, sending reports. After this lesson, you can schedule a job, and you can stop it from doing its work twice when there are two servers.
+
+## Theory
+
+### Cron
+
+The cafe wants a bell that rings by itself on a schedule, without anyone pressing a button. `@nestjs/schedule` runs a method according to **cron**: a string that describes a schedule.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/jobs/opening-bell.ts#bell</include>
+
+```text title="Output"
+Ring number 1
+Ring number 2
+```
+
+Nobody calls `ring()`: it runs by itself once every second.
+
+- `ScheduleModule.forRoot()` turns the scheduler on. `@Cron` marks the method to run.
+- The cron here has **six** parts: second, minute, hour, day of the month, month, day of the week. `*` is every value, and `*/2` is once every 2 units. `0 0 8 * * *` is 8 o'clock every day. `0 0 9-18 * * *` is the start of every hour from 9 to 18.
+- `timeZone`: the schedule is calculated in this time zone. Always write it. Containers usually run in UTC, and 9:00 UTC is 16:00 in Vietnam.
+
+Read more: [NestJS: Task scheduling, Declarative cron jobs](https://docs.nestjs.com/application/task-scheduling)
+
+### Two things to remember
+
+The scheduler lives inside the application, so:
+
+- **Every server runs the job.** With three copies of the application, the job runs three times, in the same second.
+- **A run is lost while the application is off.** If the application restarts at exactly 9 o'clock, the 9 o'clock run is skipped, and nothing runs it later.
+
+So write a job in such a way that running it twice does no harm, and that the next run does whatever the previous one missed.
+
+Read more: [NestJS: Task scheduling, Running on several instances](https://docs.nestjs.com/application/task-scheduling) about many servers, and [Knowing a cron job actually ran](https://docs.nestjs.com/application/task-scheduling) about a job that stops running without anybody knowing
+
+### Let the primary key stop the second time
+
+Each customer gets only one coupon a year. If you check "is there one already?" and then `INSERT`, two servers both check and both see that there is none. Let the **primary key** (the column or group of columns that identifies each row) decide:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/once.sql#insert</include>
+
+You run the `sql` files of this lesson with `psql`, as in the warm-up of [lesson 7](/docs/nodejs/junior/queries). The first run returns customers 1 and 2. The second run returns no row, and reports no error either.
+
+- `INSERT ... SELECT` inserts every row that the `SELECT` returns, so you need no loop. Here `VALUES (1), (2)` plays the role of the list of customers.
+- `ON CONFLICT DO NOTHING`: a row with a duplicate primary key is skipped.
+- `RETURNING`: returns the rows that were **really** inserted.
+
+Read more: [PostgreSQL 17: ON CONFLICT Clause](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
+
+### A conditional UPDATE
+
+When you change a status, put the old status in the `WHERE`:
+
+<include cwd lang="sql">projects/node-junior-exercises/sql/examples/once.sql#update</include>
+
+The first statement reports `UPDATE 1`, and the second one reports `UPDATE 0`: the row is no longer `UNPAID`, so there is nothing to do again. You saw this technique in [lesson 6](/docs/nodejs/junior/concurrency).
+
+The same holds when two servers run this statement at the same time: the one that comes second waits, then checks the `WHERE` again on the changed row.
+
+Read more: [PostgreSQL 17: Read Committed Isolation Level](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
+
+### SKIP LOCKED
+
+When there are 80 reminders to send, two servers should share them. [`FOR UPDATE`](/docs/nodejs/fresher/transaction) puts a **lock** (which is held until the transaction ends) on the selected rows, and others have to wait. With `SKIP LOCKED` added, others **skip** the locked rows and take the next ones.
+
+```sql
+SELECT id FROM ticket ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED
+```
+
+The table `ticket` has five rows. These are two "servers" that run that statement in two overlapping transactions, and `TAKE_TWO` is the SQL statement above:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/jobs/skip-locked.ts#take</include>
+
+```text title="Output"
+{ a: [ 1, 2 ], b: [ 3, 4 ] }
+```
+
+`dataSource.transaction` opens a transaction, gives the function a `manager` to run SQL on that same connection, and commits when the function is done. B runs while A has not committed yet, but B does not have to wait and does not take the same rows.
+
+Read more: [PostgreSQL 17: The Locking Clause](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
+
+## How it works
+
+The database is the only place that all servers can see, so let it share out the work:
+
+<Uml kind="sequence" title="Two servers take work at the same time" caption="SKIP LOCKED skips the rows that someone else holds, instead of waiting for them." code={`
+control a "Server A"
+control b "Server B"
+db pg "ticket"
+a -> pg : TAKE_TWO
+pg --> a : 1, 2 (locked)
+b -> pg : TAKE_TWO
+pg --> b : 3, 4
+a -> pg : COMMIT
+`} />
+
+A lock is gone after the commit. So a real job **marks** the rows that it has taken before it releases the lock. Mark first, or send first? No order is perfect:
+
+| Order | If the application dies in between |
+|---|---|
+| Mark, then send | One reminder is lost |
+| Send, then mark | The reminder is sent twice |
+
+The specification of the clinic asks for "only once", so the project chooses the first order and records the trade-off.
+
+## Code explained
+
+The clinic sends reminders for the appointments of the next day. What is new compared with the small example: selecting, locking and marking are in one statement.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder-claims.ts#claim</include>
+
+- The inner `SELECT` selects and locks rows (`OF due`: it locks only the table `appointment`). The outer `UPDATE` marks `reminded_at`. A single statement is a transaction by itself.
+- `UPDATE ... FROM` joins more tables, so that `RETURNING` can get the email and the time of the appointment. For an `UPDATE`, `dataSource.query` returns `[the rows, the number of rows]`, so the code takes only the first part.
+- `version + 1` means that anyone who holds the old copy cannot overwrite it.
+- `LIMIT` keeps each round small: each server holds at most 50 reminders that it has not tried to send yet. Reminders that failed to send are kept until the end of the loop, and only then given back.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder.job.ts#loop</include>
+
+- The job takes one batch after another until there are none left. `trySend` sends one reminder and returns `false` if it fails.
+- `waitForCompletion` skips a new run while the previous run is not finished. It only works inside **one** process, and cannot replace the lock in the database.
+- A failed reminder is given back (`release`) **after** the loop. If it were given back at once, the next round would take exactly that one, and the loop would go on forever while the messaging service is down. `finally` also runs when an error happens halfway.
+
+The test locks one row, then checks that the job takes the other row without waiting:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/reminder.test.ts#skip-locked</include>
+
+<Advanced title="Only one server runs the job">
+NestJS 12 has `@OnOneInstance()` in the package `@nestjs/locks`. You put it next to `@Cron`, so that only one server runs each round. The servers coordinate through a shared lock store such as PostgreSQL or Redis. See [NestJS: Task scheduling, Running on several instances](https://docs.nestjs.com/application/task-scheduling). This project does not use it.
+</Advanced>
+
+<Callout title="When you need a queue">
+Work that must not be lost, or that has to run as soon as a request arrives, needs a **queue** (a place where tasks line up and wait to be processed). That belongs to the Middle level.
+</Callout>
+
+## Practice
+
+<Exercise title="Warm-up: change the schedule of the bell">
+Download the [exercise project](/downloads/node-junior-exercises.zip) and run `npm ci`. In `src/examples/jobs/opening-bell.ts`, change the schedule so that the bell rings every two seconds, then run the test. The test waits to hear two rings.
+
+```bash
+npx vitest run test/unit/examples/opening-bell.test.ts --reporter=default --silent=false
+```
+
+<Solution>
+Change it to `'*/2 * * * * *'`. `*/2` in the part for the seconds means "every 2 seconds". The test still passes, but it runs longer.
+</Solution>
+</Exercise>
+
+<Exercise title="Birthday coupons">
+Every day at 8 in the morning, in the time zone of the cafe, give a coupon to the customers whose birthday is that day. The tables `customer` and `birthday_coupon` are already in `sql/schema.sql`.
+
+- When the job runs twice on one day, or two servers run it together, each customer still has only one coupon.
+- The next year, the customer gets a new coupon.
+- The function returns the number of coupons that it has just given.
+- When the job is done, set `this.lastRunAt = this.clock.now()`. Lesson 11 uses this value.
+
+The exercise project already has a solution. Open `src/birthday/birthday-coupons.ts`, replace the body of `giveToday` with `throw new Error('TODO');` then write it yourself. `this.clock.today()` returns the date at the cafe, which has `year`, `month` and `day`. Check your work with:
+
+```bash
+npx vitest run --project integration test/integration/birthday.test.ts -t coupon
+```
+
+`-t coupon` runs only the tests that have that word in their names. The other test in the file belongs to lesson 11.
+
+<Hint title="Hint 1">The primary key of `birthday_coupon` is made of the customer and the year.</Hint>
+<Hint title="Hint 2">One `INSERT ... SELECT` statement is enough. `extract(MONTH FROM birthday)` gets the month of a date.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/birthday/birthday-coupons.ts#give</include>
+
+- There is no step that checks "does the customer already have a coupon?". That step is correct when the job runs alone, and wrong when jobs run in parallel.
+- `given.length` is the number of rows that `RETURNING` returns, which is the number of new coupons.
+- A customer born on February 29 gets a coupon only once every four years. This is a business question: ask the person who wrote the requirement, and do not decide it yourself.
+- `lastRunAt` is used in [lesson 11](/docs/nodejs/junior/observability).
+
+The test runs the job three times at once with `Promise.all`, with a fake clock set to 00:30 at the cafe:
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/birthday.test.ts#coupons</include>
+</Solution>
+</Exercise>
+
+## References
+
+- [NestJS: Task scheduling](https://docs.nestjs.com/application/task-scheduling)
+- [PostgreSQL 17: SELECT, section SKIP LOCKED](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)

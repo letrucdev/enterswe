@@ -1,0 +1,179 @@
+---
+title: "Lesson 6: Concurrency"
+seoTitle: "Optimistic locks and constraints with TypeORM"
+description: "Stop lost updates when many people change the same row with TypeORM: optimistic lock, unique index, and the VersionColumn trap with save."
+icon: GitMerge
+---
+
+**Concurrency** is many things happening at the same time to the same data. After this lesson, you can answer two questions: when two people change the same row, who wins, and how does the loser find out?
+
+## Theory
+
+### Lost update
+
+The cafe has 10 cups of peach tea left. Two sellers both read the number 10, each subtracts 1, and each writes 9:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#lost</include>
+
+`stocks` is the repository of the table `stock (id, cups, version)`. Two cups are sold, but the number left is:
+
+```text title="Output"
+9
+```
+
+This is a **lost update**: the second writer overwrites the change of the first one, and nobody notices.
+
+Read more: [RFC 9110: If-Match](https://www.rfc-editor.org/rfc/rfc9110#section-13.1.1), the part about the "lost update"
+
+### A conditional UPDATE
+
+Let the database subtract, and only while there is stock left:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#conditional</include>
+
+`decrement` sends `UPDATE ... SET cups = cups - 1 WHERE id = ... AND cups > 0`. The real statement also increases the `version` column, which a later section explains. `MoreThan(0)` is the condition "greater than 0". `affected` is the number of rows that changed. Two sales at the same time, with 1 cup left, return `true` and `false`, and 0 cups remain. The second seller has to wait until the first one has finished, then the database checks the `WHERE` again on the new row.
+
+Read more: [TypeORM: Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) about `decrement`, and [PostgreSQL 17: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) about checking the `WHERE` again
+
+### Optimistic lock with a version number
+
+When a user looks at a screen for a long time before they press save, you cannot hold a lock. Instead, each row carries a **version number**, which goes up after every change. With an `@VersionColumn` column, `update` increases this number by itself. The write asks for exactly the number that was read:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#version</include>
+
+Read version 1, then write `cups = 3` and `cups = 7`, both asking for version 1:
+
+```text title="Output"
+true false Stock { id: 1, cups: 3, version: 2 }
+```
+
+The second writer changes 0 rows, so they know that someone else has changed the row. This is called an **optimistic lock**: go ahead, and check only when you write.
+
+Read more: [TypeORM: Special columns](https://typeorm.io/docs/entity/entities/#special-columns) about `@VersionColumn`
+
+### The save() trap
+
+The name `@VersionColumn` suggests that TypeORM compares versions by itself. It does not. Read a row twice, change both copies, then call `save()` twice:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/race/sell.ts#save</include>
+
+```text title="Output"
+Stock { id: 1, cups: 7, version: 1 }
+```
+
+Both calls succeed. The second one overwrites `cups`, and also writes its own old version number, so the version goes back from 2 to 1. If you want the versions to be compared, add the condition yourself, as `setCups` does.
+
+Read more: [TypeORM: Special columns](https://typeorm.io/docs/entity/entities/#special-columns): `@VersionColumn` is only described as a number that is set on each `save`. The overwrite is what the example above shows.
+
+### Constraints
+
+The rule "each table has only one open order" does not need code that checks it. A **unique index with a condition** can express it:
+
+<include cwd lang="sql">projects/node-junior-exercises/src/race/one-open-order.sql#index</include>
+
+The `WHERE` makes the index cover only the `OPEN` orders. When you open a second order for table 4, the database rejects it:
+
+```text title="Output"
+duplicate key value violates unique constraint "uq_open_order"
+```
+
+After the order is paid (`status = 'PAID'`), a new order can be opened. The index also protects the data from code that is written later.
+
+Read more: [PostgreSQL 17: Partial unique index](https://www.postgresql.org/docs/17/indexes-partial.html#INDEXES-PARTIAL-EX3)
+
+### Which way to choose
+
+| Way | Good when |
+|---|---|
+| Row lock, `FOR UPDATE` ([Fresher lesson 8](/docs/nodejs/fresher/transaction)) | You have to read many rows before you decide |
+| Constraint | The rule can be written with `UNIQUE`, `CHECK`, `EXCLUDE` |
+| Conditional `UPDATE` | The calculation can be written in SQL |
+| Version | Conflicts are rare, or users look for a long time before they save |
+
+A constraint is a rule that the database enforces by itself. `EXCLUDE` forbids two rows that clash, for example two time slots that overlap. When a constraint can do the job, choose the constraint. A **row lock** is a lock on single rows, also called a **pessimistic lock**: it locks as soon as you read, and others wait.
+
+Read more: [PostgreSQL 17: Row-Level Locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+
+## How it works
+
+<Uml kind="sequence" title="Optimistic lock with setCups" caption="The second writer does not find the version that it read, so it knows that someone changed the row." code={`
+control a "Seller A"
+control b "Seller B"
+db pg "stock"
+a -> pg : SELECT, version = 1
+b -> pg : SELECT, version = 1
+a -> pg : UPDATE ... WHERE version = 1
+pg --> a : 1 row, version = 2
+b -> pg : UPDATE ... WHERE version = 1
+pg --> b : 0 rows
+b ->> b : reports a conflict
+`} />
+
+Nobody holds a lock while the user is looking at the screen. In exchange, the loser has to do the work again.
+
+## Code explained
+
+In the clinic project, a patient can cancel an appointment while a receptionist is moving it. The project asks for the old version when it writes:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#version</include>
+
+`affected !== 1` means that the version no longer matches, and it becomes 409 `DATA_CONFLICT`.
+
+Booking has the rule "each time slot has at most one active appointment", with the same kind of index:
+
+```sql
+CREATE UNIQUE INDEX uq_appointment_active_slot
+    ON appointment (slot_id) WHERE status <> 'CANCELLED';
+```
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/appointment/appointment.service.ts#book</include>
+
+`existsBy` asks whether any row matches, and `Not('CANCELLED')` means "other than CANCELLED". The check in the service only exists to give a clear answer in the common case. Two parallel requests can both pass it, and the index stops the loser. `ProblemFilter` turns the name of the constraint into an error code:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/error/problem.filter.ts#constraints</include>
+
+<Advanced title="A test that proves the index blocks, not the check in the service">
+The test inserts an appointment without committing it, sends the request, and only then commits. So the check in the service does not see that appointment:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/integration/appointment.test.ts#index</include>
+
+`requestDuring` is explained in [lesson 10](/docs/nodejs/junior/testing).
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: sell until the last cup">
+In the [exercise project](/downloads/node-junior-exercises.zip) (run `npm ci`, you need Docker), open `src/race/sell.ts` and remove `cups: MoreThan(0)` from `sellOne` (keep `id`). Predict: with 1 cup left and two sellers at the same time, what does the test see? Then run it, and change the code back:
+
+```bash
+npx vitest run test/integration/race.test.ts
+```
+
+<Solution>
+The test `subtracting in the database counts both, and stops at zero` fails: both sellers receive `true`, and the number of cups becomes -1. The subtraction still loses no sale, but nothing stops you from selling more than you have.
+</Solution>
+</Exercise>
+
+<Exercise title="Change a price on the menu">
+Two managers open the screen for changing a price. The first one saves 49,000 VND. Five minutes later, the second one saves 39,000 VND without knowing that the price has changed.
+
+In the [exercise project](/downloads/node-junior-exercises.zip), **delete `src/menu/menu.service.ts`** (keep the entity) and write `MenuService` again with `changePrice(id, price, seenVersion)`, which returns the drink after the change:
+
+- The second manager is refused with a `ConflictException` whose message is `Someone else has already changed the price to 49000`.
+- A drink that does not exist gives `NotFoundException`.
+
+```bash
+npm run test:integration -- menu
+```
+
+<Hint title="Hint 1: which version?">If you read the version from the database again when saving, it always matches, and the check means nothing. The number to compare is the one **on their screen**, so the client has to send it (`seenVersion`).</Hint>
+<Hint title="Hint 2: 404 or 409?">`affected` is 0 in both cases. Read the row again to tell them apart.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/menu/menu.service.ts</include>
+
+- Do **not** retry by yourself here. The machine does not know whether 39,000 VND is still what the user wants, so you have to ask them again.
+- By contrast, "subtract 1 cup from the stock" can be retried, because the calculation is still correct on the new number. In that case, a conditional `UPDATE` is even shorter.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/integration/menu.test.ts</include>
+</Solution>
+</Exercise>

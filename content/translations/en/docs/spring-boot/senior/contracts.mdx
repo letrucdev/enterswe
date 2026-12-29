@@ -1,0 +1,222 @@
+---
+title: "Lesson 5: Contracts between services"
+seoTitle: REST, gRPC or events? Contract tests for microservices
+description: Choose REST, gRPC or events between services, and use contract tests so that the build fails before a change breaks another service.
+icon: Handshake
+---
+
+After this lesson, you can choose how two services talk to each other, and make the build fail before a change breaks the service of another team.
+
+## Theory
+
+### A synchronous call ties two services together
+
+The counter calls the stock service and waits for the answer. The stock service then calls the supplier service. A call that has to wait like this is a **synchronous call**. When one service is down, the whole chain is down.
+
+Suppose that each service is up 99.9% of the time. How much of the time is the whole chain up?
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstcontract/Uptime.java#chain</include>
+
+```text title="Output"
+1 service(s): 99.9%, 43 minutes down a month
+3 service(s): 99.7%, 129 minutes down a month
+10 service(s): 99.0%, 430 minutes down a month
+```
+
+`Math.pow(each, services)` multiplies the rate by itself: the chain is up only when **every** service is up.
+
+Read more: [Microsoft: Define composite SLO targets](https://learn.microsoft.com/en-us/azure/well-architected/reliability/metrics#define-composite-slo-targets), the paragraph about multiplying the rates
+
+### Choosing REST, gRPC or events
+
+The opposite way is to send an **event**, which is a message about something that has happened, through Kafka. The sender does not wait for anyone.
+
+| | REST | gRPC | Event |
+|---|---|---|---|
+| Good for | External clients, browsers | Calls from one service to another that need speed and strict types | Announcing what has happened, with many listeners |
+| The contract is written in | OpenAPI | A `.proto` file, which generates code | JSON with a schema, or Avro |
+| When the other side is down | The call fails | The call fails | The message waits |
+| Example | A customer reads the menu | Asking for the location of a courier | An order has been paid |
+
+**Avro** is a binary format that always comes with a schema, which is a description of the fields.
+
+The rule for choosing is: **events for changes of state, synchronous calls for questions that need an answer now**. A synchronous call must have a plan for when no answer arrives.
+
+Read more: [Microsoft: Synchronous versus asynchronous messaging](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/interservice-communication#synchronous-versus-asynchronous-messaging) about waiting or not waiting, and [API design, Considerations](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design#considerations) about REST and gRPC
+
+### gRPC and the .proto file
+
+**gRPC** lets you call a method on another machine as if you were calling a Java method. The two sides agree in a `.proto` file, then a tool generates the Java code for both of them. The data travels in a binary form, which is smaller than JSON.
+
+Data is described with a `message`, which is much like a record:
+
+```proto
+message Drink {
+  string name = 1; int64 price = 2;
+}
+```
+
+`= 1` is not a value but the **field number**. Only the number travels over the network, not the word `name`. So do not change the number of a field that is in use, and do not reuse an old number: a side that has not been updated would read the data wrongly.
+
+Read more: [gRPC: Introduction](https://grpc.io/docs/what-is-grpc/introduction/#overview) about gRPC, and [Protocol Buffers: Assigning Field Numbers](https://protobuf.dev/programming-guides/proto3/#assigning) about field numbers
+
+### Changing a contract without breaking anyone
+
+A **contract** is what the two sides have agreed on: field names, types and meanings. The sending service has moved to a new version, and the receiving service still runs the old one. Which messages can it read?
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstcontract/OldReader.java#read</include>
+
+```text title="Output"
+PriceTag[drink=Latte, price=45000]
+PriceTag[drink=Latte, price=45000]
+PriceTag[drink=Latte, price=null]
+```
+
+The `JsonMapper` of Jackson turns JSON into a record. The three results match three messages:
+
+- Message 1 is exactly like the old version.
+- Message 2 also has `size`: an unknown field is ignored, so this is fine.
+- Message 3 renames `price` to `amount`: the price disappears without any error.
+
+| Allowed | Not allowed |
+|---|---|
+| Add an optional field, add a new API | Rename a field that someone reads, change its type or meaning, or remove it. Add a required field |
+
+Read more: [Microsoft: API versioning](https://learn.microsoft.com/en-us/azure/architecture/microservices/design/api-design#api-versioning)
+
+### Consumer-driven contract
+
+How does the sender know who reads which field? Let each **receiver** (consumer) write down what it needs. The **sender** (provider) checks that list on every build. This is a **consumer-driven contract**.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstcontract/NeededFields.java#contract</include>
+
+`valueToTree` turns an object into a JSON tree, and `propertyNames` gets the names of the fields. Try it with the message `DrinkOrdered`, then with a version that renames `quantity` to `count`:
+
+```text title="Output"
+[]
+[quantity]
+```
+
+An empty list means that the check passes. The second time, the build of the sender knows at once that the kitchen will be missing `quantity`. The kitchen did not write down `customer`, so the sender is free to change it.
+
+Read more: [Pact: Consumer Driven Contracts](https://docs.pact.io/#consumer-driven-contracts)
+
+## How it works
+
+**Pact** is a library that does exactly this, but it also checks the data types, and it saves the list as a file:
+
+<Uml kind="sequence" title="Contract testing with Pact" caption="The receiver is order-service, the sender is dispatch-service. The two do not have to run at the same time. The contract file travels between the two builds." code={`
+control c "Receiver"
+db f "pacts"
+control p "Sender"
+c ->> c : read a sample message
+c -> f : write what I need
+p -> f : read what everyone needs
+p ->> p : compare with real message
+alt a field is missing
+p ->> p : build fails
+end
+`} />
+
+Read more: [Pact: Non-HTTP testing (Message Pact)](https://docs.pact.io/getting_started/how_pact_works#non-http-testing-message-pact)
+
+## Code explained
+
+The code comes from the [delivery project](/docs/spring-boot/senior/project): `order-service` keeps the orders, `dispatch-service` finds couriers, and `tracking-service` shows the tracking page.
+
+### gRPC: asking for the location of a courier
+
+<include cwd lang="proto">projects/senior-delivery-platform/dispatch-api/src/main/proto/courier_locations.proto</include>
+
+`service` lists the methods that can be called remotely. `rpc GetLocation` takes one message and returns one message. The side that receives the call writes the body:
+
+<include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/main/java/com/example/delivery/dispatch/grpc/CourierLocationsGrpcService.java#service</include>
+
+- `CourierLocationsImplBase` is a class that is generated from the `.proto` file.
+- The result is not returned with `return` but sent through `answer`: `onNext` sends the data, `onCompleted` says that the call is finished, and `onError` reports an error.
+
+The calling side always sets a **deadline**, which is the point in time when it stops waiting. By default, gRPC waits forever. The deadline travels with the call, so the other side also knows when to stop:
+
+<include cwd lang="yaml">projects/senior-delivery-platform/tracking-service/src/main/resources/application.yml#channel</include>
+
+gRPC keeps one HTTP/2 connection open for a very long time and sends every call through it. By default, `pick_first` sends every call to the same instance. `round_robin` shares the calls among all instances in turn.
+
+Read more: [gRPC: Deadlines](https://grpc.io/docs/guides/deadlines/#deadlines-on-the-client), [Microsoft: gRPC load balancing](https://learn.microsoft.com/en-us/aspnet/core/grpc/performance#load-balancing) about HTTP/2 connections, and [gRPC: Custom Load Balancing Policies](https://grpc.io/docs/guides/custom-load-balancing/#implementing-your-own-policy) about `pick_first` and `round_robin`
+
+### Pact: contract tests for events
+
+The receiver writes down what it needs, and proves that it can read exactly that:
+
+<include cwd lang="java">projects/senior-delivery-platform/order-service/src/test/java/com/example/delivery/order/contract/DispatchEventsConsumerTest.java#consumer</include>
+
+- The method with `@Pact` describes the message. `stringType` means "any string", and the value next to it is only an example. `stringMatcher` requires a string that matches a pattern, here a time in UTC.
+- The method with `@Test` reads the sample message with the real class, and checks that no field is `null`. If it passes, Pact writes a file into the `pacts` folder.
+- `message(...)` and `read(...)` are helper methods in the same class: one builds the sample message, the other reads JSON into a record.
+
+The sender checks its real messages against all of these files:
+
+<include cwd lang="java">projects/senior-delivery-platform/dispatch-service/src/test/java/com/example/delivery/dispatch/contract/DispatchEventsProviderTest.java#provider</include>
+
+`@PactVerifyProvider("CourierAssigned")` creates the real message for that name. Here, `message(...)` turns a record into JSON. `AC-10` is the number of a requirement in the [acceptance check of the project](/docs/spring-boot/senior/project/checklist).
+
+If you rename a field that the receiver needs, this test fails, before you deploy.
+
+- The receiver only writes down the fields that it **really reads**. If it writes down more, the sender can no longer change those extra fields freely, although nobody reads them.
+- All the services are in the same repository, so they share one `pacts` folder. With separate repositories, use a Pact Broker, which is a server that keeps these files.
+
+<Advanced title="Break the contract yourself to see the test fail">
+Rename `courierName` in the record `CourierAssigned` in `dispatch-service/src/main/java/com/example/delivery/dispatch/message/DispatchEvent.java`, then run this from the `senior-delivery-platform` folder:
+
+```bash
+mvn test -pl dispatch-service -am "-Dtest=DispatchEventsProviderTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+The error output contains this line:
+
+```text title="Output"
+Actual map is missing the following keys: courierName
+```
+
+When you have seen it, change the name back.
+</Advanced>
+
+<Callout title="Contract tests do not replace integration tests">
+They only show that the two sides agree on the shape of the messages, not that the process works correctly.
+</Callout>
+
+## Practice
+
+<Exercise title="A price with a currency">
+The event `PriceChanged` now has `drink` and `price`, in VND. The cafe is about to open a branch abroad, so it needs to add the currency, which is a string such as `VND` or `USD`. Old messages are still in Kafka, and when they are read, their currency must be `VND`. Some services have not been updated yet.
+
+- Change the event without breaking anyone.
+- Write tests that can read an old message, a new message, and a message from a future version that has an unknown field.
+
+Download the [exercise project](/downloads/senior-exercises.zip). The file `lessons/src/main/java/com/example/cafe/pricefeed/PriceChanged.java` currently contains the solution. Take it back to the old version by replacing the whole record, including all its annotations, with this line:
+
+```java
+public record PriceChanged(String drink, long price) {}
+```
+
+Delete both `import` lines. Change the code from there, and write your tests in a new class. The existing `PriceChangedTest` uses a third field called `currency`, so the tests only compile when the record has that field. When it does, run this from the `senior-exercises` folder:
+
+```bash
+mvn test -pl lessons -am "-Dtest=PriceChangedTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+<Hint title="Hint 1">An old message has no currency. What does it mean without saying it?</Hint>
+<Hint title="Hint 2">Save each real version of the message as a sample file, and never change an old file.</Hint>
+<Hint title="Hint 3">A record can check and correct its values before it stores them: write `public PriceChanged { ... }`, without a parameter list.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/pricefeed/PriceChanged.java#event</include>
+
+- `@JsonIgnoreProperties(ignoreUnknown = true)`: ignore unknown fields, even when the shared configuration asks for an error.
+- `@JsonProperty(required = true)`: a missing field is an error. Without it, a missing `drink` would silently become `null`. For `price`, which is a `long`, Jackson 3 already reports an error. The annotation is written so that the reader can clearly see that the field is required.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/pricefeed/PriceChangedTest.java#versions</include>
+
+The three sample files are in `lessons/src/test/resources/price-changed`.
+
+There is a trap: an old receiver does not know `currency`, so it reads 3 USD as 3 VND. The shape is compatible, but the **meaning** is not. Only turn on prices in foreign currencies after every receiver has been updated.
+</Solution>
+</Exercise>

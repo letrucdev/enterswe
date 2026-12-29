@@ -1,0 +1,192 @@
+---
+title: "Lesson 6: TypeScript basics"
+seoTitle: "TypeScript basics: type, interface, union, generics"
+description: "TypeScript basics: type annotations, checking with tsc, interface and type, union and narrowing, generics, and types that disappear at run time."
+icon: FileType
+---
+
+After this lesson, you can explain which errors TypeScript catches, and what is left of the types when the program runs.
+
+## Theory
+
+### Type annotations
+
+JavaScript lets you pass a string where a number is needed, and you notice the mistake only when the result is already wrong. **TypeScript** is JavaScript with types added. A **type annotation**, written `: type`, says what a variable or a parameter may hold. The files have the extension `.ts`.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/annotations.ts</include>
+
+```text title="Output"
+Peach tea 1 70000
+```
+
+`string[]` is an array of strings. `: number` after `( )` is the return type of the function. A function that returns nothing has the type `void`, and its `async` version is `Promise<void>` (the `<>` notation is explained in the Generics section). TypeScript can find many types by itself: writing `const cups = 2` is enough. For parameters, you should write the type.
+
+A callback also has a type, written like an arrow function: `(amount: number) => number` means "takes a number, returns a number".
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/callback-type.ts</include>
+
+```text title="Output"
+30000
+```
+
+Read more: [TypeScript: Type annotations on variables](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#type-annotations-on-variables), [Parameter type annotations](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#parameter-type-annotations), [void](https://www.typescriptlang.org/docs/handbook/2/functions.html#void) and [Function type expressions](https://www.typescriptlang.org/docs/handbook/2/functions.html#function-type-expressions)
+
+### Checking with tsc
+
+`tsc` is the type checker of TypeScript. It reads the code and does not run it. Add the line `console.log(bill('35000', 2));` to the end of `annotations.ts`, then run `npm run typecheck`:
+
+```text title="Output"
+src/examples/06-typescript/annotations.ts:10:18 - error TS2345: Argument of type 'string' is not assignable to parameter of type 'number'.
+
+10 console.log(bill('35000', 2));
+                    ~~~~~~~
+
+
+Found 1 error in src/examples/06-typescript/annotations.ts:10
+```
+
+The first line gives the file, line 10, column 18, the error code and the reason, and the `~` signs point at the exact wrong place. When there is no error, `tsc` prints nothing. Delete the line that you added when you are done. The configuration is in `tsconfig.json`. `strict: true` turns on the strict checks, including the one that catches `null` and `undefined`.
+
+Read more: [TypeScript: tsc](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#tsc-the-typescript-compiler) and [Strictness](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#strictness)
+
+### Types disappear at run time
+
+Node.js can run a `.ts` file directly by **removing** the types. It checks nothing. So data from outside can be very different from the type that you declared.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/erased.ts</include>
+
+```text title="Output"
+string
+50000
+250005000
+```
+
+`{ price: number }` is the type of an object with a `price` property. `tsc` reports no error, because `JSON.parse` returns `any`, the type that turns off all checks. At run time `price` is a string: the multiplication converts it to a number by itself, but the addition joins strings. Data that comes from outside must be checked by code, as in the [Validation lesson](/docs/nodejs/fresher/validation).
+
+Read more: [TypeScript: Erased types](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#erased-types), [any](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#any) and [Node.js: Type stripping](https://nodejs.org/api/typescript.html#type-stripping)
+
+### interface and type
+
+Give a name to the shape of an object so that you can use it again. `interface` describes an object. `type` gives a name to any type, including `'M' | 'L'` (only one of these two strings).
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/interfaces.ts</include>
+
+```text title="Output"
+Iced black coffee L
+```
+
+Leaving out `price`, or writing `size: 'XL'`, is an error when `tsc` runs. For objects, you can use either of the two in almost every case. The main difference is that you can declare an `interface` a second time to add properties.
+
+Read more: [TypeScript: Literal types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types), [Interfaces](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#interfaces) and [differences between type and interface](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces)
+
+### Optional properties
+
+A `?` after the name means that the property may be absent.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/optional.ts</include>
+
+```text title="Output"
+Iced black coffee, less ice
+Peach tea, no note
+```
+
+The type of `note` is `string | undefined`. If you write `note.toLowerCase()`, `tsc` reports `'note' is possibly 'undefined'`, so you have to use `?.`.
+
+Read more: [TypeScript: Optional properties](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#optional-properties)
+
+### Unions and narrowing
+
+A **union**, written `A | B`, is one of several types. Before you use a part that only one of the types has, you must check. After the check, TypeScript keeps only the types that are still possible, which is called **narrowing**.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/union.ts</include>
+
+```text title="Output"
+Cash: 50000 VND
+Transfer: FT123
+```
+
+`method` is a fixed string that is different for each type, so comparing it is enough: inside the `if` there is `received`, and after it only `reference` remains. For primitives, such as `number | string`, use `typeof x === 'string'`.
+
+Read more: [TypeScript: Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions) and [typeof type guards](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#typeof-type-guards)
+
+### Generics
+
+A function that takes the last element must work with any kind of array, and still remember which kind. **Generics** are types with a parameter: `T` is filled in at the call.
+
+<include cwd lang="ts">projects/javascript-exercises/src/examples/06-typescript/generics.ts</include>
+
+```text title="Output"
+PEACH TEA 35000
+undefined
+```
+
+When you pass an array of strings, `T` is `string`, so `drink` has the type `string | undefined`. With an array of numbers, `price` is `number | undefined`. You will also see `Promise<string>`: a Promise that gives a string.
+
+Read more: [TypeScript: Hello world of generics](https://www.typescriptlang.org/docs/handbook/2/generics.html#hello-world-of-generics)
+
+## How it works
+
+Checking and running are two separate jobs, so you need both commands.
+
+<Uml kind="flow" title="A .ts file takes two paths" caption="Node.js can still run a file with type errors, so run tsc before you deliver code." code={`
+dir TB
+box f "annotations.ts"
+box t "tsc reads types"
+box e "reports type errors"
+box n "node removes types"
+box r "runs JavaScript"
+f -> t : npm run typecheck
+t -> e
+f -> n : node
+n -> r
+`} />
+
+## Code explained
+
+The [Library lending project](/docs/nodejs/fresher/project) returns every list in pages with this file:
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/dto/page.ts#page-response</include>
+
+- `PageQuery` is a type declared at the top of the file: an object with `page` (the page number, counted from 0) and `size` (how many per page).
+- `interface PageResponse<T>`: an interface with generics. A page of books has books in `items`, and a page of loans has loans in `items`.
+- `toPageResponse<T>` takes `T[]` and returns `PageResponse<T>`, so the element type is not lost.
+- `{ page, size }: PageQuery` is destructuring in the parameter, with a type.
+- `Math.ceil` rounds up: 41 books with 20 per page are 3 pages.
+- This project runs `.ts` files directly, so when another file imports this one, the `import` statement includes the `.ts` extension.
+
+## Practice
+
+<Exercise title="Warm-up: it runs but it is still wrong">
+Add `console.log(bill(35000, '2'));` to the end of `src/examples/06-typescript/annotations.ts`. Guess what `node` and `tsc` do, then run `node src/examples/06-typescript/annotations.ts` and `npm run typecheck`.
+
+<Solution>
+`node` also prints `70000` without complaining, because `35000 * '2'` converts the string by itself. `tsc` reports `TS2345` at line 10, column 25: only `tsc` checks types. Delete the line that you added when you are done, otherwise `npm run typecheck` and the test of this example report errors.
+</Solution>
+</Exercise>
+
+<Exercise title="A typed checkout">
+In the [exercise project](/downloads/javascript-exercises.zip) (run `npm ci` once), the file `src/solutions/06-typescript/checkout.ts` contains the solution. Before you read it, delete the whole content, then write it yourself and export all of the following names:
+
+- `Item`: `name`, `price`, and an optional `quantity` (default 1).
+- `Payment`: cash `{ method: 'cash', received }` or a transfer `{ method: 'transfer', reference }`.
+- `Receipt`: `total` (the sum of `price * quantity`), `change` (the money given back), `note`.
+- `sumOf(list, amountOf)`: add up `amountOf(element)`, for any kind of array.
+- `checkout(items, payment)`: return a `Receipt`. If the cash is not enough, return `null`. If it is enough, `change` is `received - total` and `note` is `Cash`. For a transfer, `change` is 0 and `note` is `Transfer FT123` (where `reference` is `FT123`).
+
+```bash
+npx vitest run test/solutions/06-typescript.test.ts
+npm run typecheck
+```
+
+You need both: Vitest does not check types. The second command also reports an error if your types are too loose.
+
+<Hint title="Hint 1">`sumOf<T>(list: T[], amountOf: (element: T) => number): number`, where `(element: T) => number` is the type of a callback.</Hint>
+<Hint title="Hint 2">Handle `transfer` first. After that `if`, TypeScript knows that `payment` is cash.</Hint>
+<Solution>
+<include cwd lang="ts">projects/javascript-exercises/src/solutions/06-typescript/checkout.ts</include>
+
+`({ price, quantity = 1 })` sets a default for the optional property. The test uses `// @ts-expect-error` to require that `tsc` rejects two lines with wrong data.
+</Solution>
+</Exercise>
+
+Next: [TypeScript for the backend](/docs/nodejs/fresher/typescript).

@@ -1,0 +1,209 @@
+---
+title: "Lesson 3: Distributed data and sagas"
+seoTitle: What is the saga pattern? Data across microservices
+description: "The saga pattern: one piece of work goes through several services with no shared transaction, and compensation keeps it from getting stuck halfway."
+icon: Route
+---
+
+After this lesson, you can build a process that goes through several services and never gets stuck halfway, even when a service does not answer.
+
+## Theory
+
+### Why @Transactional is not enough
+
+The cafe takes catering orders. Each order needs three things: reserve the kitchen, take a deposit, and book a van. Each of the three is done by a service with its own database. This is **distributed data**: the data of one piece of work is spread over several places.
+
+| Step | Kitchen database | Deposit database | Van database |
+|---|---|---|---|
+| 1. Reserve the kitchen | committed | | |
+| 2. Take the deposit | | committed | |
+| 3. Book the van | | | no van left, rollback |
+
+`@Transactional` only reaches one database, so the rollback in step 3 does not undo the kitchen reservation or the deposit.
+
+Read more: [Microsoft: Challenges in microservices architectures](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#challenges-in-microservices-architectures)
+
+### Sagas and compensation
+
+A **saga** is a chain of small transactions, each in one service. When a step fails, the saga runs **compensation** steps: each of them undoes one thing that is already done.
+
+This is the smallest saga. Each line of text stands for one transaction in one service:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsaga/CateringByHand.java#book</include>
+
+The `Deque` here works like a stack of paper: `push` puts on top, and `addAll` copies from the top down, so the work done last is undone first. Call `book(true)`, then `book(false)`:
+
+```text title="Output"
+[Reserve kitchen, Take deposit, Book van]
+[Reserve kitchen, Take deposit, Return deposit, Release kitchen]
+```
+
+Compensation is not a rollback: the customer has already seen the money leave, and only later sees it come back.
+
+Read more: [microservices.io: Pattern: Saga](https://microservices.io/patterns/data/saga.html#solution) and [Microsoft: Compensating Transaction pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#solution)
+
+### Eventual consistency
+
+Between taking the deposit and returning it, the data of the services does not match. **Eventual consistency** means that the data may differ for a while, as long as it is correct in the end.
+
+| Time | What the customer sees |
+|---|---|
+| 10:00:00 | Processing, 500,000 VND charged |
+| 10:00:03 | Canceling, 500,000 VND will be returned |
+| 10:00:05 | Canceled, 500,000 VND returned |
+
+The user interface has to show this honestly. Otherwise, a customer who looks at 10:00:03 will think that the money is lost.
+
+Read more: [Microsoft: Compensating Transaction, Context and problem](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#context-and-problem)
+
+### Choreography and orchestration
+
+Who decides the next step? There are two ways:
+
+- **Choreography**: nobody is in charge. When the kitchen has made the reservation, it publishes the event `KitchenReserved`, and the deposit service hears it and takes the money by itself.
+- **Orchestration**: one service coordinates. It sends the command `TAKE_DEPOSIT`, waits for the answer, then sends the next command. The `book` method above works like this.
+
+| | Choreography | Orchestration |
+|---|---|---|
+| Good for | 2 to 3 steps, few branches | Many steps, with time limits and compensation |
+| Weak point | Nobody sees the whole picture | The coordinating service knows many things |
+
+Read more: [Microsoft: Saga implementation approaches](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#saga-implementation-approaches)
+
+### The order of the steps
+
+Money can be returned, but an email that was sent cannot be taken back. So there are three kinds of steps, and they come in exactly this order:
+
+1. **Compensable**: can be undone. For example, reserving a place or taking a deposit.
+2. **Pivot**: the point of no return. For example, the kitchen has cooked: grilled meat cannot be returned, so from here the order can only go forward.
+3. **Retryable**: try again until it works. For example, sending the confirmation email.
+
+If you send the confirmation email before you book the van, you may have to send a second email to apologize.
+
+When a step that cannot be undone gets no answer, send the same command again until an answer comes. The receiver has to recognize a repeated command and carry it out only once.
+
+Read more: [Microsoft: Key concepts in the Saga pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#key-concepts-in-the-saga-pattern)
+
+### State machines and silence
+
+While it waits, the coordinating service needs to remember which step it is in. The simplest way is a **state machine**: a list of states, and rules that say "in this state, when this answer arrives, go to that state".
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsaga/DepositState.java#state</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstsaga/DepositState.java#main</include>
+
+```text title="Output"
+TAKEN
+GIVING_BACK
+GIVING_BACK
+```
+
+- Line 2: when time runs out (`TIMEOUT`), go and return the deposit, because the deposit is a step that can be undone. **Silence does not mean failure**: the money may already have been taken, and only the answer was lost.
+- Line 3: "deposit taken" arrives after the time ran out. The state is no longer `WAITING`, so the late answer is ignored.
+
+Read more: [Microsoft: Saga implementation approaches](https://learn.microsoft.com/en-us/azure/architecture/patterns/saga#saga-implementation-approaches), section Orchestration, about a coordinating service that stores the state of each step, and [Compensating Transaction, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction#problems-and-considerations), the first point, about a step that does not answer
+
+## How it works
+
+A catering order has eight states:
+
+<Uml kind="state" title="Catering order" caption="Going down means moving forward. On failure, undo what was done, in the reverse order, then end at REJECTED." code={`
+dir TB
+start s
+state k "RESERVING_KITCHEN"
+state d "TAKING_DEPOSIT"
+state v "BOOKING_VAN"
+state ok "CONFIRMED"
+state cv "CANCELLING_VAN"
+state rd "RETURNING_DEPOSIT"
+state rk "RELEASING_KITCHEN"
+state no "REJECTED"
+s -> k
+k -> d : kitchen reserved
+k -> no : kitchen full
+k -> rk : silence
+d -> v : deposit taken
+d -> rk : card declined
+d -> rd : silence
+v -> ok : van found
+v -> rd : no van
+v -> cv : silence
+cv -> rd
+rd -> rk
+rk -> no
+`} />
+
+Compare the two arrows that leave `BOOKING_VAN`: with "no van", you only need to return the deposit, but with "silence", you have to cancel the van first, because the van may have been booked. A booked van can still be cancelled: all three steps are compensable.
+
+## Code explained
+
+`CateringState` is the diagram above, written as an enum. Unlike in the small example, each state has its own `on` method, in braces right after its name:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringState.java#forward</include>
+
+- `Command` holds the commands that are sent, and `Answer` holds the answers that come back. They are the two enums at the end of this file.
+- `new Step(TAKING_DEPOSIT, Command.TAKE_DEPOSIT)`: the new state, and the command to send.
+- `null`: an answer that was not expected, which means that it is a repeat or it is late. Ignore it.
+- `true` in `RESERVING_KITCHEN(true)`: this state has a time limit.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringState.java#backward</include>
+
+The way back has `false`: there is no time limit, because giving up halfway means keeping the money of the customer.
+
+`CateringSaga` saves the state and the next command **in one transaction**:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/catering/CateringSaga.java#on</include>
+
+1. Read the state. `FOR UPDATE` locks the row, so two answers that arrive at the same time have to wait in line.
+2. Ask the state machine. If nothing changes, stop.
+3. Save the new state and the new time limit.
+4. `send` writes the command to the table `catering_command`. This is the outbox from the [Middle level](/docs/spring-boot/middle/outbox).
+
+A real application needs two more **background jobs**, which are tasks that run by themselves on a schedule. One job sends out the commands in the table. The other calls `overdue()` to find the orders that are past their time limit, then calls `on(id, TIMEOUT)` for each of them. The sample code has `overdue()`, but it does not have these two jobs yet.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/catering/CateringSagaIT.java#compensate</include>
+
+`after(...)` creates an order, then feeds it the answers one by one. `commands(id)` returns the commands that were written.
+
+<Advanced title="What must the receiver of a command guarantee?">
+- When it receives the same command twice, it carries it out once.
+- A command that undoes something may arrive **before** the command that does it. The receiver then has to remember it, so that it can reject the other command when that one arrives. The [delivery project](/docs/spring-boot/senior/project) has exactly this situation.
+</Advanced>
+
+<Callout title="Avoid sagas when you can">
+If two pieces of data must always match, keep them in one service and one transaction.
+</Callout>
+
+## Practice
+
+<Exercise title="Latte art class">
+Signing up for a class has three steps in three services: hold a seat, take the fee, and send a box of coffee beans to the home of the student. A box that has been sent cannot be taken back.
+
+- Put the steps in order.
+- Write the states as in the example. Unlike in the example, every step has a time limit, also on the way back: when time runs out on the way back, send the same command again.
+- Write a test that tries **every** sequence of answers: when a sign-up is rejected, the seat has been released and no box was sent.
+
+Download the [exercise project](/downloads/senior-exercises.zip). This exercise needs no database.
+
+1. Draw the state diagram on paper before you open the code.
+2. Open `workshop/WorkshopState.java` in `lessons/src/main/java/com/example/cafe`. For the first five states, delete the part in braces, and keep only the names and the commas. Keep everything from `BOOKED` down as it is: the enums `Command` and `Answer` are already there. The project still compiles, but the test fails.
+3. Write `on` again for each state, and write your test in a new class, before you look at `WorkshopStateTest`.
+4. Run the existing test from the `senior-exercises` folder:
+
+```bash
+mvn test -pl lessons -am "-Dtest=WorkshopStateTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+<Hint title="Hint 1">The step that cannot be undone comes last. What should it do when its time runs out?</Hint>
+<Hint title="Hint 2">The state machine does not touch the database, so a recursive function can follow every path in a few milliseconds.</Hint>
+<Hint title="Hint 3">The recursive function takes the current state and the list of commands that were sent. For each `Answer`, it calls `state.on(answer)`. If the result is not `null`, continue from the new state. A step that retries can repeat forever, so you need a limit on the length.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/workshop/WorkshopState.java#states</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/workshop/WorkshopStateTest.java#everypath</include>
+
+`walk` divides the sequences of commands into two groups, `booked` and `rejected`. `allSatisfy` checks a condition on **every** element of a group.
+
+`SENDING_BOX` has no way back. When time runs out, it sends the command again, and the delivery side has to recognize the repeated command.
+</Solution>
+</Exercise>

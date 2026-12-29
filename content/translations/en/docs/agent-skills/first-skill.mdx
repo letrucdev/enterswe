@@ -1,0 +1,100 @@
+---
+title: "Lesson 2: Write your first skill"
+seoTitle: "How to write SKILL.md for Claude Code and Codex"
+description: "Create your first skill: the structure of SKILL.md, which folder to use for Claude Code and Codex, and what to write so that the skill helps."
+icon: FilePen
+---
+
+The smallest skill is one folder and one file:
+
+```text
+add-migration/
+└── SKILL.md
+```
+
+## Two required fields
+
+```md title="SKILL.md"
+---
+name: add-migration
+description: Writes a Flyway migration for the library database. Use before writing or changing anything in db/migration.
+---
+
+# Add a migration
+
+1. ...
+```
+
+| Field | Rule |
+|---|---|
+| `name` | 1 to 64 characters, only lowercase letters, numbers and hyphens, the same as the folder name |
+| `description` | 1 to 1024 characters: what the skill does and when to use it |
+
+The shared standard also has optional fields such as `license` and `compatibility`. Each tool adds its own fields, for example `disable-model-invocation` in Claude Code. Other tools may ignore such a field.
+
+## Where to put it
+
+**Claude Code**
+
+- For the project, committed to Git: `.claude/skills/`
+- For yourself, in all projects: `~/.claude/skills/`
+- Call it directly: `/add-migration`
+
+**Codex**
+
+- For the project: `.agents/skills/`
+- For yourself: `~/.agents/skills/`
+- Call it directly: `$add-migration`
+
+Keep a skill about one project inside that project, so that the whole team can use it and review it.
+
+## What to write in it
+
+Ask about every line: **would the agent do something wrong without this line?** Four kinds of content usually pass this question:
+
+1. **Facts that the code does not show.** Which tables are large in production, which service is often slow.
+2. **Traps that someone has already fallen into.** Failures without an error message, settings that must be changed together with something else.
+3. **Conventions of your team**, when they differ from the usual ones.
+4. **How to know that the work is done**: which command must pass, what must be shown.
+
+This is the whole `SKILL.md` of the example:
+
+<include cwd lang="md">projects/agent-skills-migration/add-migration/SKILL.md</include>
+
+Note a few choices:
+
+- **The table of row counts comes first.** The agent cannot find this out by itself. The numbers in the example are an assumption for a large chain of libraries.
+- **Step 3 says clearly when to read the extra file, and when not to.** Without the last sentence, the agent may make even adding a column complicated.
+- **The traps are in `SKILL.md` itself**, not in an extra file, so that the agent sees them before it falls into them.
+- **Step 5 allows an honest answer:** if the tests cannot be run, say that they were not run.
+
+## The trap in this skill is real
+
+By default, Flyway keeps a transaction open to hold a lock, while `CREATE INDEX CONCURRENTLY` waits for all older transactions to end. The two wait for each other. We tried it on the sample project: the application stayed at the line "Migrating schema" until it was stopped, without any error. With one line of configuration added, it started in about 4 seconds.
+
+This kind of knowledge is worth writing down: it takes many hours to find out, and one line is enough to avoid it.
+
+## How much detail
+
+For work that breaks easily or must be done in order, be specific and give the command. For work with several right ways, state the goal and let the agent choose. When there are several ways, name one as the default instead of listing five options.
+
+<Exercise title="Cut down a skill">
+A `SKILL.md` has the following lines. Which ones do you keep?
+
+1. "A migration is a file that describes a change of the database."
+2. "The `loan` table has 30 million rows and is written to all day."
+3. "Write clean, readable SQL that follows best practices."
+4. "Start the names of CHECK constraints with `ck_`."
+5. "You can use Flyway, Liquibase or run the SQL by hand."
+
+<Solution>
+Keep 2 and 4. The model already knows line 1. Line 3 does not say what to do differently. Line 5 offers a choice that the project has already made: Flyway.
+
+Line 4 is a borderline case: an agent that reads `V1` can guess this convention, and in our measurements the agent followed it even without the skill. Keep it because it costs only a few words.
+</Solution>
+</Exercise>
+
+## References
+
+- [Agent Skills: best practices](https://agentskills.io/skill-creation/best-practices)
+- [Flyway: PostgreSQL](https://documentation.red-gate.com/fd/postgresql-database-277579325.html)

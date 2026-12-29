@@ -1,0 +1,208 @@
+---
+title: "Lesson 3: DDD basics"
+seoTitle: "DDD basics with TypeScript: aggregate, value object"
+description: "Just enough Domain-Driven Design with TypeScript: ubiquitous language, entity, value object, aggregate and where to put business rules."
+icon: Shapes
+---
+
+After this lesson, you can put each business rule in exactly one place, so that no service can forget to check it.
+
+## Theory
+
+### Domain and ubiquitous language
+
+The **domain** is the area of business that the software serves: making drinks, booking tables, running auctions. **Domain-Driven Design (DDD)** is a way of designing that puts the business in the middle, with the database and the framework around it. This lesson takes four DDD concepts that you can use at once. The full list is in the [DDD Reference](https://www.domainlanguage.com/ddd/reference/) by Eric Evans, who created DDD.
+
+The first concept is the **ubiquitous language**: the business people and the code call one thing by one name. When the cafe owner says "the customer cancels the reservation", the code says the same:
+
+```ts
+reservation.cancel(now); // instead of reservation.setStatus(3)
+```
+
+You can read this line aloud to the cafe owner, and the owner can point out what is wrong. In a real project, these names are in the glossary of the specification.
+
+Read more: [Martin Fowler: Ubiquitous Language](https://martinfowler.com/bliki/UbiquitousLanguage.html)
+
+### Entity and value object
+
+Two orders that each contain one iced black coffee are still **two** different orders, because each order has its own id. With two 50,000 VND notes, it does not matter which one you use, because you only care about the value.
+
+- An **entity** has an identity, usually an `id`, and it changes over time. An order is an entity. The word is wider here than the TypeORM entity at Fresher level: it is about meaning, not about tables.
+- A **value object** has no identity. Two value objects are equal when their values are equal. An amount of money is a value object.
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/money.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/money-demo.ts#main</include>
+
+```text title="Output"
+55000 45000
+true
+false
+```
+
+- `readonly`: TypeScript reports an error if code outside assigns a new value. A value object **does not change**, so `plus` returns a new object and `coffee` is still 45,000.
+- The constructor rejects negative numbers and fractions. If you hold a `Money`, it is certainly valid, and no service has to check it again.
+- `===` gives `false`, because JavaScript compares two objects to see whether they are **the same object**. To compare values, you need `equals`.
+
+Read more: [Martin Fowler: Evans Classification](https://martinfowler.com/bliki/EvansClassification.html) about the two kinds of objects, and [Value Object](https://martinfowler.com/bliki/ValueObject.html) about equality and immutability
+
+### Aggregate
+
+The cafe has rules: an order has at most 10 cups, and nothing can be added to a paid order. If code in many places changes the data of an order by itself, one of those places will forget a rule.
+
+An **aggregate** is a group of data that must be correct **together**, and that can only be changed through one entry point. The object that is this entry point is called the **aggregate root**. Here it is `Order`:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/order.ts#rules</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/order-demo.ts#main</include>
+
+```text title="Output"
+TOO_MANY_CUPS
+ORDER_ALREADY_PAID
+4
+```
+
+- `private`: code outside cannot assign to `paid` and `total`, so it has to go through `add` and `pay`.
+- `get cups()` is a **getter**: you read it like a property, `order.cups`, but you cannot assign to it.
+- `attempt` is a small function in the example file: it runs the work that you pass in and prints the error message.
+
+Both additions that break a rule are rejected, so the order still has 4 cups.
+
+An order must not be created in a wrong way either. The constructor is `private`, so everybody has to call `Order.open(...)`, a `static` method, which means that you call it on the class and not on an object:
+
+<include cwd lang="ts">projects/node-middle-exercises/src/examples/ddd/order.ts#open</include>
+
+Read more: [Martin Fowler: DDD Aggregate](https://martinfowler.com/bliki/DDD_Aggregate.html)
+
+### How large an aggregate should be
+
+To change an aggregate, you have to lock the whole group. So the question is: **how much do you need to lock to keep the rules true?** The answer is as little as possible.
+
+The rule of 10 cups only needs the **total number of cups**, so `Order` keeps one number and does not need a list of cups.
+
+Data outside the group is referred to by id. An order keeps `customerId`, not a `customer` object. This way, changing an order does not also load and lock the row of the customer.
+
+Read more: two rules from the book by Vaughn Vernon, [Design Small Aggregates](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=3) and [Reference Other Aggregates by Identity](https://www.informit.com/articles/article.aspx?p=2020371&seqNum=4)
+
+## How it works
+
+<Uml kind="sequence" title="The order protects its own rules" caption="The caller checks nothing. Order rejects the call before the data changes." code={`
+control app "main"
+entity order "Order 12"
+app -> order : open(12)
+order --> app : 0 cups
+app -> order : add(4)
+order --> app : 4 cups
+app -> order : add(7)
+note order : 4 + 7 > 10
+order --> app : TOO_MANY_CUPS
+app -> order : pay()
+order --> app : paid
+app -> order : add(1)
+order --> app : ORDER_ALREADY_PAID
+`} />
+
+## Code explained
+
+In the [Auction project](/docs/nodejs/middle/project), the aggregate root is the auction, `Auction`. Buyers place bids in an auction, and the rule is that a new price must be at least one bid step above the current price.
+
+<Uml kind="class" title="The auction is one entry point" caption="The service takes care of the transaction and storage. The rules are in Auction." code={`
+dir LR
+class svc "BiddingService" <<service>>
+| + place(caller, bid)
+class locked "LockedAuctions" <<service>>
+| + changePublished(id, work)
+class auction "Auction" <<aggregate root>>
+| + currentPrice : number
+| + endsAt : Date
+| + status : AuctionStatus
+| ---
+| + requireBiddingOpen(bidderId, now)
+| + accept(bidder, amount, now)
+| + close(now)
+class bid "Bid" <<entity>>
+| + amount : number
+svc -> locked : open
+locked -> auction : lock row
+svc -> auction : accept
+svc -> bid : add record
+`} />
+
+A `Bid` is one bid. `Auction` does not contain a `bids` array: an auction can have thousands of bids, and to accept a new one you only need the current price. `Bid` points back to its auction with `auctionId`.
+
+### The rules are in the entity
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/auction/auction.entity.ts#bid</include>
+
+- The method names are words of the business: `accept`, `close`, `giveUp`. There is no `setStatus`.
+- `extend` makes the auction longer when somebody bids in the last 2 minutes. It is `private`, because it is a consequence of a valid bid, not something that everybody may call.
+- `now` is a parameter. The entity does not ask for the time itself, so a unit test can try the exact 2-minute mark without a database.
+- The error carries `minimumNextBid`, so that the user knows the lowest amount they have to bid.
+
+### The service only coordinates
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/bidding/bidding.service.ts#place</include>
+
+Read the part from `const now`: ask for the time, check that the auction is open, check that this person has paid a deposit, accept the price, record the bid, notify the person who has just been outbid. `changePublished` locks the row of the auction and opens a transaction. `findReplay` returns the old result when a client sends the same request again, with the idempotency key that you learned in [Junior lesson 5](/docs/nodejs/junior/api-design).
+
+<Advanced title="Where the project does not follow DDD fully">
+The columns of the TypeORM entity are still public properties, so nothing stops somebody from writing `auction.status = 'SOLD'`. Pure DDD would separate the business class from the storage class. The project does not separate them, because that needs one more mapping layer for each entity, and the benefit is not worth it yet. The exercise below has no database, so it can keep the design complete.
+</Advanced>
+
+<Advanced title="When you do not need DDD">
+A sign that you need it: one rule is in three different services, and one place has forgotten it.
+
+A sign that you do **not** need it: that part only reads data and writes it out. The `notice` table (notifications) of the project has no rules, so its entity is only columns.
+</Advanced>
+
+## Practice
+
+<Exercise title="Table reservation">
+Write the class `Reservation` without a database and without NestJS:
+
+- The number of guests is not more than the number of seats. The start time must be in the future. Each reservation holds the table for 90 minutes.
+- A customer can cancel until exactly 2 hours before the start time.
+- A customer can be seated from 15 minutes before the start time, not earlier. From exactly 15 minutes after the start time, if the customer has not arrived, the table can be given to somebody else.
+- `blocks(period)` tells whether this reservation occupies the table during that period. A cancelled reservation, or one whose table was given away, does not. Two periods that only touch (one ends exactly when the other starts) do not overlap either.
+- Cancelling, seating the customer and giving the table away are only possible while the reservation is still in the booked status.
+
+Nobody outside can change the status, except by calling the right method.
+
+Download the [exercise project](/downloads/node-middle-exercises.zip), run `npm ci`, then delete the two solution files in `src/reservation`. Create them again with exactly the names that the test uses:
+
+| File | What it needs |
+|---|---|
+| `period.ts` | `new Period(start, minutes)` |
+| `reservation.ts` | `Reservation.book(table, guests, start, now)`, `cancel(now)`, `seat(now)`, `giveAway(now)`, `blocks(period)`, `status` |
+
+`table` has `id` and `seats`. `giveAway` gives the table away. `status` is `BOOKED`, `SEATED`, `CANCELLED` or `NO_SHOW` (the table was given away). Each error has one of these values as its `message`:
+
+| `message` | When |
+|---|---|
+| `TABLE_TOO_SMALL` | More guests than seats |
+| `TIME_IN_THE_PAST` | The start time is not in the future |
+| `TOO_LATE_TO_CANCEL` | Cancelling when less than 2 hours are left |
+| `TOO_EARLY` | Seating the customer or giving the table away too early |
+| `NOT_BOOKED` | The reservation is no longer in the booked status |
+
+Check your work, without Docker:
+
+```bash
+npx vitest run --project unit test/unit/reservation.test.ts
+```
+
+<Hint title="Hint 1">A period of time is a value object. Two periods overlap when the first starts before the second ends, and the second starts before the first ends.</Hint>
+<Hint title="Hint 2">With a `private` constructor and a `static book(...)` method, nobody can create a reservation that breaks the rules.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-middle-exercises/src/reservation/period.ts</include>
+
+<include cwd lang="ts">projects/node-middle-exercises/src/reservation/reservation.ts</include>
+
+- `readonly tableId: number` inside the parentheses of the constructor is a short form: it declares the property and assigns its value at the same time.
+- `status` has only a getter. TypeScript reports an error when code outside assigns to it.
+
+<include cwd lang="ts">projects/node-middle-exercises/test/unit/reservation.test.ts</include>
+
+The test tries both sides of each time limit: cancelling works at 17:00 but not at 17:01. If you change `<` to `<=` in the code, a test fails at once.
+</Solution>
+</Exercise>

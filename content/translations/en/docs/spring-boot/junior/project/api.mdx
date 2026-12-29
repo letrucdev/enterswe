@@ -1,0 +1,80 @@
+---
+title: API contract
+description: "REST API contract of the clinic appointment project: endpoints, who may call them, request and response data and error codes."
+icon: Plug
+---
+
+Every path starts with `/api/v1`.
+
+## Endpoints
+
+| Method | Path | Who can call it | Use case | Success |
+|---|---|---|---|---|
+| `POST` | `/auth/register` | Everyone | UC-01 | 201 |
+| `POST` | `/auth/login` | Everyone | UC-01 | 200 |
+| `POST` | `/auth/refresh` | Holder of a refresh token | UC-01 | 200 |
+| `POST` | `/auth/logout` | Holder of a refresh token | UC-01 | 204 |
+| `POST` | `/staff` | Receptionist | UC-02 | 201 |
+| `GET` | `/doctors` | Any logged-in user | UC-04 | 200 |
+| `GET` | `/slots?doctorId=&date=` | Any logged-in user | UC-04 | 200 |
+| `POST` | `/slots` | Doctor | UC-03 | 201 |
+| `DELETE` | `/slots/{id}` | Doctor, own slot | UC-03 | 204 |
+| `POST` | `/appointments` | Patient | UC-04 | 201 |
+| `GET` | `/appointments?status=&from=&to=&page=&size=` | Any logged-in user, following BR-11 | UC-08 | 200 |
+| `GET` | `/appointments/{id}` | Any logged-in user, following BR-11 | UC-08 | 200 |
+| `POST` | `/appointments/{id}/cancel` | Patient, receptionist | UC-05 | 200 |
+| `POST` | `/appointments/{id}/move` | Receptionist | UC-06 | 200 |
+| `POST` | `/appointments/{id}/complete` | Doctor | UC-07 | 200 |
+
+There is no `patientId` parameter anywhere. The server reads who the caller is from the token. Accepting a user id from the client invites the client to try other numbers.
+
+## Example
+
+```json title="POST /api/v1/auth/login, 200 OK"
+{
+  "accessToken": "eyJraWQiOiJ5...",
+  "expiresInSeconds": 900,
+  "refreshToken": "971192d3-542..."
+}
+```
+
+```json title="POST /api/v1/appointments"
+{ "slotId": 1, "reason": "Sore throat for three days" }
+```
+
+```json title="201 Created"
+{
+  "id": 1,
+  "status": "BOOKED",
+  "slotId": 1,
+  "startsAt": "2027-01-03T02:00:00Z",
+  "endsAt": "2027-01-03T02:30:00Z",
+  "doctorName": "Doctor A",
+  "patientName": "Patient A",
+  "reason": "Sore throat for three days",
+  "resultNote": null
+}
+```
+
+`02:00Z` is 09:00 in Vietnam. The server returns UTC, and the user's application converts it to local time.
+
+Another patient asks for the same appointment:
+
+```json title="404 Not Found"
+{
+  "title": "Not Found",
+  "status": 404,
+  "detail": "Appointment not found",
+  "code": "APPOINTMENT_NOT_FOUND"
+}
+```
+
+## Error codes
+
+<include cwd lang="java">projects/junior-clinic-api/src/main/java/com/example/clinic/error/ErrorCode.java</include>
+
+The 401 and 403 answers that Spring Security returns have no body, because the request is stopped before it reaches `ApiExceptionHandler`. Errors in URL parameters use the default format of Spring, which has no `code`.
+
+## OpenAPI
+
+<include cwd lang="yaml">projects/junior-clinic-api/specs/001-appointments/openapi.yaml</include>

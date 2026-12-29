@@ -1,0 +1,86 @@
+---
+title: Packages and classes
+description: "Package structure of the library lending project: four layers, dependencies in one direction only, and the responsibility of each class."
+icon: Boxes
+---
+
+## Packages
+
+<Uml kind="package" title="com.example.library" caption="An arrow points to what a package depends on. No arrow goes back up to the web or service layer. The config package is not drawn, because only the service uses it." code={`
+dir TB
+package web "web"
+| controllers, errors to HTTP
+package service "service"
+| rules, transactions
+package repository "repository"
+| queries, row locks
+package domain "domain"
+| entities
+package dto "dto"
+| data in and out
+package error "error"
+| error codes
+web ..> service
+web ..> dto
+web ..> error
+service ..> repository
+service ..> error
+service ..> dto
+repository ..> domain
+repository ..> dto
+dto ..> domain
+`} />
+
+| Package | Allowed | Not allowed |
+|---|---|---|
+| `web` | Read the request, call the service, choose the HTTP status code | Call a repository, hold business rules |
+| `service` | Rules, transactions, turning entities into DTOs | Know about requests or JSON |
+| `repository` | Queries, locks | Decide what is right or wrong |
+| `domain` | Its data and its own rules | Depend on another layer |
+| `config` | Create the `Clock`, read `LoanPolicy` from the configuration | Hold business rules |
+
+`repository` depends on `dto` because the book search returns `BookResponse` directly. This is a deliberate trade-off to get the available copies in one SQL statement.
+
+## Classes for borrowing and returning
+
+<Uml kind="class" title="Borrowing and returning books" caption="LoanService coordinates the work, and Loan keeps its own rules about the due time and returning only once." code={`
+dir TB
+class ctl "LoanController" <<boundary>>
+| + borrow(LoanRequest) : LoanResponse
+| + returnBook(id) : LoanResponse
+class svc "LoanService" <<service>>
+| - policy : LoanPolicy
+| - clock : Clock
+| ---
+| + borrow(memberId, bookId) : LoanResponse
+| + returnBook(loanId) : LoanResponse
+interface loans "LoanRepository" <<repository>>
+interface books "BookRepository" <<repository>>
+interface members "MemberRepository" <<repository>>
+class loan "Loan" <<entity>>
+| - borrowedAt : Instant
+| - dueAt : Instant
+| - returnedAt : Instant
+| ---
+| + returnAt(when)
+| + isOverdue(now) : boolean
+class book "Book" <<entity>>
+| - isbn : String
+| - totalCopies : int
+class member "Member" <<entity>>
+| - email : String
+| - status : MemberStatus
+| ---
+| + isLocked() : boolean
+ctl -> svc
+svc -> members
+svc -> loans
+svc -> books
+members ..> member
+loans ..> loan
+books ..> book
+loan "0..*" -> "1" member
+loan "0..*" -> "1" book
+`} />
+
+`Book` and `Member` have no list of `loans`. A long-time member has hundreds of loans, and no feature needs to load all of them. Queries that start from `Loan` are enough.

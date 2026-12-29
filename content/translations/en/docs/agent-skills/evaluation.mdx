@@ -1,0 +1,94 @@
+---
+title: "Lesson 5: Measure a skill"
+seoTitle: "Evaluate Agent Skills: with and without the skill"
+description: "How to evaluate Agent Skills: write test tasks, run them with and without the skill, grade with assertions that can be checked, and improve from the results."
+icon: Gauge
+---
+
+A skill that reads well does not necessarily help. The agent may already have done the work right, and then the skill only takes up context. The only way to know is to run the same task **with and without** the skill.
+
+## Write the test tasks
+
+Start with two or three real tasks, including one where the skill **should not** change much. Each task has a few assertions that you can check by eye or with code:
+
+<include cwd lang="json">projects/agent-skills-migration/add-migration/evals/evals.json</include>
+
+The three tasks in the file are: add an index for overdue loans, add a constraint for the author name and add a `note` column. Each task has a `prompt` (the request), an `expected_output` (the expected result) and `assertions` (the statements that you grade).
+
+"The SQL is well written" is not an assertion, because two graders would disagree. "VALIDATE CONSTRAINT is in another file" gets the same result from any grader.
+
+## Run
+
+<Uml kind="activity" title="One round of measuring" caption="Each run uses a clean copy and a new session. The run without the skill is the baseline to compare with." code={`
+dir TB
+start s
+action copy "Make two clean copies"
+action with "Run with the skill"
+action without "Run without the skill"
+action grade "Grade each assertion"
+decision diff "Any difference?"
+action keep "Keep what made a difference"
+action cut "Cut or change the content"
+end e
+s -> copy
+copy -> with
+copy -> without
+with -> grade
+without -> grade
+grade -> diff
+diff -> keep : yes
+diff -> cut : no
+keep -> e
+cut -> copy
+`} />
+
+Keep everything else the same: the same model, the same permissions, the same request. Your personal skills also affect the result. When we measured, we ran Claude Code with `--setting-sources project`, and the skill list of the session then had no personal skills.
+
+## What happened with add-migration
+
+**The first version** taught how to create an index with `CONCURRENTLY` and how to add a constraint in two steps. The request said "the table has 30 million rows".
+
+Without the skill, the agent also passed 11 of 12 assertions, including the Flyway configuration trap. When we looked at the failed assertion again, the mistake was ours: it required one statement per file, but what the agent wrote was also valid. The skill was long, correct and almost useless for this model.
+
+**The second version** changed the focus. What the agent cannot know is **which tables are large**. The table of row counts moved to the top of `SKILL.md`, the parts that the model already knew were shortened, and the request no longer mentioned the size, which is closer to how real users ask.
+
+These are the results of the second version, two rounds on Sonnet. Each cell is the number of passed assertions. When we measured, the requests and assertions were still written in Vietnamese. The English versions have the same meaning but have not been measured again:
+
+| Task | With skill | Without skill |
+|---|---|---|
+| Index for `loan` | 8/8 | 8/8 |
+| Constraint for `book` | 8/8 | 4/8 |
+| Add the `note` column | 8/8 | 8/8 |
+
+The whole difference is in one task. Without the skill, the agent added the constraint to `book` with an ordinary statement, which locks a table of 5 million rows while it is scanned. Both rounds did this, because nothing in the code tells the agent that the table is large.
+
+## Read the numbers correctly
+
+- **Two rounds are few.** They are enough to see a large difference that repeats, but not enough to say "17% better".
+- **An assertion that passes on both sides** says nothing about the skill. Keep a few of them to notice when the skill breaks something that works, such as adding the column above.
+- **Measure again when the model changes.** A new model may already know what you are teaching, and then you should cut that part.
+- **Count the cost too.** Compare the time and the number of tokens on both sides.
+
+## Read the whole process
+
+The score says whether something failed, and the session log says why. Look for three things:
+
+- Which step of the skill was skipped?
+- Which extra file was read without need? The first version made the agent read `large-tables.md` even when it only added a column. After the condition was written clearly, it no longer did.
+- Does the agent write the same piece of script again in every run? If it does, put that script into the skill.
+
+<Exercise title="What can you conclude from this?">
+A skill for writing tests was measured on three tasks, one run on each side. With the skill: 9/9. Without it: 8/9. The author writes "the skill improves quality by 12%". What is your feedback?
+
+<Solution>
+
+- With one run on each side, a difference of one assertion may be chance. Run a few more times and see whether it repeats on exactly that assertion.
+- Look at what the failed assertion is. It may require a convention rather than point to a bug.
+- 8/9 without the skill means that the tasks are too easy. Find a task that the agent really gets wrong.
+- Do not turn nine assertions into percentages.
+</Solution>
+</Exercise>
+
+## References
+
+- [Agent Skills: evaluating skills](https://agentskills.io/skill-creation/evaluating-skills)

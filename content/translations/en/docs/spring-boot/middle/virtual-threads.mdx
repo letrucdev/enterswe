@@ -1,0 +1,185 @@
+---
+title: "Lesson 12: Virtual threads"
+seoTitle: Virtual threads in Java and Spring Boot
+description: "Virtual threads in Java: write waiting code in the normal way and still serve thousands of requests, and learn when they do not help."
+icon: Split
+---
+
+After this lesson, you know when virtual threads help an application serve more users, when they do not help, and where you have to set limits yourself.
+
+## Theory
+
+### What a waiting thread wastes
+
+A **thread** is a flow of work that runs alongside other flows. Tomcat, the web server inside Spring Boot, gives each request to a thread. A normal thread, called a **platform thread**, is tied to a thread of the operating system and uses quite a lot of memory, so Tomcat has only 200 by default.
+
+A request spends most of its time **waiting** for the database or the network. When 200 requests are all waiting, request number 201 has to queue, although the CPU is idle.
+
+Read more: [JEP 444: The thread-per-request style](https://openjdk.org/jeps/444#The-thread-per-request-style)
+
+### Virtual thread
+
+A **virtual thread** (since Java 21) is a thread that the JVM manages, and it is very light. When it waits, the JVM takes it off the platform thread underneath, so that this platform thread can run another virtual thread.
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/OneVirtualThread.java#one</include>
+
+```text title="Output"
+main: Thread[#3,main,5,main]
+barista: VirtualThread[#36]/runnable@ForkJoinPool-1-worker-1
+```
+
+The thread numbers and the milliseconds in the examples of this lesson will be different on your machine.
+
+- `Thread.startVirtualThread` creates a virtual thread and runs the code that you pass in at once. `join()` waits until it is done.
+- `main` is a platform thread. The second line is virtual thread number 36, which is running on the platform thread called `ForkJoinPool-1-worker-1`. A platform thread that is lent like this is called a **carrier**.
+
+Your code does not change: you still call a method and wait for the result. Only the kind of thread underneath changes.
+
+Read more: [JEP 444: Executing virtual threads](https://openjdk.org/jeps/444#Executing-virtual-threads)
+
+### Waiting for several things at the same time
+
+Making coffee takes 300 ms, and getting a cake takes 300 ms. One after the other, that is 600 ms. Give each task to a virtual thread:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/WaitTogether.java#together</include>
+
+```text title="Output"
+Coffee and Cake
+317 ms
+```
+
+- An `ExecutorService` is a place that accepts tasks and gives them to threads. This kind creates **a new virtual thread for each task**.
+- `submit` hands over a task and goes on at once. It returns a `Future`, a result that arrives later.
+- `get()` waits until the task is done and takes the result. If the task threw an error, `get()` throws `ExecutionException`.
+- `try (...)` closes `threads` at the end, and closing waits until all tasks are done. No thread is forgotten.
+
+Virtual threads are cheap, so create a new one for each task and **do not put them in a pool**. A pool is a group of threads that are kept ready to be used again, which only makes sense when threads are expensive.
+
+Read more: [JEP 444: Using virtual threads vs. platform threads](https://openjdk.org/jeps/444#Using-virtual-threads-vs--platform-threads) and [Do not pool virtual threads](https://openjdk.org/jeps/444#Do-not-pool-virtual-threads)
+
+### Limiting concurrent work with a Semaphore
+
+Running a thousand virtual threads at the same time is easy, but the things that they share may not cope. The cafe has only two ovens, and there are four cakes:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/threads/TwoOvens.java#ovens</include>
+
+```text title="Output"
+One cake done after 314 ms
+One cake done after 314 ms
+One cake done after 618 ms
+One cake done after 618 ms
+```
+
+Each line says after how many milliseconds a cake was baked.
+
+A **semaphore** holds a number of permits, here 2. `acquire()` takes one permit, and waits when there is none left. `release()` gives it back. So the last two cakes have to wait until the first two are done.
+
+`release()` is in `finally`, so that it is always called, even when the baking fails.
+
+`bake` returns `Void`, which means nothing, so you have to write `return null`. Because it returns a result, Java treats it as a `Callable`. This kind of task may throw `InterruptedException`, and a `Runnable` may not.
+
+Read more: [Oracle: Use Semaphores to Limit Concurrency](https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html#JSCOR-GUID-E695A4C5-D335-4FA4-B886-FEB88C73F23E)
+
+### When they help
+
+| Kind of work | Do virtual threads help? |
+|---|---|
+| Waiting for a database, HTTP, Kafka | Yes |
+| Computing, compressing, encrypting | No. The number of CPU cores is the limit |
+| Making one single request run faster | No. They help to serve **more** requests |
+
+In Spring Boot, one line is enough: `spring.threads.virtual.enabled=true`. HTTP requests, `@Async`, `@Scheduled` and Kafka consumers then all run on virtual threads.
+
+Read more: [Spring Boot: Virtual threads](https://docs.spring.io/spring-boot/reference/features/spring-application.html#features.spring-application.virtual-threads) on the configuration line, [Task Execution and Scheduling](https://docs.spring.io/spring-boot/reference/features/task-execution-and-scheduling.html) on `@Async` and `@Scheduled`
+
+## How it works
+
+One platform thread serves two virtual threads. While the first one waits for the database, the second one runs:
+
+<Uml kind="sequence" title="Waiting without holding a thread" caption="While virtual thread 1 waits, the platform thread runs virtual thread 2. A few platform threads are enough for thousands of virtual threads." code={`
+control c "Platform thread"
+participant v1 "Virtual thread 1"
+participant v2 "Virtual thread 2"
+db pg "Database"
+c -> v1 : run
+v1 ->> pg : call SQL
+v1 --> c : waits, releases the platform thread
+c -> v2 : run
+v2 --> c : done
+pg ->> v1 : result is ready
+c -> v1 : resume
+v1 --> c : done
+`} />
+
+## Code explained
+
+### Measure to see it
+
+`ThreadBenchmark` runs two kinds of work, each on two kinds of threads. `waits` sleeps for 100 ms, like waiting for a database. `computes` only calculates. `newFixedThreadPool(POOL)` is a pool of 200 platform threads:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/dashboard/ThreadBenchmark.java#benchmark</include>
+
+The results on a machine with 16 cores and JDK 25:
+
+```text title="Output"
+10.000 tasks that wait 100 ms, pool of 200      5023 ms
+10.000 tasks that wait 100 ms, virtual           139 ms
+2.000 tasks that compute, pool of 200           1369 ms
+2.000 tasks that compute, virtual               1297 ms
+```
+
+For the waiting work, 10,000 tasks shared by 200 threads make 50 rounds of 100 ms each. Virtual threads let all of them wait at the same time. For the computing work, the two are about the same.
+
+### Asking several places at the same time
+
+The overview page of the cafe needs the revenue, the number of guests and the weather. It is written like `WaitTogether`, with three tasks. A `Callable` is a task that returns a result:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/dashboard/Dashboard.java#load</include>
+
+The three tasks wait at the same time, so the page takes as long as the slowest task. The code still reads from top to bottom, without callbacks or `CompletableFuture`.
+
+### A limit that now becomes visible
+
+Before, the 200 threads of Tomcat protected the things behind them without anyone planning it. Without that limit:
+
+- The **connection pool** becomes the place where requests queue. 10,000 requests run at the same time, but the pool has only 10 connections by default. Set a short `spring.datasource.hikari.connection-timeout`, so that errors are reported early.
+- **External services** get many more requests. Set a limit yourself, as in the exercise below.
+- A **`ThreadLocal`** is a place to keep data that belongs to one thread. Putting a heavy object there costs a lot of memory, because there are now thousands of threads.
+
+Read more: [JEP 444: Thread-local variables](https://openjdk.org/jeps/444#Thread-local-variables) on the last point
+
+<Callout title="JDK version">
+From JDK 21 to 23, a virtual thread that waits inside a `synchronized` block also keeps its platform thread, which is called **pinning**. `synchronized` is a lock that is built into Java: only one thread at a time can enter that block. [JEP 491](https://openjdk.org/jeps/491) removes this limit from JDK 24, so Spring Boot recommends Java 24 or later.
+
+If you run JDK 21, change to `ReentrantLock` where a thread waits while it holds the lock. It is a Java class that does the same job without pinning. Also update your drivers and libraries to new versions.
+</Callout>
+
+## Practice
+
+<Exercise title="Asking 500 suppliers for their price">
+Find the lowest price among 500 suppliers. Each request takes a few dozen milliseconds.
+
+- Do not ask them one after another.
+- Their system can only handle **20** requests at the same time. Use all 20 places while there is still work.
+
+Will you limit this with a pool of 20 threads, or in another way?
+
+Open the [exercise project](/downloads/middle-exercises.zip), file `PriceCheck.java` in the package `pricecheck`. Delete the bodies of `lowest` and `ask` and write them again. `priceOf.applyAsLong(name)` asks one supplier for the price, and the constructor has already created `permits`. The project compiles once both methods return a value. This exercise does not need Docker:
+
+```bash
+mvn test "-Dtest=PriceCheckTest"
+```
+
+<Hint title="Hint 1">A pool is for reusing something expensive. A virtual thread is not expensive.</Hint>
+<Hint title="Hint 2">Submit all 500 tasks, keep the `Future` objects in a `List`, and only then call `get()` on each one. If you call `get()` right after `submit`, you are asking one after another again.</Hint>
+<Hint title="Hint 3">A `Semaphore` with 20 permits. Remember to give the permit back even when there is an error.</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/pricecheck/PriceCheck.java#lowest</include>
+
+The test counts the tasks that run at the same time. The highest number must be exactly 20: more is an overload, and fewer means that the capacity is not fully used.
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/pricecheck/PriceCheckTest.java#parallel</include>
+
+`acquire()` is outside `try`. If it were inside and getting the permit failed, `finally` would give back a permit that was never granted.
+</Solution>
+</Exercise>

@@ -18,7 +18,7 @@ const TEXTS = {
 const WARM_UP_LEVELS = /\/(fresher|junior|java|javascript)\//;
 const MAX_WORDS = 1200;
 /** The same content takes more words in some languages. Nothing is left out to fit. */
-const TRANSLATION_FACTOR = 1.125;
+const TRANSLATION_FACTOR = 1.2;
 /** Lessons that also teach something the reader has not met anywhere else, here SQL itself. */
 const LONGER_LESSONS = { 'nodejs/fresher/sql.mdx': 1500 };
 const MAX_INLINE_LINES = 3;

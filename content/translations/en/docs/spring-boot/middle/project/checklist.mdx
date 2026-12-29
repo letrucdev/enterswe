@@ -1,0 +1,73 @@
+---
+title: Acceptance check
+description: "Acceptance check of the event ticket sales project: a table of evidence for each criterion and a checklist before you call it done."
+icon: BadgeCheck
+---
+
+## Criteria and evidence
+
+The evidence column lists tests in the sample source. Replace them with your own tests when you check your own work.
+
+| Criterion | Check | Evidence |
+|---|---|---|
+| AC-01 | 200 people compete for 50 tickets: exactly 50 get one | `OrderIT.twoHundredBuyersCannotTakeMoreThanFiftyTickets` |
+| AC-02 | Two orders of 3 tickets in parallel: one succeeds | `OrderIT.parallelOrdersOfOneCustomerRespectTheLimit` |
+| AC-03 | Same key: same order, inventory lowered once | `OrderIT.theSameKeyGivesTheSameOrder` |
+| AC-04 | Expiry on two servers: tickets returned once | `OrderIT.anOldOrderExpiresOnceEvenWithTwoServers` |
+| AC-05 | Notification sent twice: tickets issued once | `PaymentFlowIT.aNotificationSentTwiceIssuesTheTicketsOnce`, `PaymentFlowIT.aRepeatedMessageIsSkipped` |
+| AC-06 | Wrong signature: 401, order unchanged | `PaymentFlowIT.aWrongSignatureChangesNothing` |
+| AC-07 | Money arrives late: refunded exactly once | `PaymentFlowIT.moneyForAnExpiredOrderIsRefundedOnce` |
+| AC-08 | Venue changed: visible at once | `EventIT.aNewVenueIsVisibleAtOnce` |
+| AC-09 | Redis is down: the page still answers | `RedisDownIT.theEventPageStillAnswers` |
+| AC-10 | Kafka is down: messages wait, then are sent | `OutboxIT.messagesWaitWhileKafkaIsAway` |
+| AC-11 | Payment gateway fails: calls stop, 503 returned | `HttpPaymentGatewayTest.stopsCallingAGatewayThatKeepsFailing` |
+| AC-12 | Viewing the order of another person: 404 | `OrderIT.someoneElsesOrderLooksMissing` |
+| AC-13 | Search without accents | `EventIT.searchIgnoresAccentsAndCase` |
+
+## Rules that no criterion covers
+
+| Rule | Evidence |
+|---|---|
+| BR-01 An event in the past | `EventIT.anEventInThePastIsRejected` |
+| BR-02 Only the creator sees a draft, publishing happens once | `EventIT.aDraftIsSeenOnlyByItsOwner`, `EventIT.anEventIsPublishedOnce` |
+| BR-04 Sales not open yet | `OrderIT.ticketsCannotBeOrderedBeforeTheOpening` |
+| BR-09 Cancelling returns the tickets exactly once | `OrderIT.cancellingGivesTheSeatsBackOnce` |
+| BR-14 Wrong amount | `PaymentFlowIT.aWrongAmountIsRefusedAndCanBeCorrected` |
+| A token meant for another application is rejected | `EventIT.aTokenForAnotherApplicationIsRejected` |
+| Dependencies between modules | `ModuleStructureTest` |
+| Pages neither repeat nor skip events | `EventIT.pagesNeitherRepeatNorSkipEventsAtTheSameTime` |
+| Many readers, the database is asked once | `CrowdIT.aCrowdAsksTheDatabaseOnce` |
+| A rollback leaves no message | `OutboxIT.aRollbackTakesTheMessageWithIt` |
+| Two servers do not send at the same time | `OutboxIT.onlyOneServerSendsAtATime` |
+| A broken message does not block the messages behind it | `PaymentFlowIT.aBrokenMessageDoesNotBlockTheOnesBehindIt` |
+| One trace goes from the request to the ticket issuing | `PaymentFlowIT.oneTraceFollowsTheOrderThroughKafka` |
+| Load and response times | `TicketSaleSimulation` |
+
+## Check by hand
+
+Run `middle-idp` and the application. Get tokens for `organizer`, `an` and `binh` at http://localhost:9000.
+
+- [ ] `organizer` creates an event and publishes it: 201, then 200. `an` tries the same: 403
+- [ ] Search for the event without a token, typing without accents: it is found
+- [ ] `an` orders 2 tickets: 201. Send it again with the same key: same order id, the inventory does not go down again
+- [ ] `an` orders 3 more tickets: 409 `TICKET_LIMIT_REACHED`
+- [ ] `binh` opens the order of `an`: 404
+- [ ] `an` gets the payment link, you send a signed notification: 204. A few seconds later there are 2 ticket codes
+- [ ] Send exactly that notification again: 204, still 2 ticket codes
+- [ ] Order tickets, then wait 10 minutes: the order becomes `EXPIRED`, the number of tickets left goes up
+- [ ] Stop Kafka, order tickets and send the notification: both still succeed. Start Kafka again: the tickets are issued
+- [ ] Stop Redis: the event page still opens
+- [ ] Remove `PAYMENT_WEBHOOK_SECRET`, then start the application: it stops and names the missing setting
+
+## Quality
+
+- [ ] `mvn verify` passes on a fresh clone
+- [ ] `mvn gatling:test` meets all targets, and you have written down the numbers
+- [ ] Break each lock, constraint and `SKIP LOCKED` on purpose: at least one test fails
+- [ ] Search the logs for one trace id: you see the request, the payment processing and the ticket issuing
+- [ ] The logs contain no token, signature or payment link
+- [ ] There is an alert for when the outbox is stuck and when the dead letter topic has a message
+- [ ] Every decision that differs from `plan.md` is written down
+- [ ] You can explain every line, including the lines that AI wrote
+
+If everything passes, you have finished the Middle level. Continue with the [Senior level](/docs/spring-boot/senior).

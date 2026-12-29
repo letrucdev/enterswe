@@ -1,0 +1,196 @@
+---
+title: "Lesson 8: Calling external services"
+seoTitle: "Calling external APIs in NestJS: timeout and retry"
+description: "Call external APIs in NestJS with HttpClient: set a timeout, retry only the right kinds of errors, and check the response before you use it."
+icon: Globe
+---
+
+Calling a service that belongs to someone else (an **external service**) is not like calling a function: it can be slow, it can fail, and it can finish the work while the answer gets lost. After this lesson, you know how long to wait, which errors to retry, and how to check the answer.
+
+## Theory
+
+### HttpClient
+
+The cafe asks a supplier for the price of coffee beans over HTTP. NestJS has the package `@nestjs/http-client` to act as a **client**, which is the side that sends requests. So that there is something to call, the example uses a fake server that runs on your own machine, created by `startServer`: it prints each request that it receives, and returns `{"price":30000}`. You run each example of this lesson with `node` and the path written on the code block.
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/first-call.ts#first</include>
+
+```text title="Output"
+server: GET /beans -> 200
+200 { price: 30000 }
+```
+
+- `createHttp` is a helper of the example. It registers `HttpClientModule.register(...)` and gets an `HttpClient` out of it. In a real application, you put `register` in the `imports` of a module, then receive the `HttpClient` through a constructor.
+- `baseUrl`: the common first part of every address, so the call only needs `/beans`.
+- `http.get` returns `status`, which is the status code (the result code of HTTP), and `data`, which is the body parsed from JSON. When the status code is not 2xx, it throws an `HttpResponseError`, which has a `status`.
+
+Read more: [NestJS: HTTP client, Getting started and Handling errors](https://docs.nestjs.com/application/http-client)
+
+### Timeout
+
+If a service hangs and you keep waiting, the waiting does not occupy a thread (a path on which code runs) in Node.js. But the request of your customer hangs too: it keeps memory and connections busy, and the customer only sees a page that never stops loading. A **timeout** is the longest time that you are willing to wait. Here the server waits 1 second before it answers:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/timeout.ts#timeout</include>
+
+```text title="Output"
+HttpTimeoutError
+```
+
+`startServer([], 1000)`: no error status codes are planned, and the server is delayed by 1000 ms. `timeout: '200ms'` runs out first, so the call fails. `retry: false` means no retry. There is no timeout by default, so always set one.
+
+Read more: [NestJS: HTTP client, Timeouts and cancellation](https://docs.nestjs.com/application/http-client)
+
+### Retry
+
+Some errors go away by themselves after a while. A **retry** is sending the request again, and it is only right for errors of that kind:
+
+| Result | Retry? | Why |
+|---|---|---|
+| Cannot connect, or the wait timed out | Yes | The network may be unstable |
+| 500, 502, 503, 504, 429, 408 | Yes | A temporary failure on their side, they ask you to slow down, or they waited too long for the request |
+| Other 4xx | No | Your request is wrong, and it is still wrong when you send it again |
+
+The fake server below returns 503 twice before it returns 200:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/retry.ts#retry</include>
+
+```text title="Output"
+server: GET /beans -> 503
+server: GET /beans -> 503
+server: GET /beans -> 200
+client: { price: 30000 }
+```
+
+The code calls `get` once, but the server receives three requests. `attempts: 3` is the total number of attempts, including the first one. `backoff.delay` is the base pause: the library pauses for a random time of at most 100 ms after the first attempt, and at most 200 ms after the second one.
+
+Longer and longer pauses give the service time to recover. The random part (**jitter**) makes sure that a thousand clients do not retry at exactly the same moment and bring down a service that has just come back.
+
+Without any configuration, the library already tries up to 3 times for `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE`. It retries after a connection error, a timeout, or status 408, 429, 500, 502, 503 or 504.
+
+Read more: [NestJS: HTTP client, Retries](https://docs.nestjs.com/application/http-client) and [AWS: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)
+
+### POST and idempotency keys
+
+Sending `POST /orders` again can create two orders, because the first attempt may have done the work while its answer was lost. That is why the library does **not** retry a `POST` by itself. To retry one, the other service has to support an **idempotency key**: an id that you give to the operation, so that they can recognize a duplicate, as in [lesson 5](/docs/nodejs/junior/api-design).
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/post.ts#post</include>
+
+```text title="Output"
+server: POST /orders -> 503
+client: 503
+server: POST /orders -> 503
+server: POST /orders -> 200
+client: 200
+```
+
+The first call gets 503 and stops there. The second call sends the header `idempotency-key` and turns on `retry: { methods: ['POST'] }` for this request only, so it is retried. `json` is the body, which is sent as JSON.
+
+Read more: [NestJS: HTTP client, Retries](https://docs.nestjs.com/application/http-client)
+
+### Checking the response
+
+`http.get<Quote>()` is only a promise to TypeScript, and nothing checks it at runtime. When the other service changes its format, `undefined` ends up in a receipt. Check the response with Zod, as you do with data that a client sends:
+
+<include cwd lang="ts">projects/node-junior-exercises/src/examples/calls/check-answer.ts#check</include>
+
+```text title="Output"
+server: GET /beans -> 200
+false [ 'unit' ]
+```
+
+`unknown` forces you to check the value before you use it. `safeParse` does not throw, but returns `success`, together with `error.issues`, which point to the wrong fields. Here the answer is missing `unit`. `parse` throws at once.
+
+Read more: [Zod: Handling errors](https://zod.dev/basics#handling-errors)
+
+## How it works
+
+This is what happens in the example `retry.ts`:
+
+<Uml kind="sequence" title="GET /beans, two failures" caption="The code calls only once. HttpClient pauses and sends again by itself." code={`
+control code "retry.ts"
+control http "HttpClient"
+participant server "Fake server"
+code -> http : get('/beans')
+http -> server : GET /beans
+server --> http : 503
+http ->> http : random pause, at most 100 ms
+http -> server : GET /beans
+server --> http : 503
+http ->> http : random pause, at most 200 ms
+http -> server : GET /beans
+server --> http : 200
+http --> code : data
+`} />
+
+A timeout applies to **each attempt**. With a timeout of 2 seconds and 3 attempts, a call can take more than 6 seconds. And do not call an external service while a transaction is open: you hold a database connection for that whole time.
+
+## Code explained
+
+The clinic project sends appointment reminders through a messaging service. What is new compared with the small example: the client is configured from environment variables.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/reminder.module.ts</include>
+
+- `registerAsync` is `register` for values that are only known at runtime. `useFactory` is a function that creates a value, and it receives what is listed in `inject`.
+- The second `useFactory` chooses the implementation. Without an address, the application only writes a log, so a development machine sends no real messages.
+- `ReminderJob` (lesson 9) only knows `ReminderGateway`, not which implementation is running.
+
+<include cwd lang="ts">projects/node-junior-clinic-api/src/reminder/http-reminder.gateway.ts</include>
+
+- Retry is turned on for `POST` for this request only, and only because there is an `idempotency-key`.
+- The key is made of the appointment id and the time of the appointment. When the reminder is sent again, the key stays the same. When the appointment is moved, the key changes, because it is a different reminder.
+
+The test uses a real HTTP server in the same process, as the example does. With a mocked `HttpClient`, you could not check the timeout or count the real calls:
+
+<include cwd lang="ts">projects/node-junior-clinic-api/test/unit/http-reminder.gateway.test.ts#tests</include>
+
+`rejects.toThrow` checks that the call fails with the right kind of error.
+
+<Callout title="Retry in one layer only">
+If A calls B, B calls C, and each layer tries 3 times, one failure in C becomes 9 calls, at the very moment when C is overloaded.
+</Callout>
+
+## Practice
+
+<Exercise title="Warm-up: change the number of attempts">
+Download the [exercise project](/downloads/node-junior-exercises.zip) and run `npm ci`. In `src/examples/calls/retry.ts`, change `attempts: 3` to `attempts: 2`. Predict how many requests the server receives and how the call ends, then run:
+
+```bash
+node src/examples/calls/retry.ts
+```
+
+<Solution>
+The server receives two requests, and answers both with 503. No attempts are left, so `get` throws an `HttpResponseError` with `status` 503. Nothing catches it, so Node.js prints the error and stops.
+</Solution>
+</Exercise>
+
+<Exercise title="A delivery quote">
+Write `DeliveryClient.quote(district)`, which calls `GET /quotes?district=...` and receives `{ "fee": 15000 }`.
+
+- After a 500, 502, 503, 504 or a network error: try at most 3 times. If it still fails after 3 attempts, throw the error of `HttpClient` to the caller.
+- 404 means that there is no delivery to that district: throw `DistrictNotServedError`, and do **not** retry.
+- A response without `fee` is an error, not `undefined`, and the error message mentions `fee` (the error of Zod already does this).
+- The provided test counts the calls.
+
+The exercise project already has a solution. Open `src/delivery/delivery.client.ts`, replace the body of `quote` with `throw new Error('TODO');` then write it yourself. The rest of the file already configures the timeout and the 3 attempts. Check your work with:
+
+```bash
+npx vitest run test/unit/delivery.client.test.ts
+```
+
+<Hint title="Hint 1: the parameter">The `query: { district }` option of `get` encodes special characters by itself. If you join strings instead, "District 3 & 4" breaks the URL.</Hint>
+<Hint title="Hint 2: 404">Catch the error and check `error instanceof HttpResponseError && error.status === 404`. Throw any other error again.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-junior-exercises/src/delivery/delivery.client.ts</include>
+
+- An `HttpResponseError` does not leave this class when it has a business meaning. The caller only needs to know "there is no delivery there".
+- There is no default value when something fails. A wrong delivery fee costs the cafe money, so let the caller decide.
+- The library retries 500, 502, 503 and 504, not every 5xx status code. Those are the errors that usually go away by themselves.
+
+<include cwd lang="ts">projects/node-junior-exercises/test/unit/delivery.client.test.ts</include>
+</Solution>
+</Exercise>
+
+## References
+
+- [NestJS: HTTP client](https://docs.nestjs.com/application/http-client)
+- [AWS Builders' Library: Timeouts, retries and backoff with jitter](https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/)

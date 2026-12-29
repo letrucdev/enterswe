@@ -1,0 +1,218 @@
+---
+title: "Lesson 8: Transactions and locking"
+seoTitle: "Transactions and row locks in Node.js with TypeORM"
+description: "Transactions in Node.js with TypeORM: rollback, using the right manager, row locks with FOR UPDATE, lock order and how to avoid deadlocks."
+icon: Lock
+---
+
+After this lesson, you can wrap several statements into one unit of work, and keep the data correct when two people buy the last item.
+
+## Theory
+
+The examples are in `src/transaction/tour/` in the [exercise project](/downloads/node-fresher-exercises.zip). Each file creates its own small table with the number of cups left of `latte` and `mocha`, 1 cup each. Run:
+
+```bash
+npm ci
+docker compose up -d --wait
+node src/transaction/tour/rollback.ts
+```
+
+### Transaction
+
+Selling a cup means reducing the stock and writing a receipt. An error between the two steps leaves the data half done. A **transaction** groups several statements into one unit of work: either all of them succeed, or nothing happens.
+
+`db` and `other` are two different connections, and `latte` is a `SELECT` statement for the number of latte cups:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/rollback.ts#rollback</include>
+
+- `BEGIN` opens a transaction, `COMMIT` saves the changes, and `ROLLBACK` discards them all.
+- Each transaction is tied to **one** connection. So do not send `BEGIN` with `pool.query`: each call may use a different connection.
+
+```text title="Output"
+[ { cups: 0 } ]
+[ { cups: 1 } ]
+[ { cups: 1 } ]
+```
+
+`db` sees its own change. `other` does not see it yet, because there is no `COMMIT`. After `ROLLBACK`, the old number is still there.
+
+Read more: [PostgreSQL: Transactions](https://www.postgresql.org/docs/17/tutorial-transactions.html#TUTORIAL-TRANSACTIONS) and [node-postgres: Transactions](https://node-postgres.com/features/transactions)
+
+### FOR UPDATE
+
+In [lesson 2](/docs/nodejs/fresher/event-loop), two calls took turns at each `await`. The same happens with a database. A transaction by itself does not stop two people from both reading "1 cup left" and then both selling it. By default, each `SELECT` sees only the data that was committed when it started, and blocks nobody. `SELECT ... FOR UPDATE` puts a **lock** (the right to hold something for yourself) on the row that it reads: another transaction that wants to lock that row must wait until you commit or roll back. After waiting, it gets the latest committed version of the row, although its statement started earlier. `UPDATE` also locks the rows that it changes.
+
+The two connections `a` and `b` play two buyers:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/last-cup.ts#lock</include>
+
+- `b.query(read)` is not awaited at once, because it has to wait. `then` states in advance what to do when the result arrives.
+- `setTimeout` here comes from `node:timers/promises` and returns a Promise, so `await setTimeout(500)` waits for half a second, to show that B still has not read anything.
+
+Run `node src/transaction/tour/last-cup.ts`:
+
+```text title="Output"
+A reads { cups: 1 }
+A sells the cup
+B reads { cups: 0 }
+```
+
+B waits for A to commit before it reads, and it reads the new number. A row lock does not help when two requests **create** the same ISBN, because the row does not exist yet. In that case, use the `UNIQUE` constraint from [lesson 6](/docs/nodejs/fresher/sql).
+
+Read more: [PostgreSQL: Read committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) and [Row-level locks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-ROWS)
+
+### Transactions in TypeORM
+
+`dataSource.transaction` runs `BEGIN` by itself, then `COMMIT` when the function that you pass in finishes, or `ROLLBACK` when the function throws. The example uses the entity `LoyaltyAccount`, a loyalty points card:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-account.ts</include>
+
+`deposit` adds points. `withdraw` takes points away, and throws `NotEnoughPointsError` when the card does not have enough. The following function adds 10 points to the chosen cards:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/bonus.ts</include>
+
+- `manager` is the manager that belongs to this transaction only.
+- `In(ids)`: the condition `id IN (...)`.
+- `order` sorts by `id` in ascending order.
+- `lock: { mode: 'pessimistic_write' }` adds `FOR UPDATE` to the `SELECT` statement.
+- `manager.save(account)` writes the new number of points.
+
+The test that you run with `npx vitest run test/integration/transaction-tour.test.ts` calls the function with two cards that have 100 and 10 points, and gets 110 and 20.
+
+Read more: [TypeORM: Creating and using transactions](https://typeorm.io/docs/transactions#creating-and-using-transactions), [In](https://typeorm.io/docs/working-with-entity-manager/find-options/#advanced-options) and [Lock modes](https://typeorm.io/docs/query-builder/select-query-builder/#lock-modes)
+
+### Using the wrong manager
+
+This is the most common mistake. This code is wrong on purpose:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#broken</include>
+
+`increment` adds 50 to the column `points`. But `dataSource.getRepository(...)` borrows another connection, which is outside the transaction. That write is committed at once and is not rolled back. TypeScript reports no error. The following test confirms that card number 2 goes from 10 to 60 points, although the function threw an error. `points()` is a function of the test file that returns the points of the cards in the order of `id`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts#rollback</include>
+
+Read more: [TypeORM: always use the manager that is passed in](https://typeorm.io/docs/transactions#creating-and-using-transactions)
+
+### Deadlock
+
+A **deadlock** happens when A holds row 1 and waits for row 2, while B holds row 2 and waits for row 1. Neither side can go on. In the code, `lock` is a `SELECT ... FOR UPDATE` statement with the drink name as `$1`:
+
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/tour/deadlock.ts#deadlock</include>
+
+`Promise.allSettled` waits for both, even when one of them fails.
+
+```text title="Output"
+deadlock detected
+```
+
+PostgreSQL detects the deadlock and cancels one side, and you cannot predict which one. To avoid it, lock in the **same order** everywhere.
+
+Read more: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+
+In short:
+
+| Problem | Tool |
+|---|---|
+| An error halfway leaves the data half done | Transaction |
+| Two requests compete for the last item | Row lock with `FOR UPDATE` |
+| Two requests create the same ISBN | `UNIQUE` constraint |
+
+## How it works
+
+This is `last-cup.ts`:
+
+<Uml kind="sequence" title="B waits for the lock of A" caption="The lock is released when A commits, and only then does B read." code={`
+control a "a"
+control b "b"
+db pg "tour_stock: latte"
+a -> pg : SELECT ... FOR UPDATE
+pg --> a : cups = 1, lock given
+b -> pg : SELECT ... FOR UPDATE
+note b,pg : B waits
+a -> pg : UPDATE cups = 0
+a -> pg : COMMIT
+pg --> b : cups = 0, lock given
+b -> pg : COMMIT
+`} />
+
+## Code explained
+
+This is the borrow command of the [Library lending project](/docs/nodejs/fresher/project). What is new: it locks **two** rows in two tables before it checks anything.
+
+<include cwd lang="ts">projects/node-fresher-library-api/src/service/loan-service.ts#borrow</include>
+
+1. Lock the `member` row. `findOne` with `lock` is a `SELECT ... FOR UPDATE` for one row. When there is no row, throw the `BusinessError` of [lesson 5](/docs/nodejs/fresher/errors).
+2. Lock the `book` row. Every borrow command locks `member` first and `book` second.
+3. `now` is taken **after** the locks are held, so that waiting for a lock does not make the recorded loan time earlier than the real one.
+4. `requireMemberCanBorrow` and `requireCopyAvailable`, at the end of that file, count the open loans.
+5. `Loan.open` creates the loan, and `manager.save` writes it.
+
+The lock on the `member` row protects the limit of three books: two borrow commands for two different books share no `book` row, but they share the `member` row.
+
+<Uml kind="sequence" title="Two people borrow the last copy" caption="B waits for A to commit, so when B counts, the loan of A is already there." code={`
+control a "Request A"
+control b "Request B"
+db pg "book row"
+a -> pg : SELECT ... FOR UPDATE
+pg --> a : lock given
+b -> pg : SELECT ... FOR UPDATE
+note b,pg : B waits
+a -> pg : count: 1 copy left
+pg --> a : allowed
+a -> pg : INSERT loan, COMMIT
+pg --> a : lock released
+pg --> b : lock given
+b -> pg : count: 0 copies left
+pg --> b : none available
+b ->> b : ROLLBACK, return 409
+`} />
+
+<Callout title="Keep transactions short">
+Do not call an external API or send an email inside a transaction. The connection and the locks are held the whole time you wait, and an email that was sent cannot be rolled back.
+</Callout>
+
+## Practice
+
+<Exercise title="Warm-up: remove the lock">
+In `src/transaction/tour/last-cup.ts`, delete the words `FOR UPDATE`. Guess how the three printed lines change, then run the file again.
+
+<Solution>
+```text title="Output"
+A reads { cups: 1 }
+B reads { cups: 1 }
+A sells the cup
+```
+
+B does not have to wait, so it also sees 1 cup left, and may sell it again. Add `FOR UPDATE` back when you are done.
+</Solution>
+</Exercise>
+
+<Exercise title="Transfer points between two cards">
+Write `transfer(dataSource, fromId, toId, points)` for the `LoyaltyAccount` cards above.
+
+- When there are not enough points, throw `NotEnoughPointsError`, and **neither card changes**.
+- Reject a number of points that is not a positive whole number, and a transfer to the same card, with `RangeError`, the built-in error for a value outside the allowed range.
+- When a card does not exist, throw an error whose message contains `not found`.
+- Two people who transfer to each other at the same time cause no deadlock and lose no points.
+
+Open the [exercise project](/downloads/node-fresher-exercises.zip), file `src/transaction/loyalty-service.ts`. The file contains the solution: delete the body of `transfer` before you read it, then write it again yourself. Check your work with the test that is already there:
+
+```bash
+docker compose up -d --wait
+npx vitest run test/integration/loyalty.test.ts
+```
+
+<Hint title="Hint 1: make the rollback test meaningful">The function is still correct if it subtracts first. But then the error happens before anything is written, so the test cannot prove the rollback. Write the addition first.</Hint>
+<Hint title="Hint 2: deadlock">Lock in ascending order of `id`, not in the order of sender and receiver.</Hint>
+<Solution>
+<include cwd lang="ts">projects/node-fresher-exercises/src/transaction/loyalty-service.ts#transfer</include>
+
+`Number.isInteger` checks for a whole number. The function locks both cards with one statement, ordered by `id`, then looks in the array for the sending card and the receiving card. `withdraw` throws `NotEnoughPointsError` when there are not enough points, so the whole transaction is rolled back.
+
+<include cwd lang="ts">projects/node-fresher-exercises/test/integration/loyalty.test.ts</include>
+
+The last test starts 20 transfers at the same time with `Promise.all`, half of them in one direction and half in the other.
+
+Delete the `lock` line, then run the test again. When we tried it, PostgreSQL reported `deadlock detected`: the two `UPDATE` statements locked the rows by themselves, in opposite orders.
+</Solution>
+</Exercise>

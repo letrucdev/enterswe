@@ -1,0 +1,195 @@
+---
+title: "Lesson 6: Isolation levels and locking"
+seoTitle: Isolation levels, deadlocks and locks in a database
+description: "Advanced transactions: isolation levels, write skew, how to avoid deadlocks, advisory locks, and using a table as a queue."
+icon: Lock
+---
+
+You have used a conditional `UPDATE` and you have **locked** a row: you keep that row to yourself, and anyone who wants to change it has to wait. There are rules that a lock on one row cannot protect. After this lesson, you can recognize those rules and choose the right kind of lock.
+
+## Theory
+
+The examples need two windows, because the problems only appear when two transactions run at the same time. In the [exercise project](/downloads/middle-exercises.zip), run `docker compose up -d --wait`, then `mvn spring-boot:run` once to create the tables. Then open `psql` in two windows:
+
+```bash
+docker compose exec postgres psql -U cafe -d cafe
+```
+
+All the SQL is in `sql/two-windows.sql`. `Window A` and `Window B` say in which window to type, in order from top to bottom. Before each example about the shifts, reset the data so that An and Binh are both on duty:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#data</include>
+
+### Isolation level
+
+In one transaction, you count the people on duty twice. Between the two counts, Binh goes off duty in the other window:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#read-committed</include>
+
+Window A counts `2`, then `1`. The same question gets two answers. Now change the first line to `BEGIN ISOLATION LEVEL REPEATABLE READ;` and do it again: A counts `2`, then still `2`.
+
+The **isolation level** decides what your transaction sees of the transactions that run at the same time:
+
+| Level in PostgreSQL | What you see | What can still go wrong |
+|---|---|---|
+| `READ COMMITTED` (default) | Each statement sees the latest committed data | Two reads give two results |
+| `REPEATABLE READ` | The whole transaction sees one snapshot (a picture of the data taken at the first statement) | Write skew, see below |
+| `SERIALIZABLE` | As if the transactions ran one after another | Nothing, but a transaction can be rejected and has to run again |
+
+Read more: PostgreSQL on [Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED) and [Repeatable Read](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-REPEATABLE-READ)
+
+### Write skew
+
+A rule of the cafe: at least one person is always on duty. An and Binh both want to go off duty. Each of them counts first, sees `2`, and decides that it is safe to leave:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#skew</include>
+
+Both transactions commit. The last count returns `0`: nobody is on duty.
+
+This is **write skew**: two transactions read the same data, then each of them changes a **different** row. No row is changed twice, so no lock notices anything, but the shared rule is broken.
+
+Change both `BEGIN` lines to `SERIALIZABLE` and do it again. This time the `UPDATE` of A is rejected:
+
+```text title="Output in window A"
+ERROR:  could not serialize access due to read/write dependencies among transactions
+HINT:  The transaction might succeed if retried.
+```
+
+PostgreSQL tracks who has read what, and cancels one side when the result is not the same as running one after another. Your job is to run the cancelled transaction again. The next time, it counts `1`, so that person has to stay.
+
+Read more: PostgreSQL on [Serializable](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-SERIALIZABLE) and [retrying](https://www.postgresql.org/docs/17/mvcc-serialization-failure-handling.html)
+
+### Deadlock
+
+There are two wallets with loyalty points, each with 1,000 points. A moves points from wallet 1 to wallet 2. At the same time, B moves points from wallet 2 to wallet 1:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#wallets</include>
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#deadlock</include>
+
+`UPDATE` locks the row that it changes until the end of the transaction. A holds wallet 1 and waits for wallet 2, and B holds wallet 2 and waits for wallet 1. The two sides would wait for each other forever, which is called a **deadlock**. After about one second, PostgreSQL detects it and cancels one side:
+
+```text title="Output in the cancelled window, shortened"
+ERROR:  deadlock detected
+```
+
+The other side goes on. When you type by hand, the cancelled side is usually A: it started waiting last, so only its check sees the whole cycle. Do not rely on this, because PostgreSQL does not promise which side it cancels.
+
+To avoid this, lock in **the same order** everywhere, for example the smaller id first. Then B also has to take wallet 1 first, so it only waits until A is done. Type `ROLLBACK;` in both windows before you go on.
+
+Read more: [PostgreSQL: Deadlocks](https://www.postgresql.org/docs/17/explicit-locking.html#LOCKING-DEADLOCKS)
+
+### SKIP LOCKED
+
+Two baristas take jobs from the same list. If both aim at the first row, the second one has to wait. `SKIP LOCKED` tells the database to skip the rows that are locked:
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#jobs</include>
+
+<include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#skip</include>
+
+A takes job 1, `White coffee`. B takes job 2, `Peach tea`, at once, although A has not committed. `FOR UPDATE` is the part that locks the row that was just read.
+
+Read more: [PostgreSQL: The Locking Clause](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
+
+### Advisory lock
+
+The rule "at most 4 tickets per person" needs to count several rows, and sometimes there is no row to lock yet. An **advisory lock** is a lock on a number that you choose, not tied to any row:
+
+```sql
+SELECT pg_advisory_xact_lock(7);
+```
+
+Another transaction that calls it with the same number 7 has to wait until this transaction ends. It only works when every place that is involved calls it. The Event tickets project uses this for the rule of 4 tickets.
+
+Read more: [PostgreSQL: Advisory Locks](https://www.postgresql.org/docs/17/explicit-locking.html#ADVISORY-LOCKS)
+
+## How it works
+
+This is the write skew example above, drawn over time:
+
+<Uml kind="sequence" title="Write skew" caption="The rule is that at least one person is always on duty. Each side checks correctly, and the combined result is still wrong." code={`
+control a "Window A: An"
+control b "Window B: Binh"
+db pg "barista"
+a -> pg : count the people on duty
+pg --> a : 2
+b -> pg : count the people on duty
+pg --> b : 2
+b -> pg : UPDATE Binh, COMMIT
+a -> pg : UPDATE An, COMMIT
+note a,pg : nobody is on duty
+`} />
+
+Choose the protection by the number of rows that the rule has to look at:
+
+| The rule involves | Use |
+|---|---|
+| One row | A conditional `UPDATE`, or `@Version` |
+| A few rows that you know in advance | `SELECT ... FOR UPDATE`, in a fixed order |
+| A count or a sum over many rows | `SERIALIZABLE` with retry, or an advisory lock |
+
+## Code explained
+
+### Moving points without a deadlock
+
+This is the example with two wallets, written in Java. The new part is the `SELECT` at the start:
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/wallet/Wallets.java#transfer</include>
+
+That statement locks both wallets in the order of their ids, and only then the code changes them. Whichever direction the points move, the wallet with the smaller id is locked first.
+
+<Advanced title="A test with 200 transfers in opposite directions">
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/wallet/WalletIT.java#opposite</include>
+</Advanced>
+
+### A table as a queue
+
+A queue is a list of jobs that are waiting, and whoever is free takes the next job.
+The list of drinks to make is a table, and several workers take jobs from it:
+
+<include cwd lang="sql">projects/middle-exercises/src/main/resources/db/migration/V1__create_cafe_tables.sql#queue</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/queue/BrewJobs.java#claim</include>
+
+- The inner `SELECT` is the `SKIP LOCKED` example. The outer `UPDATE` marks the job as taken.
+- `leased_until` is the end of the lease, here 5 minutes. If a worker dies halfway, the lease expires and the job goes back to the queue.
+- So a job can run twice, and running it twice must not cause any harm.
+
+A queue in the database is good for a few hundred jobs per second and has a large benefit: the job is written in the same transaction as the data. If you need more than that, or several places need to listen, use a message broker, as in the [next lesson](/docs/spring-boot/middle/kafka).
+
+<Advanced title="A test with two workers taking jobs">
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/queue/BrewJobsIT.java#skip</include>
+</Advanced>
+
+<Callout title="Keep transactions short">
+A lock is only released when the transaction ends. Do not call an external service inside a transaction, and put the statement that locks the most contested row at the end.
+</Callout>
+
+## Practice
+
+<Exercise title="Always someone on duty">
+A barista may go off duty in the middle of a shift, as long as at least one person stays on duty. The table `barista` has a column `on_duty`.
+
+- When the last two people ask to leave at the same time, one is allowed to and one is refused.
+- The refused person gets the business reason as an `IllegalStateException`, not a database error.
+
+In the package `roster` of the exercise project, delete the body and the annotation of the method `leave` in `Roster.java`, and the annotation `@Retryable` in `RosterService.java`. Write them again yourself, start Docker, then check your work:
+
+```bash
+mvn test "-Dtest=RosterIT"
+```
+
+<Hint title="Hint 1">Try the default level first. The test uses `@RepeatedTest(20)`, which runs it 20 times, so that you can see the failure.</Hint>
+<Hint title="Hint 2">`@Transactional` has an `isolation` attribute. With `SERIALIZABLE`, one side is cancelled with an error that is a `ConcurrencyFailureException`. When it runs again, it reads the new number of people.</Hint>
+<Hint title="Hint 3">The retry has to be **outside** the transaction. This lesson has already split the work into two classes to make that easy to see. Putting both annotations on one method is also correct, as in the [advanced JPA lesson](/docs/spring-boot/junior/jpa-advanced).</Hint>
+<Solution>
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/roster/Roster.java#leave</include>
+
+<include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/roster/RosterService.java#retry</include>
+
+<include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/roster/RosterIT.java#skew</include>
+
+`SERIALIZABLE` only works when **every** transaction that touches this rule uses it. Code that changes `on_duty` at the default level can still break the rule.
+
+Read more: Spring Framework on [the attributes of @Transactional](https://docs.spring.io/spring-framework/reference/data-access/transaction/declarative/annotations.html#transaction-declarative-attransactional-settings) and [@Retryable with @Transactional](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable-combining-transactional)
+</Solution>
+</Exercise>

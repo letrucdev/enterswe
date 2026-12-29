@@ -1,0 +1,204 @@
+---
+title: "Lesson 5: Collections and generics"
+seoTitle: "List, Set, Map and generics in Java"
+description: "When to use List, Set and Map in Java, what generics are, how HashMap uses equals and hashCode, List.of and how to loop over a collection."
+icon: List
+---
+
+After this lesson, you can choose between `List`, `Set` and `Map`, and you understand what `<String>` means.
+
+A **collection** is an object that contains many other objects. Unlike an array, it grows by itself when you add elements.
+
+## Theory
+
+### Generics and `<String>`
+
+A box can hold a string, and it can also hold a number. Writing two classes that are the same is a waste. **Generics** let a class take a **type** as a parameter, named `T` here.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/Box.java#box</include>
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/BoxDemo.java#main</include>
+
+```text title="Output"
+LATTE
+4
+```
+
+Read `Box<String>` as "a box of String": every `T` becomes `String`, so `item()` returns a `String` and you can call `toUpperCase` on it. `<>` lets the compiler find the type by itself. The type inside `< >` must be a reference type, so whole numbers use `Integer`, the object version of `int`. Java converts between the two by itself.
+
+`Integer` is a reference type: compare it with `equals`, not with `==`. Converting `null` to `int` gives a `NullPointerException`.
+
+Read more: [dev.java: Why Use Generics?](https://dev.java/learn/language/fp/generics/intro/#why-using-generics), [The Diamond](https://dev.java/learn/language/fp/generics/intro/#the-diamond) and [Autoboxing](https://dev.java/learn/language/constructs/numbers-strings/autoboxing/#intro)
+
+### List
+
+To keep drinks in the order in which customers ordered them, with duplicates allowed, use a **`List`**. `List` is an interface, and `ArrayList` is a class that implements it.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/ListBasics.java#main</include>
+
+```text title="Output"
+[latte, tea, latte]
+tea, 3
+```
+
+`add` adds to the end, `get(1)` gets the second position because positions are counted from 0, and `size` is the number of elements. If you try `orders.add(3)`, the code does not compile: `incompatible types: int cannot be converted to java.lang.String`. This is the benefit of `<String>`: the mistake is caught before the program runs.
+
+`import java.util.List;` at the top of the file lets you write the short name ([lesson 3](/docs/java/classes)).
+
+Read more: [dev.java: Exploring the List Interface](https://dev.java/learn/api/collections-and-streams/collections-framework/lists/#exploring) and [choosing an implementation](https://dev.java/learn/api/collections-and-streams/collections-framework/lists/#choosing-an-implementation)
+
+### Set
+
+To know **which drinks** were sold today, without counting duplicates, use a **`Set`**.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/SetBasics.java#main</include>
+
+```text title="Output"
+true
+true
+false
+[latte, tea] true
+```
+
+`add` returns `false` when the element is already there, and does not add it again. `contains` asks whether an element is there. `HashSet` and `HashMap` are the two most used classes, and they do not keep any order. `LinkedHashSet` and `LinkedHashMap` are the versions that keep the order in which you added things.
+
+Read more: [dev.java: Exploring the Set Interface](https://dev.java/learn/api/collections-and-streams/collections-framework/sets/#exploring)
+
+### Map
+
+To ask "how many cups of latte are left" by name, use a **`Map`**, which stores pairs of a **key** (what you search by) and a **value**. Each key has only one value.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/MapBasics.java#main</include>
+
+```text title="Output"
+{latte=4, tea=8}
+null
+0
+```
+
+`Map<String, Integer>` takes two types: the type of the key, then the type of the value. `put` with a key that already exists overwrites the value. `get` returns `null` when the key is not found (so `int n = stock.get("mocha");` throws a `NullPointerException`), while `getOrDefault` returns a value that you choose.
+
+| What you need | Use |
+|---|---|
+| Keep the order, allow duplicates | `List` |
+| No duplicates, ask "is it there?" | `Set` |
+| Find a value by its key | `Map` |
+
+Read more: [dev.java: Storing Key/Value Pairs in a Map](https://dev.java/learn/api/collections-and-streams/collections-framework/maps/#key-value-pairs) and [Java 21 API: getOrDefault](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html#getOrDefault%28java.lang.Object,V%29)
+
+### HashMap uses hashCode and equals
+
+`HashMap` does not compare the keys one by one. It takes the `hashCode` of a key to choose a **bucket** (one compartment of the map), then uses `equals` to find the right key in that bucket.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/HashKeys.java#main</include>
+
+```text title="Output"
+null
+latte
+```
+
+`PlainKey` does not write its own `equals` and `hashCode`, so a new key with number 5 is different from the old key with number 5: it is not found. A `record` generates both methods, so the key is found. `HashSet` also relies on these two methods. Do not change the data of an object while it is used as a key: when its `hashCode` changes, the map cannot find it anymore.
+
+Read more: [Java 21 API: HashMap](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html#class-description) about buckets, [Object.hashCode](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#hashCode%28%29) about the rule, and [mutable keys](https://dev.java/learn/api/collections-and-streams/collections-framework/choosing-keys/#no-mutable-keys)
+
+### List.of and copies that cannot be changed
+
+When a class returns its own list, the code that receives the list can change it. `List.of` and `List.copyOf` create an **immutable** list (one that cannot be changed).
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/ImmutableList.java#main</include>
+
+```text title="Output"
+[latte, tea] [latte]
+Exception in thread "main" java.lang.UnsupportedOperationException
+```
+
+`copy` does not change when `draft` changes, because it is a copy. Calling `add` on it stops the program with an error. `new ArrayList<>(List.of(...))` creates a list that can be changed and already has elements.
+
+Read more: [Java 21 API: Unmodifiable Lists](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#unmodifiable)
+
+### Looping and removing
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/Iterating.java#main</include>
+
+```text title="Output"
+Making latte
+Making mocha
+latte: 5 left
+```
+
+For-each works with `List` and `Set`. With a `Map`, loop over `entrySet()`, where each `entry` has `getKey` and `getValue`. `Map.of(key, value)` creates a map that cannot be changed, and `Map.Entry` is the type of one pair of a key and a value.
+
+Do not call `remove` inside the body of a for-each: you can get a `ConcurrentModificationException`. Sometimes there is no error, for example when you remove the second to last element, and the loop silently skips the last element. Use `removeIf` with a condition. `drink -> drink.equals("tea")` is a **lambda**, a function written in short form: it takes `drink`, and the element is removed if it returns `true`.
+
+**Streams** (filtering and transforming a whole collection with a chain of calls) and the rest about lambdas are taught in [The Java you need for Spring](/docs/spring-boot/fresher/java-basics).
+
+Read more: [dev.java: Updating a Collection While Iterating](https://dev.java/learn/api/collections-and-streams/collections-framework/iterating/#iterate-and-update) and [removeIf](https://dev.java/learn/api/collections-and-streams/collections-framework/collection-interface/#filtering)
+
+## How it works
+
+<Uml kind="sequence" title="byRecord.get(new Key(5))" caption="hashCode chooses the bucket, equals confirms the right key." code={`
+actor main "main"
+control map "HashMap"
+entity key "the new Key(5)"
+entity bucket "bucket"
+main -> map : get(key)
+map -> key : hashCode()
+key --> map : a number
+map -> bucket : find the bucket by that number
+map -> key : equals(stored key)
+key --> map : true
+map --> main : latte
+`} />
+
+## Code explained
+
+The work schedule of the cafe: a list of names for each day.
+
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/StaffSchedule.java#schedule</include>
+
+- The value of the map is itself a `List`.
+- `computeIfAbsent(day, key -> new ArrayList<>())`: if the day is not there yet, create an empty list and store it, then return the list of that day.
+- `staffOn` returns a copy, so code outside cannot change the schedule. A day with no staff gives an empty list, not `null`.
+
+Assign An, Binh, and then An again to Monday (`"Mon"`): `staffOn("Mon")` is `[An, Binh]`.
+
+Read more: [Java 21 API: computeIfAbsent](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/Map.html#computeIfAbsent%28K,java.util.function.Function%29)
+
+## Practice
+
+<Exercise title="Warm-up: count the stock">
+[Download the exercise project](/downloads/java-exercises.zip) if you do not have it yet, and open `examples/collections/MapBasics.java`.
+
+1. After the `put` lines, sell one cup of latte: lower the number of lattes by 1.
+2. Add 2 cups of `"mocha"` with `getOrDefault`, although there is no mocha yet.
+3. Loop over `entrySet()` and print one drink per line.
+
+The test of this example compares the printed output exactly, so it fails after your change. Undo your change when you are done.
+
+<Solution>
+To sell a latte: `stock.put("latte", stock.get("latte") - 1);`. To add mocha: `stock.put("mocha", stock.getOrDefault("mocha", 0) + 2);`. The loop is like the one in `Iterating`. The printed drinks are latte 3, tea 8, mocha 2. You need `import java.util.Map;`, which this file already has.
+</Solution>
+</Exercise>
+
+<Exercise title="The order book">
+Write the class `OrderBook`, which stores drinks by table number.
+
+- `add(int table, String drink)` records one drink.
+- `drinksOf(int table)` returns the drinks in the order they were ordered. A table that has not ordered gets an empty list. The returned list cannot be changed: calling `add` on it throws an error.
+- `distinctDrinks()` returns a `Set` of the drinks that were sold.
+- `countByDrink()` returns a `Map` with the number of cups of each drink.
+
+The file `src/main/java/com/example/cafe/collections/OrderBook.java` contains the solution. Open the file and, before you read it, delete the field, replace the bodies of the three methods that return something with `return null;`, and leave the body of `add` empty. Keep the declaration lines of the four methods. Then write them again.
+
+```bash
+mvn test -Dtest=OrderBookTest
+```
+
+<Hint title="Hint 1">The main data is a `Map<Integer, List<String>>`. Look at `StaffSchedule`.</Hint>
+<Hint title="Hint 2">`map.values()` gives all the lists. `set.addAll(list)` adds a whole list to a set.</Hint>
+<Solution>
+<include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/collections/OrderBook.java#order-book</include>
+
+`countByDrink` uses `getOrDefault` so that a drink seen for the first time starts from 0.
+</Solution>
+</Exercise>

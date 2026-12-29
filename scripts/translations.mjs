@@ -12,6 +12,8 @@ const SOURCES = 'content/{docs,blog,news}/**/*.{mdx,json,yaml}';
 /** Written in Vietnamese, translated to English. The other languages are translated from English. */
 const FIRST_TRANSLATION = 'en';
 const VIETNAMESE = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
+/** Also has the letters that Vietnamese shares with French or Spanish, so only the source is tested with it. */
+const ACCENTS = /[à-ỹ]/i;
 /** Words with accents that a translation keeps on purpose, see i18n/glossary. */
 const KEPT = /Hà Nội|Đà Nẵng|Tiếng Việt|HÀ NỘI/g;
 
@@ -35,13 +37,16 @@ function getState(language, path) {
   return record[language][path] === hash(getSource(language, path)) ? 'current' : 'stale';
 }
 
+/** Translated, too. Some Vietnamese words, such as "trong", have no accent that gives them away. */
+const COMMENT = /(^|\s)(\/\/|#|--) .*$/gm;
+
 /** What must be the same in both files, in the same order. */
 const PARTS = {
   mdx: {
     'heading levels': (text) => all(text.replace(/^```[\s\S]*?^```/gm, ''), /^(#{2,6}) /gm),
     includes: (text) => all(text, /<include[^>]*>[^<]+<\/include>/g),
     components: (text) => all(text, /<\/?([A-Z]\w+)/g),
-    'code blocks': (text) => all(text, /^```([\s\S]*?)^```/gm).map((code) => code.replace(/title="[^"]*"/, 'title')),
+    'code blocks': (text) => all(text, /^```([\s\S]*?)^```/gm).map((code) => code.replace(/title="[^"]*"/, 'title').replace(COMMENT, '')),
     'external links': (text) => all(text, /\]\((https?:[^)\s]+)\)/g),
     'internal links': (text) => all(text, /\]\((\/[^)#\s]*)/g).concat(all(text, /href="(\/[^"#]*)/g)),
     'diagram kinds': (text) => all(text, /<Uml kind="(\w+)"/g),
@@ -53,7 +58,7 @@ const PARTS = {
 const UNORDERED = new Set(['external links', 'internal links']);
 
 /** Code with Vietnamese text in it is translated, so only its language is compared. */
-const withoutTexts = (parts, source) => parts.map((part, i) => (VIETNAMESE.test(source[i] ?? '') ? part.split(/\s/, 1)[0] : part));
+const withoutTexts = (parts, source) => parts.map((part, i) => (ACCENTS.test(source[i] ?? '') ? part.split(/\s/, 1)[0] : part));
 
 function compare(source, target, type) {
   const problems = [];

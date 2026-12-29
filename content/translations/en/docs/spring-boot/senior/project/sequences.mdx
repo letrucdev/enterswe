@@ -1,0 +1,109 @@
+---
+title: Sequences
+description: "Sequence diagrams of the delivery platform: the delivery saga, a customer cancelling just as the courier picks up, and the handover."
+icon: ArrowRightLeft
+---
+
+## UC-01 Placing a delivery and finding a courier
+
+<Uml kind="sequence" title="UC-01 Everything goes well" caption="The customer gets the answer after the first transaction. Two messages go through the outbox and Kafka." code={`
+actor c "Customer"
+control o "order-service"
+control d "dispatch-service"
+c -> o : POST /deliveries
+o ->> o : delivery, take the fee, outbox, COMMIT
+o --> c : 201, tracking code
+o ->> d : DispatchRequested
+d ->> d : create job
+d ->> d : choose courier, outbox
+d ->> o : CourierAssigned
+o ->> o : delivery becomes ASSIGNED
+`} />
+
+## AC-02 No courier
+
+<Uml kind="sequence" title="AC-02 Compensation" caption="Compensation is a step that undoes work already done. order-service holds the clock and the money, so it decides. The money returns only after the courier has certainly been released." code={`
+control o "order-service"
+db w "Wallet"
+participant k "Kafka"
+control d "dispatch-service"
+o ->> o : over 5 minutes, becomes CANCELLING
+o ->> k : DispatchCancelled
+k ->> d : DispatchCancelled
+d ->> d : job becomes RELEASED
+d ->> k : DispatchReleased
+k ->> o : DispatchReleased
+critical one transaction
+o ->> o : delivery becomes CANCELLED
+o -> w : add money, refund:42
+end
+`} />
+
+## AC-04 The customer cancels just as the courier picks up
+
+<Uml kind="sequence" title="AC-04 Who is faster" caption="The job row in dispatch decides who wins. Only one of the two UPDATE statements succeeds." code={`
+actor c "Customer"
+control o "order-service"
+control d "dispatch-service"
+actor t "Courier"
+c -> o : cancel
+o --> c : CANCELLING
+t -> d : pick up
+d ->> d : job becomes PICKED_UP
+d --> t : 204
+o ->> d : DispatchCancelled
+d ->> d : already picked up, ignore
+d ->> o : ParcelPickedUp
+o ->> o : delivery becomes PICKED_UP, no refund
+`} />
+
+`dispatch-service` does not need to answer "cannot cancel". `ParcelPickedUp` is on its way, and it is the answer.
+
+## AC-05 The cancellation arrives before the request for a courier
+
+<Uml kind="sequence" title="AC-05 Wrong order" caption="This is rare, but it happens: old messages are sent again, or a topic is read again. The RELEASED row is the reminder." code={`
+participant k "Kafka"
+control d "dispatch-service"
+db j "job"
+k ->> d : DispatchCancelled 42
+d -> j : INSERT 42, RELEASED
+k ->> d : DispatchRequested 42
+d -> j : INSERT 42 ON CONFLICT DO NOTHING
+j --> d : 0 rows, no courier search
+`} />
+
+## AC-07 Getting the location when the other side is slow
+
+<Uml kind="sequence" title="AC-07 Graceful degradation" caption="The viewer loses the location on the map, not the whole page." code={`
+actor v "Viewer"
+control t "tracking-service"
+control d "dispatch-service"
+v -> t : GET /tracking/abc
+t ->> t : read its own copy
+t -> d : GetLocation, at most 200 ms
+note t,d : deadline exceeded
+t --> v : 200, locationStatus UNAVAILABLE
+note t,d : after many failures, the circuit opens
+v -> t : GET /tracking/abc
+t --> v : 200 at once, no more calls
+`} />
+
+## UC-06 Handing over dispatching
+
+<Uml kind="sequence" title="UC-06 Handover" caption="A shared lock and an exclusive lock on one row. Before the COMMIT, the old side dispatches. After the COMMIT, the new side does." code={`
+control a "Old courier finder"
+db o "dispatch_owner"
+control h "Handover"
+a -> o : FOR SHARE, sees LOCAL
+h -> o : UPDATE to REMOTE
+note o,h : waits for a to finish
+a -> o : assign delivery 41, COMMIT
+h ->> h : write to outbox
+h -> o : COMMIT
+a -> o : FOR SHARE, sees REMOTE
+a ->> a : does nothing
+`} />
+
+The handover writes every courier and every waiting delivery to the outbox. The messages are only sent after the COMMIT.
+
+Delivery 41, which the old side has just assigned, travels with its courier in `CourierHandedOver`. A waiting delivery travels as `DispatchRequested`, like a normal delivery.

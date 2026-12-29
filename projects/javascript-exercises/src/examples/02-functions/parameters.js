@@ -1,5 +1,5 @@
 function order(drink, size = 'M', ...toppings) {
-  return `${drink} (${size}), ${toppings.length} topping`;
+  return `${drink} (${size}), toppings: ${toppings.length}`;
 }
 
 console.log(order('Milk tea'));

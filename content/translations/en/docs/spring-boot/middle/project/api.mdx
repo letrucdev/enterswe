@@ -1,0 +1,94 @@
+---
+title: API contract
+description: "API contract of the event ticket sales project: endpoints, messages between the modules, request and response data, and error codes."
+icon: Plug
+---
+
+All paths start with `/api/v1`.
+
+## Endpoints
+
+| Method | Path | Who can call it | Use case | Success |
+|---|---|---|---|---|
+| `GET` | `/events?keyword=&after=&size=` | Everyone | UC-02 | 200 |
+| `GET` | `/events/{id}` | Everyone | UC-02 | 200 |
+| `GET` | `/events/{id}/availability` | Everyone | UC-02 | 200 |
+| `POST` | `/my-events` | Organizer | UC-01 | 201 |
+| `GET` | `/my-events/{id}` | Organizer, own events | UC-01 | 200 |
+| `PUT` | `/my-events/{id}` | Organizer, own events | UC-01 | 200 |
+| `POST` | `/my-events/{id}/publish` | Organizer, own events | UC-01 | 200 |
+| `POST` | `/orders` | Logged in | UC-03 | 201 |
+| `GET` | `/orders?before=&size=` | Logged in, own orders | UC-08 | 200 |
+| `GET` | `/orders/{id}` | Logged in, own orders | UC-08 | 200 |
+| `POST` | `/orders/{id}/cancel` | Logged in, own orders | UC-05 | 200 |
+| `POST` | `/orders/{id}/payment` | Logged in, own orders | UC-04 | 200 |
+| `GET` | `/orders/{id}/tickets` | Logged in, own tickets | UC-08 | 200 |
+| `POST` | `/payment-notifications` | Payment gateway, checked by signature | UC-04 | 204 |
+
+Event details and tickets left are two separate endpoints. The first almost never changes, so it can be cached for 10 minutes. The second changes all the time, so it is cached for only 2 seconds.
+
+## Example
+
+```http title="Order tickets"
+POST /api/v1/orders
+Authorization: Bearer eyJraWQiOiJ...
+Idempotency-Key: 0b6f9a4e-5f0e-4f55-9f4e-0a4c1f6a8d21
+Content-Type: application/json
+
+{ "ticketTypeId": 1, "quantity": 2 }
+```
+
+```json title="201 Created"
+{
+  "id": 1,
+  "status": "PENDING",
+  "eventId": 1,
+  "ticketTypeId": 1,
+  "quantity": 2,
+  "total": 400000,
+  "expiresAt": "2027-01-03T02:10:00.123456Z"
+}
+```
+
+Sending the same key and the same content again returns this order, also with status 201. The same key with a different quantity gives an error:
+
+```json title="422 Unprocessable Content"
+{
+  "title": "Unprocessable Content",
+  "status": 422,
+  "detail": "The Idempotency-Key was already used for another request",
+  "code": "IDEMPOTENCY_KEY_REUSED"
+}
+```
+
+Lists have no page numbers. You get the next page with the `next` value of the previous page:
+
+```json title="GET /api/v1/events?size=1"
+{
+  "items": [
+    { "id": 1, "name": "Music night", "venue": "Hanoi", "startsAt": "2027-01-10T13:00:00Z" }
+  ],
+  "next": "2027-01-10T13:00:00Z_1"
+}
+```
+
+## Messages
+
+| Topic | Type | Content | Sender | Consumer |
+|---|---|---|---|---|
+| `ticket-payments` | `PaymentSucceeded` | `orderId` | `payment` | `ordering` |
+| `ticket-payments` | `PaymentRefunded` | `orderId` | `payment` | `ordering` |
+| `ticket-orders` | `OrderPaid` | `orderId`, `customerId`, `quantity` | `ordering` | `ticketing` |
+| `ticket-orders` | `OrderRefundDue` | `orderId` | `ordering` | `payment` |
+
+Each message has a `message-id` header to recognize a repeated message, a `message-type` header to know what to do, and a `traceparent` header to connect the trace. A message is a contract, just like the API: you may add a field, but before you rename or remove a field, you must tell the consumer.
+
+## Error codes
+
+<include cwd lang="java">projects/middle-ticket-api/src/main/java/com/example/tickets/shared/ErrorCode.java</include>
+
+Spring Security returns the two codes 401 and 403 without a body. `DATA_CONFLICT` is a safety net for when two requests change the same row. A client that gets it reads the data again, then tries again.
+
+## OpenAPI
+
+<include cwd lang="yaml">projects/middle-ticket-api/specs/001-ticket-sales/openapi.yaml</include>

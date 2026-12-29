@@ -1,0 +1,183 @@
+---
+title: "Lesson 4: CQRS and event sourcing"
+seoTitle: What are CQRS and event sourcing? When to use them
+description: CQRS and event sourcing are two ideas that are often mixed up and misused. See how they work, when they are worth using and when they are not.
+icon: ScrollText
+---
+
+After this lesson, you can tell CQRS from event sourcing, write both in their smallest form, and know when not to use them.
+
+## Theory
+
+### CQRS
+
+The cafe stores every sale. The screen at the counter asks "how many lattes have we sold today?" once every second. Counting all the sales again for each question is very wasteful.
+
+The fix is to keep two forms of the same data. One form is for **writing**, and one is prepared in advance for **reading**. Separating two models like this is called **CQRS** (Command Query Responsibility Segregation).
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/BestSellers.java#models</include>
+
+- `sales` is the write side: it keeps every sale, and it is where the rules are checked.
+- `soldByDrink` is the read side: one number for each drink, which answers exactly the question of the screen. `merge(drink, 1, Integer::sum)` sets the value to 1 if there is none yet, and adds 1 to it otherwise.
+
+Sell a Latte, a Peach tea and a Latte, then call `sold("Latte")`. You get `2` without counting anything again.
+
+You saw this form in lesson 1: the table `daily_revenue` is a read side, in the same database as the receipts.
+
+Read more: [Martin Fowler: CQRS](https://martinfowler.com/bliki/CQRS.html) and [Microsoft: Separate models in a single data store](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#separate-models-in-a-single-data-store)
+
+### Event sourcing
+
+The gift card of a customer has 105,000 VND left. The customer asks "why so little?". If the database only stores the balance, you cannot answer.
+
+**Event sourcing** does not store the current state. It stores every **event**, which means everything that happened, and calculates the state from the events. Accountants have worked this way for hundreds of years: nobody erases a line, and a mistake is fixed by writing another line.
+
+There are two kinds of events: loading money and spending money.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/CardHistory.java#events</include>
+
+`sealed` means that only the records in this file may be an `Event`. So Java knows every kind, and the `switch` below needs no `default`:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/CardHistory.java#balance</include>
+
+```text title="Output"
+105000
+```
+
+`case Loaded loaded` means: if the event is a `Loaded`, call it `loaded` and use it right away. The number 105,000 is not stored anywhere. It is the result of 200,000 - 45,000 - 50,000. When the customer asks, you can go through the events line by line.
+
+Read more: [Microsoft: Event Sourcing pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#solution), and [Java: Pattern Matching for switch](https://docs.oracle.com/en/java/javase/21/language/pattern-matching-switch.html) about the syntax
+
+### Projection
+
+The manager asks "how much have customers spent with cards in total?". Reading the history of every card again is too slow. This is where event sourcing needs CQRS: you build a read side from the events. This read side is called a **projection**.
+
+A projection has to remember how far it has read, so that it does not add an event twice:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/firstevents/SpendingReport.java#project</include>
+
+`position` is the number of events already read, and `subList` takes the rest. Run `catchUp` twice on the three events above:
+
+```text title="Output"
+95000
+95000
+```
+
+The second run has nothing new, so the total does not change. If the formula is wrong, you only fix the code, set `position` and `total` back to 0, and run it again.
+
+Read more: [Microsoft: Materialized View pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/materialized-view#solution)
+
+### When to use them
+
+The two are independent. CQRS does not need event sourcing. Event sourcing almost always needs CQRS, because you cannot ask a list of events "which cards have more than 100,000 left".
+
+| | Use it when | Do not use it for |
+|---|---|---|
+| CQRS | Reads and writes are very different in shape or load | Ordinary screens that add, edit and delete |
+| Event sourcing | The history **is** the business: money, stock, legal matters | Only knowing who changed what. An audit table, which is a log of changes, is enough |
+
+The cost of event sourcing:
+
+- Old events must be readable **forever**, so changing the model is harder.
+- Users have the right to ask you to delete their personal data, but history cannot be deleted. Do not put names or phone numbers in events.
+
+Read more: [Microsoft: CQRS, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/cqrs#when-to-use-this-pattern) and [Event Sourcing, When to use this pattern](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#when-to-use-this-pattern) about when to use them, [Event Sourcing, Problems and considerations](https://learn.microsoft.com/en-us/azure/architecture/patterns/event-sourcing#problems-and-considerations) about the cost
+
+## How it works
+
+With a real database and several counters, there is one more problem: two counters spend from the same card. Each event of a card has a sequence number, called the `version`:
+
+<Uml kind="sequence" title="Spending from a gift card" caption="The write side decides based on the history. The read side is updated later." code={`
+control s "GiftCards"
+db e "card_event"
+control p "CardSpending"
+db r "card_spending"
+s -> e : read all events of the card
+s ->> s : calculate balance, check
+s -> e : INSERT Spent, version 4
+alt someone else wrote version 4 first
+e --> s : duplicate primary key
+s -> e : read again from the start
+end
+p -> e : events after position 120
+p -> r : add up, save position
+`} />
+
+The **primary key** of a table is the set of columns that must not be the same in two rows. Here it is `(card, version)`. When two counters have both read up to version 3, only one of them can write version 4. This is optimistic locking: nothing is locked in advance, and you only find out when you write whether someone else has written first. You met it with `@Version` in the [Advanced JPA lesson](/docs/spring-boot/junior/jpa-advanced).
+
+Besides `version`, each event also has a `position`: a sequence number shared by all cards, which the database increases by itself. The projection reads by this number. "Position 120" in the diagram is the `position` of the last event that it has read.
+
+## Code explained
+
+The gift card of the cafe has three events: issued, spent and refunded.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvent.java#events</include>
+
+- The names are in the past tense. These things have already happened, and nobody can refuse them anymore.
+- `@JsonTypeInfo` and `@JsonSubTypes`: when an event is saved as JSON, they add a `type` field such as `"Spent"`, so that reading it back creates the right record.
+
+`GiftCard.from` calculates the balance like the small example, and also counts the `version`:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/GiftCard.java#replay</include>
+
+Spending has three steps: read, decide, then write. `current.spend` throws an error when there is not enough money, and otherwise returns a `Spent` event:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/GiftCards.java#spend</include>
+
+`DuplicateKeyException` means that another counter wrote first. Then read the new balance and decide again, at most 10 times. `append` is the `INSERT` statement:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/examples/giftcard/CardEvents.java#append</include>
+
+`pg_advisory_xact_lock` is the advisory lock from the [Isolation levels and locking lesson](/docs/spring-boot/middle/locking), held until the transaction ends. Without it, `position` number 8 could be committed before number 7. The projection would read 8, remember 8, and never see 7.
+
+This lock makes all writes wait in line. That still works for a few hundred writes per second. If you need more, use a system that is made for this job.
+
+The test lets eight counters spend 20,000 from a card with 50,000 at the same time. Only two succeed, and 10,000 is left:
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/examples/giftcard/GiftCardIT.java#race</include>
+
+<Advanced title="What if a card has 10,000 events?">
+Also save a **snapshot**: the state at version 9,900, so that you only read the 100 events after it. A snapshot is a copy, and if you delete it, you can calculate it again. You do not need it until reading is slow.
+</Advanced>
+
+## Practice
+
+<Exercise title="Card spending report">
+The manager wants to see how much customers spend with gift cards each day. Refunds are subtracted. The tables `card_spending` and `projection_position` already exist.
+
+- Write `catchUp()`, which reads the new events and adds them up.
+- When two servers run `catchUp()`, each event is still counted only once.
+- Write a way to rebuild the report from the start when the formula changes.
+
+Download the [exercise project](/downloads/senior-exercises.zip). In `lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java`, delete the bodies of `catchUp` and `startOver`, delete the whole method `count`, then write them again. Keep the fields and the constructor. The project will not compile until `catchUp` returns a number.
+
+- `events.after(position, BATCH)` returns the events after that position, each with `position`, `occurredAt` and `event`.
+- `catchUp` returns the number of events that it just read, which is 0 when there is nothing new.
+- A day is counted in the time zone of the cafe, which is in `CAFE_TIME`.
+- The two tables are in `src/main/resources/db/migration/V1__create_cafe_tables.sql`, in the `projection` part.
+
+Start Docker, then run this from the `senior-exercises` folder:
+
+```bash
+mvn test -pl lessons -am "-Dtest=CardSpendingIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+The output must have the line `Tests run: 2`. Without that line, no test has run, even though Maven reports `BUILD SUCCESS`.
+
+<Hint title="Hint 1">Where can you save the position that you have read, so that an application that stops halfway does not count anything twice?</Hint>
+<Hint title="Hint 2">The row that holds the position is also a good thing to lock.</Hint>
+<Hint title="Hint 3">Add up by day with `ON CONFLICT (day) DO UPDATE`, like `daily_revenue` in lesson 1.</Hint>
+<Solution>
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java#catchup</include>
+
+- `INSERT ... ON CONFLICT DO NOTHING` creates the position row on the first run.
+- `FOR UPDATE` locks that row. The second server has to wait, and then reads the new position.
+- The amounts and the position are in one transaction, so you cannot have one without the other.
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/main/java/com/example/cafe/cardreport/CardSpending.java#rebuild</include>
+
+<include cwd lang="java">projects/senior-exercises/lessons/src/test/java/com/example/cafe/cardreport/CardSpendingIT.java#once</include>
+
+While the report is being rebuilt, numbers are missing from it. For a large table, build into a new table next to it, and rename it when the build is done.
+</Solution>
+</Exercise>

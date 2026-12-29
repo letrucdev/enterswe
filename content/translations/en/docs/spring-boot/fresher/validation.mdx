@@ -1,0 +1,183 @@
+---
+title: "Lesson 5: Validation and error handling"
+seoTitle: Validation and Error Handling in Spring Boot
+description: "Validation and exception handling in Spring Boot: reject invalid data as soon as it arrives and return every error as Problem Details."
+icon: ShieldCheck
+---
+
+After this lesson, you can reject invalid data as soon as it arrives and return errors in one consistent format. You wrote controllers in [lesson 4](/docs/spring-boot/fresher/rest-api).
+
+## Theory
+
+### Two kinds of errors
+
+A client can send something wrong in two ways, and they are checked in two different places:
+
+| Kind | Example | Where to check | Status code |
+|---|---|---|---|
+| Data in the wrong form | An email without `@`, 0 guests | Annotations on the request | 400 |
+| A broken business rule | The time slot is already booked by someone | Service | 409 |
+
+To tell them apart, ask how you can see the error. If it is enough to look at the request, the error is of the first kind. If you have to look up data, it is of the second kind. **Validation** is the check for the first kind.
+
+Read more: [RFC 9110: 400 Bad Request](https://www.rfc-editor.org/rfc/rfc9110.html#name-400-bad-request) and [409 Conflict](https://www.rfc-editor.org/rfc/rfc9110.html#name-409-conflict)
+
+### Constraints
+
+Instead of writing an `if` for each field, you put **constraints** (rules, declared with annotations, that the data must satisfy) on a record:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/TakeawayOrder.java#record</include>
+
+- `@NotBlank`: rejects `null`, an empty string and a string of only spaces.
+- `@Min(1)`: the number must be 1 or more.
+- `message`: your error message.
+
+An annotation checks nothing by itself. A **validator** reads the annotations and checks the object. `Validation` is a class of the Jakarta Validation library:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/ValidateDemo.java#main</include>
+
+```text title="Output (the first two lines may come in another order)"
+drink: Drink name is required
+cups: At least 1 cup is needed
+0
+```
+
+`validate` returns the list of violations. `getPropertyPath()` is the name of the wrong field, and `getMessage()` is the message. A valid order has 0 violations.
+
+Common constraints: `@NotNull` rejects only `null`. Most other constraints, such as `@Size` (length), `@Pattern` (matches a pattern), `@Past` and `@Future` (a moment in the past or in the future), treat `null` as **valid**. A required field also needs `@NotNull` or `@NotBlank`.
+
+For example, `@Size(max = 120)` allows at most 120 characters. `@Pattern(regexp = "[0-9]{4}")` requires exactly 4 digits: `[0-9]` is one digit, and `{4}` repeats it 4 times.
+
+Read more: [Jakarta Validation: Built-in Constraint definitions](https://jakarta.ee/specifications/bean-validation/3.1/jakarta-validation-spec-3.1.html#builtinconstraints)
+
+### @Valid in a controller
+
+In a web application, you do not call the validator yourself. Put `@Valid` before a parameter, and Spring checks it before it calls the method:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/TakeawayController.java#order</include>
+
+If you send `{"drink":"","cups":0}` to `POST /api/takeaway`, you get status code `400`, and the method `order` does not run. While the application is running, try it with the command below. `curl` uses `POST` by itself when you pass `-d`:
+
+```bash
+curl -i http://localhost:8080/api/takeaway -H "Content-Type: application/json" -d '{"drink":"","cups":0}'
+```
+
+A valid order returns `Order received`. An order for `White coffee` throws `SoldOutException`, an exception that you write yourself. The next section handles it.
+
+If you forget `@Valid`, the annotations in the record have no effect, and there is no warning either.
+
+Read more: [Spring Framework: Validation](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
+
+### Turning an exception into a response
+
+An exception that no code handles becomes status code `500`, which means "the server is broken". But when a drink is sold out, the server is not broken. **`@ExceptionHandler`** turns one type of exception into a response that you choose:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/SoldOutException.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/TakeawayController.java#handler</include>
+
+```text title="Output when you order White coffee"
+HTTP/1.1 409
+Content-Type: application/problem+json
+
+{"detail":"White coffee is sold out","status":409,"title":"Conflict"}
+```
+
+`super(...)` sets the message that `getMessage()` returns. `forStatusAndDetail` creates a `ProblemDetail` with the status code and a description.
+
+This JSON format is **Problem Details**, the RFC 9457 standard for errors. The standard fields are `type`, `title`, `status`, `detail` and `instance`, and you may add fields of your own. In Spring, the class for this format is `ProblemDetail`. It is a good idea to add a `code` field with a stable value for the client to act on, because the wording of `detail` may change.
+
+Read more: [Spring Framework: Exceptions](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-exceptionhandler.html), [Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html) and [RFC 9457: Members of a Problem Details Object](https://www.rfc-editor.org/rfc/rfc9457.html#name-members-of-a-problem-detail)
+
+## How it works
+
+<Uml kind="sequence" title="POST /api/takeaway" caption="Data in the wrong form never reaches the method. The handler turns an exception into a response." code={`
+actor client "Client"
+boundary mvc "Spring MVC"
+control val "Validator"
+control ctl "TakeawayController"
+client -> mvc : POST /api/takeaway
+mvc -> val : check @Valid
+val --> mvc : list of violations
+alt there are violations
+mvc --> client : 400
+else valid
+mvc -> ctl : order(order)
+ctl --> mvc : SoldOutException
+mvc -> ctl : handleSoldOut(ex)
+ctl --> mvc : ProblemDetail
+mvc --> client : 409
+end
+`} />
+
+## Code explained
+
+This is an API for reserving tables. The request has three fields:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationRequest.java#request</include>
+
+`@Max` sets an upper limit, and `@Future` requires a moment in the future. An `Instant` is a moment in time. `arrivesAt` needs both `@NotNull` and `@Future`, because `@Future` ignores `null`.
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationController.java#controller</include>
+
+`ReservationBook` is the service: it throws `SlotTakenException` when the time slot is already booked. `@ResponseStatus(HttpStatus.CREATED)` makes a `void` method return `201`. Unlike in the small example, the handler is in its own class:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationExceptionHandler.java#advice</include>
+
+`@RestControllerAdvice` applies to **all** controllers. Thanks to it, the service only has to throw an exception with a clear name and knows nothing about HTTP. `setProperty` adds the `code` field:
+
+```text title="Output when the time is already booked"
+{"detail":"This time slot is already booked","status":409,"title":"Conflict","code":"SLOT_TAKEN"}
+```
+
+<Callout title="Do not expose internal details">
+An unexpected error should return 500 with a general message, while the stack trace goes to the log. A table name or an SQL statement in a response helps an attacker more than it helps a user.
+</Callout>
+
+Read more: [Spring Framework: Controller Advice](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-advice.html) and [Non-Standard Fields](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html#mvc-ann-rest-exceptions-non-standard)
+
+## Practice
+
+<Exercise title="Warm-up: limit the number of cups">
+In the [exercise project](/downloads/fresher-exercises.zip), open the package `examples.checking`. Make `TakeawayOrder` reject an order of more than 10 cups with the message `At most 10 cups`. Change the first order in `ValidateDemo` to `new TakeawayOrder("", 11)`, then click Run. The test of this example fails after your change, so undo the change when you are done.
+
+<Solution>
+```java
+@Max(value = 10, message = "At most 10 cups")
+```
+
+Add this line before `int cups` (import `jakarta.validation.constraints.Max`). The output has `drink: Drink name is required`, `cups: At most 10 cups`, then `0`.
+</Solution>
+</Exercise>
+
+<Exercise title="Member sign-up">
+Write `POST /api/members`, which receives `fullName`, `phone` and `birthday`.
+
+- The full name is required and can have at most 120 characters.
+- The phone number is required, has 10 digits and starts with 0.
+- The birthday (`birthday`, of type `LocalDate`: a date without a time) is optional, but if it is there, it must be in the past.
+- A successful sign-up returns 201.
+- Invalid data returns 400, with an `errors` field that is an object naming **every** wrong field: the key is the field name, and the value is the message, for example `{"phone": "..."}`.
+- A phone number that is already registered returns 409.
+
+The package `com.example.cafe.member` is the solution: delete the files in it, then write them yourself. The test needs `MemberController`, `MemberDirectory` (with a method `signUp` that takes one parameter) and `PhoneTakenException` (which extends `RuntimeException`, with a constructor without parameters). Check your work with `mvn test -Dtest=MemberControllerTest`.
+
+<Hint title="Hint 1: where to get the errors">When `@Valid` fails, Spring throws `MethodArgumentNotValidException`. It has `getBindingResult().getFieldErrors()`.</Hint>
+<Hint title="Hint 2: the exceptions that Spring already handles">Make your advice class extend `ResponseEntityExceptionHandler`, and every Spring MVC error is returned as Problem Details. You only need to override `handleMethodArgumentNotValid`.</Hint>
+<Solution>
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/SignUpRequest.java</include>
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/CafeExceptionHandler.java</include>
+
+- `ex.getBody()` is the `ProblemDetail` that Spring has prepared, and `handleExceptionInternal` sends it.
+- `putIfAbsent` keeps one message for each field when that field breaks several conditions.
+- `TreeMap` keeps a stable order, which is easy to read and easy to test.
+- `birthday` has no `@NotNull`, and `@Past` ignores `null`, which matches the "optional" requirement.
+- The pattern `0\d{9}` means the digit 0 followed by exactly nine digits. In a Java string, you have to write `\` twice.
+- This advice applies to all controllers, so a 400 error from `/api/takeaway` also has `errors`.
+
+The check for a duplicate phone number uses one single operation, `Set.add`, which returns `false` when the number is already there. If you write `contains` and then `add`, two requests running in parallel can both pass the check:
+
+<include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/MemberDirectory.java</include>
+</Solution>
+</Exercise>

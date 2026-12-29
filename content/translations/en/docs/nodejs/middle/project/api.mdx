@@ -1,0 +1,127 @@
+---
+title: API contract
+seoTitle: "Auction API contract: REST, Socket.IO, Kafka"
+description: "The API contract of the auction project: REST endpoints, the realtime channel with Socket.IO, messages on Kafka and error codes."
+icon: Plug
+---
+
+Every path starts with `/api/v1`.
+
+## Endpoints
+
+| Method | Path | Who can call it | Use case | Success |
+|---|---|---|---|---|
+| `GET` | `/auctions` | Everybody | UC-02 | 200 |
+| `GET` | `/auctions/{id}` | Everybody | UC-02 | 200 |
+| `GET` | `/auctions/{id}/bids` | Everybody | UC-02 | 200 |
+| `POST` | `/auctions/{id}/bids` | People who paid a deposit | UC-05 | 201 |
+| `GET`, `POST` | `/auctions/{id}/deposit` | Logged in, their own deposit | UC-03 | 200 |
+| `GET` | `/my-auctions`, `/my-auctions/{id}` | Seller, their own auctions | UC-11 | 200 |
+| `POST` | `/my-auctions` | Logged in | UC-01 | 201 |
+| `PUT` | `/my-auctions/{id}` | Seller, their own auction | UC-01 | 200 |
+| `POST` | `/my-auctions/{id}/publish` | Seller, their own auction | UC-01 | 200 |
+| `POST` | `/my-auctions/{id}/cancel` | Seller, their own auction | UC-09 | 200 |
+| `GET` | `/offers`, `/offers/{id}` | Buyer, their own rights to buy | UC-07 | 200 |
+| `POST` | `/offers/{id}/payment` | Buyer, their own right to buy | UC-07 | 200 |
+| `POST` | `/offers/{id}/decline` | Runner-up | UC-08 | 200 |
+| `GET` | `/deposits`, `/refunds`, `/seller-credits`, `/notices` | Logged in, their own | UC-11 | 200 |
+| `POST` | `/payment-notifications` | Payment gateway, checked by signature | UC-03, UC-07 | 204 |
+| `POST` | `/admin/auctions/{id}/cancel` | Administrator | UC-09 | 200 |
+| `GET` | `/admin/refunds` | Administrator | UC-10 | 200 |
+| `POST` | `/admin/refunds/{id}/retry` | Administrator | UC-10 | 200 |
+
+`/my-auctions` is separate from `/auctions` because the two give different answers for the same auction: the seller sees the draft, everybody else gets 404.
+
+## Example
+
+```http title="Bid"
+POST /api/v1/auctions/12/bids
+Authorization: Bearer eyJhbGciOi...
+Idempotency-Key: 0b6f9a4e-5f0e-4f55-9f4e-0a4c1f6a8d21
+Content-Type: application/json
+
+{ "amount": 510000 }
+```
+
+Somebody else has just bid that amount:
+
+```json title="409 Conflict, the main fields"
+{
+  "status": 409,
+  "code": "BID_TOO_LOW",
+  "minimumNextBid": 520000
+}
+```
+
+## Realtime channel
+
+This channel is only for watching. All changes, bids too, go through the REST API in `openapi.yaml`.
+
+### Connection
+
+- Socket.IO 4 at `http://localhost:8080`, only the `websocket` transport.
+- Send the access token in `auth.token` when connecting. With a missing or wrong token, or one of another application, the server closes the connection.
+- When the token expires, the server closes the connection. The client gets a new token and reconnects.
+- After every reconnect, the client has to send `watch` again.
+
+### The client sends
+
+| Name | Data | Server answers |
+|---|---|---|
+| `watch` | `{ "auctionId": 12 }` | `{ "ok": true, "auction": AuctionState }` or `{ "ok": false, "code": "AUCTION_NOT_FOUND" }` |
+| `unwatch` | `{ "auctionId": 12 }` | `{ "ok": true }` |
+
+Error codes of `watch`: `VALIDATION_FAILED`, `AUCTION_NOT_FOUND`, and `WATCH_LIMIT_REACHED` when one connection watches more than 20 auctions.
+
+### The server sends
+
+| Name | Data | When |
+|---|---|---|
+| `auction` | `AuctionState` | The price, end time or status of a watched auction changes |
+| `notice` | `Notice` in `openapi.yaml` | There is a new notice for this user, no `watch` needed |
+
+`AuctionState` has `auctionId`, the id of the auction. The other fields have the same names and meanings as in `Auction` in `openapi.yaml`:
+
+```json
+{
+  "auctionId": 12,
+  "version": 37,
+  "status": "PUBLISHED",
+  "currentPrice": 510000,
+  "minimumNextBid": 520000,
+  "highestBidderNo": 4,
+  "bidCount": 18,
+  "endsAt": "2027-01-15T13:02:00.000Z"
+}
+```
+
+### What the client has to do
+
+- A message can be lost or arrive out of order. Skip a message whose `version` is not higher than the one you have.
+- Call `GET /auctions/{id}` every 30 seconds while watching, to make up for lost messages.
+- The countdown is only for display. The server decides whether the auction still takes bids.
+
+### Messages on Kafka
+
+The key of every message is the auction id.
+
+| Topic | Content | Who receives it |
+|---|---|---|
+| `auction-state` | The state of the auction after each change | `live` |
+| `auction-events` | One of the seven events below | `notice` |
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/messaging/auction-event.ts</include>
+
+A message is a contract too, like an API: you may add a field, but you must tell the receivers in advance before you rename or remove one. During a deployment, old servers and new servers read the same topic.
+
+### Error codes
+
+The `detail` sentence in the file is in English. The meaning of each code is in the rule tables of the [specification](/docs/nodejs/middle/project/spec).
+
+<include cwd lang="ts">projects/node-middle-auction-api/src/error/error-code.ts</include>
+
+## OpenAPI
+
+The descriptions in the file are in English and repeat the endpoints and fields above.
+
+<include cwd lang="yaml">projects/node-middle-auction-api/specs/001-auctions/openapi.yaml</include>
