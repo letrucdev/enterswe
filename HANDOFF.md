@@ -194,6 +194,7 @@ Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Ver
 - Cần một rule giới hạn theo IP cho `POST /api/chat` trong Vercel Firewall, vì ai vào site cũng dùng được chat. Rule nằm trên Vercel, không nằm trong code.
 - `.github/workflows/site.yml` chỉ chạy lint, types và build, không deploy.
 - Dự án Vercel `enterswe` (team `lechinhtrucs-projects`) đã nối với repo GitHub: push lên `main` ra production ở https://www.enterswe.dev, branch khác ra preview.
+- Web Analytics và Speed Insights (`@vercel/analytics`, `@vercel/speed-insights`) gắn ở `src/app/layout.tsx`. Phải bật cả hai trong dashboard của dự án Vercel thì mới có số liệu. Không ghi số liệu khi chạy `next dev`.
 - Production mở công khai theo ý chủ dự án, xem không cần đăng nhập (đã kiểm tra ngày 2026-12-28).
 - Remote dùng host SSH riêng nên `vercel git connect` báo lỗi trong thư mục này. Chạy nó từ thư mục khác, kèm `--project` và URL HTTPS.
 - Rule "Limit Ask AI per IP" (10 request mỗi phút cho `POST /api/chat`) đã áp dụng. Xem bằng `vercel firewall rules list --expand`.
