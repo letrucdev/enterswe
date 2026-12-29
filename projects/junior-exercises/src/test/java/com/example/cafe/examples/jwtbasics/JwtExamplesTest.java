@@ -33,6 +33,13 @@ class JwtExamplesTest {
     }
 
     @Test
+    void theDemoTradesATokenAndThenRefusesTheOldOne(CapturedOutput output) {
+        RefreshSession.main(new String[0]);
+
+        assertThat(output).contains("R2 khác R1: true", "401");
+    }
+
+    @Test
     void aReusedRefreshTokenEndsTheSession() {
         RefreshSession session = new RefreshSession();
         String first = session.rotate();

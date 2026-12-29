@@ -1,41 +1,51 @@
 ---
 title: "Bài 4: Authorization"
-seoTitle: Phân quyền trong Spring Boot theo role và chủ sở hữu
-description: "Phân quyền trong Spring Boot: đúng role chưa đủ, phần lớn lỗi lộ dữ liệu đến từ việc quên hỏi dữ liệu này của ai."
+seoTitle: Authorization trong Spring Boot theo role và chủ sở hữu
+description: "Authorization trong Spring Boot: đúng role chưa đủ, phần lớn lỗi lộ dữ liệu đến từ việc quên hỏi dữ liệu này của ai."
 icon: UserCheck
 ---
 
-Authorization là quyết định người đã đăng nhập được làm gì. Học xong bài này, bạn chặn được theo vai trò, và chặn được người này xem hay sửa dữ liệu của người kia.
+Authorization là quyết định người đã đăng nhập được làm gì. Học xong bài này, bạn chặn được theo role, và chặn được người này xem hay sửa dữ liệu của người kia.
 
 ## Lý thuyết
 
-### Kiểm tra vai trò ngay trên method
+### Kiểm tra role ngay trên method
 
 Ở [bài 2](/docs/spring-boot/junior/spring-security) bạn chặn theo đường dẫn. **Method security** chặn ngay ở method, nên gọi từ đâu cũng bị kiểm tra. Quán có hai method:
 
-<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoard.java#rules</include>
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoard.java#role</include>
 
-`@PreAuthorize` chứa một biểu thức, được tính **trước** khi method chạy. Sai thì method không chạy. `hasRole('MANAGER')` là người gọi có vai trò quản lý. Chia quyền theo vai trò như vậy gọi là **RBAC** (role-based access control). Dòng thứ hai giải thích ở mục sau.
+`@PreAuthorize` chứa một biểu thức, được tính **trước** khi method chạy. Sai thì method không chạy. `hasRole('MANAGER')` là người gọi có **role** (vai trò) quản lý. Chia quyền theo role như vậy gọi là **RBAC** (role-based access control).
 
 Một đoạn chạy thử, đăng nhập giả là `an`, một pha chế:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoardDemo.java#main</include>
 
-```text title="Kết quả"
-Access Denied
-Tiền tip của an
+```text title="Kết quả (dòng đầu)"
 Access Denied
 ```
 
 - `@EnableMethodSecurity` trên class `PriceBoardDemo` bật method security. Thiếu nó thì `@PreAuthorize` không có tác dụng, và không có cảnh báo nào.
 - `TestingAuthenticationToken` là người đăng nhập giả: tên, mật khẩu (bỏ trống), quyền. `SecurityContextHolder` giữ người đang gọi.
-- `attempt` là hàm của ví dụ: in kết quả, hoặc in thông báo của `AccessDeniedException`. Trong web, lỗi này thành 403.
+- `attempt` là hàm của ví dụ: in kết quả, hoặc in thông báo của `AccessDeniedException`. Trong web, lỗi này thành 403 nếu đã đăng nhập. Chưa đăng nhập thì chain có HTTP Basic trả 401.
+- `tryTips` là phần còn lại của ví dụ, ở mục sau.
 
 Đọc kỹ hơn: [Spring Security: Method Security](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html) và [@PreAuthorize](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#use-preauthorize)
 
 ### Kiểm tra chủ sở hữu
 
-Đúng vai trò chưa đủ. Khách A đăng nhập đúng, đổi số trong `/gift-cards/7` thành `/gift-cards/8` và xem được thẻ của khách B. Bạn phải hỏi thêm: **dữ liệu này có phải của họ không**? OWASP xếp nhóm lỗi này, broken access control, số một trong Top 10:2025.
+Đúng role chưa đủ. Khách A đăng nhập đúng, đổi số trong `/gift-cards/7` thành `/gift-cards/8` và xem được thẻ của khách B. Bạn phải hỏi thêm: **dữ liệu này có phải của họ không**? OWASP, một tổ chức viết hướng dẫn bảo mật web, xếp nhóm lỗi này, broken access control, số một trong Top 10:2025.
+
+Method thứ hai của `PriceBoard` hỏi đúng câu đó, và `tryTips` gọi nó hai lần, vẫn với `an`:
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoard.java#owner</include>
+
+<include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/authzbasics/PriceBoardDemo.java#tips</include>
+
+```text title="Kết quả"
+Tiền tip của an
+Access Denied
+```
 
 Trong biểu thức `#owner == authentication.name`:
 
@@ -46,11 +56,11 @@ Nên `an` đọc được tip của mình, không đọc được của `binh`.
 
 Khi chủ sở hữu nằm trong database, biểu thức gọi một bean bằng `@tênBean`, ví dụ `@reviewAccess.isAuthor(#id, authentication)`.
 
-Đọc kỹ hơn: [OWASP: A01 Broken Access Control](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/#description) và [Spring Security: Using Method Parameters](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#using_method_parameters)
+Đọc kỹ hơn: [OWASP: A01 Background](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/#background) về thứ hạng, [Description](https://top10.owasp.org/2025/A01_2025-Broken_Access_Control/#description) về loại lỗi và [Spring Security: Using Method Parameters](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#using_method_parameters) cho `#owner`, [Using a Custom Bean in SpEL](https://docs.spring.io/spring-security/reference/servlet/authorization/method-security.html#_using_a_custom_bean_in_spel) cho `@tênBean`
 
-### Lọc theo chủ trong truy vấn
+### Lọc theo chủ trong query
 
-Khi **đọc** dữ liệu, cách khó quên hơn là đưa chủ sở hữu vào câu truy vấn. Bạn đã viết repository theo tên method:
+Khi **đọc** dữ liệu, cách khó quên hơn là đưa chủ sở hữu vào **query** (câu hỏi gửi tới database). Bạn đã biết viết query từ tên method. Ví dụ với đơn đặt chỗ:
 
 ```java
 Optional<Reservation> findByIdAndGuest(Long id, String guest);
@@ -60,7 +70,9 @@ Spring Data sinh `WHERE id = ? AND guest = ?`. Đơn của người khác và đ
 
 Trả 403 cho dữ liệu của người khác là đã nói với họ rằng dữ liệu đó có thật. Khi mã là số tăng dần, họ đếm được bạn có bao nhiêu khách. Vì thế nên trả 404.
 
-| | `@PreAuthorize` | Điều kiện trong truy vấn |
+Kiểm tra role không cần dữ liệu, nên làm được ngay ở filter hoặc đầu method. Kiểm tra chủ sở hữu phải biết dữ liệu của ai, nên thường phải hỏi database.
+
+| | `@PreAuthorize` | Điều kiện trong query |
 |---|---|---|
 | Hợp với | Hành động: sửa, xóa, duyệt | Đọc một dòng, đọc danh sách |
 | Khi không được phép | 403 | 404 |
@@ -108,10 +120,10 @@ Vì vậy gọi `this.changePrices()` từ trong cùng class thì **không đư�
 Tải [bộ bài tập](/downloads/junior-exercises.zip), mở package `examples.authzbasics` và chạy `PriceBoardDemo`.
 
 1. Đổi `"ROLE_BARISTA"` thành `"ROLE_MANAGER"`. Đoán ba dòng in ra rồi chạy.
-2. Sửa `PriceBoard` để quản lý đọc được tip của mọi người, người khác chỉ đọc của mình. Xong thì hoàn tác cả hai.
+2. Sửa `PriceBoard` để quản lý đọc được tip của mọi người, người khác chỉ đọc của mình. Xong thì hoàn tác cả hai, vì `PriceBoardDemoTest` kiểm tra bản gốc.
 
 <Solution>
-Bước 1: `Đã đổi bảng giá`, `Tiền tip của an`, `Access Denied`. Vai trò quản lý không tự mở dữ liệu của người khác.
+Bước 1: `Đã đổi bảng giá`, `Tiền tip của an`, `Access Denied`. Role quản lý không tự mở dữ liệu của người khác.
 
 Bước 2: `@PreAuthorize("hasRole('MANAGER') or #owner == authentication.name")`. Dòng cuối thành `Tiền tip của binh`.
 </Solution>
@@ -122,24 +134,24 @@ Viết `GiftCardService` trên bảng `gift_card`:
 
 - `Optional<GiftCard> find(String code, Authentication user)` và `List<GiftCard> list(Authentication user)`.
 - Khách chỉ thấy thẻ của mình, cả khi xem danh sách lẫn khi xem một thẻ.
-- Thu ngân (vai trò `CASHIER`) thấy mọi thẻ.
+- Thu ngân (role `CASHIER`) thấy mọi thẻ.
 - Thẻ của người khác và thẻ không tồn tại phải cho **cùng một kết quả**.
-- Chưa đăng nhập thì không gọi được gì.
+- Chưa đăng nhập thì không gọi được gì: ném `AuthenticationCredentialsNotFoundException`. `@PreAuthorize` tự ném lỗi này.
 
-Trong `src/main/java/com/example/cafe/giftcard`, xóa `GiftCardService.java` (lời giải), giữ entity và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy:
+Trong `src/main/java/com/example/cafe/giftcard`, xóa `GiftCardService.java` (lời giải), giữ entity và repository, rồi viết lại. Kiểm tra khi Docker Desktop đang chạy. Lệnh này chỉ chạy một integration test (test chạy cùng database thật). Test tự tạo PostgreSQL tạm trong Docker rồi tự xóa ([bài 9](/docs/spring-boot/junior/testcontainers)), nên không cần `docker compose up`:
 
 ```bash
-mvn verify -Dtest=NONE -Dsurefire.failIfNoSpecifiedTests=false -Dit.test=GiftCardServiceIT
+mvn test -Dtest=GiftCardServiceIT
 ```
 
-<Hint title="Gợi ý 1">Khách và thu ngân cần hai câu truy vấn khác nhau. Đừng đọc hết rồi lọc bằng Java.</Hint>
+<Hint title="Gợi ý 1">Khách và thu ngân cần hai query khác nhau. Đừng đọc hết rồi lọc bằng Java.</Hint>
 <Hint title="Gợi ý 2: chưa đăng nhập">`@PreAuthorize("isAuthenticated()")` đặt trên class áp dụng cho mọi method của nó.</Hint>
-<Hint title="Gợi ý 3: đọc vai trò">`user.getAuthorities()` là danh sách quyền, `getAuthority()` cho tên như `ROLE_CASHIER`.</Hint>
+<Hint title="Gợi ý 3: đọc role">`user.getAuthorities()` là danh sách quyền, `getAuthority()` cho tên như `ROLE_CASHIER`.</Hint>
 <Solution>
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/giftcard/GiftCardService.java</include>
 
 - `find` trả `Optional` rỗng cho cả hai trường hợp, nên controller chỉ có một nhánh 404.
-- Việc chọn phạm vi nằm ở một method `seesEverything`. Thêm vai trò mới thì chỉ sửa một chỗ.
+- Việc chọn phạm vi nằm ở một method `seesEverything`. Thêm role mới thì chỉ sửa một chỗ.
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/giftcard/GiftCardServiceIT.java</include>
 

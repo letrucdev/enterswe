@@ -18,11 +18,17 @@ public class PriceBoardDemo {
             SecurityContextHolder.getContext().setAuthentication(an);
 
             attempt(() -> board.changePrices());
-            attempt(() -> board.readTips("an"));
-            attempt(() -> board.readTips("binh"));
+            tryTips(board);
         }
     }
     // #endregion main
+
+    // #region tips
+    static void tryTips(PriceBoard board) {
+        attempt(() -> board.readTips("an"));
+        attempt(() -> board.readTips("binh"));
+    }
+    // #endregion tips
 
     static void attempt(Supplier<String> call) {
         try {

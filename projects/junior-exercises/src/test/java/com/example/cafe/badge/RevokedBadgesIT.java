@@ -32,9 +32,21 @@ class RevokedBadgesIT extends IntegrationTest {
         leave(login());
         assertThat(revoked.deleteExpired()).isZero();
 
-        clock.advance(Duration.ofMinutes(16));
+        clock.advance(Duration.ofMinutes(17));
 
         assertThat(revoked.deleteExpired()).isEqualTo(1);
+    }
+
+    @Test
+    void aRevokedTokenStaysRefusedWhileTheDecoderStillAcceptsItsAge() throws Exception {
+        String token = login();
+        leave(token);
+        // 30 seconds after expiry: inside the 60 seconds that the decoder allows for clock differences.
+        clock.advance(Duration.ofMinutes(15).plusSeconds(30));
+
+        revoked.deleteExpired();
+
+        assertThat(myShift(token)).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
     private String login() throws Exception {
