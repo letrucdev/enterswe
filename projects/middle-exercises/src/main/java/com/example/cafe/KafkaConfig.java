@@ -15,13 +15,15 @@ import tools.jackson.databind.json.JsonMapper;
 @Configuration(proxyBeanMethods = false)
 class KafkaConfig {
 
-    // #region config
+    // #region json
     /** Turns the JSON text into the parameter type of the listener. */
     @Bean
     RecordMessageConverter jsonMessages(JsonMapper json) {
         return new StringJacksonJsonMessageConverter(json);
     }
+    // #endregion json
 
+    // #region errors
     /** Three more attempts with longer pauses, then the message goes to "<topic>-dlt" and the next one gets its turn. */
     @Bean
     DefaultErrorHandler errorHandler(KafkaTemplate<String, String> kafka) {
@@ -29,6 +31,7 @@ class KafkaConfig {
         pauses.setMaxAttempts(3);
         return new DefaultErrorHandler(new DeadLetterPublishingRecoverer(kafka), pauses);
     }
+    // #endregion errors
 
     @Bean
     NewTopics topics() {
@@ -38,5 +41,4 @@ class KafkaConfig {
                 TopicBuilder.name("pickups").partitions(3).build(),
                 TopicBuilder.name("members").partitions(3).build());
     }
-    // #endregion config
 }
