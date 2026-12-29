@@ -13,18 +13,18 @@ Học xong bài này, bạn chặn được dữ liệu sai ngay ở cửa vào 
 
 Client có thể gửi sai theo hai kiểu, được kiểm ở hai chỗ khác nhau:
 
-| Loại | Ví dụ | Kiểm ở đâu | Mã |
+| Loại | Ví dụ | Kiểm ở đâu | Status code |
 |---|---|---|---|
 | Dữ liệu sai dạng | Email thiếu `@`, số khách bằng 0 | Annotation trên request | 400 |
 | Vi phạm quy tắc nghiệp vụ | Khung giờ đã có người đặt | Service | 409 |
 
-Cách phân biệt: chỉ cần nhìn request là biết sai thì thuộc loại đầu. Phải tra dữ liệu mới biết thì thuộc loại sau. **Validation** là việc kiểm tra loại đầu.
+Cách phân biệt: lỗi mà chỉ nhìn request đã thấy thì thuộc loại đầu. Phải tra dữ liệu mới thấy thì thuộc loại sau. **Validation** là việc kiểm tra loại đầu.
 
 Đọc kỹ hơn: [RFC 9110: 400 Bad Request](https://www.rfc-editor.org/rfc/rfc9110.html#name-400-bad-request) và [409 Conflict](https://www.rfc-editor.org/rfc/rfc9110.html#name-409-conflict)
 
 ### Constraint
 
-Thay vì viết `if` cho từng trường, bạn gắn **constraint** (ràng buộc khai báo bằng annotation) lên record:
+Thay vì viết `if` cho từng field, bạn gắn **constraint** (quy tắc khai báo bằng annotation mà dữ liệu phải thỏa) lên record:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/TakeawayOrder.java#record</include>
 
@@ -42,27 +42,35 @@ cups: Cần ít nhất 1 ly
 0
 ```
 
-`validate` trả về danh sách vi phạm. `getPropertyPath()` là tên trường sai, `getMessage()` là câu báo. Đơn hợp lệ có 0 vi phạm.
+`validate` trả về danh sách vi phạm. `getPropertyPath()` là tên field sai, `getMessage()` là câu báo. Đơn hợp lệ có 0 vi phạm.
 
-Constraint hay gặp: `@NotNull` chỉ từ chối `null`. Hầu hết constraint khác, như `@Size` (độ dài), `@Pattern` (đúng mẫu), `@Past`, `@Future` (thời điểm quá khứ, tương lai), coi `null` là **hợp lệ**. Trường bắt buộc thì cần thêm `@NotNull` hoặc `@NotBlank`.
+Constraint hay gặp: `@NotNull` chỉ từ chối `null`. Hầu hết constraint khác, như `@Size` (độ dài), `@Pattern` (đúng mẫu), `@Past`, `@Future` (thời điểm quá khứ, tương lai), coi `null` là **hợp lệ**. Field bắt buộc thì cần thêm `@NotNull` hoặc `@NotBlank`.
+
+Ví dụ, `@Size(max = 120)` cho tối đa 120 ký tự. `@Pattern(regexp = "[0-9]{4}")` đòi đúng 4 chữ số: `[0-9]` là một chữ số, `{4}` là lặp 4 lần.
 
 Đọc kỹ hơn: [Jakarta Validation: Built-in Constraint definitions](https://jakarta.ee/specifications/bean-validation/3.1/jakarta-validation-spec-3.1.html#builtinconstraints)
 
 ### @Valid trong controller
 
-Trong web, bạn không tự gọi validator. Đặt `@Valid` trước tham số, Spring kiểm trước khi gọi method:
+Trong web, bạn không tự gọi validator. Đặt `@Valid` trước parameter, Spring kiểm trước khi gọi method:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/TakeawayController.java#order</include>
 
-Gửi `{"drink":"","cups":0}` tới `POST /api/takeaway` thì nhận mã `400`, và method `order` không chạy. Đơn hợp lệ thì trả `Đã nhận đơn`. Đơn `Bạc xỉu` ném `SoldOutException`, một exception của bạn, phần sau sẽ xử lý.
+Gửi `{"drink":"","cups":0}` tới `POST /api/takeaway` thì nhận status code `400`, và method `order` không chạy. Khi ứng dụng đang chạy, thử bằng lệnh sau, `curl` tự dùng `POST` khi có `-d`:
+
+```bash
+curl -i http://localhost:8080/api/takeaway -H "Content-Type: application/json" -d '{"drink":"","cups":0}'
+```
+
+Đơn hợp lệ thì trả `Đã nhận đơn`. Đơn `Bạc xỉu` ném `SoldOutException`, một exception của bạn, phần sau sẽ xử lý.
 
 Quên `@Valid` thì các annotation trong record không có tác dụng gì, và cũng không có cảnh báo nào.
 
-Đọc kỹ hơn: [Spring Framework: Validation trong Spring MVC](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
+Đọc kỹ hơn: [Spring Framework: Validation](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
 
 ### Đổi exception thành response
 
-Exception không được xử lý sẽ thành mã `500`, nghĩa là "server hỏng". "Hết món" không phải server hỏng. **`@ExceptionHandler`** đổi một loại exception thành response bạn chọn:
+Exception không được xử lý sẽ thành status code `500`, nghĩa là "server hỏng". "Hết món" không phải server hỏng. **`@ExceptionHandler`** đổi một loại exception thành response bạn chọn:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/SoldOutException.java</include>
 
@@ -77,9 +85,9 @@ Content-Type: application/problem+json
 
 `super(...)` đặt câu mà `getMessage()` trả về. `forStatusAndDetail` tạo `ProblemDetail` với mã và câu mô tả.
 
-Định dạng JSON này là **Problem Details**, chuẩn RFC 9457 cho lỗi. Các trường chuẩn gồm `type`, `title`, `status`, `detail`, `instance`, và bạn được thêm trường riêng. Trong Spring, nó là class `ProblemDetail`. Nên thêm một trường `code` có giá trị ổn định để client xử lý, vì câu chữ trong `detail` có thể đổi.
+Định dạng JSON này là **Problem Details**, chuẩn RFC 9457 cho lỗi. Các field chuẩn gồm `type`, `title`, `status`, `detail`, `instance`, và bạn được thêm field riêng. Trong Spring, nó là class `ProblemDetail`. Nên thêm một field `code` có giá trị ổn định để client xử lý, vì câu chữ trong `detail` có thể đổi.
 
-Đọc kỹ hơn: [Spring Framework: Exceptions](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-exceptionhandler.html) và [RFC 9457: Members of a Problem Details Object](https://www.rfc-editor.org/rfc/rfc9457.html#name-members-of-a-problem-detail)
+Đọc kỹ hơn: [Spring Framework: Exceptions](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-exceptionhandler.html), [Error Responses](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html) và [RFC 9457: Members of a Problem Details Object](https://www.rfc-editor.org/rfc/rfc9457.html#name-members-of-a-problem-detail)
 
 ## Cơ chế hoạt động
 
@@ -104,7 +112,7 @@ end
 
 ## Giải thích code
 
-API đặt bàn. Request có ba trường:
+API đặt bàn. Request có ba field:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationRequest.java#request</include>
 
@@ -116,7 +124,7 @@ API đặt bàn. Request có ba trường:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationExceptionHandler.java#advice</include>
 
-`@RestControllerAdvice` áp dụng cho **mọi** controller. Nhờ nó, service chỉ cần ném exception có tên rõ nghĩa và không biết gì về HTTP. `setProperty` thêm trường `code`:
+`@RestControllerAdvice` áp dụng cho **mọi** controller. Nhờ nó, service chỉ cần ném exception có tên rõ nghĩa và không biết gì về HTTP. `setProperty` thêm field `code`:
 
 ```text title="Kết quả khi đặt trùng giờ"
 {"detail":"Khung giờ này đã có người đặt","status":409,"title":"Conflict","code":"SLOT_TAKEN"}
@@ -131,7 +139,7 @@ Lỗi không lường trước nên trả về 500 với câu chung chung, còn 
 ## Thực hành
 
 <Exercise title="Khởi động: giới hạn số ly">
-Trong [bộ bài tập](/downloads/fresher-exercises.zip), mở package `examples.checking`. Cho `TakeawayOrder` từ chối đơn trên 10 ly với câu `Tối đa 10 ly`. Đổi đơn đầu trong `ValidateDemo` thành `new TakeawayOrder("", 11)` rồi bấm Run. Làm xong thì hoàn tác.
+Trong [bộ bài tập](/downloads/fresher-exercises.zip), mở package `examples.checking`. Cho `TakeawayOrder` từ chối đơn trên 10 ly với câu `Tối đa 10 ly`. Đổi đơn đầu trong `ValidateDemo` thành `new TakeawayOrder("", 11)` rồi bấm Run. Test của ví dụ này sẽ đỏ sau khi bạn sửa, nên làm xong thì hoàn tác.
 
 <Solution>
 ```java
@@ -147,12 +155,12 @@ Viết `POST /api/members` nhận `fullName`, `phone`, `birthday`.
 
 - Họ tên bắt buộc, tối đa 120 ký tự.
 - Số điện thoại bắt buộc, 10 chữ số, bắt đầu bằng 0.
-- Ngày sinh không bắt buộc, nhưng nếu có thì phải ở quá khứ.
+- Ngày sinh (`birthday`, kiểu `LocalDate`: ngày, không có giờ) không bắt buộc, nhưng nếu có thì phải ở quá khứ.
 - Đăng ký thành công trả 201.
-- Dữ liệu sai trả 400, có trường `errors` nêu **mọi** trường sai cùng thông báo.
+- Dữ liệu sai trả 400, có field `errors` là một object nêu **mọi** field sai: khóa là tên field, giá trị là thông báo, ví dụ `{"phone": "..."}`.
 - Số điện thoại đã đăng ký trả 409.
 
-Package `com.example.cafe.member` là lời giải: xóa các file trong đó rồi tự viết. Test cần `MemberController`, `MemberDirectory` (có method `signUp`) và `PhoneTakenException`. Kiểm tra bằng `mvn test -Dtest=MemberControllerTest`.
+Package `com.example.cafe.member` là lời giải: xóa các file trong đó rồi tự viết. Test cần `MemberController`, `MemberDirectory` (có method `signUp` nhận một parameter) và `PhoneTakenException` (kế thừa `RuntimeException`, constructor không có parameter). Kiểm tra bằng `mvn test -Dtest=MemberControllerTest`.
 
 <Hint title="Gợi ý 1: nơi lấy lỗi">Khi `@Valid` thất bại, Spring ném `MethodArgumentNotValidException`. Nó có `getBindingResult().getFieldErrors()`.</Hint>
 <Hint title="Gợi ý 2: exception có sẵn của Spring">Cho class advice kế thừa `ResponseEntityExceptionHandler` thì mọi lỗi của Spring MVC ra dạng Problem Details. Bạn chỉ cần ghi đè `handleMethodArgumentNotValid`.</Hint>
@@ -162,7 +170,7 @@ Package `com.example.cafe.member` là lời giải: xóa các file trong đó r�
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/member/CafeExceptionHandler.java</include>
 
 - `ex.getBody()` là `ProblemDetail` Spring đã chuẩn bị, `handleExceptionInternal` gửi nó đi.
-- `putIfAbsent` giữ một thông báo cho mỗi trường khi trường đó sai nhiều điều kiện.
+- `putIfAbsent` giữ một thông báo cho mỗi field khi field đó sai nhiều điều kiện.
 - `TreeMap` giữ thứ tự ổn định, dễ đọc và dễ test.
 - `birthday` không có `@NotNull`, và `@Past` bỏ qua `null`, đúng yêu cầu "không bắt buộc".
 - Mẫu `0\d{9}` nghĩa là số 0 rồi đúng chín chữ số. Trong chuỗi Java, dấu `\` phải viết hai lần.
