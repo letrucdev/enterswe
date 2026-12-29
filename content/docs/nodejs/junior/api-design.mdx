@@ -1,7 +1,7 @@
 ---
 title: "Bài 5: API design"
-seoTitle: "Thiết kế REST API: idempotency key và phân trang"
-description: "Thiết kế REST API với NestJS: đổi API mà không hỏng client cũ, phân trang có giới hạn, và nhận một yêu cầu hai lần mà chỉ làm một lần."
+seoTitle: "Thiết kế REST API: idempotency key và pagination"
+description: "Thiết kế REST API với NestJS: đổi API mà không hỏng client cũ, pagination có giới hạn, và nhận một yêu cầu hai lần mà chỉ làm một lần."
 icon: Route
 ---
 
@@ -24,7 +24,7 @@ Hai dòng cuối cần một **phiên bản** mới chạy song song với bản
 
 ### Danh sách có giới hạn
 
-Trả hết mọi dòng thì một ngày nào đó server sập. Danh sách cần ba thứ:
+**Pagination** là trả danh sách từng trang một. Trả hết mọi dòng thì một ngày nào đó server sập. Danh sách cần ba thứ:
 
 - **Kích thước trang tối đa**, nếu không `size=1000000` vẫn chạy.
 - **Thứ tự cố định**, kết thúc bằng một cột không trùng như `id`, nếu không hai trang có thể lặp hoặc sót dòng.
@@ -45,7 +45,7 @@ Với ba món, `GET /api/v1/drinks` (mặc định `size=2`, sắp theo tên) v�
 400 { message: [ 'size: Too big: expected number to be <=50' ], error: 'Bad Request', statusCode: 400 }
 ```
 
-Đọc kỹ hơn: [TypeORM: Find Options](https://typeorm.io/docs/working-with-entity-manager/find-options/#basic-options) và [Zod: Coercion](https://zod.dev/api#coercion)
+Đọc kỹ hơn: [TypeORM: Find Options](https://typeorm.io/docs/working-with-entity-manager/find-options/#basic-options), [Repository API](https://typeorm.io/docs/working-with-entity-manager/repository-api/#repository-api) về `findAndCount`, và [Zod: Coercion](https://zod.dev/api#coercion)
 
 ### Idempotent
 
@@ -66,7 +66,7 @@ Mạng có thể đứt sau khi server làm xong nhưng trước khi client nh�
 `@Headers` đọc header. Gọi `POST /stamp-card/once` hai lần với `Idempotency-Key: k1`, cả hai nhận cùng số, điểm chỉ cộng một lần. Đổi thành `k2` thì cộng tiếp.
 
 <Callout type="warn" title="Map trong bộ nhớ chỉ để hiểu ý">
-Restart là mất, server thứ hai không thấy, và khóa không nằm cùng transaction với dữ liệu. Bản thật lưu khóa trong database, ở phần Giải thích code.
+Restart là mất, server thứ hai không thấy, và khóa không nằm cùng transaction với dữ liệu. Ví dụ cũng không kiểm tra thiếu header: mọi request không có mã sẽ nhận chung một câu trả lời, bản thật phải trả 400. Bản thật lưu khóa trong database, ở phần Giải thích code.
 </Callout>
 
 Đọc kỹ hơn: [IETF (bản nháp): The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/)
@@ -105,7 +105,7 @@ Hai yêu cầu cùng khóa chạy song song thì câu `INSERT` thứ hai **đợ
 
 <include cwd lang="ts">projects/node-junior-exercises/src/top-up/top-up.service.ts#replay</include>
 
-Cùng khóa nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ.
+Cùng khóa nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ. Bản nháp của IETF cũng đề nghị 422 cho trường hợp này. Với yêu cầu gửi lại khi lần đầu chưa xong, bản nháp đề nghị 409, còn code này đợi rồi trả kết quả đầu.
 
 <Advanced title="Test: gửi lại năm lần cùng lúc">
 <include cwd lang="ts">projects/node-junior-exercises/test/integration/top-up.test.ts#repeat</include>
@@ -140,13 +140,14 @@ Thêm `EXPENSIVE: { price: 'DESC', id: 'DESC' }` vào `SORTS`, và `'EXPENSIVE'`
 <Exercise title="Danh sách lần bán">
 Viết `GET /sales` trên bảng `sale`.
 
-- Lọc theo `status`, không gửi thì lấy tất cả.
-- `sort` nhận `NEWEST` (mặc định) hoặc `HIGHEST_TOTAL`. Giá trị khác trả 400.
-- `page` bắt đầu từ 0. `size` mặc định 20, tối đa 100, quá thì trả 400.
-- Hai lần bán có cùng giờ hoặc cùng tổng tiền vẫn có thứ tự cố định.
+- Lọc theo `status` (`UNPAID`, `PAID`, `EXPIRED`), không gửi thì lấy tất cả.
+- `sort` nhận `NEWEST` (mới nhất trước, mặc định) hoặc `HIGHEST_TOTAL` (tổng tiền cao trước).
+- `page` bắt đầu từ 0. `size` mặc định 20, từ 1 đến 100.
+- Hai lần bán cùng giờ hoặc cùng tổng tiền thì lần có `id` lớn hơn đứng trước.
+- Tham số nào không hợp lệ, như `sort=total`, `status=OPEN`, `size=0`, `size=101` hay `page=-1`, đều trả 400.
 - Phản hồi là `{ items, page, size, totalItems, totalPages }`.
 
-Trong [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá `src/sale/sale.controller.ts`** (giữ `sale.entity.ts`) và viết lại, class `SaleController`.
+Trong [bộ bài tập](/downloads/node-junior-exercises.zip), **xoá `src/sale/sale.controller.ts`** (giữ `sale.entity.ts`) và viết lại, class `SaleController` (chạy `npm ci` trước, cần Docker).
 
 ```bash
 npx vitest run --project integration sale.test -t "lists by a named order"
