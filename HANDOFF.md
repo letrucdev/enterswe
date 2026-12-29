@@ -90,6 +90,26 @@ Các điều cần biết khi viết hoặc sửa bài:
 
 Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch chỉ mở được sau khi merge và push.
 
+### Đa ngôn ngữ (chốt ngày 2026-12-29)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Mục tiêu | Người học ở các nước đang phát triển tìm thấy site qua Google và trợ lý AI |
+| Ngôn ngữ | Việt, Anh, rồi lần lượt Bồ Đào Nha (Brazil), Tây Ban Nha (Mỹ Latin), Indonesia, Pháp. Xong ngôn ngữ nào mở ngôn ngữ đó, không chờ số liệu |
+| Đường dẫn | Tiếng Anh ở gốc, còn lại ở `/vi`, `/pt-br`, `/es`, `/id`, `/fr`. Có gợi ý đổi ngôn ngữ, không tự chuyển hướng |
+| Chuyển gốc | Một lần, khi mọi bài tiếng Anh đã duyệt. Link cũ mở bản Anh, có dải gợi ý sang bản Việt |
+| Phạm vi dịch | Tất cả, kể cả blog và tin tức |
+| Nguồn dịch | Viết tiếng Việt trước, dịch sang Anh, bốn ngôn ngữ kia dịch từ bản Anh đã duyệt |
+| Model | Sonnet dịch, Opus rà soát. Chủ dự án duyệt bản Anh: hai bài mẫu trước, phần còn lại một lần |
+| Thuật ngữ | Mỗi ngôn ngữ một bảng ở `i18n/glossary` |
+| Code mẫu | Chuỗi, README và đặc tả là tiếng Anh, dùng chung cho mọi ngôn ngữ, giữ bối cảnh và con số. Làm trước, merge riêng. Đặc tả hiện trong trang dự án thì viết thẳng trong trang, theo ngôn ngữ của trang |
+| Bài chưa dịch | Ẩn khỏi menu, sitemap và hreflang |
+| Đồng bộ | Đánh dấu bản dịch đã cũ, dịch lại theo đợt |
+| Tin tức | Một PR đủ các ngôn ngữ đã mở. Duyệt bản Việt và Anh, bản khác ghi rõ là AI dịch, script so link và số liệu |
+| Tìm kiếm | Mỗi ngôn ngữ một chỉ mục tĩnh |
+| Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
+| Mảng mới | Tạm dừng tới khi bản Anh lên production, chỉ sửa lỗi |
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục, sáng/tối, chữ giao diện tiếng Việt, tìm kiếm tĩnh.
