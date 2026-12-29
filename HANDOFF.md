@@ -76,7 +76,7 @@ Chủ dự án yêu cầu rà soát mọi bài của Spring Boot và Node.js đ�
 | Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết Middle, Senior và rà soát |
 | Đọc lại | Xong mỗi level thì một subagent mới đọc như người mới học, sửa hết chỗ vướng rồi đọc lại |
 
-Trạng thái: nền tảng và hai bài mẫu đã xong trên branch `docs/beginner-friendly-lessons`, chưa push, đang chờ chủ dự án duyệt. Còn 77 bài và 12 bài mới. `pnpm lessons:check` không kèm đường dẫn sẽ liệt kê những bài chưa theo quy chuẩn.
+Trạng thái: nền tảng và hai bài mẫu đã xong trên branch `docs/beginner-friendly-lessons`, chưa push, đang chờ chủ dự án duyệt. Còn 77 bài và 12 bài mới. `pnpm lessons:check content/docs/spring-boot content/docs/nodejs` liệt kê những bài chưa theo quy chuẩn.
 
 Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới chỉ mở được sau khi merge.
 
