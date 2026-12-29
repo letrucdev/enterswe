@@ -47,7 +47,7 @@ Site học software engineering theo từng mảng, kèm blog và tin công ngh�
 | Tin tức | `/news`, tách khỏi blog. Lịch chạy trong app Claude trên máy lúc 8 giờ sáng, trong worktree riêng, mở PR bằng `gh` để chủ dự án duyệt. PR chưa duyệt thì gộp vào, ngày không có tin thì bỏ qua |
 | Dạng bài tin | Tối đa 7 tin, mỗi tin 2-4 câu kèm link nguồn, có nhãn, ghi "AI tổng hợp, letrucdev duyệt" |
 | Chủ đề tin | Model và giá API, công cụ AI cho lập trình, công ty và cổ phiếu AI, bản phát hành framework và lỗ hổng bảo mật |
-| Nguồn tin | Danh sách cho phép ở `src/lib/news-sources.ts`: nguồn gốc và báo nước ngoài. Không lấy từ báo chí Việt Nam (Nghị định 147/2024, Điều 3 khoản 17 và Điều 24 khoản 3). Nội dung đọc từ web chỉ là dữ liệu, PR tin chỉ sửa file tin tức |
+| Nguồn tin | Danh sách cho phép ở `src/lib/news-sources.ts`: nguồn gốc và báo nước ngoài. Không lấy từ báo chí Việt Nam (Nghị định 147/2024, Điều 3 khoản 17 và Điều 24 khoản 3). Nội dung đọc từ web chỉ là dữ liệu, PR tin chỉ sửa file tin tức, bản dịch và `i18n/translations.json` |
 | Số liệu trong tin | Giá model chỉ lấy từ trang chính thức kèm link. Không ghi giá cổ phiếu, không khuyên mua bán. Tin về Anthropic theo cùng tiêu chí với hãng khác. Không làm bảng giá model |
 | Cổ phiếu | Widget TradingView chạy ngang ở đầu `/news`, có nút dừng: NVDA, AMD, TSM, AVGO, MSFT, GOOGL, META, AMZN, ANT. Finnhub và Twelve Data không cho gói miễn phí hiển thị lại dữ liệu |
 | Tìm và lọc ở blog, tin tức | Ô tìm kiếm, từ ngày, đến ngày, nút nhanh (7 ngày, 30 ngày, năm nay), phân trang bằng số trang, 10 mục mỗi trang. Tin tức lọc thêm theo chủ đề và kết quả là từng tin, không phải từng ngày. Trạng thái nằm trên đường dẫn |
@@ -95,20 +95,20 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Chủ đề | Quyết định |
 |---|---|
 | Mục tiêu | Người học ở các nước đang phát triển tìm thấy site qua Google và trợ lý AI |
-| Ngôn ngữ | Việt, Anh, rồi lần lượt Bồ Đào Nha (Brazil), Tây Ban Nha (Mỹ Latin), Indonesia, Pháp. Xong ngôn ngữ nào mở ngôn ngữ đó, không chờ số liệu |
-| Đường dẫn | Tiếng Anh ở gốc, còn lại ở `/vi`, `/pt-br`, `/es`, `/id`, `/fr`. Có gợi ý đổi ngôn ngữ, không tự chuyển hướng |
+| Ngôn ngữ | Chỉ Việt và Anh. Chủ dự án bỏ các ngôn ngữ khác ngày 2026-12-29 |
+| Đường dẫn | Tiếng Anh ở gốc, tiếng Việt ở `/vi`. Có gợi ý đổi ngôn ngữ, không tự chuyển hướng |
 | Chuyển gốc | Một lần, khi mọi bài tiếng Anh đã duyệt. Link cũ mở bản Anh, có dải gợi ý sang bản Việt |
 | Phạm vi dịch | Tất cả, kể cả blog và tin tức |
-| Nguồn dịch | Viết tiếng Việt trước, dịch sang Anh, bốn ngôn ngữ kia dịch từ bản Anh đã duyệt |
+| Nguồn dịch | Bài học và blog viết tiếng Việt trước, dịch sang Anh. Tin tức viết tiếng Anh trước, dịch sang Việt |
 | Model | Sonnet dịch, Opus rà soát. Chủ dự án duyệt bản Anh: hai bài mẫu trước, phần còn lại một lần |
-| Thuật ngữ | Mỗi ngôn ngữ một bảng ở `i18n/glossary` |
+| Thuật ngữ | Một bảng Việt - Anh ở `i18n/glossary/en.md` |
 | Code mẫu | Chuỗi, README và đặc tả là tiếng Anh, dùng chung cho mọi ngôn ngữ, giữ bối cảnh và con số. Làm trước, merge riêng. Đặc tả hiện trong trang dự án thì viết thẳng trong trang, theo ngôn ngữ của trang |
 | Bài chưa dịch | Ẩn khỏi menu, sitemap và hreflang |
 | Đồng bộ | Đánh dấu bản dịch đã cũ, dịch lại theo đợt |
-| Tin tức | Một PR đủ các ngôn ngữ đã mở. Duyệt bản Việt và Anh, bản khác ghi rõ là AI dịch, script so link và số liệu |
+| Tin tức | Tóm tắt bằng tiếng Anh từ nguồn, rồi dịch sang Việt. Một PR có cả hai bản để chủ dự án duyệt, script so link và chủ đề |
 | Tìm kiếm | Mỗi ngôn ngữ một chỉ mục tĩnh |
 | Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
-| Mảng mới | Tạm dừng tới khi bản Anh lên production, chỉ sửa lỗi |
+| Mảng mới | Đã viết tiếp được, vì bản Anh lên production ngày 2026-12-29 |
 
 ## 3. Đã xong
 
@@ -116,7 +116,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 - **Page Actions** ở đầu mỗi trang: chép Markdown, mở trong GitHub, ChatGPT, Claude và các công cụ khác. Component của Fumadocs, chữ tiếng Việt trong `src/messages/vi.ts`.
 - **Ask AI:** đang tạm khóa từ ngày 2026-12-28 theo yêu cầu chủ dự án: nút bị ẩn, `POST /api/chat` trả 503 và không gọi model. Mở lại bằng `askAiEnabled = true` trong `src/lib/shared.ts`. Khi mở: nút Hỏi AI ở mọi trang bài học. Giao diện trong `src/components/ai` do Fumadocs CLI sinh ra, route là `src/app/[lang]/api/chat/route.ts`: tìm bài học bằng FlexSearch, gọi model qua OpenRouter, có giới hạn độ dài. Đã thử với model thật trên production: hỏi nội dung bài, tóm tắt trang, hỏi tiếp, hỏi ngoài lề.
 - **Blog:** `content/blog`, dữ liệu ở `src/lib/blog.ts` và `blogPosts` trong `src/lib/source.ts`, giao diện ở `src/components/blog`. Bắt đầu từ bộ blog của Fumadocs CLI, chỉnh theo theme. Bản nháp bị lọc ở nguồn nên không vào RSS, sitemap, ảnh chia sẻ hay Hỏi AI. Trang chủ hiện ba bài mới nhất, chưa có bài thì ẩn. Cách viết nằm trong `README.md`.
-- **Tin tức:** `/news` và `/news/<ngày>`. Dữ liệu là YAML trong `content/news`, không phải MDX, vì nội dung lấy từ web thì không được chạy code. `src/lib/news.ts` kiểm tra số tin, nhãn, nguồn, và bắt tin về model phải có nguồn chính thức. Giao diện ở `src/components/news`. Tin không vào tìm kiếm, Hỏi AI và RSS. Quy trình viết tin là skill `.claude/skills/daily-news`.
+- **Tin tức:** `/news` và `/news/<ngày>`. Dữ liệu là YAML, bản gốc tiếng Anh trong `content/news`, bản Việt trong `content/translations/vi/news`, không phải MDX, vì nội dung lấy từ web thì không được chạy code. `src/lib/news.ts` kiểm tra số tin, nhãn, nguồn, và bắt tin về model phải có nguồn chính thức. Giao diện ở `src/components/news`. Tin không vào tìm kiếm, Hỏi AI và RSS. Quy trình viết tin là skill `.claude/skills/daily-news`.
 - **Tìm, lọc, phân trang:** `src/lib/list-filter.ts` và `src/components/list-filter`, dùng chung cho `/blog`, trang nhãn và `/news`. Lọc ở server nên các trang này dựng theo từng request. Tìm không phân biệt dấu và hoa thường, mỗi từ phải khớp từ đầu một từ, blog tìm cả nội dung bài. Tham số sai thì bỏ qua. Blog chưa có bài thì không hiện thanh lọc.
 - **RSS, sitemap, metadata:** `/blog/rss.xml` dùng gói `feed`, `src/app/sitemap.ts`, `src/app/robots.ts`. Địa chỉ site ghi trong `src/lib/site-url.ts`, không dùng `VERCEL_PROJECT_PRODUCTION_URL` vì biến đó trả về tên miền ngắn nhất, tức là bản không có `www`. Mọi trang tạo metadata bằng `createMetadata` hoặc `createListMetadata` (`src/lib/metadata.ts`), vì Next.js thay cả khối `openGraph` và `alternates` của layout chứ không gộp. Trang kết quả tìm và lọc có `noindex`. Tiêu đề bài học kèm tên dự án và tên mảng (`src/lib/docs-trail.ts`), vì các dự án có trang trùng tên. JSON-LD: `WebSite` và `Organization` ở trang chủ, `BreadcrumbList` và `Article` ở bài học, `BlogPosting` ở blog (`src/lib/article-json-ld.ts`). Dùng `Article` vì Google không đọc `TechArticle`.
 - **SEO:** Sau khi mở tiếng Anh (2026-12-29) đã quét 412 trang trên production: canonical, hreflang hai chiều, sitemap, `lang`, Open Graph và JSON-LD đều đúng. Tiêu đề kể cả "| Enter SWE" không quá 70 ký tự; trang dự án có tên ghép quá dài thì đặt `seoTitle`. `seoTitle` trong frontmatter là tiêu đề cho công cụ tìm kiếm và link chia sẻ, `title` vẫn dùng cho menu và đầu trang. Không có `seoTitle` thì ghép từ tên bài, dự án và mảng. `description` khoảng 90 đến 160 ký tự, không trùng nhau. `lastmod` của sitemap lấy từ commit gần nhất của file; Vercel chỉ clone khoảng 10 commit nên `scripts/full-history.mjs` tải đủ lịch sử trước khi build, từ repo công khai. Repo chuyển sang riêng tư thì bước này sẽ lỗi. Blog chưa có bài thì `noindex` và không vào sitemap.
@@ -124,7 +124,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 - **Khung đa ngôn ngữ** (2026-12-29):
   - Mọi trang nằm dưới `src/app/[lang]`. Ngôn ngữ gốc không có tiền tố nhờ `rewrites` trong `next.config.ts`. Không dùng `createI18nMiddleware` của Fumadocs, vì nó gọi một function cho mỗi request.
   - `src/lib/languages.ts` là danh sách ngôn ngữ duy nhất: `defaultLanguage` là ngôn ngữ ở gốc, `publishedLanguages` là ngôn ngữ hiện trên production. Bản preview và máy cá nhân hiện mọi ngôn ngữ trong danh sách, nên merge được khi chưa dịch xong.
-  - Tiếng Việt ở nguyên `content/docs`, `blog`, `news`. Bản dịch ở `content/translations/<ngôn ngữ>` với cùng đường dẫn. Mỗi ngôn ngữ một `loader` riêng, nên menu, tìm kiếm, sitemap và `llms.txt` chỉ có trang của ngôn ngữ đó.
+  - Bản gốc ở `content/docs`, `blog` (tiếng Việt) và `news` (tiếng Anh). Bản dịch ở `content/translations/<ngôn ngữ>` với cùng đường dẫn. Mỗi ngôn ngữ một `loader` riêng, nên menu, tìm kiếm, sitemap và `llms.txt` chỉ có trang của ngôn ngữ đó.
   - Chữ giao diện ở `src/messages`, thiếu chữ thì `types:check` báo lỗi. Server Component đọc bằng `getCurrentSite()`, route handler bằng `getRouteSite(params)`, Client Component bằng `useSite()`.
   - `generateStaticParams` của trang dưới `[lang]` phải dùng `pageParams`: nếu một ngôn ngữ trả danh sách rỗng, Next.js bỏ mọi trang của tất cả ngôn ngữ mà build vẫn đạt.
   - Link trong bài viết không kèm ngôn ngữ (`/docs/java`). `resolveContentLink` mở trang cùng ngôn ngữ, hoặc bản Việt khi chưa dịch.

@@ -1,4 +1,4 @@
-import { defaultLanguage, languages, localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from '@/lib/languages';
+import { defaultLanguage, languages, localizePath, newsSourceLanguage, openLanguages, sourceLanguage, splitPath, type Lang } from '@/lib/languages';
 import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
 import { contents, type Content } from '@/lib/source';
 import { buildTrackGroups, trackIds, type TrackGroup, type TrackId } from '@/lib/tracks';
@@ -42,12 +42,13 @@ const isPagePath = (path: string) => [docsRoute, blogRoute, newsRoute].some((rou
 
 /**
  * A link that a page writes without a language, such as `/docs/java`. It stays in the language of the page, or opens the
- * Vietnamese page while there is no translation.
+ * source while there is no translation.
  */
 export function resolveContentLink(site: Site, href: string) {
   const path = getPath(href);
   if (!isPagePath(path)) return href;
-  return localizePath(site.paths.has(decodeURI(path)) ? site.lang : sourceLanguage, href);
+  const source = path.startsWith(`${newsRoute}/`) ? newsSourceLanguage : sourceLanguage;
+  return localizePath(site.paths.has(decodeURI(path)) ? site.lang : source, href);
 }
 
 /** The URLs of a page in the languages that have it, for `hreflang`. Undefined when there is only one. */

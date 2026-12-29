@@ -53,7 +53,7 @@ Nhãn tên file và path trên ô code tự sinh từ `<include>`, không cần 
 
 ## Tin tức
 
-Mỗi ngày một file `content/news/<YYYY-MM-DD>.yaml`, tối đa bảy tin. Schema ở `src/lib/news.ts`, danh sách nguồn cho phép ở `src/lib/news-sources.ts`: sai một trong hai thì build báo lỗi. Cách chọn và viết tin nằm trong `.claude/skills/daily-news/SKILL.md`, lịch chạy hằng ngày cũng đọc file đó.
+Mỗi ngày một file tiếng Anh `content/news/<YYYY-MM-DD>.yaml`, tối đa bảy tin, và bản dịch tiếng Việt cùng tên trong `content/translations/vi/news`. Schema ở `src/lib/news.ts`, danh sách nguồn cho phép ở `src/lib/news-sources.ts`: sai một trong hai thì build báo lỗi. Cách chọn và viết tin nằm trong `.claude/skills/daily-news/SKILL.md`, lịch chạy hằng ngày cũng đọc file đó.
 
 ## Thêm một mảng
 

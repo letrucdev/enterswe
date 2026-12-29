@@ -1,7 +1,7 @@
 import { lucideIconsPlugin } from 'fumadocs-core/source/plugins/lucide-icons';
 import { llms, loader } from 'fumadocs-core/source';
 import { blogPageSchema, getPosts } from './blog';
-import { localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from './languages';
+import { localizePath, newsSourceLanguage, openLanguages, sourceLanguage, splitPath, type Lang } from './languages';
 import { getNewsDays, newsFileSchema } from './news';
 import { blogRoute, docsRoute } from './shared';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
@@ -24,7 +24,7 @@ const blog = defineCollections({ type: 'doc', dir: 'content/blog', schema: blogP
 // Data instead of MDX: the text comes from the web, so it must not be able to run code.
 const news = defineCollections({ type: 'meta', dir: 'content/news', files: ['*.yaml'], schema: newsFileSchema });
 
-// A translation has the same path as its Vietnamese file, below `content/translations/<language>`.
+// A translation has the same path as its source file, below `content/translations/<language>`.
 const translatedDocs = defineCollections({
   type: 'doc',
   dir: 'content/translations',
@@ -36,7 +36,7 @@ const translatedMeta = defineCollections({ type: 'meta', dir: 'content/translati
 const translatedBlog = defineCollections({ type: 'doc', dir: 'content/translations', files: ['*/blog/**/*.mdx'], schema: blogPageSchema });
 const translatedNews = defineCollections({ type: 'meta', dir: 'content/translations', files: ['*/news/*.yaml'], schema: newsFileSchema });
 
-/** The files of one language, with the paths they have in Vietnamese. */
+/** The files of one language, with the paths of their sources. */
 function inLanguage<File extends { path: string }>(files: File[], lang: Lang, section: 'docs' | 'blog' | 'news'): File[] {
   const folder = `${lang}/${section}/`;
   return files.filter(({ path }) => path.startsWith(folder)).map((file) => ({ ...file, path: file.path.slice(folder.length) }));
@@ -71,9 +71,9 @@ function getBlogFiles(lang: Lang) {
 }
 
 function getNewsFiles(lang: Lang) {
-  const entries = lang === sourceLanguage ? news.entries : translatedNews.entries;
+  const entries = lang === newsSourceLanguage ? news.entries : translatedNews.entries;
   const files = entries.map(({ info, items }) => ({ path: info.path, items }));
-  return lang === sourceLanguage ? files : inLanguage(files, lang, 'news');
+  return lang === newsSourceLanguage ? files : inLanguage(files, lang, 'news');
 }
 
 // One loader for each language: the menu, the search index and llms.txt then only hold what exists in it.

@@ -1,16 +1,17 @@
 ---
 name: translate-content
-description: Translate or update content of this site (lessons, menus, blog posts, news, interface texts) into one of its other languages, and review such a translation. Use for every file in content/translations and src/messages, and when `pnpm translations status` lists stale files.
+description: Translate or update content of this site (lessons, menus, blog posts, news, interface texts) between Vietnamese and English, and review such a translation. Use for every file in content/translations and src/messages, and when `pnpm translations status` lists stale files.
 ---
 
 # Translate content
 
-Vietnamese is the source. English is translated from Vietnamese, every other language from the approved English file.
-Read the glossary of the language in `i18n/glossary` first, and add a row before you translate a term it does not have.
+The site has two languages. Lessons, menus and blog posts are written in Vietnamese and translated to English. News is
+written in English and translated to Vietnamese. Read `i18n/glossary/en.md` first, in both directions, and add a row before you translate a term it does not have.
 
 ## Files
 
-- `content/translations/<language>/<docs|blog|news>/...` has the same path and name as the source file.
+- `content/translations/en/<docs|blog>/...` and `content/translations/vi/news/...` have the same path and name as the
+  source file.
 - Interface texts are in `src/messages/<language>.ts`. The types fail when one is missing.
 - A file that is not there is hidden in that language, so never copy an untranslated file.
 
@@ -63,7 +64,7 @@ those sentences, but follow the page when the two differ, and report the differe
 | `Lời giải` | `Solution` |
 | `Bài học`, `Dự án` in a menu | `Lessons`, `Project` |
 
-`scripts/check-lessons.mjs` knows the section names. Add the new language there, too.
+`scripts/check-lessons.mjs` knows the section names.
 
 ## Check
 

@@ -14,7 +14,8 @@ This site is built with [Fumadocs](https://fumadocs.dev) on Next.js. The APIs an
 - Read `HANDOFF.md` first: requirements, settled decisions, what is verified, next steps and the diagram syntax.
 - Every feature, fix or refactor follows the `research-first-workflow` skill. Decisions listed in `HANDOFF.md` are already confirmed.
 - Lessons are written in Vietnamese first, technical terms stay in English. No emoji.
-- Other languages are translations in `content/translations`, made and reviewed with the `translate-content` skill. After a source changes, `pnpm translations status` lists the stale ones.
+- The site has two languages, Vietnamese and English. News is written in English first, then translated to Vietnamese.
+- Translations are in `content/translations`, made and reviewed with the `translate-content` skill. After a source changes, `pnpm translations status` lists the stale ones.
 - No text for readers in a component: it goes to `src/messages`, in every language.
 - Every lesson, in every track and at every level, is written and checked with the `write-lesson` skill, including its reading as a beginner.
 - Everything in `projects/` is English (strings, tests, READMEs, specifications), because all languages of the site share it. Use the words of `i18n/glossary/en.md`.

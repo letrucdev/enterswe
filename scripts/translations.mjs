@@ -8,9 +8,8 @@ import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 
 const TRANSLATIONS = 'content/translations';
 const RECORD = 'i18n/translations.json';
-const SOURCES = 'content/{docs,blog,news}/**/*.{mdx,json,yaml}';
-/** Written in Vietnamese, translated to English. The other languages are translated from English. */
-const FIRST_TRANSLATION = 'en';
+/** Lessons and the blog are written in Vietnamese, the news in English. The key is the language they are translated to. */
+const SOURCES = { en: 'content/{docs,blog}/**/*.{mdx,json}', vi: 'content/news/*.yaml' };
 const VIETNAMESE = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
 /** Also has the letters that Vietnamese shares with French or Spanish, so only the source is tested with it. */
 const ACCENTS = /[à-ỹ]/i;
@@ -22,19 +21,18 @@ const slash = (path) => path.replaceAll('\\', '/');
 const record = JSON.parse(read(RECORD));
 const all = (text, pattern) => [...text.matchAll(pattern)].map((match) => match[1] ?? match[0]);
 
-const languages = Object.keys(record);
+const languages = Object.keys(SOURCES);
 const getTarget = (language, path) => `${TRANSLATIONS}/${language}/${path}`;
-const getSource = (language, path) => (language === FIRST_TRANSLATION ? `content/${path}` : getTarget(FIRST_TRANSLATION, path));
+const getSource = (path) => `content/${path}`;
 const hash = (file) => createHash('sha256').update(read(file)).digest('hex').slice(0, 12);
 
 function listPaths(language, filter = '') {
-  const root = language === FIRST_TRANSLATION ? 'content/' : `${TRANSLATIONS}/${FIRST_TRANSLATION}/`;
-  return globSync(SOURCES.replace('content/', root)).map((file) => slash(file).slice(root.length)).filter((path) => path.startsWith(filter)).sort();
+  return globSync(SOURCES[language]).map((file) => slash(file).slice('content/'.length)).filter((path) => path.startsWith(filter)).sort();
 }
 
 function getState(language, path) {
   if (!existsSync(getTarget(language, path))) return 'missing';
-  return record[language][path] === hash(getSource(language, path)) ? 'current' : 'stale';
+  return record[language][path] === hash(getSource(path)) ? 'current' : 'stale';
 }
 
 /** Translated, too. Some Vietnamese words, such as "trong", have no accent that gives them away. */
@@ -60,7 +58,7 @@ const UNORDERED = new Set(['external links', 'internal links']);
 /** Code with Vietnamese text in it is translated, so only its language is compared. */
 const withoutTexts = (parts, source) => parts.map((part, i) => (ACCENTS.test(source[i] ?? '') ? part.split(/\s/, 1)[0] : part));
 
-function compare(source, target, type) {
+function compare(source, target, type, language) {
   const problems = [];
   const notes = [];
   for (const [name, find] of Object.entries(PARTS[type])) {
@@ -79,7 +77,7 @@ function compare(source, target, type) {
     // Correct when a gloss was dropped, so a person decides.
     if (lost.length > 0) notes.push(`inline code that is not here: ${lost.slice(0, 8).join(' | ')}`);
   }
-  target.split('\n').forEach((line, index) => {
+  if (language !== 'vi') target.split('\n').forEach((line, index) => {
     if (VIETNAMESE.test(line.replace(KEPT, ''))) problems.push(`Vietnamese in line ${index + 1}: ${line.trim().slice(0, 100)}`);
   });
   return { problems, notes };
@@ -98,11 +96,11 @@ if (command === 'status') {
   if (paths.length === 0) throw new Error('No translation there.');
   let failed = 0;
   for (const path of paths) {
-    const { problems, notes } = compare(read(getSource(language, path)), read(getTarget(language, path)), path.split('.').pop());
+    const { problems, notes } = compare(read(getSource(path)), read(getTarget(language, path)), path.split('.').pop(), language);
     for (const problem of problems) console.log(`${path}: ${problem}`);
     for (const note of notes) console.log(`${path}: check this: ${note}`);
     failed += problems.length;
-    if (command === 'stamp' && problems.length === 0) record[language][path] = hash(getSource(language, path));
+    if (command === 'stamp' && problems.length === 0) record[language][path] = hash(getSource(path));
   }
   if (command === 'stamp') {
     record[language] = Object.fromEntries(Object.entries(record[language]).sort(([a], [b]) => a.localeCompare(b)));
