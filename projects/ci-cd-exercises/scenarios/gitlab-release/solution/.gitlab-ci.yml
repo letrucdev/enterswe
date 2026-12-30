@@ -1,0 +1,39 @@
+include:
+  - local: ci/node.yml
+
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - check
+  - release
+
+lint:
+  extends: .node
+  stage: check
+  script:
+    - npm run lint
+
+test:
+  extends: .node
+  stage: check
+  script:
+    - |
+      npm test -- \
+        --test-reporter=spec --test-reporter-destination=stdout \
+        --test-reporter=junit --test-reporter-destination=report.xml
+  artifacts:
+    reports:
+      junit: report.xml
+
+send-menu:
+  stage: release
+  image: node:26-alpine
+  script:
+    - node scripts/send-menu.js
+  environment: kitchen
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      when: manual

@@ -1,0 +1,261 @@
+---
+title: "Lesson 6: Your first GitLab pipeline"
+seoTitle: "GitLab CI: your first .gitlab-ci.yml with your own runner in Docker"
+description: "Push a project to GitLab, start your own runner in Docker, write a first .gitlab-ci.yml, and repair a stuck job, a wrong indentation and a missing pipeline."
+icon: CirclePlay
+---
+
+After this lesson, you can test every push on GitLab, on a runner that you start yourself, and find out why a job fails or never starts.
+
+## Theory
+
+### The same ideas under other names
+
+Most of what you know from lessons 1 to 5 stays:
+
+| GitHub Actions | GitLab CI/CD |
+|---|---|
+| Files in `.github/workflows` | One file, `.gitlab-ci.yml`, at the top of the repository |
+| Workflow run | **Pipeline** |
+| Job | Job |
+| Steps with `run` | Lines under `script` |
+| `actions/checkout` | Not needed, the runner gets your code |
+| `needs` for the order | **Stages**, or `needs` |
+| `runs-on` | `tags` choose the runner, `image` chooses the container |
+| Tab **Actions** | **Build > Pipelines** |
+
+Read more: [GitLab: Migrating from GitHub Actions](https://docs.gitlab.com/ci/migration/github_actions/#key-similarities-and-differences)
+
+### Push the cafe to GitLab
+
+GitLab can only test code that it has. The repository stays on GitHub too, so GitLab becomes a second remote.
+
+1. On gitlab.com, click **+** (**Create new**), **New project/repository**, **Create blank project**. Name it `cafe` and choose **Private**.
+2. Clear **Initialize repository with a README**, because a commit on the server would block your first push. Click **Create project**.
+3. In `work/cafe`, with your GitLab name for `<you>`:
+
+```bash
+git switch main
+git remote add gitlab git@gitlab.com:<you>/cafe.git
+git push gitlab main
+```
+
+From now on, `git push gitlab <branch>` goes to GitLab, and `origin` is still GitHub. If the push is refused with `Permission denied (publickey)`, add your SSH key as in [lesson 8 of the Git track](/docs/git/gitlab).
+
+### Why your own runner
+
+A **runner** is the program that takes a job and runs it. GitLab.com has runners for everybody, called **instance runners**. But on the free plan, it may first ask you to verify your account, with a phone number or a payment card:
+
+```text title="Error, from the GitLab docs"
+Identity verification is required in order to run CI jobs
+```
+
+The docs also name another way: your own runner. A **project runner** works only for the projects that you choose. Yours will run in Docker on your machine.
+
+Read more: [GitLab: Identity verification is required](https://docs.gitlab.com/ci/debugging/#error-identity-verification-is-required-in-order-to-run-ci-jobs)
+
+### Create and start the runner
+
+First create it on the website:
+
+1. In your project, open **Settings > CI/CD** and expand **Runners**.
+2. On the tab **Instance**, turn off **Turn on instance runners for this project**. Otherwise GitLab may still give your jobs to its own runners.
+3. Click **Create project runner**. Select **Run untagged jobs**, leave the tags empty, and click **Create runner**.
+4. Copy the token that starts with `glrt-`. You see it only for a short time. Keep it secret: with it, another machine can receive your jobs.
+
+Start Docker, then run this script in `work/cafe`, and paste the token when it asks. In Git Bash, paste with **Shift+Insert**. The token stays invisible.
+
+```bash
+bash ../../examples/gitlab-first-pipeline/start-runner.sh
+```
+
+These are its two Docker commands:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/gitlab-first-pipeline/start-runner.sh#docker</include>
+
+```text title="Output, shortened"
+Verifying runner... is valid
+Runner registered successfully.
+```
+
+- `register` connects the runner to your project and saves its settings in the **volume** `gitlab-runner-config`, a folder that Docker keeps. Without the volume, they are lost: `--rm` deletes this first container when it has finished.
+- `-e CI_SERVER_TOKEN` hands over the token without writing it into the command.
+- `--url` is the address of GitLab: `https://gitlab.com`, unless you set `GITLAB_URL`.
+- `--executor docker` runs each job in a new container. `--docker-image` is the image for jobs that name none.
+- The second command starts the runner in the background. `docker.sock` is the door to Docker on your machine: without it, the runner cannot start containers for the jobs.
+
+`Verifying runner... is not valid` means that the token is wrong or incomplete. Copy it again and repeat the script.
+
+<Advanced title="With the GitLab server of your company">
+Write the address before the command: `GITLAB_URL=https://gitlab.example.com bash ../../examples/...`.
+
+On such a server, a pipeline with the label **Auto DevOps** may appear, although you wrote no file. The server then uses a ready-made pipeline. To turn it off, open **Settings > CI/CD**, expand **Auto DevOps**, and clear **Default to Auto DevOps pipeline**.
+
+Read more: [GitLab: Enable or disable Auto DevOps](https://docs.gitlab.com/topics/autodevops/#enable-or-disable-auto-devops)
+</Advanced>
+
+Read more: [GitLab: Create a project runner](https://docs.gitlab.com/ci/runners/runners_scope/#create-a-project-runner-with-a-runner-authentication-token) and [Run GitLab Runner in a container](https://docs.gitlab.com/runner/install/docker/#from-a-docker-volume)
+
+### The first pipeline
+
+The smallest useful file has one job, `test`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/first.gitlab-ci.yml</include>
+
+- `test:` at the left edge is the name of the job. You choose it.
+- `image` is the container for the job, here with Node.js 26. It replaces `actions/setup-node`.
+- `script` holds the commands. The first one that fails stops the job.
+
+No `on` is needed: GitLab runs the file on every push. Copy it in `work/cafe` and push it:
+
+```bash
+git switch -c first-pipeline
+cp ../../examples/gitlab-first-pipeline/first.gitlab-ci.yml .gitlab-ci.yml
+git add .gitlab-ci.yml
+git commit -m "Add a GitLab pipeline"
+git push gitlab first-pipeline
+```
+
+On the page of your project, open **Build > Pipelines**, click the number of the pipeline, then the job `test`:
+
+```text title="Log of the job, shortened"
+Preparing the "docker" executor
+Getting source from Git repository
+Checking out 2c92bd37 as detached HEAD (ref is first-pipeline)...
+$ npm ci
+$ npm test
+ℹ pass 5
+Job succeeded
+```
+
+A line with `$` is a command from your `script`. Before that, the runner starts the container and gets your code.
+
+Read more: [GitLab: Create a .gitlab-ci.yml file](https://docs.gitlab.com/ci/quick_start/#create-a-gitlab-ciyml-file)
+
+### Stages and defaults
+
+A team wants the quick linter first, and the tests only when the code is clean. A **stage** is a group of jobs, and the next stage starts only when every job of this one has passed:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/stages.gitlab-ci.yml</include>
+
+- `stages` lists the stages in their order. Jobs in the same stage may run at the same time.
+- `default` holds settings for all jobs. Without it, you repeat `image` in both.
+- `before_script` runs before the `script` of each job. Both jobs need `npm ci`, because each one starts in a new container.
+
+On the same branch, copy it over the first file, commit and push:
+
+```bash
+cp ../../examples/gitlab-first-pipeline/stages.gitlab-ci.yml .gitlab-ci.yml
+```
+
+When `lint` fails, `test` is **skipped**.
+
+Read more: [GitLab: stages](https://docs.gitlab.com/ci/yaml/#stages) and [default](https://docs.gitlab.com/ci/yaml/#default)
+
+### When it does not work
+
+| What you see | Cause and fix |
+|---|---|
+| No pipeline at all | The name is not exactly `.gitlab-ci.yml`, for example `.gitlab-ci.yaml`. Or you pushed to `origin` instead of `gitlab` |
+| Label `yaml invalid`, 0 jobs | GitLab cannot use the file. Click the number of the pipeline and read the message |
+| `jobs test config should implement the script:, run:, or trigger: keyword` | `script` is not indented, so it does not belong to `test`. Move it two spaces to the right |
+| `test job: chosen stage tests does not exist` | The name is not in the list `stages` |
+| `This job is stuck because no runner can pick it up`, then a word such as `linux` | The job asks for a tag that no runner has. Remove `tags` from the job |
+| `This job is stuck because you don't have any active runners that can run this job` | The runner is paused, or it does not take untagged jobs. Edit it in **Settings > CI/CD > Runners** |
+| `ERROR: Job failed: exit code 1` | A command failed. The reason is above this line |
+
+A **tag** is a label on a runner, such as `linux`. A job with `tags` waits for a runner that has all of them.
+
+To check a file before you push it, open **Build > Pipeline editor**, the tab **Validate**, click **Lint CI/CD sample**, paste your file, and click **Validate**.
+
+Read more: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags) and [Check CI/CD syntax](https://docs.gitlab.com/ci/yaml/lint/#check-cicd-syntax)
+
+## How it works
+
+<Uml kind="sequence" title="From a push to a green job" caption="The runner asks GitLab for work. GitLab never connects to your machine, so it works behind the router of your home." code={`
+actor you "You"
+control gl "GitLab"
+control runner "Runner on your machine"
+entity box "Container node:26-alpine"
+you -> gl : git push gitlab first-pipeline
+gl ->> gl : read .gitlab-ci.yml, create the pipeline
+runner -> gl : any job for me?
+gl --> runner : job test
+runner -> box : start, get the code
+box ->> box : npm ci, npm test
+box --> runner : exit code 0
+runner --> gl : log, Job succeeded
+`} />
+
+## Code explained
+
+Every line of `script` runs on your machine, and everybody who can push to the project writes these lines.
+
+- Keep the project **Private**, and add only people whom you trust. In a public project, a stranger can open a merge request with another `.gitlab-ci.yml`. If you start its pipeline in your project, their commands run on your machine.
+- The container protects your files, but a job still reaches your home network. Never add `--docker-privileged` because a website says so: then a job can take over the whole machine.
+
+You control the runner with Docker:
+
+| Command | What it does |
+|---|---|
+| `docker stop gitlab-runner` | Stops it. New jobs wait |
+| `docker start gitlab-runner` | Starts it again, also after a restart of the computer |
+| `docker logs gitlab-runner` | Shows what the runner does |
+
+To remove it, after lesson 7:
+
+1. In **Settings > CI/CD > Runners**, on the tab **Assigned project runners**, click **Delete runner** next to it, then **Permanently delete runner**.
+2. Delete the container, and look at the volumes that are left:
+
+```bash
+docker rm -f gitlab-runner
+docker volume ls --filter name=runner-
+```
+
+3. The runner made `gitlab-runner-config`, `gitlab-runner-cache` and the volumes that start with `runner-`. Delete them with `docker volume rm <name> <name>`. If the list has a volume from another program, leave it.
+
+Read more: [GitLab: Security for self-managed runners](https://docs.gitlab.com/runner/security/#security-risks-for-different-executors) and [Delete a project runner](https://docs.gitlab.com/ci/runners/runners_scope/#delete-a-project-runner)
+
+## Practice
+
+<Exercise title="Warm-up: read a red job">
+On the branch `first-pipeline`, with the file that has two stages:
+
+1. At the end of `src/bill.js`, add the line `const unused = 1;`. Commit, and push with `git push gitlab first-pipeline`.
+2. Which job is red, and what happened to the other one? Which file and line does the log name?
+3. Remove the line, and push again until the pipeline is green.
+
+<Solution>
+`lint` is red. `test` is skipped, because its stage comes after `check`. The log names `src/bill.js` and shows `9:7  error  'unused' is assigned a value but never used`: line 9, column 7. Your line number can differ if you changed the file in earlier lessons.
+</Solution>
+</Exercise>
+
+<Exercise title="Repair the pipeline of Duc">
+Duc wrote a pipeline with four mistakes. Commit your work first. Then, in the folder of `start.sh`, run:
+
+```bash
+bash start.sh broken-gitlab
+cd work/cafe
+git push gitlab broken-gitlab
+```
+
+Find and fix one mistake after the other, and push after each fix:
+
+1. The push starts a pipeline.
+2. The pipeline has the jobs `lint` and `test`, and no `yaml invalid`.
+3. Both jobs start on your runner, which has no tags.
+4. `lint` runs in the stage `check`, and then `test` runs in the stage `test`. Both are green.
+
+```bash
+cd ../..
+bash check.sh broken-gitlab
+```
+
+<Hint title="Hint 1">`git mv <old name> <new name>` renames a file. `ls -a` also shows names that start with a dot.</Hint>
+<Hint title="Hint 2">GitLab shows only the first problem of the file. After each fix, look at the page of the new pipeline.</Hint>
+<Solution>
+The file must be named `.gitlab-ci.yml`. `script` belongs to `test`, two spaces to the right. The stage is `test`, not `tests`. `lint` must not ask for the tag `linux`.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-gitlab/solution/.gitlab-ci.yml</include>
+</Solution>
+</Exercise>
