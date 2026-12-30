@@ -216,3 +216,17 @@ request, review, approve, ruleset, protected branch, worktree, issue, label, tem
 | Mật khẩu, khóa: secret | Secret |
 | Thu hồi | Revoke |
 | Cơ bản, Làm việc nhóm, Nâng cao | Basics, Teamwork, Advanced |
+
+## CI/CD
+
+These stay in English in Vietnamese: CI, CD, workflow, job, step, action, event, trigger, runner, pipeline, stage, cache, matrix,
+artifact, secret, variable, environment, permission (as the key `permissions`), token, image, container, registry, tag, deploy,
+rollback, log, script, server, executor, YAML. Page names of GitHub and GitLab stay in English and are bold.
+
+| Vietnamese | English |
+|---|---|
+| Lượt chạy | Run (of a workflow or a pipeline) |
+| Chạy lại | Run again, re-run |
+| Đạt, không đạt | Pass, fail |
+| Triển khai: deploy | Deploy |
+| Phiên bản trước | The previous version |
