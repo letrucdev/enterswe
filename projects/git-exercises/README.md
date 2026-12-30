@@ -19,3 +19,5 @@ Without a name, `run.sh` and `start.sh` list what there is. `start.sh` deletes t
 | `lib` | Functions and Git settings shared by the scripts |
 
 The scripts use their own name, date and Git settings, so the commit ids are the same on every machine. They never change your own Git settings, and never contact GitHub or GitLab. A folder such as `work/<name>/server.git` plays the role of the server.
+
+The output in `expected` comes from Git 2.56 on Windows. Another version of Git may word some messages differently, so `test.sh` can report an example as FAILED there. The exercises pass on Git 2.43 on Ubuntu too.
