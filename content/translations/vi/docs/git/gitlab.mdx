@@ -1,0 +1,217 @@
+---
+title: "Bài 8: GitLab"
+seoTitle: "GitLab cơ bản: group, role và merge request"
+description: "Làm việc trên GitLab khi đã biết GitHub: group và project, role, protected branch, merge request từ trình duyệt hoặc terminal, và cách chuyển server."
+icon: FolderGit2
+---
+
+Sau bài này, bạn tham gia được project GitLab, biết role của mình cho làm gì, và đưa được thay đổi vào `main` qua merge request.
+
+Git không đổi: `commit`, `push`, `pull` như cũ. Cái khác là trang web bao quanh, và vài tên gọi.
+
+## Lý thuyết
+
+### Vẫn ý đó, tên khác
+
+| GitHub | GitLab |
+|---|---|
+| Repository | Project |
+| Organization | Group |
+| Pull request | Merge request, thường gọi là "MR" |
+| Ruleset | Protected branch |
+| GitHub Actions | GitLab CI/CD |
+| Chỉ có `github.com`, hoặc bản server trả phí | `gitlab.com`, hoặc server riêng miễn phí |
+
+Dòng cuối là lý do nhiều công ty chọn GitLab: giữ code trên server riêng. Địa chỉ khi đó không phải `gitlab.com` mà có dạng `gitlab.your-company.com`. Bài này dùng được cho cả hai.
+
+SSH key thêm một lần cho mỗi trang web. Bấm vào avatar, chọn **Edit profile**, **Access**, **SSH keys**, **Add new key**, rồi dán **public** key của [bài 5](/docs/git/remotes). Kiểm tra bằng `ssh -T git@gitlab.com`.
+
+Đọc kỹ hơn: [GitLab: Use SSH keys to communicate with GitLab](https://docs.gitlab.com/user/ssh/)
+
+### Push một branch
+
+Việc hằng ngày, ở đây một thư mục đóng vai server:
+
+<include cwd lang="bash">projects/git-exercises/examples/gitlab/push-branch.sh</include>
+
+```text title="Kết quả của lệnh cuối trên GitLab thật, địa chỉ rút gọn"
+remote: To create a merge request for add-peach-tea, visit:
+remote:   http://gitlab.../menu/-/merge_requests/new?merge_request%5Bsource_branch%5D=add-peach-tea
+To http://gitlab.../cafe/menu.git
+ * [new branch]      add-peach-tea -> add-peach-tea
+branch 'add-peach-tea' set up to track 'origin/add-peach-tea'.
+```
+
+- `git switch -c add-peach-tea` tạo branch, vì trên GitLab bạn thường không được push vào `main`. Thử thì sẽ ra sao, xem phần protected branch.
+- `-u origin add-peach-tea` nhớ branch thuộc về đâu, nên lần sau chỉ cần `git push`.
+- Dòng bắt đầu bằng `remote:` do server viết, không phải Git của bạn. Ở đây GitLab đưa link: mở ra, form merge request đã điền sẵn.
+
+Đọc kỹ hơn: [GitLab: When you create a branch](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/#when-you-create-a-branch)
+
+### Group và project
+
+Một công ty có nhiều project. Thêm tay từng người vào từng project thì lâu, và người nghỉ việc dễ bị sót lại ở đâu đó.
+
+**Group** chứa project và thành viên. Thành viên group làm được trong mọi project của nó với cùng role. Group có thể chứa **subgroup**, thấy ngay trong địa chỉ:
+
+```text
+gitlab.com/leaf-cafe/website/menu
+           group     subgroup project
+```
+
+Một người có thể có role ở group và role khác ở project. Role cao hơn được tính. Hãy cho role thấp ở group, role cao chỉ ở project nào cần, vì trong project không hạ role được.
+
+Đọc kỹ hơn: [GitLab: Group hierarchy](https://docs.gitlab.com/user/group/#group-hierarchy)
+
+### Role
+
+**Role** quyết định bạn được làm gì. Đây là các role gặp hằng ngày, trong project private:
+
+| Role | Được | Không được |
+|---|---|---|
+| Guest | Xem và viết issue | Tải code |
+| Reporter | Tải code | Push |
+| Developer | Push branch, mở merge request | Merge vào `main`, đổi cài đặt |
+| Maintainer | Merge vào `main`, đổi cài đặt, thêm thành viên | Xóa project |
+| Owner | Mọi thứ | |
+
+Người viết code cần role **Developer**. Nếu role quá thấp, Git báo như sau:
+
+```text title="Guest chạy git fetch, rồi Reporter chạy git push"
+remote: You are not allowed to download code from this project.
+remote: You are not allowed to push code to this project.
+```
+
+Nghĩa là: không được tải, không được push code. SSH key và mật khẩu không có lỗi. Hãy xin Maintainer role cao hơn. Maintainer thêm bạn và đặt role trong **Manage > Members** của project hoặc group.
+
+Đọc kỹ hơn: [GitLab: Default roles](https://docs.gitlab.com/user/permissions/#default-roles)
+
+### Protected branch
+
+`main` là thứ khách nhận được, nên không ai được lỡ tay sửa. GitLab tự đặt default branch thành **protected branch** (branch được bảo vệ). Chỉ Maintainer được push hoặc merge vào đó, và không ai được force push. Khi một Developer push vào `main`, GitLab từ chối:
+
+```text title="Kết quả, địa chỉ rút gọn"
+remote: GitLab: You are not allowed to push code to protected branches on this project.
+To http://gitlab.../cafe/menu.git
+ ! [remote rejected] main -> main (pre-receive hook declined)
+error: failed to push some refs to 'http://gitlab.../cafe/menu.git'
+```
+
+Commit vẫn ở máy bạn: đặt lên một branch rồi push:
+
+```bash
+git switch -c add-peach-tea
+git push -u origin add-peach-tea
+```
+
+Maintainer vẫn push thẳng vào `main` được, không cần review. Muốn chặn, mở **Settings > Repository > Branch rules**, bấm **View details** cạnh `main`, rồi đặt **Allowed to push and merge** là **No one**. Từ đó mọi thay đổi cần merge request. Team nhỏ nên đặt **Allowed to merge** là **Developers + Maintainers**, nếu không cả team phải chờ một người.
+
+Đọc kỹ hơn: [GitLab: Require merge requests](https://docs.gitlab.com/user/project/repository/branches/protected/#require-merge-requests)
+
+### Merge request
+
+**Merge request** là yêu cầu merge branch của bạn, và là nơi người khác đọc thay đổi trước. Đây là pull request của [bài 6](/docs/git/pull-requests):
+
+1. Mở link nhận được khi push. Viết title và description, rồi bấm **Create merge request**.
+2. Người review mở tab **Changes**, comment vào một dòng, rồi bấm **Approve** ở phần tổng quan.
+3. Một Maintainer bấm **Merge**.
+
+Khác biệt không nhiều:
+
+- **Draft:** title bắt đầu bằng `Draft:` nghĩa là "xem đi, nhưng đừng merge". Khi đó GitLab chặn việc merge.
+- **Approve:** ở gói Free, ai từ Developer trở lên cũng approve được, nhưng **không bắt buộc**: thiếu approve vẫn merge được. Bắt buộc approve và `CODEOWNERS` cần gói trả phí. Với gói Free, team thống nhất "một approve rồi mới merge" và tự giữ lời.
+- **Squash commits** gộp mọi commit của branch thành một khi merge. **Delete source branch** xóa branch sau đó.
+- `Closes #12` trong description sẽ đóng issue 12 khi merge request được merge vào default branch.
+
+Đọc kỹ hơn: [GitLab: Approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/#configure-approval-rules), [Drafts](https://docs.gitlab.com/user/project/merge_requests/drafts/#mark-merge-requests-as-drafts) và [Closing issues automatically](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Đường đi của một thay đổi vào main" caption="Protected branch buộc phải đi qua merge request. Chỉ bước cuối mới làm main thay đổi." code={`
+actor duc "Duc, Developer"
+control gl "GitLab"
+actor binh "Binh, Maintainer"
+duc -> gl : push main
+gl --> duc : từ chối, main được bảo vệ
+duc -> gl : push add-peach-tea
+gl --> duc : link để tạo merge request
+duc ->> gl : tạo merge request
+binh ->> gl : đọc, comment, approve
+binh ->> gl : Merge
+gl ->> gl : main tiến lên, issue được đóng
+`} />
+
+## Giải thích code
+
+Có thể tạo merge request ngay khi push, không cần mở trình duyệt. Cách này tiện cho thay đổi nhỏ và script. **Push option** (`-o`) là lời nhắn gửi cho server:
+
+```bash
+git push -u origin add-salt-coffee -o merge_request.create -o merge_request.target=main \
+  -o merge_request.title="Add salt coffee" -o merge_request.description="Closes #1"
+```
+
+```text title="Kết quả, địa chỉ rút gọn"
+remote: View merge request for add-salt-coffee:
+remote:   http://gitlab.../menu/-/merge_requests/1
+```
+
+- `merge_request.create` tạo merge request. Thiếu nó, các option còn lại không có tác dụng với branch mới.
+- `merge_request.target` là branch nhận merge.
+- `merge_request.title` và `merge_request.description` điền vào form. Không có title thì GitLab lấy từ commit của bạn.
+- `\` ở cuối dòng nối lệnh sang dòng sau. Trong PowerShell, viết tất cả trên một dòng.
+
+GitHub không hiểu các option này. Ở đó bạn dùng `gh pr create`.
+
+Người review cần biết cái gì đã đổi và kiểm tra bằng cách nào. **Template** lần nào cũng hỏi hai điều đó, nên không ai quên. Lưu file này thành `.gitlab/merge_request_templates/Default.md` trên default branch:
+
+<include cwd lang="md">projects/git-exercises/examples/gitlab/Default.md</include>
+
+Nhờ tên `Default.md`, GitLab tự đưa nó vào mọi merge request mới. Tên khác thì phải chọn từ danh sách. Ở `Closes #`, điền số của issue, hoặc xóa dòng đó.
+
+Đọc kỹ hơn: [GitLab: Push options for merge requests](https://docs.gitlab.com/topics/git/commit/#push-options-for-merge-requests) và [Create a merge request template](https://docs.gitlab.com/user/project/description_templates/#create-a-merge-request-template)
+
+## Thực hành
+
+<Exercise title="Khởi động: merge request đầu tiên">
+Bạn cần một tài khoản miễn phí trên gitlab.com. GitLab kiểm tra địa chỉ email, và yêu cầu một số người dùng mới cung cấp thêm số điện thoại hoặc thẻ thanh toán.
+
+1. Tạo project: bấm **+** (**Create new**), **New project/repository**, **Create blank project**. Đặt tên `cafe-menu`, chọn **Private**, và giữ nguyên ô chọn README. Sau đó bấm **Code**, chép địa chỉ SSH, rồi chạy `git clone <address>`.
+2. Trên branch `add-peach-tea`, thêm file `menu.txt` có một dòng, rồi push. Mở link trong kết quả và tạo merge request.
+3. Sửa title để nó bắt đầu bằng `Draft:`. Nút Merge thay đổi ra sao? Xóa chữ đó đi rồi merge.
+4. Trên máy bạn, chuyển sang `main` và lấy trạng thái mới.
+
+<Solution>
+Ở bước 3, GitLab không cho merge khi merge request còn là draft. Ở bước 4: `git switch main`, rồi `git pull`. Bạn là Owner của project của mình nên được merge. Trong team, Developer không được merge vào protected branch, trừ khi cài đặt cho phép.
+</Solution>
+</Exercise>
+
+<Exercise title="Chuyển repository sang server mới">
+Một việc hay gặp: team chuyển từ GitHub sang GitLab, mang theo mọi branch và tag. Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh move-to-gitlab
+cd work/move-to-gitlab/menu
+```
+
+`../github.git` đóng vai server cũ. `../gitlab.git` đóng vai server mới và đang trống.
+
+1. Đổi tên remote `origin` thành `github`: `git remote rename <old> <new>`.
+2. Thêm `../gitlab.git` làm remote `origin`.
+3. Push các branch `main` và `summer-menu`, cùng tag `v1.0.0` (**tag** là tên cố định cho một commit, ở đây là menu đầu tiên) lên server mới. Tag được push bằng tên, giống như branch.
+4. Sau đó, chỉ gõ `git push` trên `main` thì phải lên server mới.
+
+```bash
+cd ../../..
+bash check.sh move-to-gitlab
+```
+
+<Hint title="Gợi ý 1">`git remote add <name> <address>` thêm một remote. Xem kết quả bằng `git remote -v`.</Hint>
+<Hint title="Gợi ý 2">Branch nhớ server của nó. `-u` trong `git push -u origin main` đổi điều đó.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/move-to-gitlab/solution.sh</include>
+
+Không có `-u`, branch vẫn thuộc về remote `github`, và lần `git push` sau vẫn lên server cũ. Giữ remote cũ đến khi mọi người đã chuyển xong, rồi xóa bằng `git remote remove github`.
+
+Issue và pull request không thuộc về Git, nên push không mang chúng theo. GitLab import được: bấm **+** (**Create new**), rồi **New project/repository**, **Import project**, **GitHub**.
+</Solution>
+</Exercise>

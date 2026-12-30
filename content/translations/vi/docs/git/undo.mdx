@@ -1,0 +1,321 @@
+---
+title: "Bài 10: Hoàn tác"
+seoTitle: "Hoàn tác trong Git: restore, amend, reset, revert, reflog"
+description: "Hoàn tác trong Git theo tình huống: sửa sai, git add nhầm, commit sai, commit nhầm branch, commit đã push, và commit tưởng như đã mất."
+icon: Undo2
+---
+
+Sau bài này, bạn chọn được đúng cách hoàn tác một lỗi, và lấy lại được commit hoặc branch tưởng như đã mất.
+
+Quy tắc chính của trang này: **Git gần như luôn lấy lại được thứ bạn đã commit, và gần như không bao giờ lấy lại được thứ chưa commit.** Hai lệnh nguy hiểm ở đây là `git restore <file>` và `git reset --hard`.
+
+Đang vội? Xem [Dùng lệnh nào](#dùng-lệnh-nào).
+
+## Lý thuyết
+
+### Sửa rồi nhưng chưa add
+
+Bạn sửa một file, sửa sai, và chưa chạy `git add`:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/restore.sh</include>
+
+```text title="Kết quả từ lệnh status đầu tiên"
+$ git status --short
+ M menu.txt
+$ git restore menu.txt
+$ cat menu.txt
+Milk coffee 29000
+$ git status --short
+```
+
+`git restore menu.txt` thay file trong thư mục bằng bản ở staging area. Từ commit cuối bạn chưa add gì, nên đó chính là bản đã commit. Lệnh `git status` cuối không in gì, vì không còn gì thay đổi.
+
+**Lệnh này xóa hẳn phần bạn đã sửa.** Git chưa từng giữ bản sao, và cũng không hỏi lại. Đọc `git diff menu.txt` trước khi chạy.
+
+Đọc kỹ hơn: [Pro Git: Unmodifying a Modified File with git restore](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_unmodifying_a_modified_file_with_git_restore)
+
+### File không nên vào commit tiếp theo
+
+`git add .` đưa cả ghi chú riêng của bạn vào danh sách:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/unstage.sh</include>
+
+```text title="Kết quả từ lệnh status đầu tiên"
+$ git status --short
+M  menu.txt
+A  notes.txt
+$ git restore --staged notes.txt
+$ git status --short
+M  menu.txt
+?? notes.txt
+```
+
+`--staged` chỉ đổi danh sách. `notes.txt` vẫn nằm trong thư mục, nên lệnh này an toàn. Bỏ `--staged` đi, lệnh này lại đổi file trong thư mục.
+
+Đọc kỹ hơn: [Pro Git: Unstaging a Staged File with git restore](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_unstaging_a_staged_file_with_git_restore)
+
+### Commit cuối bị sai
+
+Message gõ sai, và thiếu `hours.txt`. `commit -a` chỉ thêm file Git đã biết, còn file này là file mới:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/amend.sh</include>
+
+```text title="Kết quả từ lệnh amend"
+$ git commit --amend -m "Add peach tea and the hours"
+[main d15f840] Add peach tea and the hours
+ Date: Mon Jan 5 08:00:00 2026 +0700
+ 2 files changed, 2 insertions(+)
+ create mode 100644 hours.txt
+$ git log --oneline
+d15f840 Add peach tea and the hours
+d906de7 Add the menu
+```
+
+- `--amend` thay commit cuối bằng commit mới: nội dung cũ, cộng những gì đang có trong danh sách.
+- `-m` đặt message mới. Muốn giữ message cũ thì dùng `--no-edit`.
+
+Id đổi từ `1d5cd71` thành `d15f840`, vì đây là commit khác. Vậy chỉ amend commit chưa push.
+
+Đọc kỹ hơn: [Pro Git: Undoing Things](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_undoing)
+
+### Commit chưa ai khác có
+
+Bạn đã commit nhưng chưa push. `git reset` đưa branch lùi về một commit trước đó. `HEAD~1` là "commit ngay trước commit hiện tại", `HEAD~2` là lùi hai commit. Option quyết định các thay đổi ra sao. Ví dụ tạo cùng một commit ba lần và bỏ nó theo ba cách:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/reset.sh</include>
+
+```text title="Kết quả từ lệnh reset đầu tiên"
+$ git reset --soft HEAD~1
+$ git status --short
+M  menu.txt
+$ git commit -q -m "Add peach tea"
+$ git reset HEAD~1
+Unstaged changes after reset:
+M	menu.txt
+$ git status --short
+ M menu.txt
+$ git commit -q -a -m "Add peach tea"
+$ git reset --hard HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git status --short
+$ cat menu.txt
+Milk coffee 29000
+```
+
+| Lệnh | Commit | Staging area | Thư mục | Dùng để |
+|---|---|---|---|---|
+| `git reset --soft HEAD~1` | bị bỏ | giữ thay đổi | giữ thay đổi | commit lại kiểu khác |
+| `git reset HEAD~1` (`--mixed`) | bị bỏ | làm trống | giữ thay đổi | chọn lại file |
+| `git reset --hard HEAD~1` | bị bỏ | làm trống | **mất thay đổi** | vứt bỏ việc đã làm |
+
+**`--hard` còn xóa mọi thay đổi chưa commit trong các file Git đã biết**, không chỉ thay đổi của commit đó. Chạy `git status` trước.
+
+Nếu chỉ có một commit, trước nó không có gì, nên Git in `fatal: ambiguous argument 'HEAD~1': unknown revision or path not in the working tree.` (không hiểu `HEAD~1` là gì).
+
+Đọc kỹ hơn: [Pro Git: The Role of Reset](https://git-scm.com/book/en/v2/Git-Tools-Reset-Demystified#_the_role_of_reset)
+
+### Commit nhầm branch
+
+Bạn quên tạo branch và đã commit vào `main`. Bạn chưa push:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/wrong-branch.sh</include>
+
+```text title="Kết quả từ lệnh reset"
+$ git reset --hard HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git switch peach-tea
+Switched to branch 'peach-tea'
+$ git log --oneline --graph --all
+* 9fdc0c8 Add peach tea
+* d906de7 Add the menu
+```
+
+1. `git branch peach-tea` đặt thêm một tên cho commit, mà không rời `main`. Làm bước này **trước**: nhờ đó commit vẫn dễ tìm.
+2. `git reset --hard HEAD~1` chỉ đưa `main` lùi lại. Sai hai commit thì viết `HEAD~2`.
+3. `git switch peach-tea` đưa bạn đến branch có việc đó. Trong `git log`, `--all` hiện mọi branch, không chỉ branch đang đứng.
+
+Nếu chưa commit, chỉ cần `git switch -c peach-tea`: thay đổi đi theo bạn. Nếu branch đúng đã có sẵn, chép commit bằng [cherry-pick](/docs/git/rewrite-history#chép-một-commit-với-cherry-pick).
+
+Đọc kỹ hơn: [Git: git reset, Examples](https://git-scm.com/docs/git-reset#_examples), mục "Undo a commit, making it a topic branch"
+
+### Commit người khác đã có
+
+Commit đã lên server. Nếu bỏ nó bằng `reset`, lần push sau sẽ thất bại:
+
+```text title="Kết quả của undo/reset-after-push, rút gọn"
+$ git reset --hard HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git push
+ ! [rejected]        main -> main (non-fast-forward)
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart.
+```
+
+Git từ chối vì branch của bạn đang sau server. Server vẫn còn commit đó, và ai đã pull cũng vậy. Đừng force push: người còn giữ commit đó sẽ lại đưa nó lên. Chạy `git pull` để trở về trạng thái của server, rồi thêm một commit **mới** làm ngược lại:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/revert.sh</include>
+
+```text title="Kết quả từ lệnh revert"
+$ git revert --no-edit HEAD~1
+[main fffa25d] Revert "Open all night"
+ Date: Mon Jan 5 08:00:00 2026 +0700
+ 1 file changed, 1 deletion(-)
+ delete mode 100644 hours.txt
+$ git log --oneline
+fffa25d Revert "Open all night"
+0664dcf Add peach tea
+1a8e2ce Open all night
+d906de7 Add the menu
+$ ls
+menu.txt
+```
+
+`git revert` nhận commit cần hoàn tác, theo tên hoặc id. Ở đây là commit ngay trước commit cuối, và trà đào vẫn còn. `--no-edit` chấp nhận message Git viết sẵn. Thiếu nó, trình soạn thảo sẽ mở ra. Lịch sử không mất gì, nên push bình thường được.
+
+<Advanced title="Revert một merge, hoặc revert bị conflict">
+Merge commit có hai parent, nên Git hỏi giữ bên nào: `error: commit 21d3f43... is a merge but no -m option was given.` (đây là merge mà bạn không đưa `-m`). Dùng `git revert -m 1 <id>`, trong đó 1 là branch đã nhận merge. Sau này muốn merge lại branch kia, trước hết phải revert chính commit revert. Đọc [Pro Git: Reverse the commit](https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_reverse_commit).
+
+Nếu một commit sau đó đã sửa cùng dòng, bạn thấy `error: could not revert`. Sửa file như ở [bài 4](/docs/git/conflicts), chạy `git add`, rồi `git revert --continue`. `git revert --abort` để hủy.
+</Advanced>
+
+Đọc kỹ hơn: [Git: git revert, Description](https://git-scm.com/docs/git-revert#_description)
+
+### Commit tưởng như đã mất
+
+Bạn lỡ bỏ thừa một commit. `git log` không còn hiện các commit đã bỏ, nhưng Git ghi nhật ký mọi nơi `HEAD` từng đứng, gọi là **reflog**:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/reflog.sh</include>
+
+```text title="Kết quả từ lệnh reflog"
+$ git reflog
+d906de7 HEAD@{0}: reset: moving to HEAD~2
+0e210b3 HEAD@{1}: commit: Add lychee tea
+9fdc0c8 HEAD@{2}: commit: Add peach tea
+d906de7 HEAD@{3}: commit (initial): Add the menu
+$ git reset --hard HEAD@{1}
+HEAD is now at 0e210b3 Add lychee tea
+$ git log --oneline
+0e210b3 Add lychee tea
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+```
+
+Dòng mới nhất ở trên cùng. `HEAD@{1}` là "nơi tôi đứng một bước trước", tức trạng thái trước lệnh reset sai. Dùng id `0e210b3` cũng được.
+
+Reflog chỉ có trên máy bạn. Bản clone mới không có reflog cũ. Mặc định Git giữ commit bị mất trong đó 30 ngày, nên đừng để lâu.
+
+Đọc kỹ hơn: [Pro Git: Data Recovery](https://git-scm.com/book/en/v2/Git-Internals-Maintenance-and-Data-Recovery#_data_recovery) và [Git: gc.reflogExpireUnreachable](https://git-scm.com/docs/git-gc#Documentation/git-gc.txt-gcreflogExpireUnreachable)
+
+### Dùng lệnh nào
+
+| Tình huống | Lệnh | Xóa việc chưa commit? |
+|---|---|---|
+| Sửa sai, chưa add | `git restore <file>` | **Có, trong file đó** |
+| Add nhầm file | `git restore --staged <file>` | Không |
+| Commit cuối sai, chưa push | `git commit --amend` | Không |
+| Bỏ commit, giữ thay đổi, chưa push | `git reset HEAD~1` | Không |
+| Bỏ commit và thay đổi, chưa push | `git reset --hard HEAD~1` | **Có, ở mọi nơi** |
+| Commit đã push | `git revert <id>` | Không |
+| Mất commit hoặc branch | `git reflog` | Không |
+
+Đọc kỹ hơn: [Git: Reset, restore and revert](https://git-scm.com/docs/git#_reset_restore_and_revert)
+
+## Cơ chế hoạt động
+
+Branch chỉ là một cái tên trỏ tới một commit. `reset` dời cái tên, không xóa commit:
+
+<Uml kind="sequence" title="Một lần reset sai và cách cứu" caption="Các commit vẫn nằm trong .git suốt. Reflog cho bạn biết id của chúng." code={`
+actor you "Bạn"
+entity main "Branch main"
+entity log "Reflog"
+db commits "Commit trong .git"
+you -> main : git reset --hard HEAD~2
+main ->> main : giờ trỏ tới d906de7
+main -> log : ghi lại lần dời
+note commits : 9fdc0c8 và 0e210b3 vẫn ở đây
+you -> log : git reflog
+log --> you : HEAD@{1} là 0e210b3
+you -> main : git reset --hard HEAD@{1}
+main ->> main : lại trỏ tới 0e210b3
+`} />
+
+Thay đổi chưa từng commit thì không có id, không có dòng nào trong reflog. Vì vậy `--hard` làm mất hẳn.
+
+## Giải thích code
+
+Branch bị xóa cũng là vấn đề đó: mất tên, không mất commit.
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/deleted-branch.sh</include>
+
+```text title="Kết quả từ lần xóa đầu tiên, rút gọn"
+$ git branch -d peach-tea
+error: the branch 'peach-tea' is not fully merged
+$ git branch -D peach-tea
+Deleted branch peach-tea (was 9fdc0c8).
+$ git reflog
+d906de7 HEAD@{0}: checkout: moving from peach-tea to main
+9fdc0c8 HEAD@{1}: commit: Add peach tea
+d906de7 HEAD@{2}: checkout: moving from main to peach-tea
+d906de7 HEAD@{3}: commit (initial): Add the menu
+$ git branch peach-tea HEAD@{1}
+$ git log --oneline peach-tea
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+```
+
+- `-d` từ chối (`not fully merged`: chưa merge hết), vì `main`, branch bạn đang đứng, không có commit này. `-D` xóa mà không kiểm tra.
+- Git in id khi xóa. Nếu bạn còn thấy dòng đó, `git branch peach-tea 9fdc0c8` là đủ.
+- Nếu không, tìm trong reflog **commit cuối** đã tạo trên branch. Branch chỉ cần commit đó, vì mỗi commit biết commit trước nó.
+- `git branch <name> <commit>` tạo lại cái tên. Ở đây dùng `branch`, đừng dùng `reset` vì nó sẽ dời `main`.
+
+Đọc kỹ hơn: [Git: git branch, Options](https://git-scm.com/docs/git-branch#_options)
+
+## Thực hành
+
+<Exercise title="Khởi động: bỏ một commit rồi lấy lại">
+Trong một thư mục trống, tạo repository và commit `menu.txt` có dòng `Milk coffee 29000`. Sau đó:
+
+1. Thêm dòng `Peach tea 39000` và commit với message `Add peech tea`. Sửa lại message.
+2. Bỏ commit này, nhưng giữ thay đổi trong danh sách. Kiểm tra bằng `git status --short`, rồi commit lại.
+3. Bỏ cả commit lẫn thay đổi. Sau đó lấy lại cả hai.
+
+<Solution>
+1. `git commit --amend -m "Add peach tea"`.
+2. `git reset --soft HEAD~1`. Status là `M  menu.txt`. Rồi `git commit -m "Add peach tea"`.
+3. `git reset --hard HEAD~1`, rồi `git reset --hard HEAD@{1}`. `cat menu.txt` lại thấy trà đào.
+</Solution>
+</Exercise>
+
+<Exercise title="Cứu phần việc bị mất">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh lost-work
+cd work/lost-work
+```
+
+Ai đó đã chạy nhầm `git reset --hard` trên `main`, và xóa branch `lunch-menu` bằng `-D`. Lấy lại các commit, không gõ lại nội dung:
+
+1. Hai commit cuối của `main` là `Add salt coffee` và `Add egg coffee`.
+2. Commit cuối của `lunch-menu` là `Add noodle soup`.
+
+Sau đó kiểm tra:
+
+```bash
+cd ../..
+bash check.sh lost-work
+```
+
+<Hint title="Gợi ý 1">Cả hai đáp án đều nằm trong `git reflog`. Tìm dòng của từng commit cuối, rồi chép id.</Hint>
+<Hint title="Gợi ý 2">`main` đang có, nên dời nó. `lunch-menu` không còn, nên tạo nó.</Hint>
+<Solution>
+Trong reflog, tìm id ở dòng `commit: Add egg coffee` và `commit: Add noodle soup`. Sau đó, khi đang ở `main`:
+
+```bash
+git reset --hard <id of Add egg coffee>
+git branch lunch-menu <id of Add noodle soup>
+```
+
+Khi cứu hai thứ, dùng id chứ đừng dùng `HEAD@{1}`: mỗi lần `reset` thêm một dòng vào reflog, và các số bị dời.
+</Solution>
+</Exercise>
