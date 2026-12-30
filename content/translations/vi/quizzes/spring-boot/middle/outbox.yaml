@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một method có `@Transactional` thêm đơn hàng, gửi message vào Kafka bằng `send(...).join()`, rồi chạy câu SQL cuối. Câu này bị lỗi, và transaction bị rollback. Ở đây không có outbox. Còn lại những gì?'
+    options:
+      - text: Không có đơn, cũng không có message
+        reason: Transaction của database không bao gồm Kafka. Nó chỉ hủy được những gì đã làm trong database.
+      - text: Có đơn, nhưng không có message
+        reason: Đơn được thêm bên trong transaction, nên hãy xem lại rollback làm gì với nó.
+      - text: Có message, nhưng không có đơn
+      - text: Có cả đơn và message
+        reason: Một trong hai thứ được ghi vào database, bên trong transaction đã bị rollback.
+    explanation: Kafka đã nhận message rồi, và rollback không lấy lại được. Consumer giờ xử lý một đơn không tồn tại.
+  - question: Ứng dụng dùng transactional outbox. Kafka đang ngừng, và một khách đặt món. Điều gì xảy ra?
+    options:
+      - text: Đơn được lưu, và message nằm đợi trong một bảng
+      - text: Đơn bị từ chối cho tới khi Kafka chạy lại
+        reason: Việc đặt món chỉ ghi vào database, nên không cần tới Kafka.
+      - text: Đơn được lưu, nhưng message của nó bị mất
+        reason: Transactional outbox sinh ra chính là để tránh chuyện này.
+      - text: Khách phải đợi cho tới khi Kafka chạy lại
+        reason: Một background job lo việc gửi message, và không ai phải đợi nó.
+    explanation: Đơn hàng và message là hai dòng trong cùng một transaction của database. Khi Kafka chạy lại, relay gửi message đi.
+  - question: Vì sao relay gửi message trước, rồi mới ghi `sent_at`?
+    options:
+      - text: Để message không bao giờ bị gửi hai lần
+        reason: Với thứ tự này, message vẫn có thể được gửi hai lần nếu relay tắt giữa hai bước.
+      - text: Để message không bị mất nếu relay tắt giữa chừng
+      - text: Để khách nhận được câu trả lời sớm hơn
+        reason: Relay là một background job, và không khách nào đợi nó.
+      - text: Để consumer không phải để ý tới message lặp
+        reason: Consumer vẫn phải bỏ qua message lặp. Outbox không làm thay việc này.
+    explanation: Message chưa được đánh dấu thì lần sau được gửi lại. Làm ngược lại thì có lúc message đã đánh dấu mà chưa hề được gửi, và không ai lấy lại được nó.
+  - question: '`Outbox.add` có `@Transactional(propagation = Propagation.MANDATORY)`. Một method thêm đơn hàng rồi gọi `outbox.add`, nhưng method này và những nơi gọi nó đều thiếu `@Transactional`. Điều gì xảy ra?'
+    options:
+      - text: '`add` tự mở một transaction và lưu message'
+        reason: Đó là cách làm của propagation mặc định. `MANDATORY` thì khác.
+      - text: '`add` lưu message mà không cần transaction'
+        reason: '`MANDATORY` không cho method này chạy khi chưa có transaction.'
+      - text: '`add` đợi cho tới khi có transaction'
+        reason: Propagation không bao giờ đợi. Nó quyết định ngay phải làm gì.
+      - text: '`add` ném exception'
+    explanation: '`MANDATORY` đòi hỏi người gọi đã mở transaction. Nhờ vậy, lỗi này lộ ra ngay ở test đầu tiên, thay vì thành một message bị mất rất lâu sau đó.'
+  - question: Relay trong bài đọc ba message, gửi từng message và đợi trả lời, tất cả trong một transaction. Message thứ nhất gửi được, message thứ hai lần nào cũng bị Kafka từ chối. Những điều nào đúng?
+    options:
+      - text: Message thứ nhất được đánh dấu là đã gửi
+        reason: Dấu đó được ghi bên trong transaction, mà lỗi làm cả transaction bị rollback.
+      - text: Message thứ nhất lại được gửi ở lượt sau
+      - text: Message thứ ba không được gửi
+      - text: Message thứ hai bị xóa khỏi bảng
+        reason: Relay không xóa message. Nó chỉ ghi `sent_at` sau khi gửi.
+    explanation: Lỗi làm dừng cả lượt, và không message nào của lượt này được đánh dấu. Lượt sau lại bắt đầu từ message thứ nhất, nên bạn cần một cảnh báo khi có message bị kẹt.

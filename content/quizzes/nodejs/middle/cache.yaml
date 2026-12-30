@@ -1,0 +1,56 @@
+questions:
+  - question: The cached copy of an auction can be up to 5 seconds old. For which tasks may the application use this copy?
+    options:
+      - text: Show the current price on the detail page
+        correct: true
+      - text: Decide whether a new bid is high enough
+        reason: The price may have changed in these 5 seconds. Then the application could accept a bid that is too low.
+      - text: Show the description of the item to a visitor
+        correct: true
+      - text: Decide whether the auction is still open for a bid
+        reason: The copy may still say "open" after the auction has closed.
+    explanation: The cache is for showing, the database is for deciding. A visitor can accept a price that is a few seconds old, but a decision needs the current data.
+  - question: '`readMenu` uses cache-aside, and keeps the menu in Redis for 60 seconds. Redis is empty at first. You call `readMenu` three times, one after another, within 10 seconds. How many times is the database asked?'
+    options:
+      - text: 0 times
+        reason: Redis is empty at first, and it does not get the menu by itself.
+      - text: 1 time
+        correct: true
+      - text: 2 times
+        reason: 'Follow the code for each call: what is in Redis at that moment?'
+      - text: 3 times
+        reason: This would happen if the answer were not kept anywhere between the calls.
+    explanation: The first call finds nothing in Redis, asks the database and stores the answer. The next two calls find the menu in Redis.
+  - question: The cafe changes the menu in a database transaction. When should the code delete the cached copy?
+    options:
+      - text: Before the transaction starts
+        reason: A request can then read the old row and cache it again while the transaction is running.
+      - text: Inside the transaction, just before the commit
+        reason: Other requests still see the old row at that moment, so one of them can cache it again.
+      - text: After the transaction has committed
+        correct: true
+      - text: Never, it is better to overwrite the copy
+        reason: Two changes at the same time can write to the cache in the wrong order, and the older menu stays there.
+    explanation: After the commit, a request that finds no copy reads the new row. The copy still needs an expiry time, because a small gap remains.
+  - question: The cached menu has expired. At that moment, 3 servers each receive 100 requests for it. Inside each server, the requests wait together for one answer. At most how many queries does the database get?
+    options:
+      - text: '1'
+        reason: The Promise that the requests wait for is in the memory of one server. The other servers do not know about it.
+      - text: '3'
+        correct: true
+      - text: '100'
+        reason: Requests on the same server do not each send their own query here.
+      - text: '300'
+        reason: This is the number without any protection, when each request asks for itself.
+    explanation: Waiting together combines the requests of one server, so each server sends one query. For the database, 3 queries instead of 300 is good enough.
+  - question: Redis is stopped, and `ioredis` has its default options. The code of a request calls `redis.get(...)`. What does the user notice?
+    options:
+      - text: Nothing, because `get` returns `null` at once
+        reason: '`null` means that Redis answered and the key does not exist. Here Redis does not answer at all.'
+      - text: An error page at once
+        reason: With the default options, the command does not fail immediately.
+      - text: An older menu, which `ioredis` has kept
+        reason: '`ioredis` only sends commands to Redis. It does not keep the values itself.'
+      - text: The page keeps loading for a long time
+        correct: true
+    explanation: By default, `ioredis` puts the command in a queue and waits for Redis to come back. Set the options so that commands fail at once, then ask the database instead.

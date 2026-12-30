@@ -1,0 +1,50 @@
+questions:
+  - question: Một method có `@Transactional` đọc một `Topping` bằng `findById`, tăng giá rồi trả về. Nó không hề gọi `save`. Database thay đổi thế nào?
+    options:
+      - text: Không đổi gì, vì chưa gọi `save`
+        reason: '`save` không phải là thứ duy nhất khiến Hibernate lưu một thay đổi.'
+      - text: Giá mới được lưu khi transaction commit
+      - text: Giá mới được lưu khi ứng dụng tắt
+        reason: Hibernate không giữ thay đổi trong bộ nhớ cho tới khi ứng dụng tắt.
+      - text: Có lỗi vì còn thay đổi chưa được lưu
+        reason: Sửa một entity đang được theo dõi là chuyện bình thường và không gây lỗi.
+    explanation: Khi commit, Hibernate so từng entity đang theo dõi với bản lúc đọc, rồi gửi `UPDATE` cho entity nào đã đổi. Đó là dirty checking.
+  - question: Relation là `LAZY`. Bạn gọi `findAll()` được 5 nhóm, rồi đọc danh sách món của từng nhóm ngay trong transaction. Có bao nhiêu câu `select` chạy?
+    options:
+      - text: '1'
+        reason: Ở đây các danh sách không được tải cùng nhóm, nên về sau còn phải đọc thêm.
+      - text: '5'
+        reason: Con số này mới chỉ tính một phần các câu được chạy.
+      - text: '6'
+      - text: '25'
+        reason: Như vậy là mỗi nhóm cần 5 câu. Ở đây không có gì cần nhiều câu đến thế.
+    explanation: Một câu đọc các nhóm, sau đó mỗi nhóm thêm một câu đọc danh sách của nó. Đó là lỗi N+1.
+  - question: Bạn muốn lấy các nhóm cùng món của chúng mà không bị N+1. Những thay đổi nào làm được?
+    options:
+      - text: Một `@Query` dùng `join fetch` để tải các món
+      - text: '`@EntityGraph(attributePaths = "toppings")` trên method truy vấn'
+      - text: Đổi relation sang `FetchType.EAGER`
+        reason: Làm vậy thì `findAll` vẫn gửi thêm câu SQL, còn chỗ khác phải tải dữ liệu chúng không cần.
+      - text: Gọi `save` cho từng nhóm trước khi đọc danh sách
+        reason: Lưu là ghi dữ liệu. Nó không đổi cách các danh sách được tải.
+    explanation: Giữ relation là `LAZY`, và nói rõ ở từng query cần tải thêm gì. `join fetch` và `@EntityGraph` đều làm việc đó.
+  - question: Giả sử method `add` của `ToppingGroup` đưa một `Topping` mới vào danh sách nhưng không gán field `group` của nó. Nhóm được lưu kèm `cascade`. Món đó được lưu thế nào?
+    options:
+      - text: Có `group_id` của nhóm, vì món nằm trong danh sách của nhóm
+        reason: Danh sách chỉ là đầu bên kia của relation. Foreign key không được lấy từ nó.
+      - text: Thành một dòng có `group_id` là `NULL`
+      - text: Không có dòng nào, vì món không thuộc nhóm nào
+        reason: Có `cascade` thì lưu nhóm cũng lưu luôn các món trong danh sách.
+      - text: Thành thêm một bản sao của nhóm
+        reason: Ở đây không có gì tạo ra nhóm mới. Chỉ thiếu field của món.
+    explanation: '`mappedBy = "group"` cho biết field `group` giữ foreign key. Không ai gán nó thì `group_id` là `NULL`.'
+  - question: '`open-in-view` đang tắt. Một method có `@Transactional` chỉ đọc một nhóm rồi trả ra ngoài. Sau khi transaction đã kết thúc, bạn gọi `getToppings()`, một relation `LAZY`, và đọc danh sách. Điều gì xảy ra?'
+    options:
+      - text: Hibernate mở transaction mới rồi tải danh sách
+        reason: Context theo dõi object này đã đóng. Nó không tự mở lại.
+      - text: Danh sách trống không
+        reason: Khi không đọc được, Hibernate không giả vờ là không có dòng nào.
+      - text: '`LazyInitializationException` bị ném ra'
+      - text: Danh sách đã được tải cùng nhóm nên dùng được
+        reason: Relation `LAZY` chỉ được tải khi có người chạm vào.
+    explanation: Danh sách `LAZY` được tải ở lần chạm đầu tiên, và việc đó cần context còn mở. Hãy tải đủ thứ cần dùng ngay trong transaction.

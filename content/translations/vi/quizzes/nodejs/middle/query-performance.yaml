@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một kế hoạch có `Index Scan using ix_created_at`, `rows=50` và `Rows Removed by Filter: 49950`. Nó cho bạn biết điều gì?'
+    options:
+      - text: Câu query nhanh, vì có dùng index
+        reason: Chữ `Index Scan` không cho biết đã đọc bao nhiêu dòng. Hãy xem cả dòng còn lại.
+      - text: PostgreSQL đọc khoảng 50.000 dòng để tìm ra 50 dòng
+      - text: Câu query đã xóa 49.950 dòng khỏi bảng
+        reason: Câu `SELECT` không bao giờ xóa dòng nào. Chữ "removed" ở đây chỉ nói về kết quả.
+      - text: Index chỉ chứa 50 dòng
+        reason: Số 50 là số dòng bước này trả về, không phải kích thước của index.
+    explanation: Index cho các dòng đúng thứ tự, nhưng không biết cột dùng để lọc. Hãy đưa cột lọc vào index, đặt trước cột sắp xếp.
+  - question: Một câu query có `WHERE branch_id = 3 ORDER BY created_at LIMIT 20`. Bảng rất lớn, có nhiều chi nhánh. Index nào hợp nhất?
+    options:
+      - text: Index trên `(created_at)`
+        reason: Khi đó PostgreSQL phải đọc đơn của mọi chi nhánh rồi bỏ đi gần hết.
+      - text: Index trên `(created_at, branch_id)`
+        reason: Ở đây các dòng của chi nhánh 3 nằm rải rác khắp index.
+      - text: Index trên `(branch_id, created_at)`
+      - text: Index trên `(branch_id)`
+        reason: Nó tìm được các dòng của chi nhánh, nhưng vẫn phải sắp xếp tất cả các dòng đó.
+    explanation: Cột lọc bằng `=` đặt trước, cột sắp xếp đặt ngay sau. Khi đó các dòng của chi nhánh 3 nằm liền nhau và đã xếp sẵn, nên chỉ cần đọc 20 dòng.
+  - question: 'Bạn so hai kế hoạch của cùng một câu query, trên cùng dữ liệu. Kế hoạch A: `Buffers: shared hit=40 read=10`, 12 ms. Kế hoạch B: `Buffers: shared hit=900`, 3 ms. Kế hoạch nào phải làm ít việc hơn?'
+    options:
+      - text: Kế hoạch A, với 50 trang
+      - text: Kế hoạch B, vì chỉ mất 3 ms
+        reason: Thời gian còn tùy vào máy và vào việc dữ liệu nào đã nằm trong bộ nhớ.
+      - text: Kế hoạch B, vì không có `read`
+        reason: Điều này chỉ cho biết lúc đó mọi trang nó cần đều đã nằm trong bộ nhớ.
+      - text: Bằng nhau, vì kết quả giống nhau
+        reason: Hai kế hoạch có thể trả về cùng các dòng mà lượng dữ liệu phải đọc rất khác nhau.
+    explanation: Cộng `hit` với `read` thì ra số trang. Con số này gần như không đổi giữa các lần chạy, nên hãy nhìn nó trước thời gian.
+  - question: Phần lớn đơn đã xong, chỉ vài đơn có trạng thái `PAID`. Bạn tạo `CREATE INDEX ix_open ON cafe_order (created_at) WHERE status = 'PAID'`. Những câu nào đúng?
+    options:
+      - text: Các đơn đã xong không làm index này lớn lên
+      - text: Index này giúp cả câu query tìm đơn đã xong
+        reason: Các dòng đó không có trong index, nên không tìm được chúng bằng index này.
+      - text: Nó nhỏ hơn nhiều so với index trên `(status, created_at)`
+      - text: Đơn mới được lưu nhanh hơn trước
+        reason: Index không bao giờ làm việc ghi nhanh hơn. PostgreSQL còn phải cập nhật cả nó.
+    explanation: 'Đây là partial index: nó chỉ chứa các dòng thỏa điều kiện. PostgreSQL dùng nó khi chứng minh được câu query chỉ hỏi những dòng như vậy.'
+  - question: Một câu query dùng `CROSS JOIN LATERAL` để lấy hai lượt bán gần nhất của mỗi chi nhánh, mỗi lượt bán một dòng. Chi nhánh Thu Duc chưa bán gì. Trong kết quả, Thu Duc hiện ra thế nào?
+    options:
+      - text: Một dòng, với tên món là `NULL`
+        reason: '`CROSS JOIN` không thêm dòng nào khi phía bên kia không có gì.'
+      - text: Một dòng, với lượt bán của chi nhánh khác
+        reason: Câu con chạy riêng cho từng chi nhánh, nên các lượt bán không bị lẫn.
+      - text: Không hiện ra
+      - text: Câu query dừng vì lỗi
+        reason: Ở đây, câu con không trả về dòng nào cũng không phải là lỗi.
+    explanation: Câu con của Thu Duc không trả về dòng nào, nên không có gì để ghép với chi nhánh này. Nếu gom các lượt bán bằng `json_agg` thì mỗi chi nhánh có đúng một dòng.

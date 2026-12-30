@@ -1,0 +1,48 @@
+questions:
+  - question: Biểu đồ cho thấy trang đặt món chậm đi. Bạn muốn biết một request mất thời gian ở bước nào, ở database hay ở lời gọi tới service khác. Bạn mở cái gì?
+    options:
+      - text: Metric thời gian trả lời, xem chi tiết hơn
+        reason: Metric này chỉ có con số chung của nhiều request. Nó không cho thấy các bước của một request.
+      - text: Trace của một request chậm
+      - text: Mọi dòng log trong một giờ qua
+        reason: Ở đó log của mọi request nằm lẫn vào nhau, và phần lớn các dòng không cho biết một bước mất bao lâu.
+    explanation: Trace cho thấy đường đi của một request, mỗi span trong đó là một bước có giờ bắt đầu và kết thúc. Metric cho biết có vấn đề, còn trace cho biết vấn đề ở đâu.
+  - question: Bạn đếm số đơn hàng bằng một metric. Những nhãn nào hợp để làm tag cho nó?
+    options:
+      - text: Cách trả tiền, là tiền mặt hoặc thẻ
+      - text: Mã khách hàng
+        reason: Mỗi khách tạo thêm một chuỗi số liệu, và hệ thống metric sẽ hết bộ nhớ.
+      - text: Cỡ ly, là nhỏ hoặc lớn
+      - text: Giờ đặt đơn, chính xác tới mili giây
+        reason: Khi đó gần như mỗi đơn có một giá trị riêng và một chuỗi số liệu riêng.
+    explanation: Mỗi giá trị của tag là một chuỗi số liệu riêng, nên tag chỉ nên có ít giá trị. Những thứ như mã đơn hàng thì đặt ở span.
+  - question: Bạn muốn một metric cho biết ngay lúc này trong quán có bao nhiêu khách. Bạn dùng gì?
+    options:
+      - text: Counter, cộng 1 khi có khách vào
+        reason: Nó cho biết tổng số khách đã vào, không phải số khách đang có mặt.
+      - text: Counter, cộng 1 khi khách vào và trừ 1 khi khách về
+        reason: Counter chỉ tăng được, nên không theo được những khách đã ra về.
+      - text: Gauge, với một hàm trả về số khách hiện tại
+      - text: Timer, đo xem mỗi khách ngồi bao lâu
+        reason: Timer đếm số lần một việc chạy và thời gian của nó. Đó là một câu hỏi khác.
+    explanation: Gauge lên xuống được. Micrometer gọi hàm của bạn mỗi lần cần số liệu, nên bạn không bao giờ phải tự cập nhật gauge.
+  - question: 'Hai dòng log bắt đầu bằng `[c4e1...-ab65...]` và `[c4e1...-6688...]`. Nửa đầu giống nhau, nửa sau khác nhau. Điều đó nghĩa là gì?'
+    options:
+      - text: Một request, hai bước
+      - text: Một người dùng, hai request
+        reason: Các mã này không nói gì về người dùng. Cùng một người gửi request thứ hai thì request đó có mã mới.
+      - text: Một bước, được ghi log hai lần
+        reason: Hai dòng log của cùng một bước thì có các mã giống hệt nhau.
+      - text: Hai request chạy cùng lúc
+        reason: Hai request riêng thì không có chung nửa đầu, kể cả khi chạy cùng lúc.
+    explanation: Nửa đầu là trace id, giống nhau trong cả request. Nửa sau là span id, mỗi bước có một mã riêng.
+  - question: Ứng dụng của bạn gửi một message vào Kafka, và một worker đọc nó. Cả hai đều dùng Spring Boot có tracing, nhưng log của worker không có trace id của ứng dụng bạn. Nguyên nhân nào dễ xảy ra nhất?
+    options:
+      - text: Message của Kafka không mang theo trace id được
+        reason: Message của Kafka cũng có header như request HTTP, nên `traceparent` đi theo được.
+      - text: Hai ứng dụng không bao giờ có chung trace id
+        reason: Chúng có chung được khi bên gửi chuyển mã đó đi. Việc này gọi là context propagation.
+      - text: Chỉ có 10% số trace được giữ lại
+        reason: Sampling quyết định trace nào được lưu. Nó không làm thay đổi các mã trong log.
+      - text: '`observation-enabled` chưa được bật cho Kafka'
+    explanation: Khi bạn gọi HTTP bằng `RestClient.Builder` nhận từ Spring, Spring Boot tự chuyển trace id đi. Với Kafka, bạn phải bật ở cả bên gửi và bên nhận.

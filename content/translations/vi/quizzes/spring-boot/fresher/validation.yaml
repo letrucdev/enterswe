@@ -1,0 +1,50 @@
+questions:
+  - question: Quán nhận đặt bàn và đăng ký thành viên. Những kiểm tra nào thuộc về service, vì chỉ nhìn request thì chưa đủ?
+    options:
+      - text: Số khách ít nhất là 1
+        reason: Chỉ cần giá trị của field là thấy. Không cần dữ liệu nào đã lưu.
+      - text: Bàn chưa có ai đặt vào giờ đó
+      - text: Địa chỉ email có chứa `@`
+        reason: Nhìn chuỗi client gửi lên là biết, không phải tra gì cả.
+      - text: Số điện thoại chưa được thành viên khác đăng ký
+    explanation: Kiểm tra cần tới dữ liệu đã lưu là quy tắc nghiệp vụ, đặt ở service. Sai dạng mà nhìn request đã thấy thì kiểm bằng annotation.
+  - question: 'Một record có `@Size(max = 120) String note`, không có annotation nào khác trên field đó. Client không gửi `note`. Validation kết luận gì?'
+    options:
+      - text: Request hợp lệ
+      - text: Có vi phạm, vì `null` không có độ dài
+        reason: Ở đây, không có độ dài không phải là lý do để báo vi phạm.
+      - text: Có vi phạm, vì field nào có annotation cũng là bắt buộc
+        reason: Một annotation như `@Size` không biến field thành bắt buộc.
+      - text: Ứng dụng không khởi động được
+        reason: Request thiếu giá trị ở một field là chuyện bình thường, không có gì sai lúc khởi động.
+    explanation: '`@Size` và hầu hết constraint khác coi `null` là hợp lệ. Field bắt buộc thì cần thêm `@NotNull` hoặc `@NotBlank`.'
+  - question: Một controller có parameter `@RequestBody TakeawayOrder order`, không có `@Valid`. Record có `@NotBlank` trên `drink`. Client gửi tên món rỗng. Điều gì xảy ra?
+    options:
+      - text: Client nhận status code 400
+        reason: Không phải object nào đọc từ body cũng được Spring kiểm.
+      - text: Code không biên dịch được
+        reason: Code vẫn đúng Java. Annotation trên record không đòi hỏi gì ở controller.
+      - text: Spring ghi cảnh báo vào log rồi từ chối request
+        reason: Trong trường hợp này, Spring không ghi cảnh báo nào vào log.
+      - text: Method vẫn chạy với tên món rỗng
+    explanation: Không có `@Valid` thì các annotation trong record không có tác dụng. Annotation tự nó không kiểm gì.
+  - question: Một service ném `SoldOutException`, class kế thừa `RuntimeException`. Không có handler nào cho nó, và nó không có annotation. Client nhận status code nào?
+    options:
+      - text: '400'
+        reason: Spring không biết exception này nói về dữ liệu của client.
+      - text: '404'
+        reason: Đường dẫn đã tìm thấy và method đã chạy. Không có gì cho thấy là thiếu thứ gì.
+      - text: '409'
+        reason: Spring không tự đoán một exception là xung đột. Bạn phải nói ra.
+      - text: '500'
+    explanation: Exception không được xử lý sẽ thành `500`. Một `@ExceptionHandler` có thể đổi nó thành `409`.
+  - question: Vì sao đặt handler của `SlotTakenException` trong class có `@RestControllerAdvice`?
+    options:
+      - text: Nó áp dụng cho mọi controller, không chỉ một
+      - text: Nó khiến service tự trả về status code
+        reason: Service chỉ ném exception có tên rõ nghĩa và không biết gì về HTTP.
+      - text: Nó kiểm request trước khi method của controller chạy
+        reason: Kiểm request là việc của `@Valid`. Handler chỉ phản ứng sau khi có thứ bị ném ra.
+      - text: Nó giấu exception đi, để client nhận 200
+        reason: Handler chọn response báo lỗi. Nó không biến một thất bại thành thành công.
+    explanation: Handler trong class advice áp dụng cho mọi controller, nên bạn chỉ viết response cho lỗi này ở một chỗ.

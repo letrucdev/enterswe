@@ -1,0 +1,56 @@
+questions:
+  - question: 'A plan shows `Index Scan using ix_created_at`, `rows=50` and `Rows Removed by Filter: 49950`. What does it tell you?'
+    options:
+      - text: The query is fast, because it uses an index
+        reason: The words `Index Scan` do not say how many rows were read. Look at the other line too.
+      - text: PostgreSQL read about 50,000 rows to find 50
+        correct: true
+      - text: The query deleted 49,950 rows from the table
+        reason: A `SELECT` never deletes rows. Here, "removed" is only about the result.
+      - text: The index contains only 50 rows
+        reason: The number 50 is what this step returned, not the size of the index.
+    explanation: The index gives the rows in the right order, but it does not know the filter column. Put the filter column into the index, in front of the sort column.
+  - question: A query contains `WHERE branch_id = 3 ORDER BY created_at LIMIT 20`. The table is large, with many branches. Which index fits best?
+    options:
+      - text: An index on `(created_at)`
+        reason: PostgreSQL then has to read the orders of all branches and throw most of them away.
+      - text: An index on `(created_at, branch_id)`
+        reason: Here the rows of branch 3 are spread over the whole index.
+      - text: An index on `(branch_id, created_at)`
+        correct: true
+      - text: An index on `(branch_id)`
+        reason: It finds the rows of the branch, but all of them must still be sorted.
+    explanation: The column with `=` comes first, and the sort column comes right after it. The rows of branch 3 are then next to each other, already in order, so 20 rows are enough.
+  - question: 'You compare two plans for the same query on the same data. Plan A: `Buffers: shared hit=40 read=10`, 12 ms. Plan B: `Buffers: shared hit=900`, 3 ms. Which plan does less work?'
+    options:
+      - text: Plan A, with 50 pages
+        correct: true
+      - text: Plan B, because it took only 3 ms
+        reason: The time depends on the machine and on which data is already in memory.
+      - text: Plan B, because it has no `read`
+        reason: This only means that all its pages were already in memory at that moment.
+      - text: They do the same, because the result is the same
+        reason: Two plans can give the same rows and still read very different amounts of data.
+    explanation: Add `hit` and `read` to get the number of pages. This number hardly changes between runs, so look at it before the time.
+  - question: Most orders are finished, and only a few have the status `PAID`. You create `CREATE INDEX ix_open ON cafe_order (created_at) WHERE status = 'PAID'`. Which statements are true?
+    options:
+      - text: Finished orders do not make this index larger
+        correct: true
+      - text: The index also helps a query for finished orders
+        reason: Those rows are not in the index, so it cannot find them.
+      - text: It is much smaller than an index on `(status, created_at)`
+        correct: true
+      - text: New orders are saved faster than before
+        reason: An index never makes writes faster. PostgreSQL has to update it as well.
+    explanation: 'This is a partial index: it contains only the rows that match its condition. PostgreSQL uses it when it can prove that the query asks only for such rows.'
+  - question: A query uses `CROSS JOIN LATERAL` to get the two newest sales of each branch, one row for each sale. The branch Thu Duc has no sales. How does Thu Duc appear in the result?
+    options:
+      - text: One row, with `NULL` as the drink
+        reason: '`CROSS JOIN` does not add a row when the other side is empty.'
+      - text: One row, with the sale of another branch
+        reason: The subquery runs separately for each branch, so sales are not mixed.
+      - text: It does not appear
+        correct: true
+      - text: The query stops with an error
+        reason: A subquery that returns no rows is allowed here.
+    explanation: The subquery for Thu Duc returns no rows, so there is nothing to combine the branch with. If you collect the sales with `json_agg`, each branch has exactly one row.

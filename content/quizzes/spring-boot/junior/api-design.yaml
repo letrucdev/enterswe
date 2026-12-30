@@ -1,0 +1,56 @@
+questions:
+  - question: 'Old apps call your API and ignore unknown fields. Which change can you make without a new version?'
+    options:
+      - text: Rename the field `price` to `cost`
+        reason: An old app still looks for the old name. It no longer finds the value that it needs.
+      - text: Add the field `size` to the response
+        correct: true
+      - text: Change the value of `price` from a number to text
+        reason: An old app expects the same type as before. A value of another type can stop it.
+      - text: Require a new parameter in each request
+        reason: An old app does not send a parameter that it has never heard of, so its request is no longer enough.
+    explanation: A new field does not change the fields that the old app reads. Because the app ignores unknown fields, it works as before.
+  - question: 'The client writes the version in the header `API-Version`, and the default is 1. `/branches` has a method for version 1 and one with `version = "2"`. A request has no header. What does it get?'
+    options:
+      - text: Status 400, because the version is missing
+        reason: A default version is configured here, so a request without the header is still accepted.
+      - text: The new shape, because it is the latest version
+        reason: The configuration names the version to use for a missing header. It is not the latest one here.
+      - text: Both shapes in one response
+        reason: One request is handled by one method only, so it gets one shape.
+      - text: The old shape of the response
+        correct: true
+    explanation: The setting `spring.mvc.apiversion.default` is `"1"`, so a request without the header is handled as version 1. Old apps keep working.
+  - question: 'The table has 5 reviews. What does `PageRequest.of(1, 2, sort)` ask for?'
+    options:
+      - text: The first and second review
+        reason: Look at the first argument again. Spring Data does not count pages the way people usually do.
+      - text: The third and fourth review
+        correct: true
+      - text: The second and third review
+        reason: The first argument is not the number of rows to skip. It is the number of a page.
+      - text: One page with the second review only
+        reason: The second argument is the number of rows on a page, and it is 2 here.
+    explanation: Pages are counted from 0, so page 1 is the second page. With 2 rows on each page, it holds the third and fourth row in the order of `sort`.
+  - question: 'You write an endpoint that returns sales page by page. Which rules protect it?'
+    options:
+      - text: Set a maximum for the page size
+        correct: true
+      - text: Let the client send any column name to sort by
+        reason: A name from the client must not reach SQL freely. The client should only choose from values that you allow.
+      - text: End the sort order with a unique column such as `id`
+        correct: true
+      - text: Load all rows first, then filter them in Java
+        reason: This reads every row for each request. The database can return only the rows that match.
+    explanation: A maximum stops one request from asking for a huge page. A unique last sort column keeps the order stable, so pages do not repeat or miss rows.
+  - question: 'A top-up is saved with `ON CONFLICT DO NOTHING` on its idempotency key. Why is this better than a `SELECT` first and then an `INSERT`?'
+    options:
+      - text: The check and the insert happen in one step
+        correct: true
+      - text: The client no longer needs to send a key
+        reason: The conflict is found by comparing keys. Without a key from the client, there is nothing to compare.
+      - text: The money no longer has to be saved in a transaction
+        reason: The key and the money can still get separated if the application stops between two saves.
+      - text: A `SELECT` cannot search for a key
+        reason: A `SELECT` with a `WHERE` condition finds a row by its key without a problem.
+    explanation: The database decides which request comes first. With a check before the insert, two parallel requests can both see that the key is not there yet.

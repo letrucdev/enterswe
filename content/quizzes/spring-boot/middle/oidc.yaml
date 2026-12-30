@@ -1,0 +1,56 @@
+questions:
+  - question: After the login, a website has an access token, an ID token and a refresh token. Which one does it send with each call to your API?
+    options:
+      - text: The ID token, because it says who the user is
+        reason: The ID token is for the website itself, so that it knows who has just logged in.
+      - text: The access token
+        correct: true
+      - text: The refresh token, because it lives longer
+        reason: Only the identity provider reads this token. The website uses it to get a new access token.
+      - text: All three together
+        reason: Each token has its own reader. The API needs only one of them.
+    explanation: The access token is made for the API and travels in the `Authorization` header. Its `aud` names the APIs that may accept it.
+  - question: The application uses Authorization Code with PKCE. What is true?
+    options:
+      - text: The user types the password on the page of the identity provider
+        correct: true
+      - text: The application checks the password, then asks for a token
+        reason: The application never sees the password. This is the purpose of the flow.
+      - text: The browser brings an access token back to the application at once
+        reason: When the browser comes back from the login page, it does not carry a token.
+      - text: The application exchanges a code for tokens
+        correct: true
+    explanation: The identity provider handles the login and sends the browser back with an authorization code. The application then exchanges this code for tokens.
+  - question: A thief steals the authorization code and also sees the challenge. The login uses PKCE. What can the thief do at the identity provider?
+    options:
+      - text: Exchange the code, because the challenge proves the login
+        reason: The challenge travels through the browser, so it does not prove who sends the code.
+      - text: Compute the verifier from the challenge, then exchange the code
+        reason: The challenge is a hash made with SHA-256, and you cannot compute the original string from it.
+      - text: Get the ID token, but not the access token
+        reason: Both tokens come from the same exchange, so the thief gets both or none.
+      - text: Nothing useful
+        correct: true
+    explanation: To exchange the code, you must send the verifier, which the real application has kept secret. The identity provider hashes it and compares the result with the challenge.
+  - question: The identity provider signs tokens with its private key, and your API has the public key. An attacker copies the public key from your API. What can the attacker do with it?
+    options:
+      - text: Check tokens, but not sign them
+        correct: true
+      - text: Sign a token with any role
+        reason: This was the danger at Junior level, where one secret key both signed and checked a token.
+      - text: Log in as any user of your API
+        reason: The attacker needs a token with a valid signature for this, and this key cannot make one.
+      - text: Read the passwords of the users
+        reason: The passwords are at the identity provider. This key does not open anything there.
+    explanation: The public key can only check a signature, so anyone may have it. Only the identity provider holds the private key.
+  - question: Your API checks the signature, `exp` and `iss` of a token, but not `aud`. Which token does it accept by mistake?
+    options:
+      - text: A token that expired yesterday
+        reason: The API looks at the expiry time in `exp`, so it rejects this token.
+      - text: A token that the attacker signed with their own key
+        reason: The check of the signature rejects this token.
+      - text: A token for another application of the company
+        correct: true
+      - text: A token from the identity provider of another company
+        reason: The issuer is different, so the check of `iss` rejects this token.
+    explanation: That token is real and comes from the right identity provider, but it was not made for your API. In Spring Boot, the setting `audiences` turns on this check.

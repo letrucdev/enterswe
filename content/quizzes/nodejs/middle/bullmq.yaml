@@ -1,0 +1,58 @@
+questions:
+  - question: You add a BullMQ job with a `delay` of 10 minutes. After 3 minutes your server restarts, and one minute later it runs again. Redis keeps running. What happens to the job?
+    options:
+      - text: It is lost, and nobody sees an error
+        reason: A `setTimeout` is lost in this way. BullMQ does not keep the job in the memory of your server.
+      - text: It runs as soon as the server is back
+        reason: A restart does not make a waiting job due.
+      - text: It runs 10 minutes after you added it
+        correct: true
+      - text: It waits another 10 minutes after the restart
+        reason: A restart of your server does not make the waiting time start again.
+    explanation: Redis keeps the job together with its time, so a restart of your server does not change it. The worker takes the job when the time comes.
+  - question: A job is added without the option `attempts`. The printer is out of paper, so `process` throws an error. What does BullMQ do?
+    options:
+      - text: It runs the job again until it succeeds
+        reason: BullMQ does not run a job again and again by itself. Somebody has to choose how many times.
+      - text: It runs the job again after 500 ms
+        reason: A waiting time such as 500 ms comes from the option `backoff`, and nobody set it here.
+      - text: It treats the job as done
+        reason: An error in `process` tells BullMQ that the work did not succeed.
+      - text: It marks the job as failed and leaves it
+        correct: true
+    explanation: By default, a job runs only once. To retry, set `attempts`, and use `backoff` to choose the waiting time before each retry.
+  - question: Two servers each run a worker for the same queue. Which statements are true?
+    options:
+      - text: Each job is normally given to only one of the workers
+        correct: true
+      - text: Each worker runs every job, so all work is done twice
+        reason: Workers on the same queue share the jobs. They do not each get a copy.
+      - text: If a worker hangs, its job can be given to the other one
+        correct: true
+      - text: '`process` should first check if the work is already done'
+        correct: true
+      - text: A job never runs twice, because Redis removes it when it starts
+        reason: Redis keeps the job while it runs. Starting a job does not remove it.
+    explanation: 'A worker can stop when half of the work is done, and then BullMQ gives the job to another worker. So `process` must be idempotent: running it twice gives the same result.'
+  - question: A job with the `jobId` `table-5` is waiting, with a delay of 1 minute. You call `add` again with the same `jobId` and a delay of 10 minutes. What happens?
+    options:
+      - text: The job now runs after 10 minutes
+        reason: '`add` does not change a job that is already there.'
+      - text: There are two jobs, one for each time
+        reason: Two jobs in a queue cannot have the same `jobId`.
+      - text: The job still runs after 1 minute
+        correct: true
+      - text: The second call throws an error
+        reason: Nothing is thrown here. This makes the mistake difficult to notice.
+    explanation: A second `add` with the same `jobId` is ignored without an error. So `jobId` prevents duplicates, but it cannot move the time.
+  - question: In the Auction project, a job is set to wake up at 20:00, when the auction ends. A late bid moves the end to 20:01 in PostgreSQL. What does the job do at 20:00?
+    options:
+      - text: It closes the auction, because the job was added for 20:00
+        reason: The time of the job only says when to wake up. It does not decide that the auction is over.
+      - text: It sees the new time and moves itself to 20:01
+        correct: true
+      - text: It does not wake up, because the bid deleted it
+        reason: The bid only changes the end time in PostgreSQL. It does not touch the job.
+      - text: It fails, and BullMQ tries again until 20:01
+        reason: Waking up too early is not an error, so no attempt is used for it.
+    explanation: PostgreSQL decides, and BullMQ only wakes the worker. The job asks whether the auction has reached its time, and goes back to sleep if it has not.

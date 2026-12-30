@@ -1,0 +1,54 @@
+questions:
+  - question: Why does the lesson use Testcontainers instead of a fake database in memory?
+    options:
+      - text: A test with Testcontainers runs faster than one in memory
+        reason: A container has to start first. Speed is the strong side of the fake database.
+      - text: It gives a real database, with real constraints and locks
+        correct: true
+      - text: Testcontainers lets you run the tests without Docker
+        reason: Testcontainers starts containers, so it needs Docker.
+      - text: A database in memory keeps old data for the next test run
+        reason: Data in memory is gone when the process ends. Old data is a risk of a database that keeps running.
+    explanation: A fake database lacks some features, so a test can pass while the real system fails.
+  - question: Which of these are good reasons to replace a provider with a fake in an integration test?
+    options:
+      - text: It tells the current time
+        correct: true
+      - text: It is a guard of your own application
+        reason: A guard is part of the behavior that you want to test, and you control it.
+      - text: It calls a service of someone else
+        correct: true
+      - text: It holds a business rule that you have just written
+        reason: If you replace this code, the test no longer checks your rule.
+    explanation: Replace only what you cannot control or what is slow on purpose. The more you replace, the further the test is from reality.
+  - question: A test replaces `Clock` with a fake clock, calls `testingModule.get(Greeter).greet()` and checks the text that it returns. What does this test not check?
+    options:
+      - text: The route `GET /greeting`
+        correct: true
+      - text: The code of `Greeter`
+        reason: The test calls the object that Nest has created, so this code runs.
+      - text: The replacement of `Clock` by the fake clock
+        reason: '`Greeter` receives the replaced clock, so the result depends on it.'
+    explanation: A direct call to a class goes through no route. To test the route, create an application from the module and send an HTTP request.
+  - question: A test must prove that a second request waits for a row lock and then sees the new owner. What is the reliable order?
+    options:
+      - text: Send both with `Promise.all` and check the results
+        reason: The two sides may run one after the other, so the test can pass although the lock is missing.
+      - text: Hold the lock, send the second side, `sleep` for one second, then commit
+        reason: A fixed pause is only a hope. On a slow machine the second side may not be waiting yet.
+      - text: Hold the lock, commit the first side, then send the second side and check that it was refused
+        reason: The second side starts after the commit, so the two sides do not overlap.
+      - text: Hold the lock, send the second side, wait until PostgreSQL shows it waiting, then commit
+        correct: true
+    explanation: '`pg_stat_activity` shows that a connection waits for a lock, so you know that the two sides overlap before you commit.'
+  - question: Test files run in parallel and delete from the same tables. The project wants to keep one container. What can it do?
+    options:
+      - text: Start a new container in each test
+        reason: This is slow, and the project wants only one container.
+      - text: Pass the address of the database to every test file with `provide` and `inject`
+        reason: This only tells the files where the database is. They still delete from the same tables.
+      - text: Give each file its own database, copied from a template database
+        correct: true
+      - text: Run the tests of each file with `Promise.all`
+        reason: This changes the order inside a file. The files still share their tables.
+    explanation: PostgreSQL can create a database by copying a template, with its tables, so the files do not touch each other.

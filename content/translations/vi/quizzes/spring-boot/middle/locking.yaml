@@ -1,0 +1,46 @@
+questions:
+  - question: Transaction A chạy ở mức `REPEATABLE READ` và đọc được giá 35000. Transaction B đổi giá thành 39000 rồi commit. Sau đó A đọc lại giá. A thấy gì?
+    options:
+      - text: '35000'
+      - text: '39000'
+        reason: Đó là kết quả ở mức mặc định, `READ COMMITTED`.
+      - text: Lỗi, vì dòng đó đã bị sửa
+        reason: Ở mức này của PostgreSQL, đọc lại dòng đó vẫn được. Lỗi chỉ có thể xuất hiện khi A sửa nó.
+    explanation: Ở mức `REPEATABLE READ`, cả transaction thấy một snapshot, chụp ở câu lệnh đầu tiên. Thay đổi của B không có trong snapshot đó.
+  - question: 'Một lớp có tối đa 10 học viên, mỗi học viên là một dòng. Hai transaction ở mức `REPEATABLE READ` chạy cùng lúc. Mỗi bên đếm được 9 dòng, thêm một dòng mới rồi commit. Không có cách bảo vệ nào khác. Kết quả là gì?'
+    options:
+      - text: Một transaction phải đợi, sau đó đếm được 10 và dừng lại
+        reason: Hai transaction thêm hai dòng khác nhau, nên không bên nào phải đợi lock.
+      - text: PostgreSQL phát hiện deadlock và hủy một transaction
+        reason: Trong deadlock, mỗi bên đợi một dòng mà bên kia đang giữ. Ở đây không ai đợi ai.
+      - text: Một transaction nhận lỗi `could not serialize access`
+        reason: PostgreSQL chỉ phát hiện loại xung đột này ở mức `SERIALIZABLE`.
+      - text: Cả hai commit được, và lớp có 11 học viên
+    explanation: Đây là write skew. Hai bên đọc cùng dữ liệu, rồi mỗi bên ghi một dòng khác nhau, nên không lock nào phát hiện. Hãy dùng `SERIALIZABLE` kèm chạy lại, hoặc advisory lock.
+  - question: Một transaction ở mức `SERIALIZABLE` bị hủy với lỗi `could not serialize access`. Ứng dụng nên làm gì?
+    options:
+      - text: Chỉ gửi lại câu lệnh cuối cùng
+        reason: Transaction đã bị hủy rồi. Những giá trị nó đọc trước đó cũng có thể đã cũ.
+      - text: Chạy lại cả transaction
+      - text: Chạy lại ở mức mặc định, nơi không có lỗi này
+        reason: Khi đó lỗi biến mất, nhưng luật cũng không còn được bảo vệ.
+    explanation: PostgreSQL hủy một bên để kết quả giống như khi chạy lần lượt. Ở lần chạy sau, transaction đọc được dữ liệu mới và quyết định đúng.
+  - question: 'Transaction A sửa dòng 5 rồi dòng 9. Cùng lúc đó, transaction B sửa dòng 9 rồi dòng 5. Thỉnh thoảng PostgreSQL báo `deadlock detected`. Tránh bằng cách nào?'
+    options:
+      - text: Đợi một giây giữa hai lần sửa
+        reason: Khi đó mỗi bên giữ dòng đầu của mình còn lâu hơn, nên càng dễ bị deadlock.
+      - text: Chạy cả hai transaction ở mức `SERIALIZABLE`
+        reason: Ở mức này, `UPDATE` vẫn lock dòng nó sửa, nên hai bên vẫn có thể đợi nhau.
+      - text: Cả hai cùng sửa id nhỏ trước
+      - text: Thêm `SELECT ... FOR UPDATE` trước mỗi lần sửa, giữ thứ tự như hiện nay
+        reason: Cách này vẫn lấy đúng những lock đó, theo đúng hai chiều ngược nhau như trước.
+    explanation: Khi mọi nơi lock theo cùng một thứ tự, B cũng phải lấy dòng 5 trước. Nó chỉ đợi A xong, nên không thể có vòng đợi nhau.
+  - question: Nhiều worker lấy việc từ một bảng bằng `FOR UPDATE SKIP LOCKED`. Việc đã có người nhận được ghi `leased_until` là 5 phút sau. Quá hạn thì worker khác được lấy lại việc đó. Những điều nào đúng?
+    options:
+      - text: Hai worker có thể cùng lúc nhận hai việc khác nhau
+      - text: Khi một worker chết, việc của nó bị mất
+        reason: Việc đó vẫn còn trong bảng, và khi hết hạn thuê thì worker khác lấy được.
+      - text: Worker thứ hai phải đợi worker thứ nhất commit
+        reason: Điều này xảy ra khi câu lệnh chỉ có `FOR UPDATE` mà không có `SKIP LOCKED`.
+      - text: Một việc có thể chạy hai lần
+    explanation: Worker bỏ qua những dòng người khác đang lock và lấy dòng tiếp theo. Hạn thuê có thể hết khi việc đã làm xong mà chưa kịp ghi lại, nên chạy hai lần cũng không được gây hại.

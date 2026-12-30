@@ -1,0 +1,50 @@
+questions:
+  - question: Một ứng dụng chuyển từ platform thread sang virtual thread. Trong những trường hợp nào nó phục vụ được nhiều người cùng lúc hơn hẳn?
+    options:
+      - text: Mỗi request chờ service khác 200 ms
+      - text: Mỗi request nén một ảnh lớn
+        reason: Việc này làm một nhân CPU bận suốt. Thêm thread không làm có thêm nhân.
+      - text: Mỗi request mã hóa một file lớn trong bộ nhớ
+        reason: Mã hóa là tính toán. Ở đây số nhân CPU mới là giới hạn.
+      - text: Mỗi request đọc message từ một server chậm qua mạng
+    explanation: Virtual thread có ích khi request dành phần lớn thời gian để chờ. Trong lúc một cái chờ, platform thread bên dưới chạy cái khác.
+  - question: Trên JDK 25, một ứng dụng xử lý nhiều request cùng lúc, mỗi request một virtual thread. Một virtual thread trong đó gọi database và chờ kết quả. Lúc đó platform thread bên dưới làm gì?
+    options:
+      - text: Chờ cùng kết quả đó
+        reason: Chuyện này xảy ra khi chính request chạy trên platform thread.
+      - text: Chạy câu query trong database
+        reason: Database là một server riêng và tự làm việc này.
+      - text: Chạy một virtual thread khác
+      - text: Kết thúc, rồi sau đó một cái mới được tạo ra
+        reason: Platform thread đắt, nên JVM giữ chúng lại để dùng tiếp.
+    explanation: JVM gỡ virtual thread đang chờ ra khỏi platform thread. Vì vậy vài platform thread đủ cho hàng nghìn virtual thread.
+  - question: 'Có ba việc, thời gian chờ là 100 ms, 200 ms và 400 ms. Code giao cả ba việc cho `Executors.newVirtualThreadPerTaskExecutor()`, sau đó mới gọi `get()` trên từng `Future`. Tất cả mất khoảng bao lâu?'
+    options:
+      - text: 700 ms
+        reason: Đó là thời gian khi ba việc chạy lần lượt.
+      - text: 400 ms
+      - text: 100 ms
+        reason: Code cần cả ba kết quả, không chỉ kết quả đầu tiên.
+      - text: 233 ms
+        reason: Đó là số trung bình. Code không đi tiếp khi vừa hết thời gian trung bình.
+    explanation: '`submit` giao việc rồi đi tiếp ngay, nên ba việc cùng chờ một lúc. Tổng thời gian bằng thời gian của việc chậm nhất.'
+  - question: 'Một `Semaphore` có 2 giấy phép. Mỗi việc gọi `acquire()`, làm việc của mình, rồi gọi `release()` ở dòng tiếp theo, không có `finally`. Hai việc ném exception trong lúc làm. Những việc sau đó sẽ ra sao?'
+    options:
+      - text: Đợi mãi ở `acquire()`
+      - text: Chạy bình thường, vì việc kết thúc thì giấy phép được trả lại
+        reason: Semaphore không biết việc nào đã lấy giấy phép, và cũng không biết khi nào một việc kết thúc.
+      - text: Nhận cùng exception đó
+        reason: Exception chỉ nằm trong việc đã ném ra nó. Semaphore không chuyển nó cho việc khác.
+      - text: Tất cả chạy cùng lúc, không còn giới hạn
+        reason: Semaphore vẫn đếm số giấy phép. Exception trong một việc không làm nó ngừng hoạt động.
+    explanation: Hai việc bị lỗi không trả lại giấy phép, nên không còn cái nào. Hãy gọi `release()` trong `finally`, để nó vẫn chạy khi có lỗi.
+  - question: Bạn đặt `spring.threads.virtual.enabled=true`. Giờ có 1.000 request cùng cần database, còn connection pool có 10 kết nối. Điều gì xảy ra?
+    options:
+      - text: Mỗi virtual thread tự mở một kết nối riêng
+        reason: Pool quyết định có bao nhiêu kết nối, và giới hạn của nó không đổi theo loại thread.
+      - text: Tomcat chỉ nhận 200 request trong số đó
+        reason: Giới hạn này đến từ pool platform thread, mà các request này không còn dùng nữa.
+      - text: Phần lớn request báo lỗi ngay, vì pool đã hết kết nối
+        reason: Pool không từ chối một request chỉ vì mọi kết nối đang bận.
+      - text: Phần lớn request phải đợi kết nối
+    explanation: Thread không còn là giới hạn, nên chỗ xếp hàng chuyển sang connection pool. Hãy đặt `connection-timeout` ngắn để báo lỗi sớm.

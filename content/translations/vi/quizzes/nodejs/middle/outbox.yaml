@@ -1,0 +1,50 @@
+questions:
+  - question: Code lưu một ly vừa pha xong vào PostgreSQL và commit, rồi gửi message tới Kafka trong `try/catch`. Server bị tắt đột ngột giữa hai bước. Kết quả là gì?
+    options:
+      - text: Khối `catch` gửi message sau
+        reason: Tiến trình đã bị tắt thì không chạy thêm dòng code nào nữa, kể cả `catch`.
+      - text: Ly đã được lưu mà không ai được báo
+      - text: PostgreSQL xóa ly đó đi
+        reason: Transaction đã commit rồi. PostgreSQL không biết gì về Kafka.
+      - text: Kafka hỏi lại server để lấy message còn thiếu
+        reason: Kafka chỉ biết những message mà nó đã nhận.
+    explanation: PostgreSQL và Kafka không có transaction chung. Bài toán này gọi là dual write, và outbox giải quyết được nó.
+  - question: Một transaction lưu đơn hàng và ghi một message vào bảng `outbox`. Sau đó có lỗi nên transaction này bị hủy. Relay gửi gì?
+    options:
+      - text: Không gửi gì
+      - text: Gửi message, vì nó đã nằm trong bảng
+        reason: Relay không thấy được một dòng khi transaction chưa commit.
+      - text: Gửi message, nhưng không có đơn hàng
+        reason: Hai dòng được ghi trong một transaction, nên không thể chỉ còn lại một dòng.
+      - text: Gửi message ở lần chạy kế tiếp của relay
+        reason: Dòng đã bị hủy thì có đợi cũng không quay lại.
+    explanation: Transaction bảo đảm có cả hai dòng, hoặc không có dòng nào. Vì vậy không bao giờ có message về một đơn hàng không tồn tại.
+  - question: Relay gửi một message tới Kafka, rồi bị tắt trước khi kịp xóa dòng đó khỏi bảng `outbox`. Khi chạy lại, điều gì xảy ra?
+    options:
+      - text: Message bị mất
+        reason: Dòng đó vẫn còn trong bảng, nên message không mất.
+      - text: Relay bỏ qua dòng đó, vì đã gửi rồi
+        reason: Trong bảng không có gì cho biết điều này. Relay bị tắt trước khi kịp sửa dòng đó.
+      - text: Relay xóa dòng đó và không gửi gì
+        reason: Relay không nhớ mình đã làm gì trước khi bị tắt.
+      - text: Relay gửi message đó lần thứ hai
+    explanation: Outbox bảo đảm không mất message, nhưng một message có thể được gửi hai lần. Phần không trùng là việc của bên nhận.
+  - question: 'Bên nhận dùng inbox như trong bài: ghi mã message và làm việc trong cùng một transaction. Những câu nào đúng?'
+    options:
+      - text: Message tới lần nữa thì phần việc không chạy
+      - text: Message tới lần nữa thì bên nhận ném lỗi
+        reason: '`ON CONFLICT DO NOTHING` không chèn dòng nào, và cũng không báo lỗi.'
+      - text: Phần việc bị lỗi thì mã message cũng không được ghi
+      - text: Commit mã trước rồi mới làm việc thì cũng an toàn như vậy
+        reason: Nếu server tắt giữa hai bước, message bị coi là đã xử lý trong khi việc chưa hề được làm.
+    explanation: Mã message và kết quả được commit cùng nhau. Vì vậy một message hoặc đã được xử lý trọn vẹn, hoặc vẫn xử lý lại được.
+  - question: Cùng một message tới hai lần liền nhau. Với việc nào thì không cần inbox?
+    options:
+      - text: Cộng 500 g hạt vào kho
+        reason: Sau message thứ hai, số trong kho bị thừa 500 g.
+      - text: Gửi tin nhắn SMS cho khách
+        reason: Khách nhận hai tin nhắn, và bạn không thu lại được.
+      - text: Đặt giá một món thành 45.000 đồng
+      - text: Tăng giá một món thêm 5.000 đồng
+        reason: Message thứ hai lại làm giá tăng thêm lần nữa.
+    explanation: 'Đặt một giá trị cố định là thao tác idempotent: làm hai lần cũng ra kết quả như làm một lần. Khi đó không cần inbox.'

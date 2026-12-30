@@ -1,0 +1,48 @@
+questions:
+  - question: Một job có `@Cron('0 0 9 * * *')` không kèm `timeZone`, và container chạy theo UTC. Với quán ở Việt Nam, job chạy lúc mấy giờ?
+    options:
+      - text: Lúc 9 giờ
+        reason: Không có `timeZone` thì lịch không biết quán ở đâu.
+      - text: Lúc 2 giờ
+        reason: Việt Nam đi trước UTC, nên giờ địa phương muộn hơn giờ UTC.
+      - text: Cứ 9 giây một lần
+        reason: Phần đầu là giây và đang là 0. Số 9 nằm ở phần giờ.
+      - text: Lúc 16 giờ
+    explanation: Job chạy lúc 9 giờ UTC, tức 16 giờ ở Việt Nam. Hãy luôn ghi `timeZone`.
+  - question: Ba bản của một ứng dụng dùng `@nestjs/schedule`, không có gì bảo vệ thêm. Những câu nào đúng về một job chạy mỗi ngày?
+    options:
+      - text: Cả ba bản đều chạy job
+      - text: Các bản tự chọn một bản để chạy job
+        reason: Bộ hẹn giờ nằm trong từng ứng dụng và không biết tới các bản khác.
+      - text: Bản nào đang tắt vào giờ đó thì sau này không chạy bù
+      - text: '`waitForCompletion` ngăn hai bản chạy job cùng lúc'
+        reason: Tùy chọn này chỉ có tác dụng trong một tiến trình. Nó không thấy các bản khác.
+    explanation: Vì vậy hãy viết job sao cho chạy lần hai không gây hại, và lần sau làm nốt phần bị bỏ sót.
+  - question: Hai server cùng chạy `INSERT ... ON CONFLICT DO NOTHING RETURNING *` để tạo phiếu cho cùng một khách trong cùng năm. Primary key là khách và năm. Chuyện gì xảy ra?
+    options:
+      - text: Một bên nhận lại dòng đó, bên kia không nhận dòng nào và cũng không lỗi
+      - text: Một bên nhận lại dòng đó, bên kia nhận lỗi duplicate key
+        reason: Lỗi này chỉ xảy ra khi không có `ON CONFLICT DO NOTHING`.
+      - text: Cả hai nhận lại dòng đó, nhưng chỉ một dòng được lưu
+        reason: '`RETURNING` chỉ trả về những dòng thật sự được chèn.'
+      - text: Hai phiếu được lưu, vì hai câu lệnh chạy cùng lúc
+        reason: Primary key không cho phép hai dòng cùng khách và cùng năm.
+    explanation: Primary key quyết định câu insert nào thắng, nên không cần bước kiểm tra riêng.
+  - question: Một bảng có các lời nhắc từ 1 tới 5. Server A đang lock lời nhắc 1 và 2 trong một transaction chưa đóng. Server B chạy `SELECT ... ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED`. B nhận được gì?
+    options:
+      - text: Chưa nhận gì cho tới khi A commit, rồi nhận lời nhắc 1 và 2
+        reason: Đứng chờ là điều xảy ra khi không có `SKIP LOCKED`.
+      - text: Lời nhắc 3 và 4, không phải đợi
+      - text: Lời nhắc 1 và 2, vì `SELECT` không quan tâm tới lock
+        reason: '`FOR UPDATE` cũng muốn lock các dòng, nên không lấy được dòng A đang giữ.'
+      - text: Một lỗi, vì các dòng đang bị lock
+        reason: Khi có `SKIP LOCKED`, gặp dòng bị lock không phải là lỗi.
+    explanation: Dòng đang bị lock được bỏ qua và lấy các dòng tiếp theo, nên hai server chia việc được.
+  - question: Job đánh dấu một lời nhắc là đã gửi, commit, rồi mới gửi. Ứng dụng chết giữa hai bước này. Chuyện gì xảy ra?
+    options:
+      - text: Lời nhắc bị gửi hai lần
+        reason: Ứng dụng chết khi chưa gửi lời nhắc lần nào.
+      - text: Lượt sau sẽ gửi nó, vì chưa có email nào rời ứng dụng
+        reason: Lượt sau chỉ xem database. Nó không biết email đã được gửi hay chưa.
+      - text: Lời nhắc này bị mất
+    explanation: Thứ tự này bảo đảm nhắc nhiều nhất một lần, đổi lại có thể mất. Gửi trước rồi mới đánh dấu thì có thể nhắc hai lần.

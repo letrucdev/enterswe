@@ -1,0 +1,46 @@
+questions:
+  - question: '`of` có `@Cacheable`, `change` có `@CacheEvict`, cả hai đều dùng `key = "#drink"`. Cache đang rỗng. Code gọi lần lượt `of("Tea")`, `of("Latte")`, `change("Tea", 30000)`, `of("Tea")`, `of("Latte")`. Method `of` thật sự chạy mấy lần?'
+    options:
+      - text: '2'
+        reason: Kết quả này chỉ đúng nếu `change` không đụng gì tới cache.
+      - text: '3'
+      - text: '4'
+        reason: Đây là tổng số lần gọi. Khi cache đã có mục cần đọc, `@Cacheable` không chạy method.
+    explanation: Hai lần gọi đầu không thấy gì trong cache. `change` chỉ xóa mục của `Tea`, nên `Tea` phải đọc lại, còn `Latte` vẫn lấy từ cache.
+  - question: Ứng dụng chạy trên hai server A và B, mỗi server giữ cache trong bộ nhớ của mình. Server A đổi giá rồi xóa mục đó khỏi cache của nó. Người dùng ở server B có thể thấy gì?
+    options:
+      - text: Giá cũ
+      - text: Lỗi, vì mục đó đã bị xóa
+        reason: Cache không có một mục thì không phải là lỗi. Khi đó ứng dụng hỏi database.
+      - text: Luôn là giá mới
+        reason: Database đã có giá mới, nhưng server B xem cache của nó trước khi hỏi database.
+    explanation: Mỗi server có một bản riêng, nên xóa ở A không ảnh hưởng tới bản của B. Với Redis, mọi server dùng chung một cache.
+  - question: Cache nằm trong bộ nhớ, và method có `@Cacheable` với `sync = true`. Một mục hết hạn, rồi 10 thread cùng đọc mục đó một lúc. Điều gì xảy ra?
+    options:
+      - text: Cả 10 thread cùng hỏi database
+        reason: Đó là chuyện xảy ra khi không có `sync`, gọi là cache stampede.
+      - text: Một thread hỏi database, các thread khác nhận giá trị đã hết hạn
+        reason: Mục hết hạn không còn trong cache nữa, nên không có giá trị cũ nào để trả về.
+      - text: Một thread hỏi database, các thread khác nhận lỗi
+        reason: Một thread không thấy mục cần đọc thì cũng không bị lỗi vì `sync`.
+      - text: Một thread hỏi database, các thread khác đợi kết quả của nó
+    explanation: Với `sync`, một thread đi lấy giá trị cho tất cả. Database chỉ nhận một query, dù nhiều nơi cùng đọc lúc cache không có mục đó.
+  - question: Code xóa mục khỏi cache trước, sau đó mới commit transaction đổi giá. Chuyện gì có thể sai?
+    options:
+      - text: Transaction bị rollback
+        reason: Xóa một mục trong cache không làm hủy transaction của database.
+      - text: Giá mới không bao giờ được lưu vào database
+        reason: Commit xong thì giá mới vẫn nằm trong database.
+      - text: Một request khác cất lại giá cũ vào cache
+      - text: Cache trả về `null` cho tới khi mục đó hết hạn
+        reason: Khi không có mục cần đọc, `@Cacheable` cho chạy method chứ không trả về `null`.
+    explanation: Khi chưa commit, các request khác vẫn đọc được giá cũ trong database rồi cất vào cache. Vì vậy hãy xóa sau khi commit.
+  - question: Ứng dụng dùng `LoggingCacheErrorHandler` và đặt timeout ngắn cho Redis. Redis ngừng. Những điều nào đúng?
+    options:
+      - text: Vẫn đọc được giá
+      - text: Người dùng nhận lỗi của Redis
+        reason: Đó là cách xử lý mặc định. Handler này đã thay đổi nó.
+      - text: Database nhận nhiều query hơn
+      - text: Spring chuyển cache sang bộ nhớ của ứng dụng
+        reason: Handler này không tạo ra cache nào khác. Nó chỉ quyết định làm gì với lỗi.
+    explanation: Handler chỉ ghi log, rồi ứng dụng hỏi database như khi không có cache. Nhờ timeout ngắn, một Redis bị treo không làm mọi trang treo theo.

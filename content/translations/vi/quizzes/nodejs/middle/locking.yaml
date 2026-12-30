@@ -1,0 +1,48 @@
+questions:
+  - question: Một transaction chạy ở isolation level mặc định của PostgreSQL. Nó đọc thấy còn 500 g hạt. Sau đó một transaction khác đổi số này thành 300 g và commit. Transaction đầu đọc lại dòng đó. Nó thấy gì?
+    options:
+      - text: 500 g
+        reason: Muốn vậy thì cả transaction phải dùng chung một snapshot. Mức mặc định không làm như thế.
+      - text: 300 g
+      - text: Một lỗi, vì dòng đó đã bị đổi
+        reason: Ở mức này, đọc một dòng đã bị người khác sửa không phải là lỗi.
+      - text: Chưa thấy gì, phải đợi transaction kia kết thúc
+        reason: Transaction kia đã commit rồi. Hơn nữa, `SELECT` thường không đợi khóa dòng.
+    explanation: 'Mức mặc định là `READ COMMITTED`: mỗi câu lệnh chụp một snapshot mới khi bắt đầu. Với `REPEATABLE READ` thì cả hai lần đọc đều ra 500 g.'
+  - question: Ở mức mặc định, một câu lệnh vừa khóa dòng `branch`, vừa đọc số cuối trong `ticket`. Hai khách bấm nút cùng lúc thì nhận trùng số. Sửa thế nào?
+    options:
+      - text: Đọc số cuối trước, rồi mới khóa dòng
+        reason: Khi đó số vừa đọc có thể đã cũ trước cả lúc xin khóa.
+      - text: Dùng `REPEATABLE READ` cho transaction
+        reason: Khi đó snapshot còn được giữ lâu hơn, nên vẫn thấy số cũ.
+      - text: Khóa dòng bằng một câu, rồi đọc bằng câu tiếp theo
+      - text: Bỏ khóa đi, vì nó không có tác dụng
+        reason: Không có khóa thì không có gì bắt các khách phải đi lần lượt.
+    explanation: Câu lệnh chụp snapshot trước khi đứng đợi khóa. Một câu riêng chạy sau khi có khóa thì có snapshot mới, nên thấy số mà khách trước vừa nhận.
+  - question: Phiên đấu giá đóng lúc 20:00:00. Transaction của một lượt trả giá bắt đầu lúc 19:59:59, và có khóa lúc 20:00:01. Sau đó code so `now()` với giờ đóng. Lượt trả giá này ra sao?
+    options:
+      - text: Được nhận, dù phiên đã hết giờ
+      - text: Bị từ chối, vì lúc đó đã là 20:00:01
+        reason: Hãy xem lại trong một transaction thì `now()` trả về thời điểm nào.
+      - text: Bị PostgreSQL hủy, vì đã đợi quá lâu
+        reason: Khi đợi khóa, PostgreSQL không so sánh giờ nào của phiên đấu giá cả.
+    explanation: '`now()` là giờ bắt đầu transaction. Hãy hỏi giờ bằng `clock_timestamp()`, sau khi đã có khóa.'
+  - question: Tổng cộng phải còn ít nhất 1.000 g hạt. Đang có 1.000 g Robusta và 1.000 g Arabica. Cùng lúc, một transaction lấy 800 g Robusta, một transaction khác lấy 800 g Arabica. Bên nào cũng kiểm tra tổng trước khi lấy. Những câu nào đúng?
+    options:
+      - text: Với `REPEATABLE READ`, cả hai có thể commit, và chỉ còn 400 g
+      - text: Với `REPEATABLE READ`, bên thứ hai phải đợi bên thứ nhất
+        reason: Hai bên sửa hai dòng khác nhau, nên không bên nào phải đợi.
+      - text: Với `SERIALIZABLE`, một bên bị hủy
+      - text: Chỉ cần mỗi bên khóa dòng mà mình sửa
+        reason: Hai khóa nằm ở hai dòng khác nhau, nên không chặn được nhau.
+    explanation: 'Đây là write skew: xét riêng thì transaction nào cũng đúng, nhưng gộp lại thì phạm luật. `SERIALIZABLE` phát hiện được điều này.'
+  - question: Một transaction `SERIALIZABLE` kết thúc với mã lỗi `40001`. Code của bạn nên làm gì?
+    options:
+      - text: Báo người dùng rằng dữ liệu họ gửi bị sai
+        reason: Lỗi này không do dữ liệu, mà do một transaction khác chạy cùng lúc.
+      - text: Chỉ chạy lại câu lệnh cuối cùng
+        reason: PostgreSQL đã hủy tất cả, và những giá trị đọc trước đó có thể đã cũ.
+      - text: Chạy tiếp, vì các thay đổi đã được lưu
+        reason: Transaction đã bị hủy, nên không thay đổi nào của nó có trong database.
+      - text: Chạy lại cả transaction từ đầu
+    explanation: Mã `40001` nghĩa là hai transaction không thể cùng đúng. Lần chạy lại sẽ đọc dữ liệu hiện tại và quyết định lại.

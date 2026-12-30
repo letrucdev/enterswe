@@ -1,0 +1,56 @@
+questions:
+  - question: 'A report must run every day at 8 o''clock in Vietnam. The server runs on UTC. The code is `@Scheduled(cron = "0 0 8 * * *")`. What happens?'
+    options:
+      - text: The report runs at 8 o'clock in Vietnam
+        reason: Nothing in this code tells Spring that you mean the time in Vietnam.
+      - text: The report runs at 15:00 in Vietnam
+        correct: true
+      - text: The report runs every 8 seconds
+        reason: The first part is the second, and it is `0` here. The number 8 is in another part.
+      - text: The application cannot read this expression
+        reason: A cron expression in Spring has six parts, and this one has six.
+    explanation: Without `zone`, the time of the server is used here, which is UTC. 8 o'clock UTC is 15:00 in Vietnam, so always write the `zone`.
+  - question: '`sendMessage` has `@Async`, and `placeOrder` in the same class calls it directly. Sending takes 3 seconds. What happens?'
+    options:
+      - text: '`placeOrder` continues at once'
+        reason: Another thread is only used when the call passes through the object that Spring puts in front of your class.
+      - text: '`sendMessage` is not run at all'
+        reason: The method is still an ordinary Java method, so a call runs it.
+      - text: '`placeOrder` waits for the 3 seconds'
+        correct: true
+      - text: The compiler reports an error
+        reason: This is a normal method call in Java, so the code compiles.
+    explanation: '`@Async` works through a proxy. A call from inside the same class does not use it, so the method runs on the current thread.'
+  - question: 'A method publishes an event. A plain `@EventListener` method prints `B`. The publisher prints `A` before `publishEvent` and `C` after it. In what order are the letters printed by default?'
+    options:
+      - text: '`A`, `C`, `B`'
+        reason: This order needs a listener that runs later or on another thread. A plain listener does neither by default.
+      - text: '`A`, `B`, `C`'
+        correct: true
+      - text: '`B`, `A`, `C`'
+        reason: A listener cannot run before the event is published.
+      - text: The order is different on each run
+        reason: Nothing here runs at the same time as something else.
+    explanation: By default, the listener runs at once on the same thread. The publisher continues only after the listener has finished.
+  - question: 'A receipt must only be sent when the payment is really saved. Why is `@TransactionalEventListener` used instead of `@EventListener`?'
+    options:
+      - text: It waits until the transaction has committed
+        correct: true
+      - text: It sends the receipt again and again until it succeeds
+        reason: Neither of the two annotations tries again after an error.
+      - text: It saves the event in the database
+        reason: The event stays in memory. Work that must not be lost needs to be written somewhere first.
+      - text: It runs the listener on another thread
+        reason: That is what a different annotation on the same method does.
+    explanation: A plain listener runs at once, so it could send a receipt for a payment that is rolled back afterwards.
+  - question: 'Two servers run the same job at 8 o''clock. It must give each customer one coupon for the year. Which ways keep that true?'
+    options:
+      - text: A primary key on customer and year with `ON CONFLICT DO NOTHING`
+        correct: true
+      - text: A `SELECT` for an old coupon, then an `INSERT`, without a constraint
+        reason: Both servers can look before either has saved a coupon. Then both insert.
+      - text: A `boolean` field `alreadyDone` in the job
+        reason: Each server has its own memory. A field on one server is not seen by the other.
+      - text: A `UNIQUE` constraint on customer and year
+        correct: true
+    explanation: The database is the only place that both servers see. A primary key or a `UNIQUE` constraint does not allow a second row for the same customer and year.

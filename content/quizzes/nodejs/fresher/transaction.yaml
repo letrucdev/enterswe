@@ -1,0 +1,56 @@
+questions:
+  - question: 'Connection `db` runs `BEGIN` and changes the cups of `latte` from 1 to 0, without `COMMIT`. What does another connection read now with a plain `SELECT`?'
+    options:
+      - text: '`1`'
+        correct: true
+      - text: '`0`'
+        reason: Only the connection that made the change sees it at this moment.
+      - text: Nothing, it waits for `COMMIT`
+        reason: A plain `SELECT` is not held back by a change that is still open.
+      - text: An error about the open change
+        reason: Reading a row that somebody else is changing is normal and allowed.
+    explanation: Other connections see a change only after `COMMIT`. A `ROLLBACK` discards it.
+  - question: One cup is left. Two requests each open a transaction, read the number with a plain `SELECT` and then sell the cup. What can happen?
+    options:
+      - text: The second transaction cannot begin before the first ends
+        reason: Each connection can open its own transaction at any time.
+      - text: Both read 1, and both sell the cup
+        correct: true
+      - text: The second `SELECT` waits until the first one commits
+        reason: A plain `SELECT` does not take a lock that others have to wait for.
+      - text: PostgreSQL reports an error to the second request
+        reason: By default, PostgreSQL does not object to two transactions that read the same row.
+    explanation: A transaction alone does not stop two readers. Read with `SELECT ... FOR UPDATE` to lock the row.
+  - question: 'In the function of `dataSource.transaction`, you save points with `dataSource.getRepository(...)` and then throw an error. What happens to the points?'
+    options:
+      - text: They are rolled back with the rest of the transaction
+        reason: A rollback only undoes what was written on the connection of the transaction.
+      - text: TypeScript reports an error, so the code never runs
+        reason: Both ways of writing have valid types. The compiler sees no difference.
+      - text: They stay saved, although the function failed
+        correct: true
+      - text: They wait, and are saved by the next transaction
+        reason: The write does not wait for anything. Think about which connection runs it.
+    explanation: That repository uses another connection, so its write is committed at once. Use the `manager` that is passed in.
+  - question: A transfer locks the card of the sender first, then the card of the receiver. Two people transfer to each other at the same time. How do you avoid a deadlock?
+    options:
+      - text: Run the transfer again when PostgreSQL cancels it
+        reason: This repairs the damage after a deadlock. It does not avoid the deadlock.
+      - text: Lock the card of the receiver first in every transfer
+        reason: Each of two opposite transfers could still hold one card and wait for the other.
+      - text: Commit after the first card and lock the second later
+        reason: Then an error between the two steps leaves the transfer half done.
+      - text: Lock the two cards in the order of their `id`
+        correct: true
+    explanation: A deadlock needs two sides that lock in opposite orders. One fixed order for everybody prevents it.
+  - question: 'With the default settings of PostgreSQL, a transaction reads a row with `SELECT ... FOR UPDATE`. Which statements are true?'
+    options:
+      - text: Another transaction that wants to lock this row must wait
+        correct: true
+      - text: A plain `SELECT` of this row by another connection waits too
+        reason: A simple read does not ask for the lock, so nothing holds it back.
+      - text: After waiting, the other transaction reads the latest committed row
+        correct: true
+      - text: It stops two requests from creating the same new ISBN
+        reason: A row lock needs a row that exists. A new ISBN has none yet.
+    explanation: The lock lasts until `COMMIT` or `ROLLBACK`. For two requests that create the same value, use a `UNIQUE` constraint.

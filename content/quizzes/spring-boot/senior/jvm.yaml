@@ -1,0 +1,54 @@
+questions:
+  - question: Customers say that a web application is slow. You have not measured anything yet. What do you do first?
+    options:
+      - text: Give the JVM a larger heap
+        reason: You do not know yet whether memory is the problem. This would be a guess.
+      - text: Change to a garbage collector with shorter pauses
+        reason: This only helps when the pauses are the problem, and nothing shows that yet.
+      - text: Rewrite the loops that create many objects
+        reason: The slow part is rarely the part that you suspect. You may improve something that nobody notices.
+      - text: Look at the traces to see where the time goes
+        correct: true
+    explanation: Measure first, fix later. In most web applications, the time is spent in the database, and a trace shows it.
+  - question: The log says `Pause Young (Normal) (G1 Evacuation Pause) 35M->1M(64M) 0.714ms`. What does it tell you?
+    options:
+      - text: After the collection, 1 MB of the heap is in use
+        correct: true
+      - text: The collection removed 1 MB of garbage
+        reason: Look at the arrow again. The number after it is not the amount that was removed.
+      - text: The threads of the application stopped for 0.714 ms
+        correct: true
+      - text: The heap can grow to at most 35 MB
+        reason: 35 MB was in use at that moment. It is not the size of the heap.
+    explanation: 'The numbers are: used before, used after, and the total size in parentheses. The time at the end is the pause of all threads.'
+  - question: A pod has `limits.memory` of 512 MB. The application runs on JDK 25, and nobody chose a garbage collector. Which one does the JVM use?
+    options:
+      - text: G1, because it is the default for every web application
+        reason: The JVM does not know that this is a web application. It looks at the machine or the limits.
+      - text: Serial, because the container is small
+        correct: true
+      - text: ZGC, because its pauses are the shortest
+        reason: The JVM never chooses ZGC by itself. You have to turn it on.
+      - text: None, until you turn one on
+        reason: There is always a garbage collector that works. Otherwise the heap would only fill up.
+    explanation: The JVM chooses by the CPU and the memory that it sees. If you want G1 in a small container, write `-XX:+UseG1GC`.
+  - question: An application stopped answering, but its process still runs and uses almost no CPU. You want to know what it is waiting for. What helps most?
+    options:
+      - text: A heap dump, opened with Eclipse MAT
+        reason: It shows which objects are in memory. It is the tool for objects that are not released.
+      - text: The log of the garbage collector
+        reason: It shows collections and pauses, not the line of code where a thread is.
+      - text: '`jcmd <pid> Thread.print`'
+        correct: true
+      - text: A measurement with JMH
+        reason: JMH compares the speed of two pieces of code. It does not look at a running application.
+    explanation: This command prints the line where each thread is. Many threads at the same line show what the application is waiting for.
+  - question: You use an AOT cache to start faster. Now you update one library of the application. What do you have to do with the cache?
+    options:
+      - text: Create it again with a new trial run
+        correct: true
+      - text: Nothing, because it only depends on the JDK
+        reason: The JDK matters, but it is not the only thing that the cache depends on.
+      - text: Nothing, because the next real run adds the new classes to it
+        reason: A run with `-XX:AOTCache` only reads the file. It does not write to it.
+    explanation: The cache only works with exactly the JDK and the classpath that created it. So create it as a step of each build.

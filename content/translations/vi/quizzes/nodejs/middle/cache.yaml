@@ -1,0 +1,50 @@
+questions:
+  - question: Bản lưu của một phiên đấu giá có thể cũ tới 5 giây. Ứng dụng được dùng bản lưu này cho những việc nào?
+    options:
+      - text: Hiện giá đang có trên trang chi tiết
+      - text: Quyết định một lượt trả giá mới có đủ cao không
+        reason: Trong 5 giây đó giá có thể đã đổi. Khi ấy ứng dụng có thể nhận một lượt trả giá quá thấp.
+      - text: Hiện phần mô tả món đồ cho người xem
+      - text: Quyết định phiên còn mở để nhận trả giá không
+        reason: Phiên có thể đã đóng mà bản lưu vẫn ghi là đang mở.
+    explanation: Cache để hiện, database để quyết định. Người xem thấy giá cũ vài giây thì không sao, còn khi quyết định thì phải có dữ liệu mới nhất.
+  - question: '`readMenu` dùng cache-aside và giữ menu trong Redis 60 giây. Lúc đầu Redis trống. Bạn gọi `readMenu` ba lần, lần này xong mới tới lần sau, trong vòng 10 giây. Database bị hỏi mấy lần?'
+    options:
+      - text: 0 lần
+        reason: Lúc đầu Redis trống, và nó không tự đi lấy menu.
+      - text: 1 lần
+      - text: 2 lần
+        reason: 'Hãy đi theo code từng lần gọi: lúc đó trong Redis có gì?'
+      - text: 3 lần
+        reason: Chỉ khi câu trả lời không được giữ lại ở đâu cả thì mới như vậy.
+    explanation: Lần đầu không thấy gì trong Redis nên hỏi database rồi lưu câu trả lời. Hai lần sau đã có menu trong Redis.
+  - question: Quán sửa menu trong một transaction của database. Code nên xóa bản lưu vào lúc nào?
+    options:
+      - text: Trước khi transaction bắt đầu
+        reason: Khi đó, trong lúc transaction đang chạy, một request có thể đọc dòng cũ rồi lưu nó lại vào cache.
+      - text: Trong transaction, ngay trước khi commit
+        reason: Lúc đó các request khác vẫn thấy dòng cũ, nên một request có thể lưu nó lại vào cache.
+      - text: Sau khi transaction đã commit
+      - text: Không xóa, ghi đè bản lưu thì tốt hơn
+        reason: Hai lần sửa cùng lúc có thể ghi vào cache ngược thứ tự, và menu cũ hơn nằm lại.
+    explanation: Sau khi commit, request nào không thấy bản lưu sẽ đọc được dòng mới. Bản lưu vẫn cần có hạn, vì cách này chưa kín hoàn toàn.
+  - question: Bản lưu của menu vừa hết hạn. Đúng lúc đó, 3 server mỗi server nhận 100 request hỏi menu. Trong từng server, các request đợi chung một câu trả lời. Database nhận nhiều nhất bao nhiêu query?
+    options:
+      - text: '1'
+        reason: Promise mà các request đang đợi nằm trong bộ nhớ của một server. Các server khác không biết tới nó.
+      - text: '3'
+      - text: '100'
+        reason: Ở đây, các request trong cùng một server không tự gửi query riêng.
+      - text: '300'
+        reason: Đây là con số khi không có cách chống nào, request nào cũng tự đi hỏi.
+    explanation: Đợi chung gộp các request trong một server, nên mỗi server gửi một query. Với database, 3 query thay vì 300 là đủ tốt.
+  - question: Redis đang tắt, còn `ioredis` để các tùy chọn mặc định. Code xử lý một request gọi `redis.get(...)`. Người dùng thấy gì?
+    options:
+      - text: Không thấy gì khác, vì `get` trả về `null` ngay
+        reason: '`null` nghĩa là Redis đã trả lời rằng không có key đó. Ở đây Redis không trả lời gì cả.'
+      - text: Thấy trang báo lỗi ngay
+        reason: Với tùy chọn mặc định, lệnh không thất bại ngay lập tức.
+      - text: Thấy menu cũ mà `ioredis` còn giữ
+        reason: '`ioredis` chỉ gửi lệnh tới Redis. Bản thân nó không giữ giá trị nào.'
+      - text: Trang cứ tải mãi, rất lâu không xong
+    explanation: Mặc định, `ioredis` cất lệnh vào queue và đợi Redis trở lại. Hãy đặt tùy chọn để lệnh thất bại ngay, rồi chuyển sang hỏi database.

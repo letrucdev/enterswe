@@ -1,0 +1,50 @@
+questions:
+  - question: 'Các app cũ gọi API của bạn và bỏ qua trường lạ. Thay đổi nào làm được mà không cần version mới?'
+    options:
+      - text: Đổi tên trường `price` thành `cost`
+        reason: App cũ vẫn tìm tên cũ, nên không còn thấy giá trị mà nó cần.
+      - text: Thêm trường `size` vào response
+      - text: Đổi giá trị của `price` từ số sang chữ
+        reason: App cũ chờ đúng kiểu như trước. Một giá trị khác kiểu có thể làm nó dừng.
+      - text: Bắt mỗi request phải gửi thêm một tham số mới
+        reason: App cũ không gửi một tham số mà nó chưa từng biết, nên request của nó không còn đủ.
+    explanation: Trường mới không làm đổi các trường app cũ đang đọc. App bỏ qua trường lạ nên vẫn chạy như trước.
+  - question: 'Client ghi version ở header `API-Version`, mặc định là 1. `/branches` có một method cho version 1 và một method có `version = "2"`. Một request không có header này thì nhận được gì?'
+    options:
+      - text: Status 400, vì thiếu version
+        reason: Ở đây có cấu hình version mặc định, nên request không có header vẫn được nhận.
+      - text: Hình dạng mới, vì đó là version mới nhất
+        reason: Cấu hình đã nói rõ thiếu header thì dùng version nào. Ở đây không phải bản mới nhất.
+      - text: Cả hai hình dạng trong cùng một response
+        reason: Một request chỉ do một method xử lý, nên chỉ nhận một hình dạng.
+      - text: Response theo hình dạng cũ
+    explanation: Cấu hình `spring.mvc.apiversion.default` là `"1"`, nên request không có header được xử lý như version 1. Nhờ vậy app cũ vẫn chạy.
+  - question: 'Bảng có 5 đánh giá. `PageRequest.of(1, 2, sort)` lấy những dòng nào?'
+    options:
+      - text: Đánh giá thứ nhất và thứ hai
+        reason: Hãy xem lại tham số đầu tiên. Spring Data không đếm trang theo cách ta hay đếm.
+      - text: Đánh giá thứ ba và thứ tư
+      - text: Đánh giá thứ hai và thứ ba
+        reason: Tham số đầu không phải số dòng cần bỏ qua. Nó là số của trang.
+      - text: Một trang chỉ có đánh giá thứ hai
+        reason: Tham số thứ hai là số dòng mỗi trang, ở đây là 2.
+    explanation: Trang được đếm từ 0, nên trang 1 là trang thứ hai. Mỗi trang 2 dòng, nên trang này chứa dòng thứ ba và thứ tư theo thứ tự của `sort`.
+  - question: 'Bạn viết một endpoint trả danh sách lần bán theo từng trang. Những quy tắc nào giúp bảo vệ nó?'
+    options:
+      - text: Đặt mức tối đa cho kích thước trang
+      - text: Cho client gửi tên cột bất kỳ để sắp xếp
+        reason: Tên do client gửi không được đi thẳng vào SQL. Client chỉ nên chọn trong những giá trị bạn cho phép.
+      - text: Sắp xếp sau cùng theo một cột không trùng như `id`
+      - text: Tải hết các dòng về rồi lọc bằng Java
+        reason: Cách này đọc mọi dòng cho mỗi request. Database có thể chỉ trả những dòng khớp điều kiện.
+    explanation: Mức tối đa chặn việc một request đòi một trang quá lớn. Cột không trùng ở cuối giữ thứ tự ổn định, nên các trang không lặp và không sót dòng.
+  - question: 'Lần nạp tiền được lưu bằng `ON CONFLICT DO NOTHING` trên idempotency key. Vì sao cách này tốt hơn `SELECT` trước rồi mới `INSERT`?'
+    options:
+      - text: Việc kiểm tra và việc thêm diễn ra trong cùng một bước
+      - text: Client không cần gửi key nữa
+        reason: Việc phát hiện trùng là so sánh key. Client không gửi key thì không có gì để so.
+      - text: Khoản tiền không cần nằm trong transaction nữa
+        reason: Nếu lưu thành hai lần riêng và ứng dụng dừng ở giữa, key và khoản tiền vẫn có thể lệch nhau.
+      - text: Câu `SELECT` không tìm được theo key
+        reason: '`SELECT` có điều kiện `WHERE` vẫn tìm được dòng theo key.'
+    explanation: Database quyết định request nào tới trước. Nếu kiểm tra rồi mới thêm, hai request song song có thể cùng thấy key chưa có.

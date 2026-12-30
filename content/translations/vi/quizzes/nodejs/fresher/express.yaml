@@ -1,0 +1,50 @@
+questions:
+  - question: 'Ứng dụng đăng ký `app.post("/api/orders", handler)` trước, còn `app.use(express.json())` sau đó. Handler tự trả lời mọi request. Client gửi body JSON. Trong handler, `req.body` là gì?'
+    options:
+      - text: Object lấy từ JSON
+        reason: Lúc handler được gọi thì hàm đọc body chưa chạy.
+      - text: '`undefined`'
+      - text: Nguyên chuỗi JSON
+        reason: Express không tự đặt chuỗi gốc vào `req.body`.
+      - text: Một object rỗng
+        reason: Object rỗng là khi body đã được đọc và không có trường nào. Ở đây không phải như vậy.
+    explanation: Middleware chạy theo thứ tự đăng ký. Hãy đăng ký `express.json()` trước các route cần đọc body.
+  - question: 'Bạn đăng ký một middleware bằng `app.use` trước mọi route. Nó in đường dẫn của request, nhưng không trả lời và cũng không gọi `next()`. Request sẽ ra sao?'
+    options:
+      - text: Route khớp vẫn trả lời như thường sau khi đường dẫn được in ra
+        reason: Middleware chạy hết hàm thì hàm sau cũng không tự chạy.
+      - text: Express trả 404, vì request không tới được route nào
+        reason: Express không biết middleware đã xong việc, nên không tự chọn câu trả lời.
+      - text: Express trả 500, vì thiếu `next()`
+        reason: Thiếu một lời gọi không phải là lỗi mà Express nhận ra được.
+      - text: Đường dẫn được in ra, và request bị treo
+    explanation: Middleware phải trả lời request hoặc gọi `next()`. Không làm cả hai thì client cứ phải chờ.
+  - question: 'Có route `GET /api/tables/:id`, và client gọi `/api/tables/1?view=short`. Những điều nào đúng?'
+    options:
+      - text: '`req.params.id` là chuỗi `"1"`'
+      - text: '`req.params.id` là số `1`, vì `1` là một số'
+        reason: Mọi thứ đọc từ URL đều đến ở cùng một dạng, kể cả chữ số.
+      - text: '`req.query.view` là `"short"`'
+      - text: '`res.sendStatus(404)` cũng thoát khỏi hàm, giống `return`'
+        reason: Nó chỉ gửi response. Các dòng phía sau vẫn chạy.
+    explanation: Giá trị lấy từ đường dẫn và từ query đều là chuỗi. Khi trả lời sớm, nhớ viết `return`.
+  - question: Client không nhận được câu trả lời nên gửi lại đúng request đó. Với method nào thì việc này có thể tạo ra hai thứ giống nhau?
+    options:
+      - text: '`POST`'
+      - text: '`PUT`'
+        reason: Method này thay toàn bộ. Thay thêm lần nữa bằng cùng dữ liệu thì trạng thái vẫn vậy.
+      - text: '`DELETE`'
+        reason: Đã xóa rồi thì xóa thêm lần nữa cũng không tạo ra gì.
+      - text: '`GET`'
+        reason: Method này chỉ đọc. Nó không thay đổi gì trên server.
+    explanation: '`POST` không idempotent. Gửi lại có thể khiến server ở trạng thái khác với khi gửi một lần.'
+  - question: Trong Express 5, một lời gọi database trong route handler `async` ném lỗi, và không có `try/catch`. Mặc định thì chuyện gì xảy ra?
+    options:
+      - text: Cả tiến trình server dừng lại
+        reason: Express 5 nhận lỗi từ handler, nên lỗi không bị bỏ mặc.
+      - text: Request treo cho tới khi client bỏ cuộc
+        reason: Express 5 nhận ra lỗi và gửi một response.
+      - text: Lỗi được chuyển tới phần xử lý lỗi, và trả về 500
+      - text: Client nhận 200 với body rỗng
+        reason: Một handler bị lỗi không được coi là thành công.
+    explanation: Express 5 tự chuyển lỗi của hàm `async` tới phần xử lý lỗi. Với Express 4, bạn phải tự gọi `next(error)`.

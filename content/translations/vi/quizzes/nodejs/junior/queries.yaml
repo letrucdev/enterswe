@@ -1,0 +1,47 @@
+questions:
+  - question: Một bảng có một index trên `(shop_id, created_at)`. Index này phục vụ tốt những điều kiện nào?
+    options:
+      - text: '`shop_id = 3`'
+      - text: Chỉ có `created_at = ...`
+        reason: Index xếp theo `shop_id` trước, nên các thời điểm bằng nhau nằm rải khắp index.
+      - text: '`shop_id = 3` cùng với `created_at = ...`'
+    explanation: Index hai cột phục vụ tốt điều kiện trên cột đầu, hoặc trên cả hai. Chỉ có cột thứ hai thì gần như không được lợi.
+  - question: Đã có index trên `sold_at`. Điều kiện là `(sold_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = '2026-12-15'` trên một bảng lớn. Làm sao để index có tác dụng?
+    options:
+      - text: Tạo thêm một index thứ hai trên `sold_at` giống hệt
+        reason: Bản thứ hai lưu cùng các giá trị, nên vẫn vướng đúng vấn đề đó.
+      - text: So chính `sold_at` với đầu ngày đó và đầu ngày hôm sau
+      - text: Chạy câu lệnh bằng `EXPLAIN ANALYZE` để cập nhật kế hoạch
+        reason: '`EXPLAIN ANALYZE` chỉ chạy câu lệnh và cho xem chuyện gì đã xảy ra. Nó không đổi kế hoạch.'
+      - text: Thêm `LIMIT 20` vào câu lệnh
+        reason: Limit chỉ cắt bớt kết quả. Điều kiện vẫn phải tính trên từng dòng.
+    explanation: Index lưu giá trị của `sold_at`, không lưu kết quả của biểu thức. Hãy biến đổi giá trị so sánh và để nguyên cột.
+  - question: Một query có `ORDER BY sold_at DESC LIMIT 10 OFFSET 5000` và dùng index trên `sold_at`. Database đọc khoảng bao nhiêu dòng từ index?
+    options:
+      - text: '10'
+        reason: '`OFFSET` không nhảy thẳng tới một vị trí được. Các dòng đứng trước vẫn bị đọc.'
+      - text: '5000'
+        reason: Con số này chỉ tính các dòng mà `OFFSET` bỏ qua.
+      - text: '5010'
+      - text: Mọi dòng của bảng
+        reason: Index đã sắp sẵn thứ tự, nên đọc tới dòng cuối của trang là dừng được.
+    explanation: Database đọc các dòng bị bỏ qua rồi tới các dòng của trang, nên trang càng sâu càng chậm.
+  - question: Những câu nào đúng về keyset pagination?
+    options:
+      - text: Có dòng mới chen vào lúc đang xem thì trang sau không bị lặp dòng
+      - text: Người dùng nhảy thẳng tới trang 57 được
+        reason: Bạn cần dòng cuối của trang ngay trước, nên không nhảy qua trang được.
+      - text: Trang sâu nhanh gần như trang đầu
+      - text: Nó chạy được mà không cần thứ tự cố định của các dòng
+        reason: Trang sau được tìm bằng cách so với dòng cuối, nên cần một thứ tự rõ ràng.
+    explanation: Keyset pagination xin các dòng đứng sau dòng cuối bạn đã xem, nên không phải bỏ qua dòng nào và dòng mới không làm lệch trang.
+  - question: Một danh sách hiện lịch khám của một ngày ở phòng khám. Vì sao điều kiện là "từ đầu ngày này tới trước đầu ngày sau"?
+    options:
+      - text: So với `23:59:59` thì sẽ sót giây cuối
+      - text: PostgreSQL không so được thời gian bằng `<=`
+        reason: PostgreSQL có hỗ trợ `<=` cho thời gian. Vấn đề là chọn mốc nào.
+      - text: Đầu ngày sau thuộc về cả hai ngày
+        reason: Với khoảng này, thời điểm đầu ngày sau không thuộc ngày trước đó.
+      - text: Khoảng này khiến bạn không cần biết múi giờ của phòng khám
+        reason: Đầu một ngày là thời điểm khác nhau ở mỗi múi giờ.
+    explanation: Khoảng này gồm mọi thời điểm trong ngày, dù giờ được lưu chi tiết tới đâu, và không lấy thời điểm nào của ngày sau.

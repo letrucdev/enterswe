@@ -1,0 +1,56 @@
+questions:
+  - question: 'A Deployment has three pods, `maxUnavailable: 0` and `maxSurge: 1`. You deploy a new version, but its first pod never becomes ready. What do customers notice?'
+    options:
+      - text: A third of the requests fail
+        reason: The Service only sends requests to pods that are ready.
+      - text: The system is slower, because one old pod is already gone
+        reason: 'With `maxUnavailable: 0`, there are never fewer pods than `replicas`.'
+      - text: Errors for a short time, until the old version is started again
+        reason: The old version was not shut down, so nothing has to be started again.
+      - text: Nothing, because the three old pods still answer
+        correct: true
+    explanation: An old pod leaves only when a new one is ready. Here the three old pods go on serving, and you have time to look for the problem.
+  - question: During a rolling update, the migration of the new version runs `ALTER TABLE drink RENAME COLUMN price TO price_vnd`. The old version still runs. What happens?
+    options:
+      - text: Requests to the old version fail when they read `price`
+        correct: true
+      - text: Both versions work, because PostgreSQL still knows the old name
+        reason: After the statement, the table has only one column for the price, with one name.
+      - text: The old version sees the new name and uses it
+        reason: The name is written in the SQL statements of the old code. They do not change by themselves.
+      - text: PostgreSQL refuses to rename a column that is in use
+        reason: PostgreSQL does not know which application needs this name. It renames the column.
+    explanation: Two versions share one database for a while, so every schema change must work with both. A rename in one statement does not.
+  - question: You replace the column `price` with `price_vnd` by using expand/contract. When do you delete `price`?
+    options:
+      - text: In the same migration that adds `price_vnd`
+        reason: The old version is still running at that moment, and it needs its column.
+      - text: As soon as the old prices are copied
+        reason: The data is safe then, but some pods may still read and write `price`.
+      - text: In a later deployment, when no pod uses it anymore
+        correct: true
+      - text: When the first pod of the new version is ready
+        reason: The other pods still run the old version at this moment.
+    explanation: The contract step comes when nobody uses the old column anymore. After it, you cannot go back to the old version.
+  - question: You have added the empty column `price_vnd` and the trigger `BEFORE INSERT OR UPDATE ... FOR EACH ROW`, which copies `price` to it. The old prices are not copied yet. Which drinks have a value in `price_vnd`?
+    options:
+      - text: A drink that the old version adds now
+        correct: true
+      - text: A drink that was there before and was not changed since
+        reason: Nothing has written this row since the trigger exists.
+      - text: A drink whose price the old version changes now
+        correct: true
+      - text: Every drink, because `FOR EACH ROW` goes through the whole table
+        reason: It means once for each row that a statement writes, not for each row of the table.
+    explanation: A trigger runs when a row is written, also by a version that does not know the new column. The migrate step fills in the rows that were there before.
+  - question: A long report is reading a table. `ALTER TABLE` starts and waits for it, without a `lock_timeout`. Now an ordinary `SELECT` on the same table arrives. What happens to it?
+    options:
+      - text: It runs at once, because two reads do not block each other
+        reason: That is true for the report alone. It is not the only statement in front of this one.
+      - text: It has to wait too, because `ALTER TABLE` is waiting in front of it
+        correct: true
+      - text: It fails at once, because the table is locked
+        reason: A lock does not cause an error at once. Without a time limit, nobody gives up.
+      - text: It runs at once, and the report is stopped for it
+        reason: PostgreSQL does not stop a running query to let another one pass.
+    explanation: Everyone who arrives later waits behind `ALTER TABLE`, until the report is finished. With `lock_timeout = '3s'`, the migration gives up, and the others can go on.

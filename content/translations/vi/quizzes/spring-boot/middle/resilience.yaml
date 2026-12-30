@@ -1,0 +1,48 @@
+questions:
+  - question: 'Service A gọi B, và B gọi C. Cả A và B đều retry với `maxRetries = 2`. C đang hỏng, lần gọi nào cũng lỗi. Với một lời gọi từ A, C nhận bao nhiêu lời gọi?'
+    options:
+      - text: '3'
+        reason: Kết quả này chỉ đúng nếu một trong hai tầng có thử lại, tầng kia thì không.
+      - text: '4'
+        reason: '`maxRetries` chỉ đếm những lần thử thêm. Lần gọi đầu tiên không nằm trong đó.'
+      - text: '6'
+        reason: Số lần thử của hai tầng không cộng vào nhau. Mỗi lần thử của A lại khởi động mọi lần thử của B.
+      - text: '9'
+    explanation: Mỗi tầng gọi ba lần, gồm lần đầu và hai lần thử lại, nên C nhận 3 x 3 = 9 lời gọi. Chỉ nên thử lại ở một tầng.
+  - question: Một lời gọi bị timeout, và bạn không biết service đã làm xong việc hay chưa. Service đó không nhận ra request lặp. Những lời gọi nào bạn cứ thử lại được?
+    options:
+      - text: Chuyển đơn 12 sang trạng thái đã hủy
+      - text: Cộng 10 điểm vào thẻ tích điểm
+        reason: Nếu lần đầu đã làm xong thì khách được 20 điểm.
+      - text: Đọc giá của một loại hạt
+      - text: Trừ 50.000 đồng từ thẻ ngân hàng
+        reason: Có thể chỉ câu trả lời bị mất. Khi đó khách phải trả tiền hai lần.
+    explanation: Chỉ thử lại việc idempotent, tức làm hai lần cũng như một lần. Đơn đã hủy mà hủy lần nữa thì vẫn là đơn đã hủy.
+  - question: 'Một circuit breaker vừa chuyển sang `OPEN`, và chưa hết thời gian mở. Lời gọi tiếp theo sẽ ra sao?'
+    options:
+      - text: Bị từ chối ngay
+      - text: Đi tới service và được đếm
+        reason: Đó là chuyện xảy ra ở trạng thái `CLOSED`. Các tên này lấy từ mạch điện.
+      - text: Đợi hết timeout rồi báo lỗi
+        reason: Như vậy sẽ giữ bộ nhớ và kết nối, đúng thứ mà circuit breaker muốn tránh.
+      - text: Đi tới service để thử
+        reason: Các lời gọi thử chỉ có sau đó, khi đã hết thời gian mở và trạng thái thay đổi.
+    explanation: '`OPEN` nghĩa là mạch bị ngắt, nên code của bạn không hề gọi service. Người dùng không phải đợi, và service có thời gian hồi phục.'
+  - question: 'Service thanh toán đang ngừng, và circuit breaker của nó đang mở. Khách bấm "Trả tiền". Fallback nào hợp lý?'
+    options:
+      - text: Hiện kết quả của lần thanh toán trước
+        reason: Giá cũ thì còn có ích, nhưng lần thanh toán cũ không nói gì về lần này.
+      - text: Báo thanh toán thành công, rồi thử lại sau
+        reason: Không ai biết lần thử sau có được không. Khách đã nhận một câu trả lời sai.
+      - text: Báo lỗi rõ ràng
+      - text: Giữ request đó cho tới khi service chạy lại
+        reason: Khi đó request giữ bộ nhớ và kết nối, còn khách không biết chuyện gì đang xảy ra.
+    explanation: Chỉ dùng câu trả lời thay thế ở nơi nó vẫn có ích, như một giá cũ chỉ để hiển thị. Với việc thanh toán, không gì thay được câu trả lời thật.
+  - question: Một API cho mỗi người dùng 10 request mỗi phút. Nó chạy trên hai server, mỗi server đếm trong bộ nhớ của mình. Request của một người được chia đều cho hai server. Trong một phút, tối đa bao nhiêu request được chấp nhận?
+    options:
+      - text: '5'
+        reason: Server không biết mình chỉ nhận một phần số request, nên nó không chia đôi giới hạn.
+      - text: '20'
+      - text: '10'
+        reason: Đó là giới hạn mà bạn muốn. Hãy xem mỗi server biết gì về server kia.
+    explanation: Mỗi server có số đếm riêng và cho qua 10 request. Khi cả hai cùng đếm trong Redis bằng `INCR`, chúng dùng chung một con số, và không bị đếm sót.

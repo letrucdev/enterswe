@@ -110,6 +110,21 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
 | Mảng mới | Đã viết tiếp được, vì bản Anh lên production ngày 2026-12-29 |
 
+### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Nơi giữ đáp án | Trong repo, chỉ server đọc. Repo công khai nên ai tìm trên GitHub vẫn thấy, chủ dự án biết và chấp nhận |
+| Câu hỏi | 5 câu mỗi bài, một hoặc nhiều đáp án, chấm ngay sau từng câu |
+| Khi sai | Giải thích các ô đã chọn sai rồi cho làm lại. Chỉ thiếu thì báo còn thiếu, không nói ô nào. Có nút Xem đáp án sau 2 lần sai, đếm ở trình duyệt |
+| Tổng kết | Số câu đúng ngay lần đầu. Không lưu kết quả |
+| Nơi khác | Câu hỏi không có trong tìm kiếm, bản chép Markdown, `llms.txt`, Hỏi AI |
+| Giới hạn số lần gọi | Chưa làm |
+| Thứ tự | Hai bài mẫu (Dependency Injection, TypeORM), duyệt xong mới viết các bài còn lại. Bài Node.js Senior làm sau khi level đó merge |
+| Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết phần còn lại và rà soát |
+
+Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` ở máy cùng ngày, chưa push. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Còn lại: bài Node.js Senior, viết sau khi level đó merge. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục. Nút ngôn ngữ và sáng/tối nằm ở chân sidebar (trang bài học) và cột đầu của chân trang (các trang khác), không để trên header cho khỏi chật (chủ dự án chốt 2026-12-29), chữ giao diện tiếng Việt, tìm kiếm tĩnh.
@@ -136,6 +151,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
   - `java` phải đứng trước `spring-boot` trong `content/docs/meta.json`: menu Spring Boot có link tới `/docs/java`, Fumadocs lấy mục tìm thấy đầu tiên nên trang Java từng hiện menu Spring Boot.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
+- **Ôn tập:** câu hỏi ở `content/quizzes`, bản Việt ở `content/translations/vi/quizzes`, cùng đường dẫn với bài học. `src/lib/quiz.ts` kiểm tra và chấm, `src/components/quiz` là giao diện, `POST /api/quiz` trả kết quả từng câu. Trang chỉ gửi câu hỏi và lựa chọn cho trình duyệt. `pnpm quizzes:check` chạy cuối `pnpm build`, quét các file trình duyệt tải được để tìm lời giải thích bị lộ.
 - **Trang lộ trình:** `/docs`, `/docs/backend`, `/docs/frontend` trả lời câu hỏi của người mới (là gì, học theo chặng nào, chọn gì, dự án gì). Không ghi số tháng học vì nguồn chính thức không có, dùng mốc "làm được gì". Số liệu lấy từ khảo sát Stack Overflow 2026, cần cập nhật khi có bản mới. Bảng tối đa ba cột để đọc được trên điện thoại.
 - **Nội dung:** Lộ trình (2 trang), SDD (7 trang), và Spring Boot gồm giới thiệu, cài môi trường, Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
 - **Mảng ngôn ngữ:** Java (`content/docs/java`, ví dụ ở `projects/java-exercises`) và JavaScript và TypeScript (`content/docs/javascript`, ví dụ ở `projects/javascript-exercises`), mỗi mảng 6 bài, không cần database.

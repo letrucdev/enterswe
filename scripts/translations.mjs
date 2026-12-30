@@ -9,7 +9,7 @@ import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 const TRANSLATIONS = 'content/translations';
 const RECORD = 'i18n/translations.json';
 /** Written in English. */
-const SOURCES = 'content/{docs,blog,news}/**/*.{mdx,json,yaml}';
+const SOURCES = 'content/{docs,blog,news,quizzes}/**/*.{mdx,json,yaml}';
 const VIETNAMESE = /[ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/i;
 /** Also has the letters that Vietnamese shares with French or Spanish, so only the translation is tested with it. */
 const ACCENTS = /[à-ỹ]/i;
@@ -50,7 +50,7 @@ const PARTS = {
     'diagram kinds': (text) => all(text, /<Uml kind="(\w+)"/g),
   },
   json: { pages: (text) => (JSON.parse(text).pages ?? []).filter((page) => !page.startsWith('---')).map((page) => page.match(/\]\((.*)\)/)?.[1] ?? page) },
-  yaml: { sources: (text) => all(text, /- (https?:\S+)/g), topics: (text) => all(text, /topic: (\w+)/g) },
+  yaml: { sources: (text) => all(text, /- (https?:\S+)/g), topics: (text) => all(text, /topic: (\w+)/g), 'quiz parts': (text) => all(text, /^ +(?:- )?(question|text|reason|explanation): /gm) },
 };
 /** These may move inside a sentence, so only a missing one is reported. */
 const UNORDERED = new Set(['external links', 'internal links']);

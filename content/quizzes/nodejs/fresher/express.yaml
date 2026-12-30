@@ -1,0 +1,56 @@
+questions:
+  - question: 'An app registers `app.post("/api/orders", handler)` first, and `app.use(express.json())` after it. The handler answers every request itself. A client sends a JSON body. What is `req.body` in the handler?'
+    options:
+      - text: The object from the JSON
+        reason: The function that reads the body has not run yet when the handler is called.
+      - text: '`undefined`'
+        correct: true
+      - text: The JSON as one string
+        reason: Express does not put the raw text into `req.body` by itself.
+      - text: An empty object
+        reason: You get an empty object when a body was read and has no fields. That is not the case here.
+    explanation: Middleware runs in the order of registration. Register `express.json()` before the routes that read the body.
+  - question: 'You register a middleware with `app.use` before all the routes. It prints the path of the request, but it does not answer and does not call `next()`. What happens to a request?'
+    options:
+      - text: The matching route answers as usual after the path is printed
+        reason: The end of a middleware function does not start the next function by itself.
+      - text: Express answers 404, because no route was reached
+        reason: Express does not know that the middleware is done, so it does not choose an answer.
+      - text: Express answers 500, because `next()` is missing
+        reason: A missing call is not an error that Express can notice.
+      - text: The path is printed, and the request hangs
+        correct: true
+    explanation: A middleware must either answer the request or call `next()`. When it does neither, the client keeps waiting.
+  - question: 'A route is `GET /api/tables/:id`, and a client calls `/api/tables/1?view=short`. Which statements are true?'
+    options:
+      - text: '`req.params.id` is the string `"1"`'
+        correct: true
+      - text: '`req.params.id` is the number `1`, because `1` is a number'
+        reason: Everything that is read from a URL arrives in the same form, also digits.
+      - text: '`req.query.view` is `"short"`'
+        correct: true
+      - text: '`res.sendStatus(404)` also leaves the function, like `return`'
+        reason: It only sends a response. The lines after it still run.
+    explanation: Values from the path and from the query arrive as strings. Use `return` after you answer early.
+  - question: A client gets no answer, so it sends the same request again. With which method may this create the same thing twice?
+    options:
+      - text: '`POST`'
+        correct: true
+      - text: '`PUT`'
+        reason: This method replaces the whole thing. Replacing it again with the same data gives the same state.
+      - text: '`DELETE`'
+        reason: After the thing is deleted, deleting it again does not add anything.
+      - text: '`GET`'
+        reason: This method only reads. It changes nothing on the server.
+    explanation: '`POST` is not idempotent. Sending it again can leave the server in a different state than sending it once.'
+  - question: In Express 5, a database call inside an `async` route handler throws an error, and there is no `try/catch`. What happens by default?
+    options:
+      - text: The whole server process stops
+        reason: Express 5 takes the error from the handler, so it is not left unhandled.
+      - text: The request waits until the client gives up
+        reason: Express 5 notices the error and sends a response.
+      - text: The error goes to error handling, which answers 500
+        correct: true
+      - text: The client gets 200 with an empty body
+        reason: A failed handler is not treated as a success.
+    explanation: Express 5 passes errors of `async` functions to the error handling by itself. With Express 4 you call `next(error)`.

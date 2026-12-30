@@ -1,0 +1,50 @@
+questions:
+  - question: Load test kiểm tra được những mục tiêu nào?
+    options:
+      - text: Đặt món phải thấy nhanh, kể cả giờ trưa
+        reason: '"Nhanh" không phải là con số, nên không ai nói được kết quả có đạt hay không.'
+      - text: Khi có 50 đơn mỗi giây, không có lỗi nào và p95 dưới 500 ms
+      - text: Server phải nhận được càng nhiều đơn càng tốt
+        reason: Câu này không nói tải bao nhiêu, cũng không có ngưỡng. Vì vậy không có kết quả nào bị coi là không đạt.
+      - text: 99% request đọc xong dưới 200 ms khi có 300 request mỗi giây
+    explanation: Mục tiêu đo được phải nói rõ tải bao nhiêu, đo cái gì, và ngưỡng nào là đạt. Mục tiêu như vậy gọi là SLO.
+  - question: Bạn đo 100 request. 96 request mất 20 ms, và 4 request mất 3 giây. p95 và p99 là bao nhiêu?
+    options:
+      - text: p95 là 20 ms, p99 là 20 ms
+        reason: Hãy xếp kết quả từ nhanh tới chậm rồi nhìn vào kết quả thứ 99.
+      - text: p95 là 3 giây, p99 là 3 giây
+        reason: Hãy xếp kết quả từ nhanh tới chậm rồi nhìn vào kết quả thứ 95.
+      - text: p95 là 20 ms, p99 là 3 giây
+      - text: Cả hai khoảng 139 ms
+        reason: Đó là số trung bình. Không request nào mất 139 ms cả.
+    explanation: Khi đã xếp thứ tự, kết quả thứ 95 vẫn là một request nhanh, còn kết quả thứ 99 là một request chậm. Vì vậy hãy xem vài percentile cùng lúc.
+  - question: Một lần đo dùng open model. Mỗi giây có 400 người dùng tới, mỗi người gửi một request. Hệ thống trả lời được 300 request mỗi giây. Sau 10 giây, có khoảng bao nhiêu request đang đợi?
+    options:
+      - text: '100'
+        reason: Đó là số còn lại sau giây đầu tiên. Giây tiếp theo lại có thêm người tới.
+      - text: '1000'
+      - text: '400'
+        reason: Với open model, số người đang đợi không bị giới hạn như vậy. Người mới vẫn tới trong lúc người cũ còn đợi.
+      - text: '0'
+        reason: Mỗi giây có nhiều request tới hơn số hệ thống trả lời được.
+    explanation: Mỗi giây hàng đợi dài thêm 100 request. Hệ thống chậm lại thì open model vẫn gửi đều, nên bạn thấy được cảnh quá tải.
+  - question: 'Trong lúc đo, `hikaricp.connections.active` là 10 và `hikaricp.connections.pending` là 190. `EXPLAIN ANALYZE` cho thấy mỗi query đọc 150.000 dòng để trả về 20 dòng. Bạn sửa gì trước?'
+    options:
+      - text: Query, để nó đọc ít dòng hơn
+      - text: Connection pool, tăng từ 10 lên 200
+        reason: Khi đó mỗi query vẫn đọc 150.000 dòng. Hàng đợi chỉ chuyển sang database.
+      - text: Số server chạy ứng dụng, tăng từ 1 lên 3
+        reason: Nhiều server hơn thì càng gửi nhiều query nặng như vậy vào cùng một database.
+      - text: Mục tiêu, từ 100 ms lên 10 giây
+        reason: Khi đó kết quả sẽ đạt, nhưng người dùng vẫn phải đợi lâu như trước.
+    explanation: Các kết nối đều bận vì mỗi query làm quá nhiều việc. Query nhanh lên thì kết nối lại rảnh, và hàng đợi biến mất.
+  - question: 'Máy phát tải báo lỗi `Address already in use` ở nhiều request. CPU của ứng dụng thấp, và log của nó không có lỗi nào. Bạn xem ở đâu trước?'
+    options:
+      - text: Các query chậm của ứng dụng
+        reason: Query chậm làm câu trả lời tới muộn. Nó không gây ra loại lỗi này.
+      - text: Số kết nối trong connection pool
+        reason: Request phải đợi kết nối database thì chậm, nhưng không nhận lỗi này.
+      - text: Lượng dữ liệu dùng để đo
+        reason: Dữ liệu quá ít làm query nhanh hơn thực tế. Nó không gây ra lỗi.
+      - text: Chính máy phát tải
+    explanation: Lỗi này đến từ máy tạo ra tải, vì nó đã hết cổng mạng. Hãy đọc loại lỗi trước khi đổ cho hệ thống.

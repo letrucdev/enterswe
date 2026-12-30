@@ -1,0 +1,54 @@
+questions:
+  - question: A barista logs in and calls a route that only a manager may use. Which status code fits?
+    options:
+      - text: '401'
+        reason: This code means that the server does not know who the caller is.
+      - text: '404'
+        reason: This route hides no data of another person. The caller only has the wrong role.
+      - text: '403'
+        correct: true
+      - text: '400'
+        reason: The request itself is valid. The problem is who sends it.
+    explanation: The server knows who the caller is, but this person is not allowed to use the route.
+  - question: In the example with `RolesGuard`, you add a new route for managers and forget `@Roles`. What happens?
+    options:
+      - text: Every logged-in user can call it
+        correct: true
+      - text: Nobody can call it, and every call gets 403
+        reason: With no list of roles on the route, the guard has nothing to refuse.
+      - text: Everybody can call it, even without a token
+        reason: The authentication guard of `LoginModule` still protects every route.
+      - text: The application does not start
+        reason: A route without roles is valid, so Nest does not report anything.
+    explanation: A route without `@Roles` is open to every logged-in user, so test that each restricted route answers 403.
+  - question: "A barista may read only their own slips. The route runs `findOneBy({ id })` after the authentication guard. What can a logged-in barista do?"
+    options:
+      - text: Nothing more, because the token already limits the query to their own slips
+        reason: A token says who is calling. It does not add anything to a query.
+      - text: Read the slips of other people by changing the id in the URL
+        correct: true
+      - text: Read other slips only after changing the name inside the token
+        reason: There is nothing to change in the token. The query does not look at the caller at all.
+      - text: Read nothing, because the query returns no row without an owner
+        reason: A search by `id` alone finds any slip that has this id.
+    explanation: This is IDOR. Put the owner into the query, with a name that comes from the token.
+  - question: A barista asks for a slip of another person. Why does the application answer 404 and not 403?
+    options:
+      - text: A 404 response is faster, because the database is not asked
+        reason: The database is asked. The query with the owner finds no row.
+      - text: A 403 response would log the barista out
+        reason: This code does not end a login. It only says that the action is not allowed.
+      - text: A 403 response would show that the slip exists
+        correct: true
+    explanation: The answer must be exactly the same as for a slip that does not exist, so nobody can find out which ids are used.
+  - question: Which are safe ways to make sure that a customer sees only their own gift cards?
+    options:
+      - text: Take the name of the customer from the token and add it to the `where` condition
+        correct: true
+      - text: Read the name of the customer from `?owner=` in the URL
+        reason: What the client can send, the client can also change.
+      - text: Load all cards and let the web page show only those of the customer
+        reason: The data of other people has already left the server and can be read.
+      - text: Build the owner condition in one function that every read uses
+        correct: true
+    explanation: The caller comes from the token, and the condition is in the query. One shared function means that no method can forget it.
