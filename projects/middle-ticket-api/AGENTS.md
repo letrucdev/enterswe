@@ -1,6 +1,6 @@
 # Ticket API
 
-- `specs/001-ticket-sales/spec.md` decides behaviour. When code and spec disagree, ask before changing either.
+- `specs/001-ticket-sales/spec.md` decides behavior. When code and spec disagree, ask before changing either.
 - Work through `tasks.md` in order. One task, one commit. Run `mvn verify` before each commit.
 - Each package below `com.example.tickets` is a module. `package-info.java` lists what it may use, and `ModuleStructureTest` checks it. Do not widen a list to make the test pass: ask first.
 - Modules never share message classes. Each consumer declares the fields it reads.
