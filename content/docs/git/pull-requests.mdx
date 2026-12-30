@@ -1,0 +1,256 @@
+---
+title: "Lesson 6: Pull requests on GitHub"
+seoTitle: "GitHub pull requests: open, review, update and merge"
+description: "Open a pull request on GitHub, review it, answer a review, update a branch with a conflict, choose a merge button and clean up afterwards."
+icon: GitPullRequest
+---
+
+After this lesson, you can propose a change on GitHub, have it reviewed, fix it, merge it, and clean up.
+
+## Theory
+
+### Why a pull request
+
+Binh raises a price and types 23000 instead of 32000. If Binh merges this into `main` alone, the cafe loses money until somebody notices. The team wants a second person to look **before** the change reaches `main`.
+
+A **pull request** (often "PR") is a page on GitHub that says: "Please merge my branch into `main`." It shows the change, and people discuss it there. It starts with a pushed branch:
+
+<include cwd lang="bash">projects/git-exercises/examples/pull-requests/push-branch.sh</include>
+
+```text title="Output, from git log"
+$ git log --oneline main..raise-price
+018efba Raise the price of milk coffee
+$ git diff main...raise-price
+diff --git a/menu.txt b/menu.txt
+index 553069c..eb6d1d6 100644
+--- a/menu.txt
++++ b/menu.txt
+@@ -1 +1 @@
+-Milk coffee 29000
++Milk coffee 23000
+```
+
+- `server.git` plays GitHub, as in [lesson 5](/docs/git/remotes), so you can run this without an account.
+- `git push -u origin raise-price` sends the branch. Without the push, GitHub knows nothing about it, and you cannot open a pull request.
+- `main..raise-price` with two dots lists the commits that `main` does not have. With three dots, `git diff` shows what the branch changed since it left `main`.
+
+These two results are what a pull request shows. Read them before you open one: you find your own typing errors first.
+
+Read more: [GitHub: Working with pull requests](https://docs.github.com/en/pull-requests/reference/pull-requests#working-with-pull-requests)
+
+### Open one on GitHub
+
+First you need a repository on GitHub:
+
+1. At the top right, select **+**, then **New repository**. Give it a name and choose **Public**. A free account needs this for the rules of [lesson 7](/docs/git/github-rules).
+2. Add no README, because your folder already has commits, and click **Create repository**.
+3. In your folder, run `git remote add origin <address>` with the address that GitHub shows, then `git push -u origin main`.
+
+After you push a branch, GitHub prints a link in your terminal:
+
+```text title="Output of git push -u origin raise-price, on GitHub, shortened"
+remote: Create a pull request for 'raise-price' on GitHub by visiting:
+remote:      https://github.com/<your-account>/cafe-menu/pull/new/raise-price
+```
+
+Open it, or click **Compare & pull request** on the page of the repository. Then:
+
+1. **base** is the branch that receives the change, here `main`. **compare** is your branch. If you swap them, the page proposes the wrong direction.
+2. Write a title that says what changes, and a description that says why. The reviewer sees *what* in the diff, but cannot guess *why*.
+3. Click **Create Pull Request**.
+
+If the change solves an **issue** (a page that describes a problem or a wish), write `Closes #1` in the description. When the pull request is merged into the default branch, normally `main`, GitHub closes issue 1. Issues and pull requests share one series of numbers.
+
+Work that is not finished can be a **draft** pull request: choose **Create Draft Pull Request** in the menu of the button. Others can read it, but nobody can merge it until you click **Ready for review**.
+
+Read more: [GitHub: Creating the pull request](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request#creating-the-pull-request), [Linking with a keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#linking-a-pull-request-to-an-issue-using-a-keyword) and [Draft pull requests](https://docs.github.com/en/pull-requests/reference/pull-requests#draft-pull-requests)
+
+### Review, and answer a review
+
+Duc opens the tab **Files changed**, points at the line with 23000, clicks the blue icon and writes "32000, not 23000". Then Duc clicks **Review changes** and chooses:
+
+| Choice | When |
+|---|---|
+| Comment | You have a question or a remark, and no decision |
+| Approve | You would merge it as it is |
+| Request changes | Something must be fixed first |
+
+You cannot approve your own pull request. The command line refuses it with `Can not approve your own pull request`. Commenting on your own is allowed.
+
+Binh does **not** open a second pull request for the fix. A pull request follows its branch, so a new commit on the same branch is enough:
+
+```bash
+git commit -a -m "Fix the price: 32000, not 23000"
+git push
+```
+
+The page shows the new commit and the corrected diff.
+
+Read more: [GitHub: Submitting your review](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request#submitting-your-review)
+
+### When main has moved on
+
+While you waited, other changes were merged. There are two cases:
+
+- **Your branch is behind, without a conflict.** Click **Update branch**. GitHub merges `main` into your branch. This commit exists only on GitHub, so run `git pull` before you commit again. Otherwise your next push is rejected with `(fetch first)`.
+- **There is a conflict.** GitHub disables the merge button. For a small one, click **Resolve conflicts**, edit the text, then **Mark as resolved** and **Commit merge**. For others, bring `main` into your branch on your machine:
+
+```bash
+git fetch origin
+git merge origin/main
+```
+
+Fix the file, then `git add`, `git commit` and `git push`, as in [lesson 4](/docs/git/conflicts). The direction matters: you merge `main` into **your branch**, so `main` does not change before the review ends.
+
+Read more: [GitHub: Updating your pull request branch](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/keeping-your-pull-request-in-sync-with-the-base-branch#updating-your-pull-request-branch) and [Resolving a merge conflict on GitHub](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/resolving-a-merge-conflict-on-github)
+
+### Three ways to merge
+
+The arrow next to the merge button offers three ways. They give the same files, but a different history on `main`:
+
+| Button | What `main` gets | Choose it when |
+|---|---|---|
+| Merge pull request (Create a merge commit) | All your commits and a merge commit | Each commit is useful alone |
+| Squash and merge | One new commit with the whole change | The branch has small commits such as "Fix the price" |
+| Rebase and merge | Copies of your commits, in one line | Your commits are clean, and the team wants no merge commits |
+
+**When you do not know, choose squash.** `main` then has one commit for each pull request, with its number, and the typing error of Binh is not in the history. This is `main` after the squash:
+
+```text title="Output of git log --oneline, from a real GitHub repository"
+1bef8c3 Raise the price of milk coffee (#2)
+f641a59 Add the menu
+```
+
+Read more: [GitHub: Pull request merges](https://docs.github.com/en/pull-requests/reference/pull-request-merges)
+
+### Clean up
+
+After the merge, click **Delete branch** on the page. Your machine does not know about any of this yet:
+
+<include cwd lang="bash">projects/git-exercises/examples/pull-requests/after-merge.sh#cleanup</include>
+
+```text title="Output, shortened"
+$ git pull --prune
+ - [deleted]         (none)     -> origin/raise-price
+   d906de7..1a6ba69  main       -> origin/main
+$ git branch -d raise-price
+error: the branch 'raise-price' is not fully merged
+hint: If you are sure you want to delete it, run 'git branch -D raise-price'
+$ git branch -D raise-price
+Deleted branch raise-price (was 6ca8839).
+```
+
+- `git pull` brings the merged change into your `main`. Without it, your next branch starts from an old version.
+- `--prune` removes `origin/raise-price`, because that branch no longer exists on the server.
+- `-d` refuses, because the squash made a **new** commit: Git does not find your old commits in `main`. Check that the page says "Merged", then use `-D`.
+
+Start the next change on a new branch from `main`, not on the old one.
+
+Read more: [GitHub: Deleting a branch used for a pull request](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/deleting-and-restoring-branches-in-a-pull-request#deleting-a-branch-used-for-a-pull-request) and [Git: git fetch --prune](https://git-scm.com/docs/git-fetch#Documentation/git-fetch.txt---prune)
+
+## How it works
+
+<Uml kind="sequence" title="The life of a pull request" caption="The pull request belongs to the branch: every push to the branch changes it." code={`
+actor binh "Binh"
+participant github "GitHub"
+actor duc "Duc"
+binh -> github : push raise-price
+binh -> github : open the pull request
+duc -> github : Request changes
+binh -> github : push the fix to raise-price
+duc -> github : Approve
+binh -> github : Squash and merge
+github ->> github : one new commit on main
+binh -> github : Delete branch
+binh -> github : git pull --prune
+github --> binh : the new main
+`} />
+
+## Code explained
+
+In the exercise below, two things stop your pull request. This is how they came about:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/answer-review/setup.sh#pull-request</include>
+
+- Your branch adds peach tea with a wrong price, and you pushed it. The first `git push -u` made the pull request possible.
+- Duc added lychee tea at the same place in the file. That pull request was merged first, so it has no conflict. The second one always does the work.
+
+Both problems are solved in `summer-menu`, by one or two commits and a push.
+
+<Advanced title="The same with the gh command, and pull requests from a fork">
+[GitHub CLI](https://cli.github.com) is the command `gh`. Log in once with `gh auth login`. Then, in your repository:
+
+| Command | Same as |
+|---|---|
+| `gh pr create --title "..." --body "Closes #1"` | Create Pull Request. Add `--draft` for a draft |
+| `gh pr diff` | The tab Files changed |
+| `gh pr review --comment --body "..."` | Review with a comment. Also `--approve`, `--request-changes` |
+| `gh pr update-branch` | Update branch |
+| `gh pr merge --squash --delete-branch` | Squash and merge, Delete branch, and the clean-up on your machine |
+
+`a pull request for branch "raise-price" into branch "main" already exists` means that a push is enough. `Pull Request is still a draft` means that you need `gh pr ready` first. `the merge commit cannot be cleanly created` means a conflict.
+
+**Forks.** You may not push to the project of a stranger. Click **Fork** on its page: you get your own copy on GitHub. Push your branch to the copy and open a pull request from there to the original. In a team that shares one repository, you do not need a fork.
+
+Read more: [GitHub: Forks](https://docs.github.com/en/pull-requests/reference/forks#what-makes-forks-distinct-from-branches) and [Creating a pull request from a fork](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request-from-a-fork)
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: your first pull request">
+You need a GitHub account and the SSH key of [lesson 5](/docs/git/remotes#create-an-ssh-key). In a new folder, make a repository with one commit: a file `menu.txt` with the line `Milk coffee 29000`. Then:
+
+1. Create the public repository `cafe-menu` on GitHub and push `main` to it.
+2. On GitHub, open the tab **Issues** and create an issue with the title "Milk coffee is sold too cheaply".
+3. On a branch `raise-price`, write the wrong price 23000, commit, push, and open a pull request with `Closes #1` in the description.
+4. Comment on the wrong line. Fix the price to 32000 with a second commit in the same pull request.
+5. Squash and merge, delete the branch, and clean up on your machine.
+
+What happened to the issue, and how many commits does `main` have?
+
+<Solution>
+The commands on your machine:
+
+```bash
+git switch -c raise-price           # change menu.txt, then
+git commit -a -m "Raise the price of milk coffee"
+git push -u origin raise-price      # open the pull request, change menu.txt, then
+git commit -a -m "Fix the price: 32000, not 23000"
+git push                            # merge and delete the branch on GitHub, then
+git switch main
+git pull --prune
+git branch -D raise-price
+```
+
+The issue is closed, because of `Closes #1`. `main` has two commits: the squash made one commit out of your two.
+</Solution>
+</Exercise>
+
+<Exercise title="Answer a review">
+You cannot be your own reviewer, so here `server.git` plays GitHub, and Duc has already reviewed. In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh answer-review
+cd work/answer-review/cafe
+```
+
+You are on `summer-menu`, the branch of your pull request, already pushed. Two things stop the merge:
+
+- Duc writes: "Peach tea costs 39000, not 93000."
+- The branch has a conflict with `main`, which has lychee tea now. The cafe sells both teas, peach tea first.
+
+Update the pull request: fix both in `summer-menu` and push. Do not change `main`, do not push another branch, and do not force a push. Then check:
+
+```bash
+cd ../../..
+bash check.sh answer-review
+```
+
+<Hint title="Hint 1">Fix and commit the price first. Git refuses a merge that would overwrite a change that you have not committed.</Hint>
+<Hint title="Hint 2">Your local `main` is old. Run `git fetch origin`, then merge `origin/main`.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/answer-review/solution.sh</include>
+
+`printf` stands in for your editor. `|| true` lets the script continue after the merge stops at the conflict, and you do not type it.
+</Solution>
+</Exercise>

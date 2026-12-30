@@ -1,0 +1,221 @@
+---
+title: "Lesson 7: Rules on GitHub"
+seoTitle: "GitHub rulesets, CODEOWNERS, templates and roles"
+description: "Protect main on GitHub with a ruleset, read the error of a blocked push, choose reviewers with CODEOWNERS, and add templates, labels and roles."
+icon: ShieldCheck
+---
+
+After this lesson, you can stop pushes that skip the review, let GitHub ask the right person for a review, and give the team templates for issues and pull requests.
+
+## Theory
+
+### Why main needs protection
+
+The team agreed: every change goes through a pull request. On Friday evening Binh is in a hurry, a push is rejected, and Binh adds `--force`:
+
+<include cwd lang="bash">projects/git-exercises/examples/github-rules/force-push.sh</include>
+
+```text title="Output, from the forced push"
+$ git -C binh push --force
+To WORK/example-github-rules-force-push/server.git
+ + 9fdc0c8...894a728 main -> main (forced update)
+$ git -C server.git log --oneline main
+894a728 Raise the price
+d906de7 Add the menu
+```
+
+- `git -C binh ...` runs Git in the folder `binh`. This shows two people in one script: `binh`, `duc`, and `server.git` as the server.
+- `--force` tells the server to replace its `main` with the one of Binh, whatever it contains.
+
+"Add peach tea", the commit of Duc, is no longer in `main`. Nobody saw a warning. An agreement between people does not stop a mistake, so the server must refuse it. A Git server can:
+
+<include cwd lang="bash">projects/git-exercises/examples/github-rules/block-force-push.sh#rule</include>
+
+```text title="Output, shortened"
+remote: error: denying non-fast-forward refs/heads/main (you should pull first)
+ ! [remote rejected] main -> main (non-fast-forward)
+$ git -C server.git log --oneline main
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+```
+
+`receive.denyNonFastForwards` is a setting of the server: it refuses every push that would remove commits. The commit of Duc is safe. On GitHub you have no access to such settings. You use a ruleset.
+
+Read more: [Git: receive.denyNonFastForwards](https://git-scm.com/docs/git-config#Documentation/git-config.txt-receivedenyNonFastForwards)
+
+### Create a ruleset
+
+A **ruleset** is a named list of rules for branches or tags. On the page of your repository:
+
+1. Open **Settings**, then **Rulesets** in the left sidebar, and again **Rulesets**.
+2. Click **New ruleset**, then **New branch ruleset**. Name it `protect-main`.
+3. Change the enforcement status from **Disabled** to **Active**. If you forget this, the rules exist but do nothing.
+4. Under "Target branches", select **Add a target** and include the default branch. Without a target, the ruleset applies to no branch.
+5. Choose the rules, then click **Create**.
+
+| Rule | What it prevents |
+|---|---|
+| Restrict deletions | Somebody deletes `main` |
+| Block force pushes | A push that removes commits, as above |
+| Require a pull request before merging | A direct push to `main` |
+| Require status checks to pass | A merge while the tests fail |
+
+The first two are already selected. Inside the third you set the number of **required approvals**. If you work alone, set it to **0**: you cannot approve your own pull request, so with 1 you could never merge.
+
+A **status check** is a result such as "tests passed" that a program reports for a commit. You need such a program first, for example GitHub Actions, which [this lesson](/docs/spring-boot/junior/docker-ci) introduces. If you require a check that never reports, every merge stays blocked.
+
+**Which plan?** With GitHub Free, rulesets and code owners work only in **public** repositories. For private repositories you need GitHub Pro, Team or Enterprise Cloud.
+
+Read more: [GitHub: Creating a branch or tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#creating-a-branch-or-tag-ruleset), [Available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) and, for the plans, [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
+
+### What a blocked push prints
+
+With this ruleset, a commit on `main` followed by `git push` ends like this:
+
+```text title="Output of git push, from a real GitHub repository, shortened"
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: - Changes must be made through a pull request.
+ ! [remote rejected] main -> main (push declined due to repository rule violations)
+```
+
+Read the lines that start with `-`: each one names a broken rule. A forced push also prints `- Cannot force-push to this branch`. Pulling does not help here. Your commit is fine, but it is on the wrong branch. Move it to a branch of its own and push that:
+
+```bash
+git switch -c add-matcha
+git push -u origin add-matcha
+```
+
+Then open a pull request. Your local `main` still has the commit too. [Lesson 10](/docs/git/undo#a-commit-on-the-wrong-branch) shows how to remove it there.
+
+A pull request that breaks a rule cannot be merged. The merge box names what is missing, and `gh pr merge` prints `the base branch policy prohibits the merge`.
+
+Read more: [GitHub: Troubleshooting rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#troubleshooting-rulesets)
+
+### Who may skip the rules
+
+By default nobody, not even the owner of the repository. In the "Bypass list" you can add a role, such as the repository admin. That person's push then succeeds and prints `Bypassed rule violations for refs/heads/main`.
+
+Keep the list empty if you can. For emergencies, add the admins with **For pull requests only**: they can merge without an approval, but the change still has a page where everybody sees it. An owner can also edit the ruleset, so rules protect against mistakes, not against the owner.
+
+Read more: [GitHub: Granting bypass permissions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#granting-bypass-permissions-for-your-branch-or-tag-ruleset)
+
+### CODEOWNERS: who reviews what
+
+Binh knows the prices, Duc knows the rest. Nobody wants to choose the reviewer by hand each time. The file `.github/CODEOWNERS` tells GitHub whom to ask:
+
+<include cwd lang="text">projects/git-exercises/examples/github-rules/files/CODEOWNERS</include>
+
+- Each line has a pattern, as in [`.gitignore`](/docs/git/history), and then one or more owners with `@`.
+- `*` matches every file. The **last** line that matches decides, so the general line comes first. If `*` were the last line, Duc would own everything.
+- `/.github/` is the folder with these rules. Without an owner for it, anybody could change the owners without asking them.
+
+GitHub now requests a review from the owner when a pull request changes the file. For a draft it waits until the pull request is ready. To make this review mandatory, also select **Require review from Code Owners** in the ruleset. An owner needs write access. GitHub skips a name that does not exist or has no access, and marks the error when you open the file on the website.
+
+Read more: [GitHub: CODEOWNERS syntax](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-syntax)
+
+### Templates and labels
+
+Reviewers ask the same questions again and again: why, and how did you check it? A **template** puts the questions into the description of every new pull request. It is the file `.github/pull_request_template.md`:
+
+<include cwd lang="md">projects/git-exercises/examples/github-rules/files/pull_request_template.md</include>
+
+`- [ ]` becomes a box to tick. The author completes `Closes #` with the number of the issue.
+
+An issue template does the same for issues. Each file in `.github/ISSUE_TEMPLATE` is one choice on the page for a new issue:
+
+<include cwd lang="md">projects/git-exercises/examples/github-rules/files/wrong-price.md</include>
+
+The lines between `---` are settings: `name` and `about` are shown in the list, and GitHub needs both. `labels` adds a **label**, a colored word that you can filter by. Every new repository has labels such as `bug` and `question`.
+
+Templates work only after they are on the default branch.
+
+Read more: [GitHub: About issue and pull request templates](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates) and [About default labels](https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels#about-default-labels)
+
+### Roles
+
+A repository of a personal account has two levels: the owner, and **collaborators**, who can push. In an **organization**, a shared account for a team, you choose a role for each person:
+
+| Role | For somebody who |
+|---|---|
+| Read | Reads and discusses |
+| Triage | Sorts issues and pull requests, without pushing |
+| Write | Pushes branches and merges |
+| Maintain | Manages the repository, without dangerous actions |
+| Admin | May do everything, including rulesets and deletion |
+
+Give the lowest role that is enough. A stolen account can then do less damage.
+
+Read more: [GitHub: Repository roles for organizations](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#repository-roles-for-organizations)
+
+## How it works
+
+<Uml kind="flow" title="What GitHub checks" caption="The rules are checked on the server, so they work for every person and every tool." code={`
+dir TB
+start s "A change for main"
+decision direct "Direct push?"
+decision rules "Approvals and checks complete?"
+action reject "GH013: push declined"
+action wait "Merge stays blocked"
+action merge "Merged into main"
+s -> direct
+direct -> reject : yes
+direct -> rules : no, pull request
+rules -> wait : no
+rules -> merge : yes
+`} />
+
+A direct push succeeds only for somebody on the bypass list.
+
+## Code explained
+
+The check script of the exercise must find the owner of a file in the same way as GitHub:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/team-rules/check.sh#owner</include>
+
+- It reads your `CODEOWNERS` line by line, and skips empty lines and comments.
+- `git check-ignore` answers whether a pattern of `.gitignore` matches a file. The patterns of `CODEOWNERS` follow most of the same rules, so Git can compare them.
+- `found` is replaced at each match and printed at the end. This is the rule "the last match decides" in code, and the reason why the order of your lines matters.
+
+## Practice
+
+<Exercise title="Warm-up: lock your own main">
+Use the public repository `cafe-menu` from [lesson 6](/docs/git/pull-requests#practice).
+
+1. Create the ruleset `protect-main` as described above, with a required pull request, 0 approvals, and no required status checks.
+2. Commit the line `Matcha latte 49000` on `main` and run `git push`. Which rule stops you?
+3. Bring the change to `main` in the allowed way.
+
+<Solution>
+2. `Changes must be made through a pull request`. If the push succeeds, look at the enforcement status and the target of the ruleset.
+3. `git switch -c add-matcha`, then `git push -u origin add-matcha`, open the pull request and choose **Squash and merge**. Your local `main` has the direct commit, and the server has the squashed one, so make them equal: `git switch main`, `git fetch`, `git reset --hard origin/main`. The last command throws away what only your `main` has. [Lesson 10](/docs/git/undo) explains it.
+</Solution>
+</Exercise>
+
+<Exercise title="Files for the team">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh team-rules
+cd work/team-rules
+```
+
+Create the branch `team-files` and add these files there. Do not commit on `main`.
+
+1. `.github/CODEOWNERS`: Duc (`@duc-cafe`) owns every file, but Binh (`@binh-cafe`) owns `menu.txt` and everything in `.github`, and Lan (`@lan-cafe`) owns everything in the folder `recipes`.
+2. `.github/pull_request_template.md` with a heading that starts with `## What` and the text `Closes #`.
+3. `.github/ISSUE_TEMPLATE/wrong-price.md` with a name, an about text and the label `bug`.
+
+Commit them, then check:
+
+```bash
+cd ../..
+bash check.sh team-rules
+```
+
+<Hint title="Hint 1">`mkdir -p .github/ISSUE_TEMPLATE` creates both folders. A name that starts with a dot is hidden: `ls -a` shows it.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/team-rules/solution.sh</include>
+
+Any order of the last three lines in `CODEOWNERS` is right, because they match different files. The line with `*` must be first.
+</Solution>
+</Exercise>
