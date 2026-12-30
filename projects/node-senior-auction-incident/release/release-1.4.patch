@@ -1,0 +1,486 @@
+diff --git a/.env.incident b/.env.incident
+new file mode 100644
+index 0000000..519f281
+--- /dev/null
++++ b/.env.incident
+@@ -0,0 +1,11 @@
++# Settings only for repeating the incident on your computer. The secret below protects nothing.
++AUCTION_WEBHOOK_SECRET=0123456789abcdef0123456789abcdef0123456789abcdef
++AUCTION_FAKE_PAYMENTS=true
++PORT=8080
++LOG_LEVEL=error
++DATABASE_URL=postgres://auction:auction@localhost:5437/auction
++REDIS_URL=redis://localhost:6379
++KAFKA_BROKERS=localhost:9092
++# load/incident.mjs plays the identity provider.
++OIDC_ISSUER=http://localhost:9100/realms/auction
++OIDC_AUDIENCE=auction-api
+diff --git a/.gitignore b/.gitignore
+index a0ea642..901a485 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -2,3 +2,5 @@ node_modules/
+ dist/
+ .env
+ load/seed.json
++snapshots/
++profiles/
+diff --git a/load/incident.mjs b/load/incident.mjs
+new file mode 100644
+index 0000000..b6c6f1e
+--- /dev/null
++++ b/load/incident.mjs
+@@ -0,0 +1,126 @@
++/**
++ * Repeats the three problems of release 1.4 against a running application.
++ * Usage: node --env-file=.env.incident load/incident.mjs <views|leaderboard|export>
++ * Start the application before each run, because this script plays the identity provider and makes new keys every time.
++ */
++import { createSign, generateKeyPairSync, randomUUID } from 'node:crypto';
++import { createServer, get } from 'node:http';
++import { performance } from 'node:perf_hooks';
++import { setTimeout } from 'node:timers/promises';
++import pg from 'pg';
++
++const API = `http://localhost:${process.env.PORT}/api/v1`;
++const ISSUER = process.env.OIDC_ISSUER;
++const BIDS = { views: 1_000, leaderboard: 100_000, export: 400_000 };
++const BIDDERS = 1_000;
++const VIEWS = 60_000;
++const VIEWERS = 50;
++const DOWNLOADS = 5;
++const WATCH_MS = 15_000;
++
++const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
++const keys = [{ ...publicKey.export({ format: 'jwk' }), kid: 'incident', alg: 'RS256', use: 'sig' }];
++const issuer = createServer((_request, response) => response.end(JSON.stringify({ keys }))).listen(9100);
++
++function token(sub) {
++  const iat = Math.floor(Date.now() / 1000);
++  const claims = { iss: ISSUER, aud: 'auction-api', sub, iat, exp: iat + 7200 };
++  const content = [{ alg: 'RS256', kid: 'incident' }, claims]
++    .map((part) => Buffer.from(JSON.stringify(part)).toString('base64url'))
++    .join('.');
++  return `${content}.${createSign('RSA-SHA256').update(content).sign(privateKey, 'base64url')}`;
++}
++
++const isReady = () => fetch(`${API}/auctions`).then(({ ok }) => ok, () => false);
++
++/** A running auction with many bids, written directly to the database. */
++async function seed(seller, bids) {
++  const database = new pg.Client(process.env.DATABASE_URL);
++  await database.connect();
++  const { rows } = await database.query(
++    `INSERT INTO auction (seller_id, title, description, starting_price, bid_step, starts_at, ends_at, original_ends_at,
++                          status, bid_count, version, published_at)
++     VALUES ($1, 'Pocket watch', 'Seen by everybody', 1000000, 10000, now(), now() + interval '1 day', now() + interval '1 day',
++             'PUBLISHED', 0, 1, now()) RETURNING id`,
++    [seller],
++  );
++  await database.query(
++    `INSERT INTO bid (auction_id, bidder_id, bidder_no, amount, idempotency_key, extended, ends_at, placed_at)
++     SELECT $1, 'bidder-' || i % ${BIDDERS}, i % ${BIDDERS} + 1, 1000000 + i::bigint * 10000, gen_random_uuid(), false, now(), now()
++     FROM generate_series(0, ${bids - 1}) AS i`,
++    [rows[0].id],
++  );
++  await database.end();
++  return rows[0].id;
++}
++
++const scenes = {
++  /** Many people look at one auction. Their browsers send a long User-Agent. */
++  async views(id) {
++    const headers = { 'User-Agent': 'x'.repeat(8_000) };
++    let left = VIEWS;
++    await Promise.all(
++      Array.from({ length: VIEWERS }, async () => {
++        while (left-- > 0) {
++          await (await fetch(`${API}/auctions/${id}`, { headers })).arrayBuffer();
++        }
++      }),
++    );
++    console.log(`${VIEWS} views answered`);
++  },
++
++  /** One person opens the leaderboard, while others read the list of auctions. */
++  async leaderboard(id) {
++    let open = true;
++    const waits = [];
++    const others = (async () => {
++      while (open) {
++        const start = performance.now();
++        await (await fetch(`${API}/auctions`)).arrayBuffer();
++        waits.push(performance.now() - start);
++        await setTimeout(10);
++      }
++    })();
++    await setTimeout(500);
++    const start = performance.now();
++    const { status } = await fetch(`${API}/auctions/${id}/leaderboard`);
++    console.log(`Leaderboard: ${status} after ${(performance.now() - start).toFixed(0)} ms`);
++    open = false;
++    await others;
++    console.log(`Longest wait of the others: ${Math.max(...waits).toFixed(0)} ms`);
++  },
++
++  /** The seller starts downloads on a connection that takes nothing. */
++  async export(id, seller) {
++    const headers = { Authorization: `Bearer ${token(seller)}` };
++    await Promise.all(
++      Array.from(
++        { length: DOWNLOADS },
++        () => new Promise((resolve, reject) => get(`${API}/my-auctions/${id}/bids.csv`, { headers, agent: false }, resolve).on('error', reject)),
++      ),
++    );
++    console.log(`${DOWNLOADS} downloads are open, nobody reads them. Look at the memory of the application now.`);
++    await setTimeout(WATCH_MS);
++  },
++};
++
++const name = process.argv[2];
++const scene = scenes[name];
++if (!scene) {
++  throw new Error(`Choose one of: ${Object.keys(scenes).join(', ')}`);
++}
++console.log('Waiting for the application');
++while (!(await isReady())) {
++  await setTimeout(500);
++}
++const seller = `incident-seller-${randomUUID()}`;
++const id = await seed(seller, BIDS[name]);
++console.log(`Auction ${id} has ${BIDS[name]} bids`);
++try {
++  await scene(id, seller);
++  console.log((await isReady()) ? 'The application is still running' : 'The application is gone');
++} catch (error) {
++  console.log(`The application is gone: ${error.cause?.code ?? error.code ?? error.message}`);
++}
++issuer.close();
++process.exit();
+diff --git a/src/auction/auction.controller.ts b/src/auction/auction.controller.ts
+index 2a38da3..9de57c6 100644
+--- a/src/auction/auction.controller.ts
++++ b/src/auction/auction.controller.ts
+@@ -1,23 +1,37 @@
+ import { Public } from '@nestjs/authentication';
+-import { Controller, Get, Param, Query } from '@nestjs/common';
++import { Controller, Get, Headers, Param, Query } from '@nestjs/common';
+ import { IdParam } from '../common/fields.ts';
+ import type { Page } from '../common/page.ts';
+ import { AuctionCatalog } from './auction-catalog.ts';
+ import type { AuctionResponse, AuctionSummary } from './auction.responses.ts';
+ import { SearchQuery } from './auction.schemas.ts';
++import { type PopularAuction, PopularAuctions } from './popular-auctions.ts';
+ 
+ @Public()
+ @Controller('api/v1/auctions')
+ export class AuctionController {
+-  constructor(private readonly catalog: AuctionCatalog) {}
++  constructor(
++    private readonly catalog: AuctionCatalog,
++    private readonly popular: PopularAuctions,
++  ) {}
+ 
+   @Get()
+   search(@Query({ schema: SearchQuery }) query: SearchQuery): Promise<Page<AuctionSummary>> {
+     return this.catalog.search(query);
+   }
+ 
++  @Get('popular')
++  findPopular(): PopularAuction[] {
++    return this.popular.top();
++  }
++
+   @Get(':id')
+-  find(@Param('id', { schema: IdParam }) id: number): Promise<AuctionResponse> {
+-    return this.catalog.find(id);
++  async find(
++    @Param('id', { schema: IdParam }) id: number,
++    @Headers('user-agent') userAgent = '',
++  ): Promise<AuctionResponse> {
++    const auction = await this.catalog.find(id);
++    this.popular.record(id, userAgent);
++    return auction;
+   }
+ }
+diff --git a/src/auction/auction.module.ts b/src/auction/auction.module.ts
+index 428f121..8bc57ba 100644
+--- a/src/auction/auction.module.ts
++++ b/src/auction/auction.module.ts
+@@ -5,13 +5,14 @@ import { AuctionCatalog } from './auction-catalog.ts';
+ import { AuctionController } from './auction.controller.ts';
+ import { Auction } from './auction.entity.ts';
+ import { LockedAuctions } from './locked-auctions.ts';
++import { PopularAuctions } from './popular-auctions.ts';
+ import { SellingController } from './selling.controller.ts';
+ import { SellingService } from './selling.service.ts';
+ 
+ @Module({
+   imports: [TypeOrmModule.forFeature([Auction])],
+   controllers: [AuctionController, SellingController],
+-  providers: [AuctionCatalog, AuctionCache, LockedAuctions, SellingService],
++  providers: [AuctionCatalog, AuctionCache, LockedAuctions, PopularAuctions, SellingService],
+   exports: [AuctionCatalog, LockedAuctions],
+ })
+ export class AuctionModule {}
+diff --git a/src/auction/popular-auctions.ts b/src/auction/popular-auctions.ts
+new file mode 100644
+index 0000000..361dcd0
+--- /dev/null
++++ b/src/auction/popular-auctions.ts
+@@ -0,0 +1,40 @@
++import { Injectable } from '@nestjs/common';
++import { HOUR_MS } from '../common/time.ts';
++
++const TOP = 10;
++
++export interface PopularAuction {
++  auctionId: number;
++  views: number;
++}
++
++interface View {
++  auctionId: number;
++  userAgent: string;
++  at: number;
++}
++
++/** Counts the views of the last hour, on this server. */
++@Injectable()
++export class PopularAuctions {
++  private readonly views: View[] = [];
++
++  record(auctionId: number, userAgent: string): void {
++    this.views.push({ auctionId, userAgent, at: Date.now() });
++  }
++
++  /** The most viewed auctions of the last hour, the most popular first. */
++  top(): PopularAuction[] {
++    const since = Date.now() - HOUR_MS;
++    const counts = new Map<number, number>();
++    for (const { auctionId, at } of this.views) {
++      if (at > since) {
++        counts.set(auctionId, (counts.get(auctionId) ?? 0) + 1);
++      }
++    }
++    return [...counts]
++      .map(([auctionId, views]) => ({ auctionId, views }))
++      .sort((a, b) => b.views - a.views || a.auctionId - b.auctionId)
++      .slice(0, TOP);
++  }
++}
+diff --git a/src/bidding/bid-report.controller.ts b/src/bidding/bid-report.controller.ts
+new file mode 100644
+index 0000000..83373c2
+--- /dev/null
++++ b/src/bidding/bid-report.controller.ts
+@@ -0,0 +1,22 @@
++import { CurrentUser, Public } from '@nestjs/authentication';
++import { Controller, Get, Header, Param } from '@nestjs/common';
++import type { Caller } from '../auth/caller.ts';
++import { IdParam } from '../common/fields.ts';
++import { BidReport, type LeaderboardLine } from './bid-report.ts';
++
++@Controller('api/v1')
++export class BidReportController {
++  constructor(private readonly report: BidReport) {}
++
++  @Get('auctions/:id/leaderboard')
++  @Public()
++  leaderboard(@Param('id', { schema: IdParam }) id: number): Promise<LeaderboardLine[]> {
++    return this.report.leaderboard(id);
++  }
++
++  @Get('my-auctions/:id/bids.csv')
++  @Header('Content-Type', 'text/csv; charset=utf-8')
++  exportCsv(@CurrentUser() caller: Caller, @Param('id', { schema: IdParam }) id: number): Promise<string> {
++    return this.report.exportCsv(caller, id);
++  }
++}
+diff --git a/src/bidding/bid-report.ts b/src/bidding/bid-report.ts
+new file mode 100644
+index 0000000..a2564dd
+--- /dev/null
++++ b/src/bidding/bid-report.ts
+@@ -0,0 +1,47 @@
++import { Injectable } from '@nestjs/common';
++import { InjectRepository } from '@nestjs/typeorm';
++import { Repository } from 'typeorm';
++import { Auction, AuctionCatalog, requireSeller } from '../auction/index.ts';
++import type { Caller } from '../auth/caller.ts';
++import { BusinessError } from '../error/business-error.ts';
++import { Bid } from './bid.entity.ts';
++
++export interface LeaderboardLine {
++  bidderNo: number;
++  bids: number;
++  highest: number;
++}
++
++const HEADER = 'bidder_no,amount,placed_at\n';
++
++@Injectable()
++export class BidReport {
++  constructor(
++    @InjectRepository(Bid) private readonly bids: Repository<Bid>,
++    private readonly catalog: AuctionCatalog,
++  ) {}
++
++  /** One line for each bidder, the highest bid first. */
++  async leaderboard(auctionId: number): Promise<LeaderboardLine[]> {
++    await this.catalog.find(auctionId);
++    const bids = await this.bids.findBy({ auctionId });
++    const bidders = [...new Set(bids.map(({ bidderNo }) => bidderNo))];
++    return bidders
++      .map((bidderNo) => {
++        const own = bids.filter((bid) => bid.bidderNo === bidderNo);
++        return { bidderNo, bids: own.length, highest: own.reduce((highest, { amount }) => Math.max(highest, amount), 0) };
++      })
++      .sort((a, b) => b.highest - a.highest);
++  }
++
++  /** All bids of an auction as CSV, the oldest first. Only for its seller. */
++  async exportCsv(seller: Caller, auctionId: number): Promise<string> {
++    const auction = await this.bids.manager.findOneBy(Auction, { id: auctionId });
++    if (!auction) {
++      throw new BusinessError('AUCTION_NOT_FOUND');
++    }
++    requireSeller(auction, seller);
++    const bids = await this.bids.find({ where: { auctionId }, order: { id: 'ASC' } });
++    return HEADER + bids.map(({ bidderNo, amount, placedAt }) => `${bidderNo},${amount},${placedAt.toISOString()}\n`).join('');
++  }
++}
+diff --git a/src/bidding/bidding.module.ts b/src/bidding/bidding.module.ts
+index d58dee2..4900193 100644
+--- a/src/bidding/bidding.module.ts
++++ b/src/bidding/bidding.module.ts
+@@ -5,6 +5,8 @@ import { AuctionModule } from '../auction/index.ts';
+ import { SECOND_MS } from '../common/time.ts';
+ import { DepositModule } from '../deposit/index.ts';
+ import { RedisCommands } from '../redis/redis.module.ts';
++import { BidReportController } from './bid-report.controller.ts';
++import { BidReport } from './bid-report.ts';
+ import { BidThrottlerStorage } from './bid-throttler.ts';
+ import { BidController } from './bid.controller.ts';
+ import { Bid } from './bid.entity.ts';
+@@ -26,7 +28,7 @@ const WINDOW_MS = 10 * SECOND_MS;
+       }),
+     }),
+   ],
+-  controllers: [BidController],
+-  providers: [BiddingService],
++  controllers: [BidController, BidReportController],
++  providers: [BiddingService, BidReport],
+ })
+ export class BiddingModule {}
+diff --git a/test/integration/release-1.4.test.ts b/test/integration/release-1.4.test.ts
+new file mode 100644
+index 0000000..5e10790
+--- /dev/null
++++ b/test/integration/release-1.4.test.ts
+@@ -0,0 +1,105 @@
++import { get, type IncomingMessage } from 'node:http';
++import { monitorEventLoopDelay } from 'node:perf_hooks';
++import { setTimeout } from 'node:timers/promises';
++import { setFlagsFromString } from 'node:v8';
++import { runInNewContext } from 'node:vm';
++import { afterAll, beforeAll, expect, test } from 'vitest';
++import { type AuctionHouse, openAuctionHouse, type User } from '../support/auction-house.ts';
++
++const KB = 1024;
++const MB = 1024 * KB;
++const BIDS = 400_000;
++const BIDDERS = 1_000;
++const FIRST_AMOUNT = 1_000_000;
++const STEP = 10_000;
++
++setFlagsFromString('--expose-gc');
++const collectGarbage = runInNewContext('gc') as () => void;
++
++/** The memory that is still in use after a garbage collection. */
++function usedMemory(): number {
++  collectGarbage();
++  const { heapUsed, arrayBuffers } = process.memoryUsage();
++  return heapUsed + arrayBuffers;
++}
++
++let house: AuctionHouse;
++let seller: User;
++let auctionId: number;
++
++beforeAll(async () => {
++  house = await openAuctionHouse({ waitForKafka: false });
++  seller = house.user();
++  auctionId = (await house.publish(seller)).id;
++  await house.dataSource.query(
++    `INSERT INTO bid (auction_id, bidder_id, bidder_no, amount, idempotency_key, extended, ends_at, placed_at)
++     SELECT $1, 'bidder-' || i % ${BIDDERS}, i % ${BIDDERS} + 1, ${FIRST_AMOUNT} + i::bigint * ${STEP}, gen_random_uuid(), false, now(), now()
++     FROM generate_series(0, ${BIDS - 1}) AS i`,
++    [auctionId],
++  );
++});
++
++afterAll(() => house.close());
++
++// The first test, because the highest use of memory never goes down again.
++// #region export
++test('downloading the bids does not load all of them into memory', async () => {
++  const url = `${await house.app.getUrl()}/api/v1/my-auctions/${auctionId}/bids.csv`;
++  const before = process.resourceUsage().maxRSS;
++  const response = await new Promise<IncomingMessage>((resolve, reject) => {
++    get(url, { headers: { Authorization: `Bearer ${seller.token}` } }, resolve).on('error', reject);
++  });
++  expect(response.statusCode).toBe(200);
++  // Nobody reads the answer yet.
++  await setTimeout(1_000);
++  const grown = (process.resourceUsage().maxRSS - before) * KB;
++  expect(grown).toBeLessThan(100 * MB);
++
++  let text = '';
++  for await (const chunk of response.setEncoding('utf8')) {
++    text += chunk;
++  }
++  const lines = text.trimEnd().split('\n');
++  expect(lines).toHaveLength(BIDS + 1);
++  expect(lines[0]).toBe('bidder_no,amount,placed_at');
++  expect(lines[1]).toMatch(/^1,1000000,\d{4}-\d\d-\d\dT[\d:.]+Z$/);
++  expect(lines.at(-1)).toMatch(new RegExp(`^${BIDDERS},${FIRST_AMOUNT + (BIDS - 1) * STEP},`));
++});
++
++test('only the seller may download the bids', async () => {
++  await house.call('get', `/my-auctions/${auctionId}/bids.csv`, house.user()).expect(404);
++  await house.call('get', `/my-auctions/${auctionId}/bids.csv`).expect(401);
++});
++// #endregion export
++
++// #region popular
++test('popular auctions are counted without keeping every view', async () => {
++  const other = await house.publish(seller);
++  const userAgent = 'x'.repeat(8_000);
++  const view = (id: number) => house.call('get', `/auctions/${id}`).set('User-Agent', userAgent).expect(200);
++  const before = usedMemory();
++  for (let i = 0; i < 3_000; i++) {
++    await view(auctionId);
++  }
++  await view(other.id);
++  expect(usedMemory() - before).toBeLessThan(10 * MB);
++  const { body } = await house.call('get', '/auctions/popular').expect(200);
++  expect(body).toEqual([
++    { auctionId, views: 3_000 },
++    { auctionId: other.id, views: 1 },
++  ]);
++});
++// #endregion popular
++
++// #region leaderboard
++test('the leaderboard does not make other requests wait', async () => {
++  const delay = monitorEventLoopDelay({ resolution: 5 });
++  delay.enable();
++  const { body } = await house.call('get', `/auctions/${auctionId}/leaderboard`).expect(200);
++  delay.disable();
++  expect(body).toHaveLength(BIDDERS);
++  expect(body[0]).toEqual({ bidderNo: BIDDERS, bids: BIDS / BIDDERS, highest: FIRST_AMOUNT + (BIDS - 1) * STEP });
++  expect(body[1]).toMatchObject({ bidderNo: BIDDERS - 1 });
++  expect(delay.max / 1e6).toBeLessThan(100);
++});
++// #endregion leaderboard
