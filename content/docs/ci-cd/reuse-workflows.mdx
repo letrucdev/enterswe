@@ -1,0 +1,243 @@
+---
+title: "Lesson 4: Reuse workflows and actions"
+seoTitle: "GitHub Actions: composite actions and reusable workflows"
+description: "Stop copying steps between workflows: write a composite action and a reusable workflow, pass inputs, secrets and outputs, and choose safe actions."
+icon: Copy
+---
+
+After this lesson, you can write steps or whole jobs once and use them in many workflows, and you can judge whether an action by other people is safe to use.
+
+## Theory
+
+### The same steps in five files
+
+Every job of the cafe starts with the same steps: get the code, install Node.js, run `npm ci`. Binh adds the npm cache in one file and forgets the four others. The next fix has the same problem.
+
+GitHub Actions has two ways to write something once:
+
+- A **composite action**: several steps with one name. A job uses them as one step.
+- A **reusable workflow**: a workflow with whole jobs, which other workflows start.
+
+### A composite action for the same steps
+
+The steps go into a file with the name `action.yml`, in a folder of its own, here `.github/actions/setup-cafe/action.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/actions/setup-cafe/action.yml</include>
+
+- `name` and `description` say what the action is for.
+- `inputs` are the values that a job may pass. Here it is `node-version`. A job that passes nothing gets the `default`, 26. `${{ inputs.node-version }}` reads the value.
+- `using: composite` says that this action is a list of steps.
+- `shell: bash` names the program that runs the command. In a workflow, GitHub chooses one for you. In an action, each `run` step must name it.
+
+This workflow, `.github/workflows/checks.yml`, uses the action twice:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/checks.yml</include>
+
+- `uses: ./.github/actions/setup-cafe` is the path of the folder, not of the file. `./` means "at the top of my repository".
+- `with` passes an input. The job `lint` gets Node.js 24, and `test` gets the default.
+- The step `actions/checkout` comes first. The machine of the job starts empty, so without the checkout the folder of your action does not exist there.
+
+Try it on a new branch. Run this in `work/cafe`:
+
+```bash
+git switch main
+git switch -c reuse
+mkdir -p .github/workflows .github/actions
+cp -R ../../examples/reuse-workflows/actions/setup-cafe .github/actions/
+cp ../../examples/reuse-workflows/checks.yml .github/workflows/
+git add .github
+git commit -m "Share the setup steps"
+git push -u origin reuse
+```
+
+Open the tab **Actions**, then the run of **Checks**, then the job **lint**. The log shows your action as one step with the name `Run ./.github/actions/setup-cafe`.
+
+Read more: [GitHub: Creating a composite action within the same repository](https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action#creating-a-composite-action-within-the-same-repository) and, for each key, [runs for composite actions](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions)
+
+### A reusable workflow for the same job
+
+The cafe sends its menu to two kitchens, with another address and another token for each one. The whole job is the same. So the job goes into a workflow of its own, `.github/workflows/send-to-kitchen.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/send-to-kitchen.yml#interface</include>
+
+- `workflow_call` is the event "another workflow calls me". A push does not start this file.
+- Each input needs a `type`: `string`, `number` or `boolean` (true or false). `required: true` means that the run does not start without it.
+- `secrets` lists the secrets that the caller must pass. GitHub hides them in the log. An input is not hidden, so never pass a token as an input.
+- `outputs` are values that go back to the caller. The next section explains them.
+
+Another workflow calls it. This is one job of `.github/workflows/kitchens.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/kitchens.yml#call</include>
+
+Here `uses` belongs to the job, not to a step. So this job has no `runs-on` and no `steps`: they are in the called file. The job for Hue is the same with another address and secret.
+
+Read more: [GitHub: Using inputs and secrets in a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
+
+### Outputs: give a value to the next job
+
+A job at the end reports when Hanoi got the menu. But each job has its own machine, so a variable or a file of one job does not exist in the next one. An **output** is a short text that GitHub carries over. This is the job of `send-to-kitchen.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/send-to-kitchen.yml#job</include>
+
+The value goes up in three steps:
+
+1. **Step.** `$GITHUB_OUTPUT` is the path of a file that GitHub reads after the step. `echo "time=..." >> "$GITHUB_OUTPUT"` adds the line `time=05:12` to it. `date -u +%H:%M` prints the hour and minute in UTC. The step needs an `id`, here `sent`, so that others can name it.
+2. **Job.** `outputs` of the job takes the value from `steps.sent.outputs.time`.
+3. **Workflow.** `outputs` of `workflow_call` takes it from `jobs.send.outputs.time`.
+
+In `kitchens.yml`, a later job reads it:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/kitchens.yml#report</include>
+
+`needs` gives the order, and it also gives access to the outputs. Without `needs: hanoi`, the text after "since" is empty, and no error appears.
+
+Read more: [GitHub: Defining and using job outputs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs#defining-and-using-job-outputs) and [Using outputs from a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-outputs-from-a-reusable-workflow)
+
+### Which one to choose
+
+| | Composite action | Reusable workflow |
+|---|---|---|
+| Contains | Steps | One or more whole jobs |
+| Used in | A step, with other steps before and after it | A job, alone |
+| Machine | The one of your job | Its own `runs-on` |
+| Secrets | Cannot read them, only through an input | Has its own `secrets` |
+| In the log | One step | Every job and step |
+
+Read more: [GitHub: Reusable workflows versus composite actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations#reusable-workflows-versus-composite-actions)
+
+### Use one from another repository
+
+`actions/checkout@v7` is an action in the repository `actions/checkout`. Yours work in the same way, for example from a repository `cafe-actions`:
+
+```yaml
+uses: binh/cafe-actions/.github/actions/setup-cafe@v1             # in a step
+uses: binh/cafe-actions/.github/workflows/send-to-kitchen.yml@v1  # in a job
+```
+
+After `@` comes the version: a tag, a branch or a commit id. With `@main`, each change over there reaches you at once, also a broken one. A path that starts with `./` has no version: it always uses the same commit as your workflow.
+
+The other repository must be public, or its settings must allow access.
+
+Read more: [GitHub: Calling a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow) and [Access to reusable workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows)
+
+### Actions by other people
+
+An action is a program that runs in your job. It can read your code and every secret that you give to that job. Before you use a new one:
+
+1. Ask whether you need it. One command in `run` is easier to check.
+2. Prefer the owner of the product, such as `docker/login-action` for Docker. In the GitHub Marketplace, the badge **Verified creator** means that GitHub checked who the author is, not that the code is safe.
+3. Open the repository. Look at the last release, the open issues, and what the code does with your inputs.
+4. Pin it to a full commit SHA, and give the job only the permissions that it needs, as in [lesson 3](/docs/ci-cd/secrets-and-environments).
+
+Read more: [GitHub: Using third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions)
+
+## How it works
+
+<Uml kind="sequence" title="One run of kitchens.yml" caption="The called workflow gets only the input and the secret that the caller passes, and gives back one output." code={`
+participant k "kitchens.yml"
+participant s "send-to-kitchen.yml"
+participant r "Machine of the job send"
+k -> s : kitchen-url, kitchen-token
+s -> r : checkout, send-menu.js
+r --> s : time=05:12 in GITHUB_OUTPUT
+s --> k : outputs.time
+k ->> k : job report prints the time
+`} />
+
+## Code explained
+
+Now run the kitchens. First add two repository secrets, as in [lesson 3](/docs/ci-cd/secrets-and-environments): `HANOI_TOKEN` with the value `hanoi-practice`, and `HUE_TOKEN` with `hue-practice`. Then, on the branch `reuse` in `work/cafe`:
+
+```bash
+cp ../../examples/reuse-workflows/{send-to-kitchen,kitchens}.yml .github/workflows/
+git add .github
+git commit -m "Send the menu to two kitchens"
+git push
+```
+
+```text title="The logs of the three jobs, shortened"
+@@KITCHENS@@
+```
+
+GitHub names a called job after both files: `hanoi / send` is the job `send`, called by the job `hanoi`.
+
+These are the common mistakes. The first three appear on the page of the run, which stops before any job starts:
+
+| Message | Fix |
+|---|---|
+| `Input kitchen-url is required, but not provided while calling.` | Add it under `with` of the calling job |
+| `Secret kitchen-token is required, but not provided while calling.` | Add it under `secrets` of the calling job |
+| `failed to fetch workflow: workflow was not found.` | Correct the file name after `uses`, and commit that file too |
+@@ROWS@@
+
+One mistake has no such message. If the caller passes `${{ secrets.HANOI_TOKN }}`, a name that does not exist, GitHub passes an empty text, and `required` does not notice. Here the script itself stops with `KITCHEN_TOKEN is missing`.
+
+<Advanced title="The new prefix $/ instead of ./">
+The GitHub documentation now recommends `uses: $/.github/actions/setup-cafe`. `$/` means "the repository of this file, at this commit", and it needs no checkout. This helps when a reusable workflow is called from another repository: there, `./` looks for the action in the repository of the caller.
+
+This lesson uses `./` because it works everywhere, also on GitHub Enterprise Server, and because version 1.7.12 of the checking tool actionlint still reports `$/` as an error. The jobs of the cafe need the checkout in any case, for `npm ci`.
+
+Read more: [GitHub: Adding an action from the same repository](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/find-and-customize-actions#adding-an-action-from-the-same-repository)
+</Advanced>
+
+<Advanced title="Limits of a called workflow">
+- `env` at the top of the calling file does not reach the called workflow. Pass an input instead.
+- The called workflow can have the same permissions as the calling job or fewer, never more.
+- `secrets: inherit` passes all secrets of the caller at once. It is shorter, but then the called workflow gets secrets that it does not need.
+- `actions/checkout` in a called workflow gets the code of the caller, also when the workflow is in another repository.
+
+Read more: [GitHub: Limitations of reusable workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#limitations-of-reusable-workflows)
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: one more input">
+Work on the branch `reuse`, in `work/cafe`.
+
+1. Delete the line `shell: bash` in `.github/actions/setup-cafe/action.yml`. Commit, push, and read the error of the job `test`. Then put the line back.
+2. Add a third kitchen to `kitchens.yml`: the job `danang` with the address `https://danang.example`. Use the secret `HUE_TOKEN` again.
+3. Make the job `report` wait for `danang` too, and print a second line with the time of Da Nang.
+
+<Hint title="Hint 1">`needs` can be a list, as in lesson 2: `needs: [hanoi, danang]`.</Hint>
+<Solution>
+1. `@@NOSHELL@@`
+2. Copy the job `hue`. Change its name and `kitchen-url`.
+3. With `needs: [hanoi, danang]`, add the variable `DANANG_AT: ${{ needs.danang.outputs.time }}` under `env`, and one more step or line: `echo "Da Nang has the menu since $DANANG_AT UTC"`.
+</Solution>
+</Exercise>
+
+<Exercise title="Remove the copies">
+In the folder that contains `start.sh`, run:
+
+```bash
+bash start.sh remove-copies
+```
+
+This makes the branch `remove-copies` in `work/cafe`, with four workflows. Read them first: their steps are almost the same, and each difference has a reason.
+
+1. The steps that install Node.js, with the npm cache, and the libraries are only in `.github/actions/setup-cafe/action.yml`. The jobs of `checks.yml` and `old-node.yml` use this action.
+2. The job that sends the menu is only in the reusable workflow `.github/workflows/send-to-kitchen.yml`. `menu-hanoi.yml` and `menu-hue.yml` call it. The token is passed as a secret, not as an input.
+3. Everything else stays the same: the events, the Node.js version of each job, the commands, the addresses, the two secrets and the permissions.
+
+Commit, then check in the folder of `start.sh`:
+
+```bash
+bash check.sh remove-copies
+```
+
+At the end, run `git push -u origin remove-copies` in `work/cafe`. The runs of **Checks** and **Menu for Hanoi** must be green. GitHub shows the button to start the other two by hand only after their files are on `main`.
+
+<Hint title="Hint 1">Start with `cp` of the examples of this lesson, then compare them with the task.</Hint>
+<Hint title="Hint 2">`old-node.yml` uses another version of Node.js than the default of the action.</Hint>
+<Solution>
+`old-node.yml` passes its version. The default stays 26 for the others:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/remove-copies/solution/.github/workflows/old-node.yml</include>
+
+`menu-hanoi.yml` keeps its event and its secret, and calls the shared job. `menu-hue.yml` has the same form:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/remove-copies/solution/.github/workflows/menu-hanoi.yml</include>
+
+`setup-cafe/action.yml` is the one of the lesson. So is `send-to-kitchen.yml`, and here it needs no outputs. The npm cache now also reaches `old-node.yml`, where it was missing.
+</Solution>
+</Exercise>

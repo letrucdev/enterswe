@@ -1,0 +1,33 @@
+name: Send the menu to one kitchen
+# #region interface
+on:
+  workflow_call:
+    inputs:
+      kitchen-url:
+        type: string
+        required: true
+    secrets:
+      kitchen-token:
+        required: true
+    outputs:
+      time:
+        value: ${{ jobs.send.outputs.time }}
+# #endregion interface
+permissions:
+  contents: read
+
+# #region job
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    outputs:
+      time: ${{ steps.sent.outputs.time }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: node scripts/send-menu.js
+        env:
+          KITCHEN_URL: ${{ inputs.kitchen-url }}
+          KITCHEN_TOKEN: ${{ secrets.kitchen-token }}
+      - id: sent
+        run: echo "time=$(date -u +%H:%M)" >> "$GITHUB_OUTPUT"
+# #endregion job

@@ -1,0 +1,38 @@
+name: Deploy a version
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+    secrets:
+      SSH_KEY:
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency: production
+    env:
+      SERVER: deploy@${{ vars.SERVER_HOST }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the version
+        run: '[[ "$VERSION" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a full commit id: $VERSION"; exit 1; }'
+      - name: Prepare SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.KNOWN_HOSTS }}
+      - name: Let the server read the image
+        run: echo "$TOKEN" | ssh "$SERVER" docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy
+        run: ssh "$SERVER" bash -s -- "ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION" < deploy/deploy.sh

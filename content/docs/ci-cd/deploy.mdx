@@ -1,0 +1,263 @@
+---
+title: "Lesson 5: Build, deploy and roll back"
+seoTitle: "GitHub Actions: deploy with Docker over SSH, and roll back"
+description: "Build one Docker image for each commit, push it to ghcr.io, deploy it over SSH, check that it is healthy, and go back to the last version when it is not."
+icon: Rocket
+---
+
+After this lesson, you can bring each tested commit to a server by itself, and return to an older version in a minute.
+
+## Theory
+
+### One package for every machine
+
+You copy the files to the server, install Node.js there and start the app. It fails: the server has another Node.js version than your tests, or one file is missing.
+
+An **image** is a package with the app, Node.js and everything else that it needs. A **container** is an image that runs. The program **Docker** makes and starts both. The file `Dockerfile` says how to make the image:
+
+<include cwd lang="dockerfile">projects/ci-cd-exercises/examples/deploy/Dockerfile</include>
+
+- `FROM` is the image to start from. This one is a small Linux with Node.js 26.
+- `WORKDIR` is the folder in the image where the next lines work.
+- `COPY` copies from your folder into the image. Other files are not in the image.
+- `USER node` runs the app without administrator rights, so an attacker who gets into it can do less.
+- `EXPOSE` only documents the port of the app.
+- `CMD` is the command that starts the app.
+
+This app needs no libraries at run time. Otherwise, a line `RUN npm ci --omit=dev` would install them.
+
+Start Docker, then make a branch and build the image in `work/cafe`:
+
+```bash
+git switch main
+git switch -c deploy
+cp ../../examples/deploy/Dockerfile .
+cp -R ../../examples/deploy/deploy .
+docker build --tag cafe:v1 .
+```
+
+The point at the end means "the files are in this folder".
+
+Read more: [Docker: What an image is](https://docs.docker.com/learn/content/what-is-a-container/#what-an-image-is). More on Dockerfiles is in the lessons for [Node.js](/docs/nodejs/junior/docker-ci) and [Spring Boot](/docs/spring-boot/junior/docker-ci).
+
+### A tag that never moves
+
+`v1` in `cafe:v1` is the **tag**, the name of the version. Without one, Docker uses `latest`, a tag that moves with each build. With only `latest`, you cannot say which code runs, and the older version has no name to go back to.
+
+So the workflow uses the commit id as the tag. Each image leads to its code and is built only once: when you go back, you get exactly the image that ran before.
+
+Read more: [Docker: Read an image name](https://docs.docker.com/learn/content/share-your-image-on-docker-hub/#step-1-read-an-image-name)
+
+### A practice server
+
+You may have no server, so start one on your machine: a container that behaves like a small Linux server, with SSH and its own Docker.
+
+```bash
+bash ../../examples/deploy/practice-server/run.sh
+```
+
+The script also makes an SSH key and the file `../server/config`, with the address, port and key for SSH. `-F` uses this file. Bring the image to the server:
+
+```bash
+docker save cafe:v1 | ssh -F ../server/config cafe-server docker load
+```
+
+`docker save` writes the image, and `docker load` on the server reads it. Only the practice server needs this. A real one gets the image from GitHub.
+
+### The deployment script
+
+`deploy/deploy.sh` runs on the server. It begins with two functions, commands of its own:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/deploy/deploy/deploy.sh#functions</include>
+
+- `start` stops and removes the old container, then starts the image that you name. `$1` is the first value after `start`, the name of the image. `|| true` means "go on, also when there is no old container".
+- `docker run --detach` starts it in the background. `--restart unless-stopped` starts it again after a crash.
+- `--publish 80:8080` connects port 80 of the server, the usual one for a website, to port 8080 of the app. `--env` passes the version to the app: `${1##*:}` is the part after the last `:`.
+- `healthy` asks the page `/health` up to ten times. Without `--fail`, an error page would also count as success.
+
+A started container proves nothing, because the app may stop one second later. Only an answer proves that it works. This is the main part:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/deploy/deploy/deploy.sh#main</include>
+
+1. Get the image if it is not here yet. When this fails, the script stops, and the old version still runs.
+2. Write down which version runs now, **before** it is replaced.
+3. Start the new version. If it is healthy, end with exit code 0.
+4. If not, print its log, start the previous version, and end with `exit 1`. The site is back, but the run must be red.
+
+Now deploy. `<` sends the script to the program `bash` on the server, and `-s --` passes the image name to it:
+
+```bash
+ssh -F ../server/config cafe-server bash -s -- cafe:v1 < deploy/deploy.sh
+```
+
+```text title="Output"
+Attempt 1: no answer yet
+{"status":"ok","version":"v1"}
+Deployed cafe:v1
+```
+
+Open `http://localhost:8088/menu`: the app runs on your "server".
+
+**The site is down for a moment.** The old container stops before the new one starts. In our test this took 0.4 seconds for a good version, and 11 seconds for a broken one that was rolled back.
+
+Read more: [Docker: Publish or expose port](https://docs.docker.com/reference/cli/docker/container/run/#publish) and [Restart policies](https://docs.docker.com/reference/cli/docker/container/run/#restart)
+
+### Push the image to a registry
+
+A **registry** is a store for images. GitHub has one, `ghcr.io`. This job of `deploy.yml` runs after the tests:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy.yml#image</include>
+
+- `packages: write` lets the `GITHUB_TOKEN` of this job push an image. You need no password.
+- `${GITHUB_REPOSITORY,,}` is `you/cafe` in lower-case letters, because Docker refuses capital letters. `$GITHUB_SHA` is the commit id.
+- `--password-stdin` reads the token from the pipe `|`, so it is not part of the command.
+
+Read more: [GitHub: Pushing container images](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images)
+
+### A key only for this job
+
+The job needs an SSH key for the server. Do not use your own, which opens everything that you can open. Make a new one, and store it as a secret of the environment `production` ([lesson 3](/docs/ci-cd/secrets-and-environments)).
+
+SSH also checks the other side. `known_hosts` lists the public key of each server that you trust. On a new machine the list is empty, and SSH stops with `Host key verification failed`. Many examples turn this check off with `StrictHostKeyChecking=no`. Then another machine could take the place of your server. Store the public key of the server in a variable instead.
+
+Read more: [GitHub: Creating an environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments#creating-an-environment)
+
+## How it works
+
+<Uml kind="activity" title="deploy.sh on the server" caption="Every way through the script ends with one version that runs, or with a red run that says so." code={`
+dir TB
+start s "Image name"
+action pull "Get the image"
+action note "Note the previous version"
+action run "Stop the old one, start the new one"
+decision ok "/health answers?"
+end good "exit 0, green run"
+action back "Start the previous version"
+end bad "exit 1, red run"
+s -> pull
+pull -> note
+note -> run
+run -> ok
+ok -> good : yes
+ok -> back : no, after 10 attempts
+back -> bad
+`} />
+
+## Code explained
+
+The steps on the server are in a reusable workflow, `deploy-version.yml`, because a deployment and a rollback do the same with another version:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy-version.yml#steps</include>
+
+- **Check the version** accepts only a full commit id: 40 characters, `0` to `9` and `a` to `f`.
+- **Prepare SSH** writes the two files that SSH looks for. SSH refuses a key that others can read, so `chmod 600` allows only you.
+- **Let the server read the image** logs in on the server, because a new package is private. This token stops working when the job ends.
+- **Deploy** is the command that you typed by hand.
+
+Above the steps, the file has `environment: production`, for the secret and the variables, and `concurrency: production`, so that only one deployment runs at a time.
+
+To go back by hand, `rollback.yml` calls the same workflow:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/rollback.yml</include>
+
+On GitHub, click **Actions**, then **Roll back** on the left, then **Run workflow**. Paste the full commit id and click **Run workflow** again. `git log` prints the ids.
+
+Afterwards the mistake is still in `main`, and the next push deploys it again. So revert the commit too, as in [lesson 10 of the Git track](/docs/git/undo).
+
+**The machine of GitHub cannot reach your practice server**, because that exists only on your computer. So choose:
+
+- **No server**: copy only `deploy.yml` into `.github/workflows`, and delete its job `deploy`. Commit, push and merge. Testing, building and pushing then run for real, and the end of the log shows the name of your image.
+- **A server**, such as a rented one (VPS): follow the next box.
+
+<Advanced title="Connect a real server">
+You need a Linux server with [Docker](https://docs.docker.com/engine/install/) and `curl`, and nothing else on port 80.
+
+1. On your machine, outside the repository, make the key: `ssh-keygen -t ed25519 -N "" -C "cafe deploy" -f cafe_deploy`. `-N ""` means no passphrase, because nobody can type one in the job.
+2. On the server, make a user for the deployments. Replace `<public key>` with the line in `cafe_deploy.pub`:
+
+   ```bash
+   sudo useradd --create-home --shell /bin/bash --groups docker deploy
+   sudo -u deploy mkdir -m 700 /home/deploy/.ssh
+   echo "<public key>" | sudo -u deploy tee /home/deploy/.ssh/authorized_keys
+   ```
+
+3. Still on the server, print the line for `known_hosts`. Replace `<address>` with the IP address or name of the server:
+
+   ```bash
+   echo "<address> $(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+   ```
+
+4. On GitHub, open **Settings**, **Environments**, `production`. Add the secret `SSH_KEY` (the whole file `cafe_deploy`), and the variables `SERVER_HOST` (the address) and `KNOWN_HOSTS` (the line from step 3).
+5. In `work/cafe`, on the branch `deploy`, copy all three files: `cp ../../examples/deploy/workflows/*.yml .github/workflows/`. Commit, push, open a pull request and merge it.
+
+Who may use Docker can become administrator of the server. So treat this key like the password of the server, and add a required reviewer to the environment.
+
+Read more: [Docker: Manage Docker as a non-root user](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user)
+</Advanced>
+
+<Advanced title="Error messages and their fixes">
+@@ERRORS@@
+</Advanced>
+
+<Advanced title="Shorter downtime">
+- Start the new version on another port, check it there, and only then stop the old one. A broken version then never replaces a good one.
+- For no downtime at all, a program in front, a reverse proxy such as nginx, sends the visitors to the new container while the old one finishes its work.
+
+A change of the database makes a rollback harder: the older code must still work with the new tables.
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: forward and back">
+Use the practice server, with `cafe:v1` on it. Work in `work/cafe`.
+
+1. Add `'Salt coffee': 35000` to the menu in `src/bill.js`. Build `cafe:v2`, bring it to the server and deploy it. Look at `http://localhost:8088/menu`.
+2. Go back to `v1` with one command.
+3. Deploy `cafe:v3`, which does not exist. Does the site still work?
+
+<Solution>
+1. `docker build --tag cafe:v2 .`, then `docker save cafe:v2 | ssh -F ../server/config cafe-server docker load`, then `ssh -F ../server/config cafe-server bash -s -- cafe:v2 < deploy/deploy.sh`.
+2. The same last command with `cafe:v1`. The server still has the image, so you do not build anything.
+3. Yes. The script stops with `pull access denied for cafe`, before it touches the old container.
+</Solution>
+</Exercise>
+
+<Exercise title="A green run, and the site is down">
+Commit your work first. In the folder that contains `start.sh`, run `bash start.sh broken-deploy`. This branch has a script and a workflow that report success while the site is down. See it yourself, in `work/cafe`:
+
+```bash
+docker build --tag cafe:v1 .
+docker build --tag cafe:broken --file deploy/broken.Dockerfile .
+docker save cafe:v1 cafe:broken | ssh -F ../server/config cafe-server docker load
+ssh -F ../server/config cafe-server bash -s -- cafe:v1 < deploy/deploy.sh
+ssh -F ../server/config cafe-server bash -s -- cafe:broken < deploy/deploy.sh
+echo $?
+```
+
+`--file` names another Dockerfile, here for a version that stops at once. `echo $?` prints the exit code of the last command. You see `Deployed cafe:broken` and 0, but `http://localhost:8088` does not answer.
+
+Repair `deploy/deploy.sh`:
+
+1. The new version is healthy only when `http://localhost/health` answers without an error. Try up to 10 times.
+2. If it is not healthy, the version that ran before is started again.
+3. The script then ends with exit code 1, also without a version to go back to.
+
+Repair `.github/workflows/deploy-version.yml`:
+
+4. The step **Deploy** fails when the script fails. `| tee deploy.log` shows the output and also writes it to a file. Which exit code does the line then have?
+
+Check in the folder of `start.sh` with `bash check.sh broken-deploy`. Then deploy `cafe:v1` and `cafe:broken` again. Now you must see `Rolled back to cafe:v1`, the exit code 1, and a site that answers.
+
+<Hint title="Hint 1">`A || echo "..."` always succeeds, because `echo` succeeds. So does a function that ends with it.</Hint>
+<Hint title="Hint 2">`docker inspect` after `start` finds the new container, so "previous" is the broken version.</Hint>
+<Hint title="Hint 3">A line `a | b` has the exit code of `b`. By default GitHub does not look at `a`. With `shell: bash` in the step, it does.</Hint>
+<Solution>
+The script has three mistakes: `healthy` never fails, `previous` is read too late, and `exit 1` at the end is missing. The repaired one is the script of the lesson:
+
+<include cwd lang="bash">projects/ci-cd-exercises/scenarios/broken-deploy/solution/deploy/deploy.sh</include>
+
+In the workflow, remove `| tee deploy.log`, because GitHub keeps the log anyway. Or add `shell: bash` to the step: GitHub then uses the option `pipefail`, and a failure anywhere in the line counts.
+</Solution>
+</Exercise>
+
+When you are done, remove the practice server with `docker rm --force practice-server`.

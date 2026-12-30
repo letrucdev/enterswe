@@ -1,0 +1,231 @@
+---
+title: "Lesson 1: Your first workflow"
+seoTitle: "GitHub Actions for beginners: your first workflow"
+description: "Test your code on every push with GitHub Actions: write the workflow file, read a red run, fix it, and block the merge while the tests fail."
+icon: Play
+---
+
+After this lesson, you can let GitHub run your tests on every push, find out why a run failed, and block a merge while the tests are red.
+
+## Theory
+
+### The problem that CI solves
+
+Duc changes a price and forgets to run the tests. Binh pulls the change, and now the app is broken for both. "Always run the tests" is an agreement, and people forget agreements.
+
+**CI** (continuous integration) gives this work to a machine: each time somebody pushes, a server gets the code and runs the tests. On GitHub, this service is **GitHub Actions**. You tell it what to do in a file called a **workflow**.
+
+Read more: [GitHub: Understanding GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions#overview)
+
+### Write the workflow
+
+Go to the folder of your repository, `work/cafe` ([prepare it](/docs/ci-cd#your-repository-for-this-track) if you do not have it yet). Make a branch and copy the first workflow into it:
+
+```bash
+git switch -c first-workflow
+mkdir -p .github/workflows
+cp ../../examples/first-workflow/test.yml .github/workflows/test.yml
+```
+
+GitHub only looks in the folder `.github/workflows`. In another folder, the file does nothing, without an error. This is the file:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/first-workflow/test.yml</include>
+
+- `name` is the title that you see on GitHub.
+- `on` says which **event** starts the workflow. An event is something that happens in the repository, here a push.
+- `jobs` lists the work. A **job** is a list of steps that run on one machine. `test` is a name that you choose.
+- `runs-on` chooses the machine, called a **runner**. `ubuntu-latest` is a new Linux machine of GitHub, which is deleted after the job.
+- `steps` run from top to bottom. When one fails, the next ones are skipped.
+- `uses` runs an **action**, a finished program from another repository. `actions/checkout` gets your code, `actions/setup-node` installs Node.js. `@v7` is its version.
+- `with` gives an action its settings, here the version of Node.js.
+- `run` types a command into the terminal of the machine.
+
+Now send it to GitHub:
+
+```bash
+git add .github
+git commit -m "Test on every push"
+git push -u origin first-workflow
+```
+
+On the page of your repository, click the tab **Actions**, then the run "Test on every push", then the job **test**. Each step is one line that you can open. The last one shows:
+
+```text title="Log of the step Run npm test, shortened"
+@@FIRST
+```
+
+A green check mark now stands next to your commit.
+
+Read more: [GitHub: Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows) and [The components of GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions#the-components-of-github-actions)
+
+### Just enough YAML
+
+The file is written in **YAML**, a format for settings. Three rules are enough:
+
+- `key: value` is one setting. The space after `:` is necessary.
+- Spaces at the start of a line say what belongs to what. `runs-on` is further to the right than `test`, so it belongs to `test`. Lines of the same group start in the same column. Use two spaces for each level, never a tab.
+- `-` starts one item of a list. `steps` is a list, so each step has its own `-`.
+
+Wrong spaces are the most common mistake. Here `node-version` is in the same column as `with`, so it no longer belongs to it:
+
+```yaml
+        with:
+        node-version: 26
+```
+
+No job starts. The run is red at once, and its page says:
+
+```text title="Page of the run"
+Invalid workflow file: .github/workflows/test.yml#L1
+(Line: 9, Col: 14): Unexpected value '', (Line: 10, Col: 9): Unexpected value 'node-version'
+```
+
+"Unexpected value" means that GitHub does not know this key in this place. Another message is `You have an error in your yaml syntax on line 5`: here a tab stood in line 5. The number can be too small: with one space too few before `steps:` in line 6, GitHub named line 3. So also read the lines after it.
+
+Read more: [GitHub: Workflow syntax, steps](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idsteps)
+
+### Read a red run
+
+A run is red when a command fails. Every program returns a number at the end, the **exit code**: 0 means success, everything else means failure. GitHub does not understand your tests, it only reads this number.
+
+What happens without the step `actions/checkout`? The machine starts empty:
+
+```text title="Log of the step Run npm ci, shortened"
+@@NOCHECKOUT
+```
+
+`package-lock.json` is in your repository, but nobody brought it to the machine. That is why almost every job starts with `actions/checkout`.
+
+To find such an error: tab **Actions**, the red run, the red job. GitHub opens the failed step for you. Read upwards from the line `Process completed with exit code 1`: the reason is above it.
+
+Then repair it:
+
+- **The file or the code is wrong**: correct it on your machine, commit and push. This starts a new run. **Re-run jobs** would test the old commit again.
+- **It was bad luck**, for example the network was down: click **Re-run jobs**, then **Re-run failed jobs**.
+
+Read more: [GitHub: Viewing logs to diagnose failures](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#viewing-logs-to-diagnose-failures) and [Re-running failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs#re-running-failed-jobs-in-a-workflow)
+
+### Why npm ci and not npm install
+
+`package-lock.json` holds the exact version of every library. `npm install` may change this file, so the machine could test other versions than you have. `npm ci` installs exactly what the file says. When somebody edits `package.json` by hand and forgets the lock file, it stops:
+
+```text title="Log of the step Run npm ci, shortened"
+@@LOCK
+```
+
+Run `npm install` on your machine, then commit `package-lock.json` too.
+
+Read more: [npm: npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci#description)
+
+## How it works
+
+<Uml kind="sequence" title="From a push to a green check mark" caption="The runner knows nothing about your repository until actions/checkout gets it." code={`
+actor you "You"
+participant github "GitHub"
+participant runner "Runner"
+you -> github : git push
+github ->> github : read .github/workflows/test.yml
+github -> runner : start the job test
+runner -> github : actions/checkout gets the code
+runner ->> runner : npm ci, npm test
+runner --> github : exit code 0
+github --> you : green check mark
+`} />
+
+## Code explained
+
+`on: push` has a gap: it tests your branch alone, not together with what others merged into `main` since then. A team uses this version:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/first-workflow/pull-request.yml</include>
+
+- `pull_request` starts the workflow when a pull request is opened, and after each new push to it. It tests your branch already merged with the target branch.
+- `push` with `branches: [main]` tests `main` after each merge. Without this filter, every push to an open pull request would start two runs. `[main]` is a list with one item, written in one line.
+- `workflow_dispatch` adds the button **Run workflow**, to start the workflow without a push. The `:` with nothing after it means "no more settings".
+- `name` in a job or step replaces the raw command as the title in the log.
+
+Copy it over the first one, and open a pull request for your branch:
+
+```bash
+cp ../../examples/first-workflow/pull-request.yml .github/workflows/test.yml
+git add .github
+git commit -m "Test pull requests"
+git push
+```
+
+At the bottom of the pull request, you see the check **Unit tests**. When it is green, merge.
+
+Now click **Actions**, then the workflow **Test** on the left. The button **Run workflow** is there. It was missing before the merge: GitHub shows it only when the file is on the default branch, `main`. The command line says the same:
+
+```text title="Output of gh workflow run ci-a-hello.yml, for a file that is only on a branch"
+HTTP 404: workflow ci-a-hello.yml not found on the default branch
+```
+
+Read more: [GitHub: pull_request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) and [Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow#running-a-workflow)
+
+### Block the merge while the tests fail
+
+A red check is only a warning: you can still merge. To make it a rule, create a ruleset for `main` as in [lesson 7 of the Git track](/docs/git/github-rules#create-a-ruleset). In it:
+
+1. Select **Require a pull request before merging**, with 0 approvals.
+2. Select **Require status checks to pass**.
+3. Click **Add checks**, type `Unit tests` and choose it. The list only has checks that ran before.
+
+The name is the `name` of the job, or its key when there is no `name`. If you rename the job later, change the ruleset too. Otherwise GitHub waits for a check that never comes. While the check is missing or red, a merge is refused:
+
+```text title="Output of gh pr merge, shortened"
+the base branch policy prohibits the merge
+```
+
+Read more: [GitHub: Require status checks to pass before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging)
+
+## Practice
+
+<Exercise title="Warm-up: make it red, then green">
+In `work/cafe`, with your merged workflow:
+
+1. Run `git switch main`, `git pull`, then `git switch -c cheaper-coffee`.
+2. In `src/bill.js`, change the price of `Milk coffee` to `25000`. Commit, push, and open a pull request.
+3. Find the name of the failed test and the two numbers in the log.
+4. The new price is right, so the test is old. Correct `test/bill.test.js`, push, and wait for the green check.
+
+<Solution>
+3. Click the check **Unit tests** in the pull request. The step "Run the tests" shows two failed tests. The first is `one cup costs the price on the menu`, with `25000 !== 29000`: first the result of the code, then the number in the test.
+4. Write `25000` in the first test, and `112500` in the second (five cups, ten percent off). Then `git commit -am "Update the price in the tests"` and `git push`. The new push starts a new run by itself.
+</Solution>
+</Exercise>
+
+<Exercise title="Repair a broken workflow">
+A colleague wrote a workflow in a hurry. In the folder of `start.sh`, run:
+
+```bash
+bash start.sh broken-first-workflow
+cd work/cafe
+git push -u origin broken-first-workflow
+```
+
+This makes the branch `broken-first-workflow`. Open a pull request for it. Repair one error, push, and read the next one, until:
+
+1. The workflow is valid, and it runs for every push to `main` and for every pull request.
+2. It gets the code, installs Node.js 26, installs the libraries and runs the tests, in this order.
+3. All tests pass. Do not change the tests.
+
+Check your files in the folder of `start.sh`:
+
+```bash
+bash check.sh broken-first-workflow
+```
+
+The pull request must have a green check too. Then close it without a merge.
+
+<Hint title="Hint 1">There are five mistakes: four in the workflow and one in `src`. A step begins with `-`, and its other keys stand in the same column as the first key.</Hint>
+<Hint title="Hint 2">One mistake gives no error at all. Compare the name of the branch under `push` with the name of your default branch.</Hint>
+<Solution>
+1. `with:` is two spaces too far to the left: `You have an error in your yaml syntax`.
+2. `actions/checkout` is missing, so `npm ci` finds no lock file.
+3. `npm run tests` does not exist: `Missing script: "tests"`. The command is `npm test`.
+4. The last red run is not the fault of the workflow. The discount in `src/bill.js` starts after five cups instead of at five. The test found a real mistake: change `>` to `>=`.
+5. `branches: [master]` waits for a branch that you do not have. After the merge, nothing would run.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-first-workflow/solution/.github/workflows/test.yml</include>
+</Solution>
+</Exercise>
