@@ -4,7 +4,7 @@ Work in this order. After each task, the system still runs and all tests pass.
 
 - [ ] **T-01** Run `monolith`, go through all use cases, draw its context map.
 - [ ] **T-02** Write `docs/adr/0001`. Ask someone else to read and challenge it.
-- [ ] **T-03** Write tests that describe the current behaviour of the API. These tests must pass in every later step.
+- [ ] **T-03** Write tests that describe the current behavior of the API. These tests must pass in every later step.
 
 ### Phase 2: Prepare
 

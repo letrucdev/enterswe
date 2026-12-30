@@ -1,6 +1,6 @@
 # Auction API (NestJS)
 
-- `specs/001-auctions/spec.md` decides behaviour. When code and spec disagree, ask before changing either.
+- `specs/001-auctions/spec.md` decides behavior. When code and spec disagree, ask before changing either.
 - Work through `tasks.md` in order. One task, one commit. Run `npm test` before each commit, `npm run verify` before a pull request.
 - Modules: `auction`, `payment`, `deposit`, `bidding`, `settlement`, `live`, `notice`. Dependencies go one way and only through `index.ts`. ESLint checks it, the table is in `eslint.config.js`.
 - Change an auction, a bid, a deposit or an offer only inside `LockedAuctions.change`. It locks the auction first. Never lock anything before it.

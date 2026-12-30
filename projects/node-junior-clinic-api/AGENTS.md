@@ -1,6 +1,6 @@
 # Clinic API (NestJS)
 
-- `specs/001-appointments/spec.md` decides behaviour. When code and spec disagree, ask before changing either.
+- `specs/001-appointments/spec.md` decides behavior. When code and spec disagree, ask before changing either.
 - Work through `tasks.md` in order. One task, one commit. Run `npm test` before each commit, `npm run verify` before a pull request.
 - Folders follow features: `auth`, `account`, `slot`, `appointment`, `reminder`. Controllers hold no business rule.
 - Every route needs a token unless it is `@Public()`. Role checks sit on controllers with `@Roles()`. Ownership goes through `visibleAppointments`, never around it.
