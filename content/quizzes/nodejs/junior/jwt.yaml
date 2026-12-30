@@ -1,0 +1,54 @@
+questions:
+  - question: Two staff members choose the same password. It is stored with the `hash` function of the example. What do you see in the database?
+    options:
+      - text: The same string twice, because the password is the same
+        reason: Each call of `hash` mixes a random value into the password before hashing.
+      - text: Two different strings
+        correct: true
+      - text: The password itself, encrypted with the signing key of the tokens
+        reason: A hash cannot be turned back into the password, and the signing key is only used for tokens.
+    explanation: '`hash` mixes a random salt into the password, so the same password gives a different string each time.'
+  - question: Somebody gets a copy of an access token but not the signing key. What can they do with the payload?
+    options:
+      - text: Nothing, because the payload is encrypted
+        reason: Base64url is only another way of writing the data. No key is needed to read it.
+      - text: Read it, and also change `sub` to use the API as another person
+        reason: Without the signing key, they cannot calculate the signature that belongs to another `sub`.
+      - text: Read it, but a changed payload is rejected
+        correct: true
+      - text: Read it only after the token has expired
+        reason: The time does not matter for reading. Anyone who holds the token can read it.
+    explanation: The payload is not hidden, so never put private data in it. The signature only protects it against changes.
+  - question: Why does an access token have a short life, such as 15 minutes?
+    options:
+      - text: The signature stops matching after some time
+        reason: A signature does not change with time. The token has its own field for the end of its life.
+      - text: The database has to store every access token until it expires
+        reason: The server checks an access token by its signature, without the database.
+      - text: A JWT cannot be valid for longer than one hour
+        reason: The lifetime is a setting that you choose. A longer one also works.
+      - text: The server cannot delete a token that it has issued
+        correct: true
+    explanation: The server only checks the signature and the claims, so a stolen access token works until it expires.
+  - question: A thief copied the refresh token R1. The user exchanges R1 and receives R2. Later, the thief sends R1. What happens?
+    options:
+      - text: The thief is refused, and R2 stops working too
+        correct: true
+      - text: The thief is refused, and the user continues to use R2
+        reason: An old token that appears a second time shows that two people hold the tokens of this login.
+      - text: The thief receives a new access token, because R1 has not expired yet
+        reason: Each refresh token can be used only once, even before its end of life.
+      - text: The thief is refused, and every access token of the user stops at once
+        reason: An access token that was already issued is not looked up anywhere. It works until it expires.
+    explanation: A second use of R1 revokes the whole session, so every refresh token of this login stops and the user has to log in again.
+  - question: In the login example, which of these requests get status 401?
+    options:
+      - text: A request to `GET /me` without a token
+        correct: true
+      - text: A request to `POST /login` with a correct name and password, without a token
+        reason: This route is marked `@Public()`, so the guard does not ask it for a token.
+      - text: A request to `GET /me` with a token whose `sub` was changed by hand
+        correct: true
+      - text: A request to a new route that has no mark at all, with a valid token
+        reason: The guard protects every route, and a valid token passes it.
+    explanation: The module puts a guard on every route. It refuses a missing or changed token, except on routes marked `@Public()`.

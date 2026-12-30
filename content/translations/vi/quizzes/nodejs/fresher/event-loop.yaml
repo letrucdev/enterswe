@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một file chạy `setTimeout(() => console.log("A"), 0)`, rồi `Promise.resolve().then(() => console.log("B"))`, rồi `console.log("C")`. Các chữ được in theo thứ tự nào?'
+    options:
+      - text: A, B, C
+        reason: Timer 0 ms cũng không chạy ngay tại dòng tạo ra nó. Code đang chạy được đi tiếp trước.
+      - text: C, B, A
+      - text: C, A, B
+        reason: Hãy xem lại event loop chạy phần chờ nào trước, timer hay phần chờ sau một promise đã xong.
+      - text: B, C, A
+        reason: Code trong `.then` không thể cắt ngang đoạn code đang chạy.
+    explanation: Code đang chạy luôn xong trước. Tiếp theo là phần chờ sau một promise đã xong, rồi mới tới timer.
+  - question: Trong một server Node.js, việc nào giữ thread khiến các request khác phải đợi?
+    options:
+      - text: Một vòng lặp cộng hàng triệu con số
+      - text: Một `await` chờ query tới database mất một giây
+        reason: Đây là việc chờ. Hàm tạm dừng và trả thread lại.
+      - text: '`JSON.parse` một file rất lớn đã nằm sẵn trong bộ nhớ'
+      - text: Một `setTimeout` hẹn chạy sau một giây
+        reason: Hẹn timer xong là đi tiếp ngay. Trong một giây đó không có gì giữ thread.
+    explanation: Việc chờ thì nhường thread, còn việc tính toán giữ thread tới khi xong. Đó gọi là blocking.
+  - question: 'Với một tiến trình, bạn sửa `sellLastCup` để `cupsLeft -= 1` nằm ngay sau `if (cupsLeft > 0)`, trước `await`. Còn một ly, An và Binh gọi cùng lúc. Chuyện gì xảy ra?'
+    options:
+      - text: Cả hai đều có ly, và số ly còn lại là âm một
+        reason: Hãy xem lời gọi thứ hai đọc được gì ở `if`. Lời gọi thứ nhất đã chạy tới `await` của nó rồi.
+      - text: Cả hai đều được báo là đến muộn
+        reason: Lời gọi đầu tiên kiểm tra khi vẫn còn một ly, nên nó được đi tiếp.
+      - text: Chỉ một trong hai người có được ly
+      - text: Lời gọi thứ hai đứng chờ ở `if` tới khi lời gọi đầu xong
+        reason: '`if` không bao giờ chờ. Nó đọc giá trị mà biến đang có lúc đó.'
+    explanation: Đoạn code giữa hai `await` chạy một mạch, nên không lời gọi nào chen vào được giữa lúc kiểm tra và lúc trừ.
+  - question: Ba việc chạy trong một `Promise.all`. Một việc lỗi sau 10 ms, hai việc kia cần 100 ms. Chuyện gì xảy ra?
+    options:
+      - text: Lỗi được báo ngay, hai việc kia vẫn chạy nốt
+      - text: Lỗi được báo ngay, và hai việc còn lại bị dừng giữa chừng
+        reason: Một promise bị lỗi không hủy được những việc đã bắt đầu chạy.
+      - text: Lỗi được báo sau khi cả ba việc đã chạy xong
+        reason: Đó là cách của method gom kết quả của mọi việc. `Promise.all` không đợi.
+      - text: Bạn nhận hai kết quả, việc bị lỗi được bỏ qua
+        reason: '`Promise.all` không trả về một phần kết quả. Một việc lỗi là cả lời gọi lỗi.'
+    explanation: '`Promise.all` báo lỗi đầu tiên ngay lập tức. Khi cần kết quả hoặc lỗi của từng việc, hãy dùng `Promise.allSettled`.'
+  - question: 'Hai người làm cùng chạy `for (const [index, item] of queue)`, bên trong có `await`, và `queue` là một iterator `entries()` dùng chung. Vì sao không phần tử nào bị lấy hai lần?'
+    options:
+      - text: Mỗi người chạy trên một thread riêng và khóa phần tử mình lấy
+        reason: Code JavaScript của cả hai chạy trên một thread, và ở đây không có lock nào.
+      - text: '`Promise.all` chia sẵn cho mỗi người một nửa trước khi bắt đầu'
+        reason: '`Promise.all` chỉ đợi hai promise. Nó không nhìn thấy các phần tử.'
+      - text: Người thứ hai chỉ bắt đầu khi người thứ nhất đã xong
+        reason: Hai người chạy xen kẽ, vì mỗi `await` đều nhường thread.
+      - text: Iterator được dùng chung và nhớ mình đã đi tới đâu
+    explanation: Iterator chỉ đưa ra mỗi cặp một lần. Hai vòng lặp cùng hỏi một iterator, nên phần tử đã lấy không xuất hiện nữa.

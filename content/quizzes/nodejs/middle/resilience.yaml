@@ -1,0 +1,56 @@
+questions:
+  - question: A circuit breaker opens after 3 failed calls and stays open for 1 second. Three calls to a supplier have just timed out. A fourth call comes 100 ms later. What happens?
+    options:
+      - text: It waits for the timeout, like the first three
+        reason: This is the waiting that a circuit breaker removes.
+      - text: It waits until the breaker closes, then it is sent
+        reason: A circuit breaker does not keep calls in a queue.
+      - text: It fails at once, without a request to the supplier
+        correct: true
+      - text: It is sent as a trial call
+        reason: The breaker allows a trial call only when the open time is over.
+    explanation: While the breaker is open, the user does not wait, and the failing system gets no more load. After 1 second, the breaker allows a trial call.
+  - question: A policy has a circuit breaker but no timeout, and nothing else ends a call. The supplier accepts each request and never answers. What does the breaker do?
+    options:
+      - text: It opens after the minimum number of calls
+        reason: Look at which calls the breaker counts.
+      - text: It cancels the calls that take too long
+        reason: Limiting the time of a call is the job of another tool.
+      - text: It uses the fallback for these calls
+        reason: A fallback needs an error, and here no call ends with an error.
+      - text: It stays closed, and all calls keep hanging
+        correct: true
+    explanation: The breaker only counts calls that have ended. A timeout ends a hanging call with an error, so the two always go together.
+  - question: A service does not answer. In which cases is an older answer a good fallback?
+    options:
+      - text: The list of promotions on the menu page
+        correct: true
+      - text: The price that the customer is going to pay
+        reason: The customer sees one price and pays another one. This is a real error.
+      - text: The drinks that a page recommends
+        correct: true
+      - text: The answer to "has this payment arrived?"
+        reason: An old answer may be wrong now, and somebody would then act on it.
+    explanation: Use a fallback only when an old answer does no harm. For money, it is better to report the error.
+  - question: The limit is 5 requests in 10 seconds. A person sends 5 requests at second 8 and 5 more at second 12. The blocks of the fixed window start at seconds 0 and 10. How many requests are accepted?
+    options:
+      - text: 'Fixed window: 5, sliding window: 5'
+        reason: 'Count the blocks: seconds 8 and 12 are not in the same one.'
+      - text: 'Fixed window: 10, sliding window: 5'
+        correct: true
+      - text: 'Fixed window: 5, sliding window: 10'
+        reason: At second 12, look back 10 seconds. The first 5 requests are still there.
+      - text: 'Fixed window: 10, sliding window: 10'
+        reason: One of the two windows sees all requests of the last 10 seconds together.
+    explanation: The fixed window starts to count from 0 again at second 10. The sliding window looks back from second 12 to second 2, and finds that the limit is already reached.
+  - question: A call to the payment gateway ends with a timeout. What do you know about the payment?
+    options:
+      - text: It did not happen
+        reason: A timeout only says that no answer came in time.
+      - text: It happened, but the answer was lost
+        reason: Nothing that you received says that the gateway did the work.
+      - text: The gateway cancels it, because you stopped waiting
+        reason: The gateway may not notice that you have stopped waiting.
+      - text: It may have happened or not
+        correct: true
+    explanation: That is why the request carries an `Idempotency-Key`. When the user tries again with the same key, the gateway recognizes the duplicate and does not take the money twice.

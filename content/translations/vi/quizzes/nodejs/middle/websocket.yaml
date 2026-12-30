@@ -1,0 +1,50 @@
+questions:
+  - question: So với WebSocket thuần, Socket.IO thêm những gì?
+    options:
+      - text: Mất mạng thì client tự kết nối lại
+      - text: Server gửi được tin mà không cần ai hỏi
+        reason: WebSocket thuần đã làm được việc này, vì nó hoạt động hai chiều.
+      - text: Server gửi được tin cho một nhóm kết nối có tên
+      - text: Kết nối được giữ mở
+        reason: WebSocket thuần cũng giữ kết nối mở. Đó là chỗ nó khác một request HTTP bình thường.
+    explanation: WebSocket chỉ là một đường ống hai chiều. Socket.IO thêm việc kết nối lại, room và câu trả lời cho event.
+  - question: Client của Lan gửi `follow` cho đơn 12, và server đưa kết nối vào room `order:12`. Sau đó mất mạng, rồi Socket.IO kết nối lại. Client không gửi thêm gì. Khi đơn 12 xong thì sao?
+    options:
+      - text: Lan nhận được tin, vì room nhớ Lan
+        reason: Room không biết người nào cả. Hãy xem lại trong room có gì.
+      - text: Lan nhận được tin, chỉ là hơi trễ
+        reason: Server không giữ lại tin của room để gửi sau.
+      - text: Lan không nhận được gì
+      - text: Server ném lỗi, vì room trống
+        reason: Gửi tin vào một room trống vẫn được, không có lỗi gì.
+    explanation: Room gắn với kết nối, mà sau khi mất mạng thì đó là một kết nối mới. Vì vậy client phải gửi `follow` lần nữa.
+  - question: Đơn 12 đã xong, và gateway gọi `this.server.emit('order', text)`. Ai nhận được tin?
+    options:
+      - text: Mọi người trong room `order:12`
+        reason: Trong dòng code này không có tên room nào cả.
+      - text: Chỉ client gửi event gần nhất
+        reason: Muốn trả lời như vậy thì dùng giá trị mà method trả về, không phải `server.emit`.
+      - text: Không ai cả, vì thiếu tên room
+        reason: Không có room thì code vẫn chạy. Vì vậy lỗi này rất dễ bị bỏ sót.
+      - text: Mọi client đang kết nối
+    explanation: Không có `to(...)` thì `emit` gửi cho mọi kết nối. Hãy viết `this.server.to(room).emit(...)` để chỉ gửi cho một room.
+  - question: Ứng dụng đã có guard toàn cục. Một client không có token kết nối vào, không gửi gì, mà vẫn nhận được những tin server gửi cho tất cả. Chặn bằng cách nào?
+    options:
+      - text: Đặt thêm `@UseGuards` lên class gateway
+        reason: Đặt ở đâu thì guard cũng chỉ chạy khi client gửi một message.
+      - text: Kiểm tra token trong `handleConnection`
+      - text: Đặt guard lên từng method có `@SubscribeMessage`
+        reason: Các method này chỉ chạy khi client gửi event, mà client này không gửi event nào.
+      - text: Chỉ gửi tin bằng `server.emit`
+        reason: Cách này gửi cho mọi kết nối, trong đó có cả client không có token.
+    explanation: NestJS gọi `handleConnection` mỗi khi có client mới. Ở đó, bạn kiểm tra token và ngắt kết nối nếu token thiếu hoặc sai.
+  - question: Một client muốn theo dõi giá của một phiên đấu giá. Server đọc giá trước, rồi mới đưa client vào room. Có thể sai ở đâu?
+    options:
+      - text: Client bỏ lỡ lượt trả giá nằm giữa hai bước
+      - text: Client nhận cả giá của những phiên khác
+        reason: Mỗi room chỉ dành cho một phiên, nên chỉ có tin của phiên đó.
+      - text: Những client khác trong room không nhận được giá nữa
+        reason: Thêm một kết nối vào room không ảnh hưởng gì tới các kết nối khác.
+      - text: Server không gửi được giá vừa đọc
+        reason: Câu trả lời đi thẳng về client đã hỏi, không cần tới room.
+    explanation: Vào room trước, rồi mới đọc giá. Khi đó, lượt trả giá nằm giữa hai bước vẫn tới được client qua room.

@@ -1,0 +1,48 @@
+questions:
+  - question: Hai nhân viên chọn cùng một mật khẩu. Mật khẩu được lưu bằng hàm `hash` trong ví dụ. Bạn thấy gì trong database?
+    options:
+      - text: Hai chuỗi giống nhau, vì mật khẩu giống nhau
+        reason: Mỗi lần gọi `hash` đều trộn một giá trị ngẫu nhiên vào mật khẩu trước khi băm.
+      - text: Hai chuỗi khác nhau
+      - text: Chính mật khẩu đó, được mã hoá bằng khoá ký token
+        reason: Bản băm không tính ngược ra mật khẩu được, còn khoá ký chỉ dùng cho token.
+    explanation: '`hash` trộn một salt ngẫu nhiên vào mật khẩu, nên cùng một mật khẩu mỗi lần cho một chuỗi khác.'
+  - question: Có người chép được một access token nhưng không có khoá ký. Họ làm được gì với payload?
+    options:
+      - text: Không làm được gì, vì payload đã được mã hoá
+        reason: Base64url chỉ là một cách viết lại dữ liệu. Đọc nó không cần khoá nào.
+      - text: Đọc được, và còn sửa `sub` để dùng API dưới tên người khác
+        reason: Không có khoá ký thì họ không tính được signature khớp với `sub` khác.
+      - text: Đọc được, nhưng payload đã sửa thì bị từ chối
+      - text: Chỉ đọc được sau khi token đã hết hạn
+        reason: Đọc token không phụ thuộc thời gian. Ai cầm token cũng đọc được.
+    explanation: Payload không được giấu, nên đừng đặt dữ liệu riêng tư vào đó. Signature chỉ bảo vệ nó khỏi bị sửa.
+  - question: Vì sao access token phải ngắn hạn, ví dụ 15 phút?
+    options:
+      - text: Sau một thời gian thì signature không còn khớp
+        reason: Signature không đổi theo thời gian. Token có riêng một trường ghi lúc nó hết hạn.
+      - text: Database phải lưu mọi access token cho tới khi hết hạn
+        reason: Server kiểm tra access token bằng chữ ký, không cần tới database.
+      - text: Một JWT không thể có hạn dài hơn một giờ
+        reason: Thời gian sống là cấu hình do bạn chọn. Đặt dài hơn vẫn chạy.
+      - text: Server không xoá được token đã phát ra
+    explanation: Server chỉ kiểm tra chữ ký và các claim, nên access token bị đánh cắp vẫn dùng được tới khi hết hạn.
+  - question: Kẻ trộm chép được refresh token R1. Người dùng đổi R1 và nhận R2. Sau đó kẻ trộm gửi R1. Chuyện gì xảy ra?
+    options:
+      - text: Kẻ trộm bị từ chối, và R2 cũng hết hiệu lực
+      - text: Kẻ trộm bị từ chối, còn người dùng vẫn dùng R2 tiếp
+        reason: Token cũ xuất hiện lần thứ hai cho thấy có hai người đang giữ token của lần đăng nhập này.
+      - text: Kẻ trộm nhận access token mới, vì R1 chưa hết hạn
+        reason: Mỗi refresh token chỉ dùng được một lần, kể cả khi chưa hết hạn.
+      - text: Kẻ trộm bị từ chối, và mọi access token của người dùng ngừng chạy ngay
+        reason: Server không tra lại access token đã phát ở đâu cả. Token đó dùng được tới khi hết hạn.
+    explanation: Dùng R1 lần thứ hai thì cả phiên bị huỷ, nên mọi refresh token của lần đăng nhập này ngừng chạy và người dùng phải đăng nhập lại.
+  - question: Trong ví dụ đăng nhập, những request nào nhận mã 401?
+    options:
+      - text: Request `GET /me` không kèm token
+      - text: Request `POST /login` với tên và mật khẩu đúng, không kèm token
+        reason: Route này có `@Public()`, nên guard không đòi token.
+      - text: Request `GET /me` kèm token đã bị sửa `sub` bằng tay
+      - text: Request kèm token hợp lệ tới một route mới không đánh dấu gì
+        reason: Guard bảo vệ mọi route, và token hợp lệ thì qua được.
+    explanation: Module đặt guard cho mọi route. Guard từ chối request thiếu token hoặc token bị sửa, trừ các route có `@Public()`.

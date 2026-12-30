@@ -1,0 +1,50 @@
+questions:
+  - question: Hai server chạy Socket.IO với adapter mặc định. An kết nối vào server 1, Binh vào server 2, cả hai đều ở trong room `order:12`. Server 2 gửi một tin cho room này. Ai nhận được?
+    options:
+      - text: Cả hai
+        reason: Với adapter này, hai server không biết room của nhau.
+      - text: Chỉ An
+        reason: An kết nối vào server kia, không phải server đang gửi.
+      - text: Chỉ Binh
+      - text: Không ai cả
+        reason: Tin vẫn được gửi đi từ server 2. Hãy xem server này đang giữ những kết nối nào.
+    explanation: Adapter mặc định giữ danh sách room trong bộ nhớ của từng server. Với Redis adapter, tin tới được cả các server khác.
+  - question: Một server đang subscribe một kênh Redis. Nó mất kết nối trong 5 giây, đúng lúc đó một server khác publish một tin. Tin này ra sao?
+    options:
+      - text: Server nhận được nó khi subscribe lại
+        reason: Pub/sub của Redis không lưu tin cho ai đang vắng mặt.
+      - text: Server không bao giờ nhận được nó
+      - text: Redis gửi lại cho tới khi server nào cũng nhận được
+        reason: Redis chỉ gửi mỗi tin một lần. Nó không đợi bên nhận trả lời.
+      - text: '`publish` ném lỗi, nên bên gửi biết để gửi lại'
+        reason: Không có ai nghe thì `publish` vẫn chạy. Nó chỉ trả về số nơi vừa nhận tin.
+    explanation: Pub/sub chỉ đưa tin tới những ai đang nghe lúc đó. Vì vậy client phải tự bù được tin bị mất, ví dụ bằng cách đọc lại trạng thái.
+  - question: Hai server nằm sau một load balancer chia request lần lượt cho từng server. Client Socket.IO với cấu hình mặc định không kết nối được. Những cách nào sửa được?
+    options:
+      - text: "Cho client dùng `transports: ['websocket']`"
+      - text: Thêm Redis adapter
+        reason: Nó chuyển tin của các room giữa các server. Request của một client vẫn đi tới nhiều server khác nhau.
+      - text: Bật sticky session trên load balancer
+      - text: Thêm server thứ ba
+        reason: Càng nhiều server thì request của một client càng khó về cùng một nơi.
+    explanation: Long polling gồm nhiều request, và tất cả phải về cùng một server. WebSocket là một kết nối duy nhất nên ở yên trên server của nó.
+  - question: Một màn hình hiện giá của phiên đấu giá. Có khi tin bị mất. Mỗi tin nên chứa gì, để tin kế tiếp tới là màn hình đúng trở lại?
+    options:
+      - text: Số tiền mà giá vừa tăng thêm
+        reason: Chỉ cần mất một tin, mọi giá hiện ra sau đó đều sai.
+      - text: Chỉ giờ của lượt trả giá cuối
+        reason: Từ một mốc giờ, màn hình không tính ra được giá.
+      - text: Giá mới
+      - text: Phần vừa thay đổi, gửi hai lần
+        reason: Cả hai bản đều có thể mất, còn nếu cả hai cùng tới thì phần thay đổi bị cộng hai lần.
+    explanation: Tin nên chứa cả trạng thái, không phải phần thay đổi. Khi đó chỉ một tin là đủ để hiện đúng.
+  - question: Một client dùng số phiên bản như trong bài. Nó nhận trạng thái `ready` với version 3, rồi sau đó nhận `brewing` với version 2. Màn hình hiện gì?
+    options:
+      - text: '`ready`'
+      - text: '`brewing`, vì tin này tới sau cùng'
+        reason: Tin có thể tới trễ, nên thứ tự tới không cho biết tin nào mới hơn.
+      - text: Không hiện gì, cho tới khi server gửi lại trạng thái
+        reason: Client đã có một trạng thái để hiện rồi.
+      - text: Một lỗi, vì thiếu một version
+        reason: Ở đây, thiếu số hay tới trễ là chuyện bình thường, không phải là lỗi.
+    explanation: Version ở server chỉ tăng. Client bỏ qua tin có version không lớn hơn số nó đang có.

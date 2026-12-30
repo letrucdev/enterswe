@@ -1,0 +1,56 @@
+questions:
+  - question: A method with `@Transactional` reads a `Topping` with `findById`, raises its price and returns. It never calls `save`. What happens to the database?
+    options:
+      - text: Nothing changes, because `save` was not called
+        reason: '`save` is not the only thing that makes Hibernate store a change.'
+      - text: The new price is stored when the transaction is committed
+        correct: true
+      - text: The new price is stored when the application stops
+        reason: Hibernate does not keep the change in memory until the application stops.
+      - text: An error is thrown for an unsaved change
+        reason: Changing a tracked entity is normal and causes no error.
+    explanation: On commit, Hibernate compares each tracked entity with what it read, and sends an `UPDATE` for each one that changed. This is dirty checking.
+  - question: The relation is `LAZY`. You call `findAll()` for 5 groups, then read the list of extras of each group inside the transaction. How many `select` statements run?
+    options:
+      - text: '1'
+        reason: The lists are not loaded together with the groups here, so more has to be read later.
+      - text: '5'
+        reason: This counts only a part of the statements that run.
+      - text: '6'
+        correct: true
+      - text: '25'
+        reason: That would be 5 statements for each group. Nothing here needs so many.
+    explanation: One statement reads the groups, and then one statement per group reads its list. This is the N+1 problem.
+  - question: You want the groups and their extras without the N+1 problem. Which changes do that?
+    options:
+      - text: A `@Query` that uses `join fetch` for the extras
+        correct: true
+      - text: '`@EntityGraph(attributePaths = "toppings")` on the query method'
+        correct: true
+      - text: Changing the relation to `FetchType.EAGER`
+        reason: With this, `findAll` still sends extra statements, and other places load data that they do not need.
+      - text: Calling `save` on each group before reading the list
+        reason: Saving writes data. It does not change how the lists are loaded.
+    explanation: Keep the relation `LAZY`, and say in each query what else to load. `join fetch` and `@EntityGraph` both do that.
+  - question: Suppose that the method `add` of `ToppingGroup` puts a new `Topping` in the list, but does not set its field `group`. The group is saved with `cascade`. What is stored for that extra?
+    options:
+      - text: The `group_id` of the group, because the extra is in its list
+        reason: The list is only the other end of the relation. The foreign key is not taken from it.
+      - text: A row whose `group_id` is `NULL`
+        correct: true
+      - text: No row at all, because the extra has no group
+        reason: With `cascade`, saving the group saves the extras in its list too.
+      - text: A second copy of the group
+        reason: Nothing here creates another group. Only a field of the extra is missing.
+    explanation: '`mappedBy = "group"` says that the field `group` holds the foreign key. If nobody sets it, `group_id` is `NULL`.'
+  - question: '`open-in-view` is turned off. A method with `@Transactional` only reads a group and returns it. After the transaction has ended, you call `getToppings()`, which is `LAZY`, and read the list. What happens?'
+    options:
+      - text: Hibernate opens a new transaction and loads the list
+        reason: The context that tracked this object is closed. It does not open again by itself.
+      - text: The list is empty
+        reason: Hibernate does not pretend that there are no rows when it cannot read them.
+      - text: '`LazyInitializationException` is thrown'
+        correct: true
+      - text: The list was loaded with the group, so it works
+        reason: A `LAZY` relation is only loaded when it is accessed.
+    explanation: A `LAZY` list is loaded on first access, which needs an open context. Load what you need inside the transaction.

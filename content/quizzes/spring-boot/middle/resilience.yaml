@@ -1,0 +1,54 @@
+questions:
+  - question: 'Service A calls B, and B calls C. Both A and B retry with `maxRetries = 2`. C is broken and every call fails. How many calls does C receive for one call of A?'
+    options:
+      - text: '3'
+        reason: This would be correct if only one of the two layers retried.
+      - text: '4'
+        reason: '`maxRetries` counts only the additional attempts. The first call is not included.'
+      - text: '6'
+        reason: The attempts of the two layers do not add up. Each attempt of A starts all the attempts of B again.
+      - text: '9'
+        correct: true
+    explanation: Each layer calls three times, one first call and two retries, so C gets 3 x 3 = 9 calls. Retry in only one layer.
+  - question: A call ends with a timeout, and you do not know whether the service did the work. The service does not recognize duplicate requests. Which calls may you simply retry?
+    options:
+      - text: Set order 12 to cancelled
+        correct: true
+      - text: Add 10 points to a loyalty card
+        reason: If the first call did the work, the customer gets 20 points.
+      - text: Read the price of a bean
+        correct: true
+      - text: Take 50,000 VND from a bank card
+        reason: Perhaps only the answer was lost. Then the customer pays twice.
+    explanation: Only retry idempotent work, where doing it twice has the same effect as doing it once. An order that is already cancelled stays cancelled.
+  - question: 'A circuit breaker has just changed to `OPEN`, and its waiting time is not over. What happens to the next call?'
+    options:
+      - text: It is rejected at once
+        correct: true
+      - text: It goes to the service and is counted
+        reason: This is what happens in the state `CLOSED`. The names come from electric circuits.
+      - text: It waits for the timeout, then fails
+        reason: This would hold memory and connections, which is exactly what the breaker prevents.
+      - text: It goes to the service as a test
+        reason: Test calls come later, when the waiting time is over and the state changes.
+    explanation: '`OPEN` means that the circuit is cut, so your code does not call the service at all. The user does not wait, and the service has time to recover.'
+  - question: 'A payment service is down, and its circuit breaker is open. A customer clicks "Pay". What is a good fallback?'
+    options:
+      - text: Show the result of the last payment
+        reason: An old price can still be useful, but an old payment says nothing about this one.
+      - text: Report that the payment succeeded, and try again later
+        reason: Nobody knows whether the later attempt will work. The customer then has a wrong answer.
+      - text: Show a clear error
+        correct: true
+      - text: Keep the request open until the service is back
+        reason: The request then holds memory and a connection, and the customer does not know what is happening.
+    explanation: Use a replacement answer only where it is still useful, such as an old price that is only shown. For a payment, nothing can replace the real answer.
+  - question: An API allows 10 requests per minute for each user. It runs on two servers, and each server counts in its own memory. The requests of one user go to both servers equally. What is the highest number of requests that can succeed in one minute?
+    options:
+      - text: '5'
+        reason: A server does not know that it gets only a part of the requests, so it does not divide the limit.
+      - text: '20'
+        correct: true
+      - text: '10'
+        reason: This is the limit that you want. Look at what each server knows about the other one.
+    explanation: Each server has its own count and allows 10. When both count in Redis with `INCR`, they share one number, and no request is missed.

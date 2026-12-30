@@ -1,0 +1,56 @@
+questions:
+  - question: Which statements about a modular monolith are true?
+    options:
+      - text: The whole application is deployed as one unit
+        correct: true
+      - text: The modules call each other over the network
+        reason: That is how microservices work. Here the modules run inside one application.
+      - text: Two modules may import each other, if both agree
+        reason: Then you can no longer change one of the two without the other.
+      - text: A module can use only what another module allows
+        correct: true
+    explanation: 'It is one application with real boundaries inside: each module has an entry point, and the dependencies go in one direction.'
+  - question: A file of `menu` contains `import { toGrams } from '../stock/units.ts'`. `StockModule` does not list `toGrams` in its `exports`, and the project has no ESLint rule for modules. What happens?
+    options:
+      - text: NestJS stops at startup with an error
+        reason: NestJS only checks what is injected. It does not see a normal `import`.
+      - text: The code runs, and nothing reports a problem
+        correct: true
+      - text: TypeScript reports an error, because `exports` does not list it
+        reason: TypeScript does not read the `exports` of `@Module`. It only looks at the file.
+      - text: '`toGrams` is `undefined` when the code runs'
+        reason: The `exports` of `@Module` do not change the value of a normal `import`.
+    explanation: The `exports` of `@Module` only decides which providers can be injected. To protect the inside of a module, another tool has to check the imports.
+  - question: A project uses `no-restricted-imports` as in this lesson. Which violation can ESLint not find?
+    options:
+      - text: '`menu` imports `../stock/stock.ts`'
+        reason: This path goes around the entry point, and the pattern forbids it.
+      - text: '`stock` imports `../menu/menu.ts`'
+        reason: This is the wrong direction, and `stock` has its own line that forbids it.
+      - text: '`menu` reads the table of `stock` with SQL'
+        correct: true
+      - text: '`stock` imports `../menu/index.ts`'
+        reason: The whole folder `menu` is forbidden for `stock`, so its entry point is too.
+    explanation: The rule compares the paths of imports, and SQL is only a string. For tables you need a convention, for example that each table is owned by one module.
+  - question: '`menu` imports `stock`. Now `stock` has to tell the menu that a cake is sold out. How do you do this without a cycle?'
+    options:
+      - text: '`stock` declares an interface, and `menu` registers itself'
+        correct: true
+      - text: '`stock` imports `menu` through its `index.ts`'
+        reason: The entry point does not change the direction. The two modules still depend on each other.
+      - text: '`stock` imports only one method of `menu`, and nothing else'
+        reason: One import is enough for a cycle, however small it is.
+      - text: '`menu` exports its class with `exports` in `@Module`'
+        reason: This makes the class injectable, but `stock` still has to import it.
+    explanation: This is dependency inversion. At run time the call goes from `stock` to `menu`, but in the source code only `menu` imports `stock`.
+  - question: Money arrives in `payment`, and `deposit` has to record it. Either both are saved or neither. How does `payment` tell `deposit`?
+    options:
+      - text: With a message after the commit
+        reason: The payment is then saved first, and the deposit can still fail later.
+      - text: With a direct call after the commit
+        reason: If the server stops between the two, only the payment is saved.
+      - text: With a direct call in the same transaction
+        correct: true
+      - text: With a message before the commit
+        reason: The message leaves even when the transaction is rolled back afterwards.
+    explanation: Work that must succeed together belongs in one transaction. A message is for work that may happen later, such as a notification.

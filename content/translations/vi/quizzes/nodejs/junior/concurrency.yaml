@@ -1,0 +1,48 @@
+questions:
+  - question: Còn 20 ly. Hai người bán cùng đọc số 20, mỗi người trừ 3 trong code rồi lưu kết quả. Số nào được lưu lại?
+    options:
+      - text: '14'
+        reason: Muốn vậy thì người thứ hai phải đọc số sau khi người thứ nhất đã lưu.
+      - text: '20'
+        reason: Cả hai lần ghi đều thành công, nên con số được lưu có thay đổi.
+      - text: '17'
+      - text: '23'
+        reason: Mỗi người trừ đi từ con số đã đọc. Không có gì được cộng vào.
+    explanation: Cả hai đều tính 20 trừ 3, và lần ghi sau đè lên lần ghi trước. Đây là lost update.
+  - question: "Còn 1 ly. Hai lần bán chạy cùng lúc câu `UPDATE ... SET cups = cups - 1 WHERE id = ... AND cups > 0`. Chuyện gì xảy ra?"
+    options:
+      - text: Cả hai đều đổi một dòng, và số ly thành -1
+        reason: Câu thứ hai phải đợi, rồi database xét lại `WHERE` của nó.
+      - text: Một câu đổi được một dòng, câu kia đổi 0 dòng
+      - text: Câu thứ hai lỗi vì trùng khoá (duplicate key)
+        reason: Ở đây không có luật unique nào bị vi phạm. Điều kiện không đúng thì không phải là lỗi.
+      - text: Hai câu đợi lẫn nhau, và không bán được ly nào
+        reason: Lần bán thứ hai đợi lần đầu, nhưng lần đầu không đợi lần thứ hai.
+    explanation: Câu thứ hai đợi, rồi xét lại `cups > 0` trên dòng mới, lúc này điều kiện không còn đúng. `affected` cho biết lần bán nào thành công.
+  - question: Một dòng có `@VersionColumn`. Bạn đọc nó hai lần, sửa cả hai bản rồi gọi `save()` cho từng bản. Mặc định, lần `save()` thứ hai thế nào?
+    options:
+      - text: Nó ghi đè lên thay đổi của lần đầu
+      - text: Nó lỗi, vì TypeORM thấy phiên bản đã cũ
+        reason: Tên cột làm ta tưởng có so sánh, nhưng `save()` không so phiên bản.
+      - text: Nó đổi 0 dòng và trả về `false`
+        reason: '`save()` không đặt điều kiện theo phiên bản cũ, và nó trả về entity chứ không phải `false`.'
+      - text: Nó gộp hai thay đổi vào cùng một dòng
+        reason: Mỗi lần save ghi giá trị của bản mình đang giữ. Không có gì ghép hai bản lại.
+    explanation: Lần gọi sau ghi giá trị của nó cùng số phiên bản cũ. Muốn so phiên bản thì tự đưa phiên bản vào điều kiện của `update`.
+  - question: Quản lý mở màn hình sửa giá và năm phút sau mới lưu. Bạn dùng optimistic lock. Khi lưu, bạn so bằng số phiên bản nào?
+    options:
+      - text: Số vừa đọc lại từ database ngay lúc lưu
+        reason: Số vừa đọc xong gần như luôn khớp, nên không cho thấy dòng đã bị sửa.
+      - text: Số đang có trên màn hình của quản lý
+      - text: Số trong database sau khi cộng thêm 1
+        reason: Chưa dòng nào mang số này, nên lần lưu nào cũng bị từ chối.
+    explanation: Bước kiểm tra phải cho biết dòng có đổi từ lúc quản lý nhìn thấy hay không, nên client gửi kèm phiên bản đã hiển thị.
+  - question: Mỗi bàn của quán chỉ được có một order đang mở. Những câu nào đúng về unique index có `WHERE status = 'OPEN'`?
+    options:
+      - text: Database từ chối order đang mở thứ hai của cùng một bàn
+      - text: Một bàn không bao giờ có được order thứ hai, kể cả khi order đầu đã trả tiền
+        reason: Index chỉ tính các order đang mở. Order đã trả tiền không còn nằm trong đó.
+      - text: Luật vẫn đúng với cả code được viết sau này
+      - text: Nó khoá màn hình của người dùng cho tới khi order được trả tiền
+        reason: Index không giữ gì trong lúc người ta xem màn hình. Nó tác động khi có dòng được ghi.
+    explanation: Database giữ luật ở mọi lần ghi, nhưng chỉ với các dòng khớp `WHERE` của index.

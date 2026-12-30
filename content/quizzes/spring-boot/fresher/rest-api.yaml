@@ -1,0 +1,56 @@
+questions:
+  - question: 'A method handles `@GetMapping("/api/cups/{size}")` and has `@RequestParam(defaultValue = "0") int sugar`. The client sends `GET /api/cups/M?sugar=abc`. What does the client get?'
+    options:
+      - text: Status code 200, with 0 sugar cubes
+        reason: The default is for a client that sends no value. Here the client sent one.
+      - text: Status code 404
+        reason: The path matches the method. The problem is a value in the query string.
+      - text: Status code 400
+        correct: true
+      - text: Status code 500
+        reason: Nothing in the server is broken here. Spring finds the problem before it calls the method.
+    explanation: '`abc` cannot be converted to `int`. The client sent invalid data, so the response is `400`.'
+  - question: 'A `POST /api/notes` creates a new note. The method returns `ResponseEntity.created(...)`. Which response does the client get?'
+    options:
+      - text: 201 with a `Location` header
+        correct: true
+      - text: 200 with a `Location` header
+        reason: 200 means plain success. This method states that something new was made.
+      - text: 204 with the note in the body
+        reason: 204 means success without content, so it cannot carry the note.
+      - text: 201 with the new address only in the body
+        reason: '`created` does not put the address into the body of the response.'
+    explanation: '`created` returns status code 201 and puts the address of the new note in the `Location` header.'
+  - question: The network breaks, and the client does not know if its request arrived. Which requests can it safely send again, because a second one changes nothing more?
+    options:
+      - text: '`GET /api/notes/1`'
+        correct: true
+      - text: '`PUT /api/tables/2/occupancy` with `{"occupied": true}`'
+        correct: true
+      - text: '`DELETE /api/notes/1`'
+        correct: true
+      - text: '`POST /api/notes` with `{"text": "Buy milk"}`'
+        reason: Each call of this kind can create one more note, so a second one may make a duplicate.
+    explanation: '`GET`, `PUT` and `DELETE` are idempotent, so sending them again changes nothing more. `POST` is not.'
+  - question: You want an endpoint that creates a drink. Which one follows REST design?
+    options:
+      - text: '`GET /api/drinks/create`'
+        reason: A `GET` is for reading and must not change data.
+      - text: '`POST /api/createDrink`'
+        reason: The method already says what to do, so the path should only name the resource.
+      - text: '`PUT /api/newDrink`'
+        reason: '`PUT` replaces a whole thing, and `newDrink` describes an action, not a resource.'
+      - text: '`POST /api/drinks`'
+        correct: true
+    explanation: In a REST API the URL names a resource with a noun, and the HTTP method says what to do with it.
+  - question: 'A `@RestController` keeps its data in a field: `Map<Long, Note> notes = new HashMap<>()`. Why is this a problem?'
+    options:
+      - text: Each request gets a new controller, so the map is always empty
+        reason: Spring does not create a new controller for each request.
+      - text: Several requests can change this map at the same time
+        correct: true
+      - text: Jackson cannot convert the notes in a `HashMap` to JSON
+        reason: Jackson converts the records that you return. The kind of map is not what matters here.
+      - text: Spring does not allow a controller to have a field
+        reason: A controller can have fields. It even receives other beans and keeps them.
+    explanation: Tomcat gives each request to a thread, and they all use one controller. A `HashMap` is not safe when many threads write to it, so shared data needs a thread-safe type such as `ConcurrentHashMap`.

@@ -1,0 +1,54 @@
+questions:
+  - question: Your API has clients that ignore unknown fields. Which changes break these clients?
+    options:
+      - text: You add a new field to the response
+        reason: These clients ignore fields that they do not know, so they continue to work.
+      - text: You rename a field of the response
+        correct: true
+      - text: You add a new optional query parameter
+        reason: An old client does not send it, and nothing requires it to.
+      - text: You add a new required parameter
+        correct: true
+    explanation: An old client still expects the old name and does not send the new parameter. Such changes need a new version of the API.
+  - question: A list is sorted only by `price`, and many drinks have the same price. It is returned page by page. What can happen?
+    options:
+      - text: The database returns an error for the second page
+        reason: Sorting by a column with equal values is a valid query.
+      - text: A client can ask for more rows than the maximum page size
+        reason: The page size is checked separately from the sort order.
+      - text: Two pages can repeat or miss rows
+        correct: true
+      - text: The total number of rows changes from page to page
+        reason: The order of the rows does not change how many rows there are.
+    explanation: Rows with the same price have no fixed order. End the order with a unique column such as `id`.
+  - question: A client sends the same request twice because of a network problem. Which request can leave the server in a different state the second time?
+    options:
+      - text: '`PUT` that sets the number of stamps to 5'
+        reason: The second call writes 5 again, so the card stays the same.
+      - text: '`POST` that adds one stamp, without a key'
+        correct: true
+      - text: '`GET` that reads the number of stamps'
+        reason: Reading does not change the stamp card.
+      - text: '`DELETE` that removes the stamp card with a given id'
+        reason: After the first call the card is gone, and the second call leaves it gone.
+    explanation: '`POST` is not idempotent. Here each call adds another stamp.'
+  - question: A client tops up a gift card and receives no answer. How should it send the request again with an idempotency key?
+    options:
+      - text: With the same key as the first time
+        correct: true
+      - text: With a new key, so that the server does not refuse the request
+        reason: For the server, a new key means a new operation, so the money can be added twice.
+      - text: Without a key, because the server already has it
+        reason: The server cannot know which earlier request this one repeats.
+    explanation: The key stands for one operation. The server finds the key and returns the result of the first time.
+  - question: The server saves the idempotency key and adds the money in two separate transactions, the key first. The application dies between them. What happens?
+    options:
+      - text: The database removes the key, and the client can try again safely
+        reason: A database does not undo a transaction that is already committed.
+      - text: The money is added twice when the client sends the request again
+        reason: No money was added the first time, so sending again cannot double it.
+      - text: The database adds the money when the application starts again
+        reason: The database only keeps what was committed. It does not finish the work of the application.
+      - text: The key is saved, but the money is never added
+        correct: true
+    explanation: The key and the money must be in the same transaction, so that both are saved or none of them is.

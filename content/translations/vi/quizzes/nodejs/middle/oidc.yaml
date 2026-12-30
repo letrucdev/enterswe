@@ -1,0 +1,50 @@
+questions:
+  - question: Sau khi đăng nhập bằng Keycloak, trang web của bạn có ba token. Nó gửi token nào tới API?
+    options:
+      - text: ID token
+        reason: Token này cho trang web biết ai vừa đăng nhập. Nó không dành cho API.
+      - text: Refresh token
+        reason: Token này chỉ được gửi tới identity provider.
+      - text: Access token
+      - text: Cả ba, để API tự chọn
+        reason: Mỗi token chỉ có một bên đọc. Càng nhiều nơi nhận thì token càng dễ bị trộm.
+    explanation: API đọc access token, và `aud` của token này có tên API. Trang web đọc ID token, còn Keycloak đọc refresh token.
+  - question: Một API kiểm tra chữ ký, `exp` và `iss` của token, nhưng quên `aud`. Nó nhận một token do cùng realm Keycloak đó phát cho ứng dụng `payroll`, còn hạn. Điều gì xảy ra?
+    options:
+      - text: Phép kiểm tra chữ ký thất bại
+        reason: Khóa là của Keycloak, không phải của riêng ứng dụng nào. Chữ ký ở đây vẫn đúng.
+      - text: API chấp nhận token đó
+      - text: Phép kiểm tra `iss` thất bại
+        reason: Nơi phát hành vẫn là realm Keycloak đó, nên giá trị này khớp.
+      - text: Keycloak từ chối token đó
+        reason: API tự kiểm tra token. Keycloak không hề thấy request này.
+    explanation: Keycloak ký token cho mọi ứng dụng bằng cùng một khóa. Chỉ `aud` mới cho biết token dành cho ai.
+  - question: Khi dùng PKCE, có kẻ chép được `code` trên URL sau lúc đăng nhập. Vì sao kẻ đó không lấy được token?
+    options:
+      - text: Code đã được mã hóa
+        reason: Code chỉ là chuỗi thường nằm trên URL. Ai chép được thì đọc được.
+      - text: Kẻ đó không có challenge
+        reason: Challenge không phải là bí mật. Nó được gửi đi lúc bắt đầu đăng nhập.
+      - text: Kẻ đó không biết mật khẩu của người dùng
+        reason: Mật khẩu được gõ trước khi có code. Sau đó không ai hỏi lại nữa.
+      - text: Kẻ đó không có verifier
+    explanation: Tới lúc đổi code, trang web mới gửi verifier. Keycloak tính hash của nó rồi so với challenge đã nhận lúc bắt đầu đăng nhập.
+  - question: Keycloak ký token bằng private key và công khai public key. Những câu nào đúng?
+    options:
+      - text: API chỉ cần public key là kiểm tra được token
+      - text: API phải giữ bí mật public key
+        reason: Ai cũng tải được khóa này. Nó nằm trong danh sách công khai của Keycloak.
+      - text: Người chỉ có public key không tạo được token hợp lệ
+      - text: API phải hỏi Keycloak về từng token
+        reason: Như vậy request nào cũng chậm đi, và thiếu Keycloak thì không request nào chạy được.
+    explanation: Private key để ký, public key chỉ để kiểm tra. API tải các public key từ JWKS, giữ lại, rồi tự kiểm tra token.
+  - question: Database của bạn lưu biệt danh của từng người dùng. Mọi token đều đến từ một realm Keycloak. Trong bảng, claim nào dùng để nhận ra người dùng?
+    options:
+      - text: '`email`'
+        reason: Email đổi được, và sau này có thể thuộc về người khác.
+      - text: '`sub`'
+      - text: '`preferred_username`'
+        reason: Đây là tên để hiện ra. Nó không dùng để nhận ra một người về lâu dài.
+      - text: '`azp`'
+        reason: Đây là client đã xin token, nên rất nhiều người dùng có cùng giá trị này.
+    explanation: '`sub` là mã người dùng và không bao giờ đổi. Nếu nhận token từ nhiều nơi phát hành thì lưu cả `iss`, vì `sub` chỉ duy nhất trong một nơi.'

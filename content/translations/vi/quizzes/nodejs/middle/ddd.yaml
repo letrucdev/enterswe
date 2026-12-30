@@ -1,0 +1,50 @@
+questions:
+  - question: Ứng dụng của quán có những thứ dưới đây. Những thứ nào là value object?
+    options:
+      - text: Số tiền 45.000 đồng
+      - text: Một đơn hàng có mã riêng
+        reason: Hai đơn gọi món giống hệt nhau vẫn là hai đơn khác nhau, nên phải phân biệt chúng bằng danh tính.
+      - text: Khoảng thời gian từ 9:00 đến 10:30
+      - text: Một khách hàng có thể đổi địa chỉ
+        reason: Đổi địa chỉ xong vẫn là khách hàng đó, nên thứ dùng để nhận ra họ không phải là các giá trị.
+    explanation: 'Value object không có danh tính: hai cái bằng nhau khi giá trị bằng nhau. Entity thì có danh tính và thay đổi theo thời gian.'
+  - question: '`Money` là value object trong bài. Sau `const coffee = new Money(45_000);`, code gọi `coffee.plus(new Money(10_000));` mà không dùng kết quả. `coffee.amount` là bao nhiêu?'
+    options:
+      - text: '`55000`'
+        reason: Như vậy thì `plus` phải sửa chính object đang gọi nó. Hãy xem method này trả về gì.
+      - text: '`10000`'
+        reason: Số tiền truyền vào `plus` không thay thế số tiền của `coffee`.
+      - text: '`45000`'
+      - text: Không có giá trị nào, vì `readonly` làm lời gọi bị lỗi
+        reason: '`readonly` chỉ cấm gán lại giá trị cho `amount`, không cấm gọi `plus`.'
+    explanation: 'Value object không đổi. `plus` trả về một `Money` mới, và code phải giữ lại nó: `const total = coffee.plus(...)`.'
+  - question: Trong bài, `Order` cho tối đa 10 ly. Một đơn chưa trả tiền đang có 8 ly. Một service quên kiểm tra và gọi `order.add(3)`. Điều gì xảy ra?
+    options:
+      - text: Đơn có 11 ly, vì service không kiểm tra
+        reason: Luật này không phụ thuộc vào service. Bên gọi không phải là bên giữ luật.
+      - text: '`add` ném lỗi, và đơn vẫn có 8 ly'
+      - text: Đơn có 10 ly, một ly bị bỏ ra
+        reason: '`add` không bao giờ chỉ nhận một phần số ly.'
+      - text: TypeScript báo lỗi trước khi code chạy
+        reason: Compiler chỉ thấy một lời gọi hợp lệ với một con số. Nó không biết đơn đang có bao nhiêu ly.
+    explanation: '`Order` là aggregate root, nên mọi thay đổi đều đi qua method của nó, và các method này kiểm tra luật trước khi sửa dữ liệu. Không bên gọi nào quên luật được.'
+  - question: Mỗi đơn hàng thuộc về một khách hàng, nhưng không luật nào của đơn cần tới dữ liệu của khách. `Order` nên giữ gì?
+    options:
+      - text: Nguyên object `Customer`
+        reason: Khi đó sửa đơn kéo theo việc tải và lock dòng của khách hàng, dù không luật nào cần.
+      - text: Object `Customer`, nhưng để `private`
+        reason: '`private` chỉ giấu object khỏi code bên ngoài. Aggregate vẫn lớn hơn mức các luật cần.'
+      - text: Danh sách mọi đơn của khách hàng này
+        reason: Khi đó phải tải và lock rất nhiều đơn chỉ để sửa một đơn.
+      - text: '`customerId`'
+    explanation: Aggregate nên nhỏ nhất có thể mà vẫn giữ đúng luật. Dữ liệu ngoài cụm thì trỏ tới bằng mã số.
+  - question: Method `accept(bidder, amount, now)` của `Auction` nhận giờ qua tham số chứ không tự gọi `new Date()`. Nhờ vậy, việc gì dễ hơn?
+    options:
+      - text: Từ chối hai lượt trả giá tới cùng lúc
+        reason: Các lượt trả giá tới cùng lúc do việc lock dòng xử lý, không phải nhờ tham số này.
+      - text: Test một lượt trả giá đúng 2 phút trước khi hết giờ
+      - text: Lưu giờ kết thúc đúng múi giờ
+        reason: Tham số này chỉ là một thời điểm để so sánh. Nó không ảnh hưởng tới cách lưu giờ.
+      - text: Gọi `accept` mà không cần service
+        reason: Service vẫn phải mở transaction, hỏi giờ và lưu kết quả.
+    explanation: Test truyền vào giờ nào cũng được, không phải đợi và không cần database. Khi chạy thật, service hỏi giờ rồi truyền vào.

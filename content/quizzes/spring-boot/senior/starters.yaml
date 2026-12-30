@@ -1,0 +1,56 @@
+questions:
+  - question: A library creates a default `Welcome` bean with `@ConditionalOnMissingBean`. Your application declares its own `Welcome` bean. What happens at startup?
+    options:
+      - text: Spring reports an error, because there are two beans
+        reason: The condition is there to prevent exactly this.
+      - text: The bean of the library replaces yours
+        reason: A library should only help. It does not overwrite what the application has declared.
+      - text: Only your bean is created, and the default is skipped
+        correct: true
+      - text: Both are created, and yours is used first
+        reason: The condition is about creating a bean, not about choosing between two beans.
+    explanation: The beans of the application are considered first. Then the condition of the library sees that a `Welcome` bean exists, and the default is skipped.
+  - question: You write a class with `@AutoConfiguration` in `com.example.welcome` and pack it into a library, but you forget the imports file. The application is in `com.example.cafe` and scans only its own package. What happens to the beans of this class?
+    options:
+      - text: They are not created, and Spring reports no error about it
+        correct: true
+      - text: They are created, because `@AutoConfiguration` is enough
+        reason: The annotation is only on the class. Something must still tell Spring Boot that the class exists.
+      - text: They are created, because Spring scans every jar
+        reason: Scanning covers the packages of the application, not the classes in every library.
+      - text: They are created later, when a class needs one of them
+        reason: Spring does not know this class at all, so it cannot create its beans later either.
+    explanation: A library introduces itself with the file `AutoConfiguration.imports` in the jar. Spring Boot reads this file in every jar at startup.
+  - question: You add a starter, but the bean that you expect is not there. The application starts without any error. How do you find out why?
+    options:
+      - text: Look for the exception in the log
+        reason: A false condition is not an error, so there is no exception to find.
+      - text: Compile the project again and read the warnings
+        reason: Conditions are checked when the application starts. The compiler does not know the result.
+      - text: Remove the condition from the class in the starter
+        reason: This changes the library for every service, and you still do not know the reason.
+      - text: Run it with `--debug` and read the report about conditions
+        correct: true
+    explanation: Spring Boot skips a class or a bean silently when its condition is false. The "CONDITIONS EVALUATION REPORT" shows the result of each condition.
+  - question: Ten services share one starter. What belongs in it?
+    options:
+      - text: Code that logs each request in the same way
+        correct: true
+      - text: The class `Order`, because many services use orders
+        reason: When this business class changes, all ten services have to be deployed together.
+      - text: The rule that calculates the happy hour discount
+        reason: Rules like this change when the business wants it. They belong to one service.
+      - text: Configuration that checks the token of each request
+        correct: true
+    explanation: A starter contains only technical code. Business classes in a shared library tie the services together.
+  - question: A registered interceptor throws a `ResponseStatusException` with `BAD_REQUEST` in `preHandle` when the header `Table` is missing. A request comes without this header. What happens?
+    options:
+      - text: The controller saves the order, then the customer gets 400
+        reason: '`preHandle` runs before the controller, not after it.'
+      - text: The controller does not run, and the customer gets 400
+        correct: true
+      - text: The customer gets 200, and the error is only in the log
+        reason: An exception in `preHandle` stops the processing. It is not only a message for the log.
+      - text: The controller does not run, but `afterCompletion` of this interceptor does
+        reason: '`afterCompletion` only runs when the `preHandle` of the same interceptor returned `true`.'
+    explanation: '`preHandle` runs right before the controller method. Only when it returns `true` does the request go on.'

@@ -99,7 +99,7 @@ function Question({ lesson, index, question, options, multiple, onFinish }: Ques
 
   return (
     <form
-      className="my-5 border px-4 py-3 [&_p]:my-1"
+      className="my-5 border px-4 py-3 wrap-anywhere [&_p]:my-1"
       onSubmit={(event) => {
         event.preventDefault();
         void send({ action: 'check', lesson, question: index, selected });

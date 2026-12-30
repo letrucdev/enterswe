@@ -1,0 +1,54 @@
+questions:
+  - question: Of 100 requests, 97 take 20 ms and 3 take 4,000 ms. What is the p95?
+    options:
+      - text: 4,000 ms
+        reason: This is the longest time. Sort the 100 times and find the 95% position.
+      - text: About 139 ms
+        reason: This is the average of all requests. A percentile is not calculated in this way.
+      - text: 20 ms
+        correct: true
+      - text: 3,800 ms
+        reason: This is 95% of the longest time. The 95% refers to the number of requests.
+    explanation: 95% of the requests finish within 20 ms, so the p95 does not show the 3 slow ones. Look at the longest time too.
+  - question: 'A k6 script has a `check` that the status is 200, and only one threshold: p95 under 100 ms. By mistake, the server answers every request with 404, very fast. How does the run end?'
+    options:
+      - text: k6 reports no error
+        correct: true
+      - text: k6 reports an error, because every `check` failed
+        reason: A failed `check` is written in the results, but it does not make the run fail.
+      - text: k6 stops at the first 404
+        reason: k6 continues with the next requests. It does not stop because of a wrong status.
+      - text: k6 reports an error, because the threshold is not met
+        reason: The threshold only looks at the time, and these responses are fast.
+    explanation: Only a threshold decides whether the run fails, and an error page is returned fast. So always add a threshold for `http_req_failed`.
+  - question: A load test uses a closed model with 20 virtual users and no pauses. In the middle of the test, the server becomes much slower. What happens to the number of requests per second?
+    options:
+      - text: It stays the same
+        reason: This is true for an open model, where the number per second is fixed.
+      - text: It rises, because k6 adds users
+        reason: In this model, the number of users stays the same.
+      - text: It falls
+        correct: true
+    explanation: Each user sends the next request only after the previous one is done, so a slow server gets fewer requests and the overload stays hidden. An open model keeps sending the same number per second.
+  - question: A NestJS application runs as one process. A request starts a loop of 300 ms in your JavaScript. Just after that, a health check arrives. What happens to the health check?
+    options:
+      - text: It is answered at once, because it needs almost no work
+        reason: The size of the task does not matter. Something else decides when it can start.
+      - text: It waits until the loop ends
+        correct: true
+      - text: A thread of the thread pool answers it
+        reason: The thread pool does work such as `pbkdf2`. Your request handlers do not run there.
+      - text: It interrupts the loop, which continues afterwards
+        reason: Node.js does not stop your code in the middle of a loop to run something else.
+    explanation: Your JavaScript runs on one thread. While the loop runs, the event loop cannot take any other task.
+  - question: A calculation in an API blocks the event loop for half a second. Which changes let other requests run in the meantime?
+    options:
+      - text: Move the calculation to a `worker_threads` thread
+        correct: true
+      - text: Mark the function that contains the loop as `async`
+        reason: The loop inside still runs in one go on the same thread. The word `async` does not move it.
+      - text: Split the loop into parts, with `setImmediate` between them
+        correct: true
+      - text: If it is a hash, replace `pbkdf2Sync` with `pbkdf2`
+        correct: true
+    explanation: The work must leave the event loop, or stop regularly to give other work a turn. If the data is in the database, a SQL statement such as `SUM` is even better.

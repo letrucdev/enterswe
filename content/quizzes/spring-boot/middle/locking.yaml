@@ -1,0 +1,52 @@
+questions:
+  - question: Transaction A runs at `REPEATABLE READ` and reads the price 35000. Transaction B changes the price to 39000 and commits. Then A reads the price again. What does A see?
+    options:
+      - text: '35000'
+        correct: true
+      - text: '39000'
+        reason: This is what you see at the default level, `READ COMMITTED`.
+      - text: An error, because the row was changed
+        reason: At this level in PostgreSQL, reading the row again is allowed. An error can appear when A tries to change it.
+    explanation: At `REPEATABLE READ`, the whole transaction sees one snapshot, taken at its first statement. The change of B is not in that snapshot.
+  - question: 'A class has at most 10 students, and each student is one row. Two transactions run at `REPEATABLE READ` at the same time. Each counts 9 rows, adds one new row and commits. There is no other protection. What is the result?'
+    options:
+      - text: One transaction waits, then counts 10 and stops
+        reason: The two transactions add different rows, so neither has to wait for a lock.
+      - text: PostgreSQL finds a deadlock and cancels one transaction
+        reason: In a deadlock, each side waits for a row that the other one holds. Here nobody waits.
+      - text: One transaction gets the error `could not serialize access`
+        reason: PostgreSQL only finds this kind of conflict at the level `SERIALIZABLE`.
+      - text: Both commit, and the class has 11 students
+        correct: true
+    explanation: This is write skew. Both read the same data, then each writes a different row, so no lock notices anything. Use `SERIALIZABLE` with a retry, or an advisory lock.
+  - question: A transaction runs at `SERIALIZABLE` and is cancelled with `could not serialize access`. What should the application do?
+    options:
+      - text: Send only the last statement again
+        reason: The transaction is already cancelled. The values that it read before may also be out of date.
+      - text: Run the whole transaction again
+        correct: true
+      - text: Repeat it at the default level, where this error does not appear
+        reason: Then the error disappears, but the rule is no longer protected.
+    explanation: PostgreSQL cancels one side so that the result is the same as running one after another. In the next run, the transaction reads the new data and can decide correctly.
+  - question: 'Transaction A updates row 5, then row 9. At the same time, transaction B updates row 9, then row 5. Sometimes PostgreSQL reports `deadlock detected`. How do you prevent this?'
+    options:
+      - text: Wait one second between the two updates
+        reason: Each side then holds its first row even longer, so a deadlock becomes more likely.
+      - text: Run both transactions at `SERIALIZABLE`
+        reason: An `UPDATE` still locks its row at this level, so the two sides can still wait for each other.
+      - text: Update the smaller id first in both
+        correct: true
+      - text: Use `SELECT ... FOR UPDATE` before each update, in the same order as now
+        reason: This takes the same locks in the same two directions as before.
+    explanation: When everyone locks in the same order, B also needs row 5 first. It waits until A is done, and no circle of waiting can appear.
+  - question: Several workers take jobs from a table with `FOR UPDATE SKIP LOCKED`. A taken job gets `leased_until`, 5 minutes later. An expired job can be taken again. What is true?
+    options:
+      - text: Two workers can take two different jobs at the same time
+        correct: true
+      - text: When a worker dies, its job is lost
+        reason: The job is still in the table, and another worker can take it after the lease expires.
+      - text: The second worker waits until the first one commits
+        reason: This happens when the statement only has `FOR UPDATE`, without `SKIP LOCKED`.
+      - text: A job can run twice
+        correct: true
+    explanation: A worker skips the rows that others have locked and takes the next one. A lease can expire after the work was done but before it was recorded, so running a job twice must not cause harm.

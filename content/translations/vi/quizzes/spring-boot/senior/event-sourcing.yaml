@@ -1,0 +1,50 @@
+questions:
+  - question: Class `BestSellers` giữ mọi lần bán trong danh sách `sales`, và giữ thêm một con số cho mỗi món trong `soldByDrink`. Vì sao cần `soldByDrink`?
+    options:
+      - text: Để kiểm tra luật trước khi lưu một lần bán
+        reason: Luật được kiểm tra ở bên ghi. Con số tính sẵn cho mỗi món không kiểm tra gì cả.
+      - text: Để có bản dự phòng khi mất `sales`
+        reason: Từ một con số tổng, bạn không dựng lại được từng lần bán, nên nó không phải bản dự phòng.
+      - text: Để trả lời nhiều lần mà không phải đếm lại
+      - text: Để ghi một lần bán nhanh hơn
+        reason: Giờ mỗi lần bán phải cập nhật hai chỗ, nên việc ghi không nhanh hơn.
+    explanation: CQRS tách dạng dùng để ghi khỏi dạng xếp sẵn để đọc. Màn hình hỏi mỗi giây và nhận ngay con số đã có.
+  - question: Một thẻ quà tặng dùng event sourcing. Nhân viên trừ nhầm 50.000 thay vì 45.000 đồng, và event đã được lưu. Bạn sửa thế nào?
+    options:
+      - text: Ghi thêm một event trả lại 5.000 đồng
+      - text: Sửa số tiền trong event đã lưu
+        reason: Khi đó lịch sử ghi một điều không xảy ra. Event đã lưu là sự việc có thật.
+      - text: Xóa event đó và lưu event đúng
+        reason: Lần trừ tiền đó có xảy ra thật, và khách có thể đã thấy. Lịch sử không bị xóa.
+      - text: Cộng 5.000 đồng vào số dư đã lưu
+        reason: Event sourcing không lấy số dư đã lưu làm gốc. Số dư được tính từ các event.
+    explanation: 'Cách này giống sổ kế toán: không ai tẩy một dòng, sai thì ghi thêm dòng sửa. Khách xem lại được từng bước.'
+  - question: Một projection lưu `position` và `total`. Công thức của nó bị sai, và bạn đã sửa code. Làm gì để có tổng đúng?
+    options:
+      - text: Chạy lại, không đổi các giá trị đã lưu
+        reason: Nó sẽ chạy tiếp từ vị trí cuối. Phần tính sai trong tổng vẫn còn đó.
+      - text: Đặt `position` và `total` về 0, rồi chạy lại
+      - text: Chỉ đặt `total` về 0, rồi chạy lại
+        reason: Nó sẽ bỏ qua mọi event đã đọc, nên tổng bị thiếu phần đó.
+      - text: Sửa các event đã bị tính sai, rồi chạy lại
+        reason: Các event vẫn đúng. Chỉ có phép tính từ chúng là sai.
+    explanation: Lúc nào cũng dựng lại được projection, vì các event chứa đủ mọi thứ. Bắt đầu từ 0 thì nó đọc mỗi event đúng một lần theo công thức mới.
+  - question: Những trường hợp nào nên dùng event sourcing?
+    options:
+      - text: Màn hình để nhân viên thêm, sửa, xóa món
+        reason: Đây là màn hình bình thường. Không ai hỏi lịch sử, mà bạn vẫn phải trả giá cho nó.
+      - text: Tiền trên thẻ quà tặng, mỗi lần thay đổi đều phải giải thích được
+      - text: Bạn muốn biết ai sửa giờ mở cửa lần gần nhất
+        reason: Một bảng audit trả lời được câu này, và rẻ hơn nhiều.
+      - text: Kho hàng mà luật yêu cầu theo dõi từng lần nhập xuất
+    explanation: Dùng event sourcing khi lịch sử chính là nghiệp vụ, như tiền, kho, pháp lý. Cái giá là event cũ phải đọc được mãi mãi.
+  - question: Bảng event có primary key là `(card, version)`. Hai quầy cùng đọc một thẻ tới version 3, và cùng ghi version 4. Với code trong bài, điều gì xảy ra?
+    options:
+      - text: Quầy thứ hai phải đợi rồi mới đọc được thẻ
+        reason: Đọc không khóa thẻ. Cả hai quầy đều đã đọc xong version 3.
+      - text: Cả hai event đều được lưu, và số dư có thể bị âm
+        reason: Bảng này không cho hai dòng trùng cả thẻ lẫn version.
+      - text: Event ghi sau thay thế event ghi trước
+        reason: '`INSERT` không thay một dòng đã có, và event không bao giờ bị ghi đè.'
+      - text: Một bên ghi thất bại, rồi đọc lại và quyết định lại
+    explanation: 'Đây là optimistic locking: không khóa trước, tới lúc ghi mới biết có xung đột. Lần quyết định lại dùng số dư mới.'

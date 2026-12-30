@@ -1,0 +1,48 @@
+questions:
+  - question: Những thứ nào sau đây là value object?
+    options:
+      - text: Số tiền 35.000 đồng
+      - text: Khách hàng có id 12, có thể đổi số điện thoại
+        reason: Đổi số xong thì đó vẫn là người khách ấy. Bạn nhận ra khách nhờ id, không nhờ các giá trị.
+      - text: Khoảng giờ từ 9:00 đến 10:00
+      - text: Khay số 7, được thêm dần từng ly
+        reason: Một khay khác có thể chứa những ly y hệt mà vẫn là khay khác. Số của khay mới quan trọng, không chỉ những gì nằm trong đó.
+    explanation: Value object chỉ được nhận ra bằng giá trị, nên hai object cùng giá trị là như nhau. Thứ có danh tính riêng và thay đổi theo thời gian là entity.
+  - question: 'Compact constructor của record `Cup` ném exception khi `size <= 0`. Điều gì xảy ra ở dòng `tray.add(new Cup("Tea", 0))`?'
+    options:
+      - text: Ly được tạo ra, rồi bị `add` từ chối
+        reason: '`add` chỉ kiểm tra trên khay đã có bao nhiêu ly. Nó không kiểm tra cỡ ly.'
+      - text: Code không biên dịch được
+        reason: Compiler không chạy luật của bạn. Với compiler, 0 là một số `int` bình thường.
+      - text: Không có ly nào được tạo ra
+      - text: Khay nhận một ly có cỡ bằng 0
+        reason: Compact constructor chạy mỗi khi tạo một `Cup`, ở đây cũng vậy.
+    explanation: Compact constructor ném exception, nên object không hề tồn tại và `add` không được gọi. Nơi khác nhận một `Cup` thì không cần kiểm tra lại cỡ ly.
+  - question: Một khay chứa tối đa 4 ly, và `add` kiểm tra luật này. Có người thêm vào `Tray` method `getCups()` trả về chính danh sách `cups`. Vấn đề là gì?
+    options:
+      - text: Code khác thêm được ly thứ năm
+      - text: Code không biên dịch được, vì `cups` là `private`
+        reason: Method của class được phép trả về một field private. `private` chỉ không cho class khác dùng thẳng tên `cups`.
+      - text: Code khác sửa được cỡ của một ly trong danh sách
+        reason: '`Cup` là record, mà record thì không sửa được sau khi tạo.'
+    explanation: Có danh sách trong tay, code khác gọi được `getCups().add(...)` và đi vòng qua chỗ kiểm tra. Aggregate chỉ giữ được luật khi mọi thay đổi đều đi qua gốc.
+  - question: Khi đóng hóa đơn, khách được cộng điểm vào thẻ tích điểm. `Tab` và `Card` là hai aggregate. Theo các quy tắc trong bài, nên cộng điểm ở đâu?
+    options:
+      - text: Trong cùng transaction, để cả hai được lưu cùng lúc
+        reason: Như vậy một transaction sửa hai aggregate. Nó lock nhiều dữ liệu hơn, và nhiều người phải đợi nhau hơn.
+      - text: Trong một method có `@EventListener`
+        reason: Mặc định, method này chạy trong cùng transaction với code phát ra event.
+      - text: Trong `Tab.close()`, với `Card` là một field của `Tab`
+        reason: Aggregate này trỏ tới aggregate khác bằng id. Nếu giữ cả object, code của hóa đơn có thể sửa nhầm cái thẻ.
+      - text: Sau khi commit, nhờ event
+    explanation: Một transaction chỉ sửa một aggregate. Event `TabClosed` báo cho nơi khác làm việc của nó sau khi commit, bằng `@TransactionalEventListener` hoặc outbox.
+  - question: '`tab.close()` có gọi `registerEvent`. Một method có `@Transactional` tải hóa đơn từ database rồi gọi `tab.close()`, nhưng không ai gọi `tabs.save(tab)`. Kết quả là gì?'
+    options:
+      - text: Trong database hóa đơn đã đóng, và event được phát
+        reason: '`registerEvent` không phát event. Nó chỉ ghi nhớ event đó.'
+      - text: Trong database hóa đơn đã đóng, nhưng event không được phát
+      - text: Trong database hóa đơn vẫn mở, và event không được phát
+        reason: Hibernate theo dõi những entity nó đã tải trong transaction và tự lưu các thay đổi của chúng.
+      - text: Trong database hóa đơn vẫn mở, nhưng event được phát
+        reason: Với entity đã tải trong transaction này, Hibernate lưu thay đổi mà không cần ai gọi `save()`.
+    explanation: Hibernate lưu thay đổi lúc commit, nhưng Spring Data chỉ phát các event đã ghi nhớ khi bạn gọi `save()`. Với aggregate có event, hãy luôn gọi method này.
