@@ -47,7 +47,7 @@ Read more: [Git: receive.denyNonFastForwards](https://git-scm.com/docs/git-confi
 
 A **ruleset** is a named list of rules for branches or tags. On the page of your repository:
 
-1. Open **Settings**, then **Rulesets** in the left sidebar, and again **Rulesets**.
+1. Open **Settings**. In the left sidebar, click **Rulesets**. It opens a small menu: click **Rulesets** there too.
 2. Click **New ruleset**, then **New branch ruleset**. Name it `protect-main`.
 3. Change the enforcement status from **Disabled** to **Active**. If you forget this, the rules exist but do nothing.
 4. Under "Target branches", select **Add a target** and include the default branch. Without a target, the ruleset applies to no branch.
@@ -87,7 +87,7 @@ git push -u origin add-matcha
 
 Then open a pull request. Your local `main` still has the commit too. [Lesson 10](/docs/git/undo#a-commit-on-the-wrong-branch) shows how to remove it there.
 
-A pull request that breaks a rule cannot be merged. The merge box names what is missing, and `gh pr merge` prints `the base branch policy prohibits the merge`.
+A pull request that breaks a rule cannot be merged. The box with the merge button, at the bottom of the page, names what is missing. The command `gh pr merge` prints `the base branch policy prohibits the merge`.
 
 Read more: [GitHub: Troubleshooting rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#troubleshooting-rulesets)
 
@@ -107,7 +107,8 @@ Binh knows the prices, Duc knows the rest. Nobody wants to choose the reviewer b
 
 - Each line has a pattern, as in [`.gitignore`](/docs/git/history), and then one or more owners with `@`.
 - `*` matches every file. The **last** line that matches decides, so the general line comes first. If `*` were the last line, Duc would own everything.
-- `/.github/` is the folder with these rules. Without an owner for it, anybody could change the owners without asking them.
+- In `/.github/`, the first `/` means "at the top of the repository", and the last `/` means "this folder and everything in it". `/.github/*` would miss the files in its subfolders.
+- `.github` is the folder with these rules. Without an owner for it, anybody could change the owners without asking them.
 
 GitHub now requests a review from the owner when a pull request changes the file. For a draft it waits until the pull request is ready. To make this review mandatory, also select **Require review from Code Owners** in the ruleset. An owner needs write access. GitHub skips a name that does not exist or has no access, and marks the error when you open the file on the website.
 
@@ -140,7 +141,7 @@ A repository of a personal account has two levels: the owner, and **collaborator
 | Read | Reads and discusses |
 | Triage | Sorts issues and pull requests, without pushing |
 | Write | Pushes branches and merges |
-| Maintain | Manages the repository, without dangerous actions |
+| Maintain | Manages the repository, but cannot delete it |
 | Admin | May do everything, including rulesets and deletion |
 
 Give the lowest role that is enough. A stolen account can then do less damage.
@@ -168,13 +169,15 @@ A direct push succeeds only for somebody on the bypass list.
 
 ## Code explained
 
-The check script of the exercise must find the owner of a file in the same way as GitHub:
+GitHub reads `CODEOWNERS` from top to bottom. For the example above:
 
-<include cwd lang="bash">projects/git-exercises/scenarios/team-rules/check.sh#owner</include>
+| File in the pull request | Lines that match | Who is asked |
+|---|---|---|
+| `hours.txt` | `*` | Duc |
+| `menu.txt` | `*`, then `menu.txt` | Binh |
+| `.github/CODEOWNERS` | `*`, then `/.github/` | Binh |
 
-- It reads your `CODEOWNERS` line by line, and skips empty lines and comments.
-- `git check-ignore` answers whether a pattern of `.gitignore` matches a file. The patterns of `CODEOWNERS` follow most of the same rules, so Git can compare them.
-- `found` is replaced at each match and printed at the end. This is the rule "the last match decides" in code, and the reason why the order of your lines matters.
+The last line that matches wins, not the most exact one. With `*` at the end of the file, Duc would win every row, and nobody would ask Binh about a price.
 
 ## Practice
 
