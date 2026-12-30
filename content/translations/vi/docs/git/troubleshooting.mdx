@@ -1,0 +1,184 @@
+---
+title: Xử lý sự cố
+seoTitle: "Lỗi Git thường gặp và cách sửa: trang tra cứu"
+description: "Tra lỗi Git theo thông báo: push bị từ chối, conflict, detached HEAD, permission denied, protected branch, mất commit. Kèm nguyên nhân và cách sửa."
+icon: LifeBuoy
+---
+
+Tìm trong trang này vài từ của thông báo lỗi (Ctrl+F, hoặc Cmd+F trên macOS). Mục nào cũng nói vì sao lỗi xảy ra và cần gõ gì. Bài học ở link đi kèm giải thích kỹ hơn.
+
+## Trước khi sửa bất cứ thứ gì
+
+Ba lệnh này không thay đổi gì và trả lời được phần lớn câu hỏi:
+
+```bash
+git status
+git log --oneline --graph --all
+git reflog
+```
+
+`--all` hiện mọi branch, còn `git reflog` hiện mọi chỗ bạn từng đứng.
+
+`git status` cũng cho biết bạn đang ở giữa một lần merge hay rebase, và cách làm tiếp hoặc hủy.
+
+Nếu sợ làm hỏng thêm, hãy chép cả thư mục trước, gồm thư mục ẩn `.git`. Khi đó lúc nào cũng làm lại được.
+
+## Commit
+
+### fatal: not a git repository
+
+**Vì sao:** thư mục bạn đang đứng không nằm trong repository nào.
+
+**Cách sửa:** `cd` vào thư mục dự án. Chỉ chạy `git init` khi muốn bắt đầu dự án mới. [Bài 1](/docs/git/first-commit)
+
+### Please tell me who you are
+
+**Vì sao:** commit nào cũng cần tác giả, mà máy này chưa khai báo.
+
+**Cách sửa:** `git config --global user.name "Your Name"` và `git config --global user.email "you@example.com"`, rồi commit lại. [Bài 1](/docs/git/first-commit)
+
+### nothing added to commit, hoặc: no changes added to commit
+
+**Vì sao:** bạn đã sửa file, nhưng chưa đưa gì vào staging area cho commit này.
+
+**Cách sửa:** `git add <file>`, rồi `git commit`. [Bài 1](/docs/git/first-commit)
+
+### Editor mở ra và không thoát được
+
+**Vì sao:** bạn chạy một lệnh cần message, như `git commit` không có `-m`. Editor thường là Vim.
+
+**Cách sửa:** nếu dòng đầu đang trống, nhấn `i` rồi gõ message. Sau đó nhấn `Esc`, gõ `:wq` và nhấn Enter để lưu và thoát. Message trống thì Git hủy commit. `:cq` hủy một lệnh `git commit`. Trong merge hay rebase, Git sẽ đợi ở giữa chừng: chạy `git status`, và hủy bằng `git merge --abort` hoặc `git rebase --abort`. Sau `git revert`, hoàn tất bằng `git commit`. Từ nay muốn dùng VS Code: `git config --global core.editor "code --wait"`. [Bài 1](/docs/git/first-commit)
+
+### .gitignore không có tác dụng với một file
+
+**Vì sao:** Git đã theo dõi file đó. `.gitignore` chỉ áp dụng cho file chưa từng được add.
+
+**Cách sửa:** `git rm --cached <file>`, rồi commit. File vẫn còn trên đĩa. [Bài 2](/docs/git/history)
+
+### LF will be replaced by CRLF
+
+**Vì sao:** Windows và Linux kết thúc dòng theo hai cách khác nhau, và Git chuyển đổi giữa chúng. Đây là cảnh báo (LF sẽ được thay bằng CRLF), không phải lỗi.
+
+**Cách sửa:** không cần làm gì. Nếu team thấy cả file bị đánh dấu là đã đổi, hãy thêm `.gitattributes`. [Bài 2](/docs/git/history)
+
+## Switch và merge
+
+### The branch '...' is not fully merged
+
+**Vì sao:** `git branch -d` thấy có commit không nằm trong branch bạn đang đứng. Sau **Squash and merge** đây là chuyện bình thường, vì squash tạo ra commit mới.
+
+**Cách sửa:** nếu trang của pull request ghi "Merged", xóa bằng `git branch -D <branch>`. Nếu không, merge branch trước đã. [Bài 6](/docs/git/pull-requests)
+
+### Your local changes to the following files would be overwritten by checkout, hoặc: by merge
+
+**Vì sao:** branch kia, hoặc commit bạn pull về, có phiên bản khác của một file mà bạn đã sửa và chưa commit.
+
+**Cách sửa:** commit thay đổi, hoặc cất nó bằng `git stash push -m "..."`. Rồi switch hoặc pull lại. Lấy thay đổi về bằng `git stash pop`. Nếu thông báo nói về file **untracked**, Git chưa biết file của bạn: đổi tên nó, hoặc dùng `git stash push -u`. [Bài 12](/docs/git/find-and-switch)
+
+### CONFLICT (content): Merge conflict in ...
+
+**Vì sao:** hai người sửa cùng một chỗ trong file. Không mất gì cả.
+
+**Cách sửa:** sửa file đến khi đúng và không còn `<<<<<<<`, `=======` và `>>>>>>>`. Rồi chạy `git add <file>`. Hoàn tất bằng `git commit` nếu đang merge, hoặc `git rebase --continue` nếu đang rebase. Muốn hủy, dùng `git merge --abort` hoặc `git rebase --abort`. [Bài 4](/docs/git/conflicts), và [bài 11](/docs/git/rewrite-history) cho rebase
+
+### HEAD detached at ...
+
+**Vì sao:** bạn đang mở một commit cũ hoặc một tag, không phải branch. Commit tạo ở đây không thuộc branch nào.
+
+**Cách sửa:** nếu đã tạo commit, giữ chúng bằng `git switch -c <new-branch>`. Nếu chỉ vào xem, quay về bằng `git switch main`. Nếu `git status` ghi `You are currently bisecting` (bạn đang bisect), hãy chạy `git bisect reset`. [Bài 3](/docs/git/branches), và [bài 12](/docs/git/find-and-switch) cho bisect
+
+### The stash entry is kept in case you need it again
+
+**Vì sao:** `git stash pop` gặp conflict, nên Git không xóa bản đã cất.
+
+**Cách sửa:** giải quyết conflict, rồi xóa bản cất bằng `git stash drop`. [Bài 12](/docs/git/find-and-switch)
+
+## Push và pull
+
+### [rejected] ... (fetch first), hoặc: (non-fast-forward)
+
+Dòng cuối thường là `error: failed to push some refs`. Dòng đó chỉ nói push đã thất bại. Lý do nằm phía trên.
+
+**Vì sao:** server có những commit mà branch của bạn chưa chứa.
+
+**Cách sửa:** `git pull`, giải quyết conflict nếu có, rồi `git push`. Đừng dùng `--force`: nó xóa commit của đồng nghiệp. [Bài 5](/docs/git/remotes)
+
+Ngoại lệ: bạn vừa viết lại branch **của riêng mình** bằng rebase hoặc amend. Khi đó dùng `git push --force-with-lease`. [Bài 11](/docs/git/rewrite-history)
+
+### [rejected] ... (stale info)
+
+**Vì sao:** bạn dùng `--force-with-lease`, và trong lúc đó có người đã push lên branch của bạn. Nhờ lệnh này, commit của họ không bị mất.
+
+**Cách sửa:** `git fetch`, xem các commit mới bằng `git log HEAD..origin/<branch>`, và đưa chúng vào branch của bạn trước khi push lại. [Bài 11](/docs/git/rewrite-history)
+
+### Need to specify how to reconcile divergent branches
+
+**Vì sao:** cả bạn và server đều có commit mới, và Git cần biết gộp chúng theo cách nào.
+
+**Cách sửa:** `git pull --no-rebase` tạo một merge, còn `git pull --rebase` đặt commit của bạn lên trên. Cách nào cũng đúng. Muốn chọn một lần cho mãi: `git config --global pull.rebase false`, hoặc `true`. [Bài 5](/docs/git/remotes) cho merge, [bài 11](/docs/git/rewrite-history#pull-mà-không-có-merge-commit) cho rebase
+
+### The current branch has no upstream branch
+
+**Vì sao:** Git chưa biết branch mới này ứng với đâu trên server.
+
+**Cách sửa:** `git push -u origin <branch>`, một lần cho mỗi branch. [Bài 5](/docs/git/remotes)
+
+### Permission denied (publickey)
+
+**Vì sao:** server không nhận được SSH key nào đã đăng ký.
+
+**Cách sửa:** kiểm tra bằng `ssh -T git@github.com`. Thêm public key, file có đuôi `.pub`, vào tài khoản của bạn trên website. [Bài 5](/docs/git/remotes)
+
+### Authentication failed
+
+**Vì sao:** bạn dùng HTTPS với mật khẩu tài khoản. GitHub không chấp nhận cách này.
+
+**Cách sửa:** đăng nhập qua cửa sổ trình duyệt Git mở ra, dùng token, hoặc chuyển sang SSH. [Bài 5](/docs/git/remotes)
+
+### You are not allowed to push code to protected branches, hoặc: GH013: Repository rule violations found
+
+**Vì sao:** `main` được bảo vệ, mọi thay đổi phải đi qua merge request (GitLab, thông báo thứ nhất) hoặc pull request (GitHub, thông báo thứ hai).
+
+**Cách sửa:** commit của bạn vẫn an toàn trên máy. Chạy `git switch -c <new-branch>` và `git push -u origin <new-branch>`, rồi mở merge request hoặc pull request. Commit đó vẫn còn cả trên `main` ở máy bạn: đưa `main` về như trên server bằng `git branch -f main origin/main`. [Bài 7](/docs/git/github-rules) cho GitHub, [bài 8](/docs/git/gitlab) cho GitLab
+
+### Can not approve your own pull request
+
+**Vì sao:** GitHub yêu cầu người khác approve.
+
+**Cách sửa:** nhờ đồng nghiệp. Nếu làm một mình, đặt số approval bắt buộc trong ruleset thành 0. [Bài 7](/docs/git/github-rules)
+
+### the base branch policy prohibits the merge
+
+**Vì sao:** còn một quy tắc chưa đạt: thiếu approval hoặc thiếu check.
+
+**Cách sửa:** mở trang của pull request. Khung merge nêu rõ còn thiếu gì. [Bài 7](/docs/git/github-rules)
+
+### tag '...' already exists, hoặc: [rejected] ... (already exists)
+
+**Vì sao:** phiên bản này đã được gắn tag trước đó, trên máy bạn hoặc trên server.
+
+**Cách sửa:** đừng dời tag đã công bố. Gắn tag cho commit mới bằng phiên bản tiếp theo, như `v1.0.1`. [Bài 9](/docs/git/workflows)
+
+### This exceeds GitHub's file size limit of 100.00 MB
+
+**Vì sao:** một trong các commit bạn push chứa file quá lớn. Xóa nó bằng commit mới không giúp gì, vì commit cũ cũng được gửi đi.
+
+**Cách sửa:** gỡ file khỏi commit chưa push, và dùng Git LFS nếu dự án cần file đó. [Bài 13](/docs/git/secrets-and-hooks)
+
+## Lỡ tay làm sai
+
+| Chuyện gì đã xảy ra | Cần làm gì | Bài |
+|---|---|---|
+| Message sai, hoặc commit cuối thiếu file, chưa push | `git commit --amend` | [10](/docs/git/undo) |
+| Commit vào `main` thay vì một branch, chưa push | `git branch <new-branch>`, rồi `git reset --hard origin/main`, hoặc `HEAD~1` nếu không có server | [10](/docs/git/undo) |
+| Đã push một commit lỗi | `git revert <id>`, rồi push | [10](/docs/git/undo) |
+| Chạy `git reset --hard` và mất commit | Tìm id bằng `git reflog`, rồi `git reset --hard <id>` | [10](/docs/git/undo) |
+| Xóa nhầm branch | Tìm id bằng `git reflog`, rồi `git branch <name> <id>` | [10](/docs/git/undo) |
+| Đã push một mật khẩu | Làm mật khẩu hết tác dụng **trước**, rồi đọc bài | [13](/docs/git/secrets-and-hooks) |
+| Vứt bỏ thay đổi chưa từng commit | Git không giúp được. Tìm trong local history của editor: VS Code có **Timeline** trong Explorer | [10](/docs/git/undo) |
+
+`git reset --hard` còn xóa mọi thay đổi chưa commit trong các file Git đã biết. Chạy `git status` trước khi dùng.
+
+## Vẫn chưa được
+
+Hỏi đồng nghiệp, và gửi đúng lệnh đã gõ, toàn bộ những gì lệnh in ra và kết quả của `git status`. Đừng chỉ gửi "Git không chạy". Nhiều khi bạn tự tìm ra câu trả lời ngay trong lúc viết.

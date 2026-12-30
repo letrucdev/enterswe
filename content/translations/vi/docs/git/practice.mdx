@@ -1,0 +1,111 @@
+---
+title: "Thực hành: một ngày làm việc và một repository bị hỏng"
+seoTitle: "Bài tập Git: một ngày làm việc và repository hỏng"
+description: "Bài tập Git: làm một task nhỏ từ tạo branch đến push không conflict, rồi sửa một repository có bốn lỗi. Có script chấm bài của bạn."
+icon: FlaskConical
+---
+
+Bạn làm việc một ngày trong team của quán cà phê, rồi sửa một repository đang gặp nhiều trục trặc. Mọi thứ cần dùng đều có trong bài 1 đến 13. Trang này không nêu tên lệnh: tìm đúng lệnh chính là bài tập.
+
+## Chuẩn bị
+
+Tải [bộ bài tập](/downloads/git-exercises.zip), giải nén, rồi mở terminal trong thư mục chứa `start.sh`. Trên Windows, dùng Git Bash.
+
+Mỗi phần có một thư mục `server.git`, đóng vai GitHub, và một thư mục `cafe`, là bản clone của bạn. Cứ làm hỏng thoải mái, không có gì nguy hiểm: `bash start.sh <name>` dựng lại phần đó từ đầu.
+
+## Phần A: một ngày làm việc
+
+Duc làm cùng menu với bạn. Bản clone của bạn là từ hôm qua, và từ đó Duc đã push thêm.
+
+```bash
+bash start.sh practice-day
+cd work/practice-day/cafe
+```
+
+| Bước | Việc làm | Xong khi |
+|---|---|---|
+| 1. Bắt đầu | Cập nhật `main` của bạn, rồi tạo branch `salt-coffee` | `hours.txt` ghi quán mở cửa lúc 06:30 |
+| 2. Làm task | Thêm dòng `Salt coffee 35000` vào cuối `menu.txt`, và tạo file mới `news.txt` với dòng `New: salt coffee`. Commit cả hai | `git status` không còn gì để commit |
+| 3. Chia sẻ | Push branch | Branch đã có trên server |
+| 4. Duc nhanh hơn | Chạy `bash ../duc-merges.sh`. Script đóng vai Duc, người vừa merge xong việc của mình | Nó in `Duc merged lychee tea into main` (Duc đã merge trà vải vào `main`) |
+| 5. Bắt kịp | Cập nhật branch của bạn theo `main` mới. Quán bán cả hai món: trà vải trước, rồi cà phê muối | Menu có năm dòng và không còn conflict marker |
+| 6. Chia sẻ lại | Push branch. Đừng push lên `main`: muốn vào `main` phải qua review | Lệnh kiểm tra bên dưới in `Done` |
+
+```bash
+cd ../../..
+bash check.sh practice-day
+```
+
+<Hint title="Gợi ý 1: main nào?">`main` trên máy bạn không tự di chuyển khi có người push. Hãy fetch trước. Sau đó, `origin/main` là phiên bản của server.</Hint>
+<Hint title="Gợi ý 2: conflict">Cả hai đều thêm một dòng vào cuối menu, nên Git hỏi bạn. Cả hai dòng đều đúng. Xem [bài 4](/docs/git/conflicts).</Hint>
+<Hint title="Gợi ý 3: lần push cuối bị từ chối">Lỗi này xảy ra nếu bạn dùng rebase ở bước 5: commit trên server giờ là bản cũ của commit trên máy bạn. Không ai khác làm trên branch này nên bạn được phép thay nó, nhưng hãy dùng kiểu force push an toàn ở [bài 11](/docs/git/rewrite-history).</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/practice-day/solution.sh</include>
+
+`printf` thay cho editor của bạn, còn `|| true` chỉ để script chạy tiếp khi merge dừng lại.
+
+Lời giải này dùng merge. Rebase cũng đúng: `git rebase origin/main`, sửa file, `git add menu.txt`, `git rebase --continue`, rồi `git push --force-with-lease`. Khi đó lịch sử là một đường thẳng, nhưng phải thay branch trên server. Hãy theo quy ước của team.
+</Solution>
+
+### Làm lại trên GitHub (không bắt buộc)
+
+Làm cả bước review, bằng tài khoản của bạn:
+
+1. Tạo một repository mới, trống, trên GitHub, không có README, để lịch sử của nó không lệch với lịch sử trên máy bạn.
+2. Trong thư mục `cafe`, thêm nó làm remote thứ hai, tên `github` ([bài 5](/docs/git/remotes)).
+3. Cập nhật `main` trên máy. Push nó lên `github` với `-u`, rồi push `salt-coffee` cũng vậy. Thiếu `-u`, `git pull` ở bước 6 vẫn lấy từ `server.git`.
+4. Mở pull request từ `salt-coffee` vào `main`. Trong mô tả, ghi thay đổi gì và vì sao ([bài 6](/docs/git/pull-requests)).
+5. Đọc tab **Files changed** như thể đồng nghiệp viết. Bạn phải thấy hai file và hai dòng mới, không có gì về trà vải.
+6. Merge, xóa branch trên GitHub, rồi cập nhật `main` trên máy từ `github` và xóa branch trên máy.
+
+Nếu trà vải nằm trong phần thay đổi, `main` trên GitHub đang cũ. Hãy push bản hiện tại lên.
+
+## Phần B: sửa repository
+
+Sáng thứ Hai. Có bốn tin nhắn đang chờ bạn:
+
+```bash
+bash start.sh practice-repair
+cd work/practice-repair/cafe
+```
+
+1. **Binh:** "Mình muốn thử matcha latte trên một branch tên `matcha`, nhưng lại commit vào `main`. `main` chưa được bán món này."
+2. **Linh:** "Sáng nay mình xóa branch `happy-hour`. Nó chưa được push lần nào. Mình cần lấy lại, trên server cũng phải có."
+3. **Duc:** "Khách đang trả 2900 cho cà phê sữa! Commit đó đã lên server, mọi người đều đã pull. Giá phải về lại 29000."
+4. **Binh:** "Branch `card-payment` của mình xong rồi, nhưng hình như mình đã commit `.env` có mật khẩu. Mình vẫn cần file đó trên máy này."
+
+Cả ba người đều dùng bản clone này, nên việc của họ nằm trong thư mục `cafe` của bạn. Cuối cùng, server có `main` cùng các branch `matcha`, `happy-hour` và `card-payment`.
+
+Nhìn kỹ rồi mới sửa. `git status`, `git log --oneline --graph --all` và `git branch -vv` không đổi gì cả và trả lời được phần lớn câu hỏi: trên máy có commit nào, trên server có commit nào, và bạn đang ở đâu. `-vv` hiện branch trên server tương ứng với từng branch, và bạn đi trước hay đi sau bao xa.
+
+Kiểm tra bao nhiêu lần cũng được. Số ở đầu mỗi dòng là số của tin nhắn:
+
+```bash
+cd ../../..
+bash check.sh practice-repair
+```
+
+<Hint title="Gợi ý: bắt đầu từ đâu">Bắt đầu với tin nhắn 1. Khi commit matcha còn ở `main` của bạn, mỗi lần push `main` là nó cũng lên server.</Hint>
+<Hint title="Gợi ý cho tin nhắn 1">Branch chỉ là một cái tên cho một commit. Đặt cho commit đó tên thứ hai trước. Rồi đưa `main` về phiên bản của server. Xem [bài 10](/docs/git/undo).</Hint>
+<Hint title="Gợi ý cho tin nhắn 2">Xóa branch chỉ xóa cái tên. Git giữ danh sách các commit mà bản clone này từng đứng, và bạn có thể tạo branch tại bất kỳ commit nào trong đó. Xem [bài 10](/docs/git/undo).</Hint>
+<Hint title="Gợi ý cho tin nhắn 3">Mọi người đã có commit này, nên không được xóa nó. Hãy thêm một commit làm ngược lại đúng commit đó. Thay đổi giờ mở cửa đến sau phải được giữ.</Hint>
+<Hint title="Gợi ý cho tin nhắn 4">Nó đã được push chưa? `git branch -vv` không hiện branch server nào cạnh `card-payment`. Vậy mật khẩu vẫn chỉ ở đây, và thay được commit. Xem [bài 13](/docs/git/secrets-and-hooks).</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/practice-repair/solution.sh</include>
+
+- **Tin nhắn 1:** tạo branch `matcha` trước. Nếu chạy `git reset --hard` khi chưa có branch này, chỉ reflog còn biết commit đó.
+- **Tin nhắn 2:** bạn có thể tự đọc id của commit trong kết quả của `git reflog`. Lệnh dài chỉ làm việc đó thay cho script.
+- **Tin nhắn 3:** `HEAD~1` là commit "Update the menu" (cập nhật menu), ngay trước commit cuối. Reset rồi force push cũng cho giá đúng, nhưng đồng nghiệp nào cũng vẫn còn commit cũ, và lần push sau có thể đưa chúng trở lại.
+- **Tin nhắn 4:** `--no-edit` giữ message của commit. Trên các branch khác, `git status` giờ hiện `?? .env`, vì quy tắc ignore nó mới chỉ có ở `card-payment` cho đến khi branch này được merge. Nếu branch đã được push, bước đầu tiên là đổi mật khẩu.
+</Solution>
+
+## Tiêu chí hoàn thành
+
+- `bash check.sh practice-day` và `bash check.sh practice-repair` đều in `Done`.
+- Ở phần A, bạn không push lên `main` lần nào, và không dùng `--force`.
+- Ở phần B, với mỗi tin nhắn, bạn nói được vì sao chọn cách sửa này, và cách khác sẽ hỏng ở đâu: reset thay cho revert, hay một commit mới xóa `.env`.
+- Bạn đã làm lại phần B lần nữa mà không xem gợi ý.
+
+## Tiếp theo
+
+Đọc [Docker và CI cho Spring Boot](/docs/spring-boot/junior/docker-ci) hoặc [Docker và CI cho Node.js](/docs/nodejs/junior/docker-ci) để server tự test mọi branch bạn push. Khi một repository thật bị hỏng, mở [Xử lý sự cố](/docs/git/troubleshooting) và tìm theo thông báo lỗi.
