@@ -103,7 +103,7 @@ Start the application again before each scene. Each scene takes less than a minu
 |---|---|---|
 | 1. Repeat | Run the three scenes | You have seen each problem yourself |
 | 2. Assume | Write one sentence for each symptom: what do you think it is, and which measurement would prove you wrong? | Three sentences, before you open the new code |
-| 3. Measure | Use a tool from the lessons for each problem | You have a name (object or function) and a number |
+| 3. Measure | Use a tool from the lessons for each problem | You have a name (object or function) and a number. For memory, see the hint "A number for the memory" |
 | 4. Test | Run the acceptance test | Three of the four tests fail, for the reasons you found |
 | 5. Fix | One fault, one commit | The acceptance test passes |
 | 6. Measure again | `npm run build`, start the application again, then the same scenes with the same tools | You have a table with before and after |
@@ -125,6 +125,7 @@ Read more: [Site Reliability Engineering: Google's Postmortem Philosophy](https:
 
 <Hint title="Which tool for which scene?">Look at the shape of the problem. Memory that climbs slowly and never falls: lesson 1. Everybody waits at the same time: lesson 2. Memory that jumps because of one request: lesson 4, and a snapshot shows what is inside.</Hint>
 <Hint title="A snapshot of an application that crashes">Create a folder `snapshots`, which Git ignores here. Then add `--heapsnapshot-near-heap-limit=1 --diagnostic-dir=snapshots` before `dist/main.js`. Node.js writes the snapshot just before the crash. Load it in the Memory tab, and click its name on the left. The largest "Retained size" is at the top. Do not stop at `(string)`: it also holds the source code of every package. Look for a row that belongs to the application, open it, click one object, and follow the retainers. The snapshot of `export` has more than 400 MB, so give DevTools some time.</Hint>
+<Hint title="A number for the memory">A snapshot is only written near the limit, and your fix should never get there. So use `--trace-gc` from lesson 1 for both measurements, steps 3 and 6: add it before `dist/main.js`, and read the number after `->`, the heap after a collection. In version 1.4, it climbed to about 250 MB on our machine, in `views` and in `export`, and then the application crashed. With the fix, it stayed below 75 MB in `views`. In `export`, no new lines appeared during the downloads: they needed so little memory that V8 had no reason to collect.</Hint>
 <Hint title="A profile of an application that keeps running">Add `--inspect` before `dist/main.js`, and open the application through `chrome://inspect`. In the Performance tab, press record, run the scene `leaderboard`, and stop. Drag across the yellow block at the top. Then open "Bottom-up", and look for the functions of the application with the largest self time.</Hint>
 <Hint title="Do you need all the rows?">For the leaderboard, ask what the answer contains, and who can calculate it best. For the download, ask how many rows have to be in memory at the same time.</Hint>
 <Hint title="A stream as the answer of a controller">`Readable.from` makes a stream from a generator that reads page by page. The controller returns `new StreamableFile(stream, { type: 'text/csv; charset=utf-8' })`.</Hint>

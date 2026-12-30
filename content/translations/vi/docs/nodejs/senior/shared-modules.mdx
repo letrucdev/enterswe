@@ -73,7 +73,9 @@ Package dùng chung không được mang theo bản NestJS riêng. Có hai bản
 
 Liệt kê chúng cả trong `devDependencies`, để test của chính package chạy được.
 
-Đọc kỹ hơn: [npm: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#peerdependencies)
+`npm publish` đưa package lên một registry, và mỗi service cài nó từ đó bằng `npm install`. Hãy ghi địa chỉ registry riêng của công ty vào `publishConfig` trong `package.json`, để package không bị đưa nhầm lên registry công khai của npm.
+
+Đọc kỹ hơn: [npm: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#peerdependencies) và [publishConfig](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#publishconfig)
 
 ## Cơ chế hoạt động
 
@@ -113,7 +115,21 @@ Một ứng dụng có thể muốn gửi báo cáo đi nơi khác. Khai báo pr
 
 <include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.options.ts#builder</include>
 
-`setExtras` thêm các option làm thay đổi chính module, không phải các giá trị bên trong. Tham số đầu liệt kê mọi option thêm kèm giá trị mặc định. NestJS bỏ đúng các key này ra trước khi schema thấy option, nên phải có `reporter: undefined`. Nếu viết `{}`, schema sẽ từ chối `reporter` vì là key lạ. Hàm nhận module đã dựng xong cùng các option thêm, và trả về module có thêm một provider. `Type<X>` của NestJS nghĩa là "một class tạo ra `X`". `Pick<SlowRequestReporter, 'report'>` là type chỉ có method `report`, nên class của ứng dụng không cần gì khác. Ứng dụng viết `SlowRequestModule.forRoot({ thresholdMs: 500, reporter: MyReporter })`.
+`setExtras` thêm các option làm thay đổi chính module, ví dụ danh sách provider của nó. Nó có hai tham số:
+
+- **Các option thêm**, mỗi cái kèm giá trị mặc định. NestJS lấy đúng các key này ra trước khi schema thấy option. Vì vậy phải có `reporter: undefined`: nếu viết `{}`, schema sẽ từ chối `reporter` vì là key lạ.
+- **Một hàm** nhận module đã dựng xong cùng các option thêm. Nó trả về module có thêm một provider, chính là reporter.
+
+Hai type mô tả class mà ứng dụng được truyền vào:
+
+- `Type<X>` của NestJS nghĩa là "một class tạo ra `X`".
+- `Pick<SlowRequestReporter, 'report'>` là type chỉ có method `report`, nên class đó không cần gì khác.
+
+Khi đó, ứng dụng thay reporter bằng một option:
+
+```ts
+SlowRequestModule.forRoot({ thresholdMs: 500, reporter: MyReporter })
+```
 
 Module ghép mọi thứ lại. `APP_INTERCEPTOR` bật interceptor cho cả ứng dụng, dù nó được đăng ký trong một thư viện:
 

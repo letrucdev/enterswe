@@ -283,6 +283,9 @@ Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 b
        - Ba lỗi tái hiện được trên ứng dụng thật với heap 256 MB: `views` và `export` làm ứng dụng hết bộ nhớ, `leaderboard` làm người khác đợi 619 ms. Sau khi sửa: hai cảnh kia chạy hết, người khác đợi lâu nhất 14 ms.
        - Bản 1.4 trượt ba trên bốn test nghiệm thu. Bản sửa đạt đủ 94 test của ứng dụng, lint, kiểm tra kiểu và build.
        - Hai người đọc mới vào vai người học và một lượt review kỹ thuật. Mọi điểm tìm thấy đã sửa.
+       - Đọc thử độc lập lần nữa trên bản Việt: 10 điểm chưa rõ, đã sửa. Số đo bộ nhớ trước và sau bằng `--trace-gc`: bản 1.4 tăng tới 250 MB ở `views` và `export`, bản sửa dưới 75 MB.
+       - Piscina 5.4 không tính task có `signal` vào `maxQueue`. Class `Statements` tự kiểm tra `queueSize` vì lý do này.
+       - Test `AC-10` trong `closing-time.test.ts` của `node-middle-auction-api` thỉnh thoảng trượt, cả trên bản 1.3 gốc: không lượt trả giá nào kịp trong 20 ms cuối. Quy tắc nó bảo vệ vẫn đúng trong mọi lần chạy. Chưa sửa.
        - Các bước Chrome DevTools đã được làm thử theo bài trong Chrome 159 (2026-12-31): snapshot của `views` và `export`, Comparison ở bài 1, file `.cpuprofile` ở bài 2, profile của `leaderboard`. Các chỗ bài viết khác với DevTools đã được sửa.
      - Các điều đã đo và phải theo:
        - `setExtras` của NestJS chỉ bỏ khỏi options những khóa có tên trong tham số đầu. Thiếu tên thì `strictObject` từ chối và ứng dụng không khởi động.

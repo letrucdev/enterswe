@@ -73,7 +73,9 @@ A shared package must not bring its own copy of NestJS. With two copies, there a
 
 Also list them in `devDependencies`, so that the tests of the package itself can run.
 
-Read more: [npm: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#peerdependencies)
+`npm publish` puts the package into a registry, and every service installs it from there with `npm install`. Write the address of your company's private registry into `publishConfig` of the `package.json`, so that the package does not go to the public npm registry by mistake.
+
+Read more: [npm: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#peerdependencies) and [publishConfig](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#publishconfig)
 
 ## How it works
 
@@ -113,7 +115,21 @@ An application may want to send the reports somewhere else. A provider in its ow
 
 <include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.options.ts#builder</include>
 
-`setExtras` adds options that change the module itself, not the values in it. The first argument lists every extra option with its default. NestJS removes exactly these keys before your schema sees the options, so `reporter: undefined` must be there. With `{}`, the schema would refuse `reporter` as an unknown key. The function gets the finished module and the extra options, and returns the module with one more provider. `Type<X>` of NestJS means "a class that creates an `X`". `Pick<SlowRequestReporter, 'report'>` is a type with only the method `report`, so the class of the application needs nothing else. An application writes `SlowRequestModule.forRoot({ thresholdMs: 500, reporter: MyReporter })`.
+`setExtras` adds options that change the module itself, such as its list of providers. It has two arguments:
+
+- **The extra options**, each with its default. NestJS takes exactly these keys out before your schema sees the options. That is why `reporter: undefined` must be there: with `{}`, the schema would refuse `reporter` as an unknown key.
+- **A function** that gets the finished module and the extra options. It returns the module with one more provider, the reporter.
+
+Two types describe the class that an application may pass in:
+
+- `Type<X>` of NestJS means "a class that creates an `X`".
+- `Pick<SlowRequestReporter, 'report'>` is a type with only the method `report`, so the class needs nothing else.
+
+An application then replaces the reporter with one option:
+
+```ts
+SlowRequestModule.forRoot({ thresholdMs: 500, reporter: MyReporter })
+```
 
 The module puts everything together. `APP_INTERCEPTOR` turns the interceptor on for the whole application, although it was registered in a library:
 
