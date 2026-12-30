@@ -1,0 +1,56 @@
+questions:
+  - question: 'You run `docker build -t menu docker-demo` and it succeeds. You have not run anything else. What do you have?'
+    options:
+      - text: A running container with the menu
+        reason: Building does not start the program. That needs another command.
+      - text: A new Dockerfile made by Docker
+        reason: The Dockerfile is what you give to the build. It is not its result.
+      - text: A menu that is already printed in the terminal
+        reason: The command after `CMD` does not run while the image is being built.
+      - text: An image that you can run
+        correct: true
+    explanation: The build follows the Dockerfile and creates an image. A container only exists when you run the image, for example with `docker run`.
+  - question: 'A Dockerfile copies `pom.xml`, downloads the libraries, then copies `src`. You change one Java file in `src` and build again. What happens?'
+    options:
+      - text: The libraries are reused, and the later steps run again
+        correct: true
+      - text: The libraries are downloaded again, because a file has changed
+        reason: A change only affects the layer that uses the file and the layers after it. The download comes before `src`.
+      - text: Only the changed file is replaced, and no other step runs
+        reason: A layer that is built again also forces every layer after it to be built again.
+      - text: All layers are built again from the base image
+        reason: Docker keeps the old layers whose input has not changed.
+    explanation: The input of the download step is `pom.xml`, which did not change. So things that change rarely must come first in a Dockerfile.
+  - question: 'Which statements about the multi-stage `Dockerfile` of the application are true?'
+    options:
+      - text: The final image has the JRE and the built result
+        correct: true
+      - text: The final image contains your source code
+        reason: Only what is copied from the build stage arrives in the final image, and the source is not copied.
+      - text: Maven is only needed in the build stage
+        correct: true
+      - text: Each stage becomes a separate running container
+        reason: Stages are parts of the build. Running the image starts one container from the last stage.
+    explanation: Tools for building stay in the first stage. The last stage only takes the result, so the image that runs is smaller.
+  - question: 'A `Dockerfile` copies a file with a password into the image. A later instruction deletes the file. Is the password safe?'
+    options:
+      - text: Yes, because the file is gone from the final image
+        reason: A running container does not show the file, but this is not the only way to look into an image.
+      - text: No, it can still be read from an earlier layer
+        correct: true
+      - text: No, because the file is only deleted when a container starts
+        reason: The instruction runs while the image is being built, so the file is already gone when a container starts.
+      - text: Yes, as long as the container runs as an ordinary user
+        reason: The user of the container limits the running program. It does not protect the image that someone has downloaded.
+    explanation: Anyone who downloads the image can read all of its layers. Pass secrets in when the container starts, for example with `-e`.
+  - question: 'The tests pass on your machine. In CI, on the same commit, the build fails because a class is not found. What is a likely cause?'
+    options:
+      - text: CI only compiles the files that changed in the last commit
+        reason: CI compiles all the code on every push, not only the last changes.
+      - text: CI cannot run Java code that was written on another machine
+        reason: The same code builds on any machine that has the right tools.
+      - text: GitHub reads the workflow from your machine
+        reason: The workflow is itself a file in the repository, in the folder `.github/workflows`.
+      - text: You forgot to commit a file
+        correct: true
+    explanation: A CI machine is clean and only has what is in Git. A file that exists only on your machine is missing there.

@@ -1,0 +1,56 @@
+questions:
+  - question: An application changes from platform threads to virtual threads. In which cases can it serve many more users at the same time?
+    options:
+      - text: Each request waits 200 ms for another service
+        correct: true
+      - text: Each request compresses a large image
+        reason: This work keeps a CPU core busy all the time. More threads do not add more cores.
+      - text: Each request encrypts a large file in memory
+        reason: Encrypting is computing. The number of CPU cores is the limit here.
+      - text: Each request reads messages from a slow server over the network
+        correct: true
+    explanation: Virtual threads help when requests spend their time waiting. While one waits, the platform thread underneath runs another one.
+  - question: On JDK 25, an application handles many requests at the same time, each in its own virtual thread. One of them calls the database and waits for the result. What does the platform thread underneath do in this time?
+    options:
+      - text: It waits for the same result
+        reason: This happens when the request itself runs on a platform thread.
+      - text: It runs the query in the database
+        reason: The database is a separate server and does this work itself.
+      - text: It runs another virtual thread
+        correct: true
+      - text: It ends, and a new one is created later
+        reason: Platform threads are expensive, so the JVM keeps them and uses them again.
+    explanation: The JVM takes the waiting virtual thread off the platform thread. This is why a few platform threads are enough for thousands of virtual threads.
+  - question: 'Three tasks wait 100 ms, 200 ms and 400 ms. The code submits all three to `Executors.newVirtualThreadPerTaskExecutor()`, and only then calls `get()` on each `Future`. About how long does this take?'
+    options:
+      - text: 700 ms
+        reason: This is the time when the tasks run one after another.
+      - text: 400 ms
+        correct: true
+      - text: 100 ms
+        reason: The code needs all three results, not only the first one.
+      - text: 233 ms
+        reason: This is the average. The code does not go on when the average time is over.
+    explanation: '`submit` goes on at once, so the three tasks wait at the same time. The total is the time of the slowest task.'
+  - question: 'A `Semaphore` has 2 permits. Each task calls `acquire()`, does its work, then calls `release()` on the next line, without `finally`. Two tasks throw an exception during the work. What happens to the tasks after them?'
+    options:
+      - text: They wait forever at `acquire()`
+        correct: true
+      - text: They run as usual, because the permits come back when a task ends
+        reason: A semaphore does not know which task took a permit, and it does not notice when a task ends.
+      - text: They get the same exception
+        reason: An exception stays in the task that threw it. A semaphore does not pass it on.
+      - text: They all run at the same time, without a limit
+        reason: The semaphore still counts its permits. An exception in a task does not turn it off.
+    explanation: The two failed tasks never gave their permits back, so none is left. Call `release()` in `finally`, so that it also runs after an error.
+  - question: You set `spring.threads.virtual.enabled=true`. Now 1,000 requests need the database at the same time, and the connection pool has 10 connections. What happens?
+    options:
+      - text: Each virtual thread opens its own connection
+        reason: The pool decides how many connections there are, and its limit does not change with the kind of thread.
+      - text: Tomcat accepts only 200 of the requests
+        reason: This limit comes from the pool of platform threads, which these requests no longer use.
+      - text: Most requests fail at once, because the pool is empty
+        reason: The pool does not refuse a request just because all its connections are in use.
+      - text: Most requests wait for a connection
+        correct: true
+    explanation: The threads are no longer the limit, so the queue moves to the connection pool. Set a short `connection-timeout`, so that errors are reported early.

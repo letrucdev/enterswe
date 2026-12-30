@@ -1,0 +1,54 @@
+questions:
+  - question: A job has `@Cron('0 0 9 * * *')` without `timeZone`, and the container runs in UTC. When does it run for a cafe in Vietnam?
+    options:
+      - text: At 09:00
+        reason: Without `timeZone`, the schedule does not know where the cafe is.
+      - text: At 02:00
+        reason: Vietnam is ahead of UTC, so the local time is later than the UTC time.
+      - text: Every 9 seconds
+        reason: The first part is the second and it is 0. The number 9 is in the part for the hour.
+      - text: At 16:00
+        correct: true
+    explanation: The job runs at 09:00 UTC, which is 16:00 in Vietnam. Always write `timeZone`.
+  - question: Three copies of an application use `@nestjs/schedule` without any extra protection. Which statements about a daily job are true?
+    options:
+      - text: Each of the three copies runs the job
+        correct: true
+      - text: The copies choose one of them to run the job
+        reason: The scheduler lives inside each application and does not know about the other copies.
+      - text: If a copy is off at that time, it does not run the job later
+        correct: true
+      - text: '`waitForCompletion` stops two copies from running the job together'
+        reason: This option only works inside one process. It cannot see the other copies.
+    explanation: So write the job in such a way that a second run does no harm, and that a later run does what was missed.
+  - question: Two servers run `INSERT ... ON CONFLICT DO NOTHING RETURNING *` for the coupon of the same customer and year. The primary key is customer and year. What happens?
+    options:
+      - text: One gets the row back, and the other gets no row and no error
+        correct: true
+      - text: One gets the row back, and the other gets a duplicate key error
+        reason: This error is what you get without `ON CONFLICT DO NOTHING`.
+      - text: Both get the row back, but only one row is stored
+        reason: '`RETURNING` returns only the rows that were really inserted.'
+      - text: Two coupons are stored, because the statements run at the same time
+        reason: The primary key does not allow two rows with the same customer and year.
+    explanation: The primary key decides which insert wins, so no separate check is needed.
+  - question: A table has the reminders 1 to 5. Server A has locked 1 and 2 in an open transaction. Server B runs `SELECT ... ORDER BY id LIMIT 2 FOR UPDATE SKIP LOCKED`. What does B get?
+    options:
+      - text: Nothing, until A commits and then the reminders 1 and 2
+        reason: Waiting is what happens without `SKIP LOCKED`.
+      - text: The reminders 3 and 4, without waiting
+        correct: true
+      - text: The reminders 1 and 2, because a `SELECT` ignores locks
+        reason: '`FOR UPDATE` also wants to lock the rows, so it cannot take rows that A holds.'
+      - text: An error, because the rows are locked
+        reason: With `SKIP LOCKED`, a locked row is not an error.
+    explanation: Locked rows are skipped and the next ones are taken, so two servers can share the work.
+  - question: A job marks a reminder as sent, commits, and then sends it. The application dies between these two steps. What happens?
+    options:
+      - text: The reminder is sent twice
+        reason: The application died before it sent the reminder even once.
+      - text: The next run sends it, because no email left the application
+        reason: The next run only looks at the database. It does not know whether an email was sent.
+      - text: This reminder is lost
+        correct: true
+    explanation: This order gives at most one reminder, and the price is that one can be lost. Sending first and marking later can send it twice.

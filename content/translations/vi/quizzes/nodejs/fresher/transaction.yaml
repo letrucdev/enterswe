@@ -1,0 +1,50 @@
+questions:
+  - question: 'Kết nối `db` chạy `BEGIN` rồi đổi số ly `latte` từ 1 thành 0, chưa `COMMIT`. Lúc này một kết nối khác đọc bằng `SELECT` thường thì được gì?'
+    options:
+      - text: '`1`'
+      - text: '`0`'
+        reason: Lúc này chỉ kết nối đã sửa mới thấy thay đổi đó.
+      - text: Chưa được gì, nó đợi tới khi `COMMIT`
+        reason: Một `SELECT` thường không phải đợi thay đổi chưa commit.
+      - text: Một lỗi, vì thay đổi chưa được commit
+        reason: Đọc một dòng mà người khác đang sửa là chuyện bình thường và được phép.
+    explanation: Kết nối khác chỉ thấy thay đổi sau `COMMIT`. `ROLLBACK` thì hủy nó đi.
+  - question: Còn một ly. Hai request, mỗi request mở một transaction, đọc số ly bằng `SELECT` thường rồi bán ly đó. Điều gì có thể xảy ra?
+    options:
+      - text: Transaction thứ hai không bắt đầu được khi cái đầu chưa xong
+        reason: Mỗi kết nối có thể mở transaction của mình bất cứ lúc nào.
+      - text: Cả hai đọc được 1, và cả hai đều bán ly đó
+      - text: '`SELECT` thứ hai đợi tới khi transaction đầu commit'
+        reason: Một `SELECT` thường không giữ lock nào bắt người khác phải đợi.
+      - text: PostgreSQL báo lỗi cho request thứ hai
+        reason: Mặc định PostgreSQL không phản đối hai transaction cùng đọc một dòng.
+    explanation: Chỉ transaction thôi thì không ngăn được hai bên cùng đọc. Hãy đọc bằng `SELECT ... FOR UPDATE` để lock dòng đó.
+  - question: 'Trong hàm của `dataSource.transaction`, bạn ghi điểm bằng `dataSource.getRepository(...)` rồi ném lỗi. Số điểm đó ra sao?'
+    options:
+      - text: Được rollback cùng phần còn lại của transaction
+        reason: Rollback chỉ hủy những gì đã ghi trên kết nối của transaction.
+      - text: TypeScript báo lỗi, nên code không bao giờ chạy
+        reason: Cả hai cách ghi đều đúng kiểu. Trình biên dịch không thấy khác gì.
+      - text: Vẫn được lưu, dù hàm đã lỗi
+      - text: Nằm chờ, rồi được lưu cùng transaction sau
+        reason: Lệnh ghi không chờ gì cả. Hãy nghĩ xem kết nối nào chạy nó.
+    explanation: Repository đó dùng kết nối khác, nên lệnh ghi được commit ngay. Hãy dùng `manager` được truyền vào.
+  - question: Lệnh chuyển điểm lock thẻ của người gửi trước, rồi tới thẻ của người nhận. Hai người chuyển cho nhau cùng lúc. Làm sao tránh deadlock?
+    options:
+      - text: Chạy lại lệnh chuyển khi PostgreSQL hủy nó
+        reason: Đó là cách khắc phục khi deadlock đã xảy ra, không phải cách tránh.
+      - text: Lệnh nào cũng lock thẻ người nhận trước
+        reason: Hai lệnh chuyển ngược chiều vẫn có thể mỗi bên giữ một thẻ rồi chờ thẻ kia.
+      - text: Commit sau thẻ đầu tiên rồi mới lock thẻ thứ hai
+        reason: Khi đó một lỗi giữa hai bước làm lệnh chuyển dở dang.
+      - text: Lock hai thẻ theo thứ tự `id`
+    explanation: Deadlock chỉ xảy ra khi hai bên lock theo thứ tự ngược nhau. Mọi nơi lock theo cùng một thứ tự thì tránh được.
+  - question: 'Với cấu hình mặc định của PostgreSQL, một transaction đọc một dòng bằng `SELECT ... FOR UPDATE`. Những điều nào đúng?'
+    options:
+      - text: Transaction khác muốn lock dòng này thì phải đợi
+      - text: '`SELECT` thường của kết nối khác trên dòng này cũng phải đợi'
+        reason: Một lệnh đọc đơn giản không xin lock, nên không có gì giữ nó lại.
+      - text: Đợi xong, transaction kia đọc được bản mới nhất đã commit
+      - text: Nó ngăn được hai request cùng tạo một ISBN mới
+        reason: Lock dòng cần một dòng đã tồn tại. ISBN mới thì chưa có dòng nào.
+    explanation: Lock được giữ tới `COMMIT` hoặc `ROLLBACK`. Với hai request cùng tạo một giá trị, hãy dùng constraint `UNIQUE`.

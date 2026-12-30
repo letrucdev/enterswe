@@ -1,0 +1,54 @@
+questions:
+  - question: The table is empty. A method saves two extras with the name `Pudding`. Neither the method nor its caller has `@Transactional`. The name is `UNIQUE`, so the second `save` fails. How many `Pudding` rows are left?
+    options:
+      - text: '0'
+        reason: Nothing groups the two calls into one unit here, so they do not share one fate.
+      - text: '1'
+        correct: true
+      - text: '2'
+        reason: The database rejects a second row with the same name.
+    explanation: Without `@Transactional`, each `save` is a transaction of its own. The first one is committed before the second one fails.
+  - question: A method with `@Transactional` saves an extra, then throws a checked exception. There is no `rollbackFor`. What happens to the extra?
+    options:
+      - text: It is rolled back, because every exception causes a rollback
+        reason: Spring does not treat all exceptions in the same way by default.
+      - text: It is saved, because the transaction commits
+        correct: true
+      - text: It is saved only after you call `save` again
+        reason: A second call of `save` is not what decides this.
+      - text: The application stops
+        reason: An exception in one method call does not stop the application.
+    explanation: By default, only `RuntimeException` and `Error` cause a rollback. Use `rollbackFor` when a checked exception should also cause one.
+  - question: A method with `@Transactional` saves an extra, then its own code throws a `RuntimeException`. The same method catches it and does not throw it again. What happens?
+    options:
+      - text: The extra is rolled back, because an exception was thrown
+        reason: Throwing an exception is not always enough to cause a rollback.
+      - text: '`UnexpectedRollbackException` is thrown'
+        reason: That needs the exception to leave another transactional method first. This one comes from the code of the method itself.
+      - text: The extra is saved
+        correct: true
+      - text: The code does not compile without `throws`
+        reason: A `RuntimeException` is unchecked, so the compiler asks for nothing.
+    explanation: Spring only sees exceptions that leave the method. This one was swallowed, so the transaction commits.
+  - question: '`addPairThroughThis` has no annotation. It calls `this.addPair(...)`, which has `@Transactional`. A caller without a transaction uses `addPairThroughThis`, and the second `save` fails. Which statements are true?'
+    options:
+      - text: The first row stays in the database
+        correct: true
+      - text: The call to `addPair` does not go through the proxy
+        correct: true
+      - text: Spring rolls back both rows, because `addPair` has the annotation
+        reason: The annotation alone is not enough. The way in which the method is called matters too.
+      - text: Putting `@Transactional` on `addPairThroughThis` makes both rows roll back
+        correct: true
+    explanation: '`this` is the real object, so no transaction is opened for `addPair`. A method that is called from outside goes through the proxy, so put the annotation there.'
+  - question: A method with `@Transactional` catches the exception of a failing `toppings.save`, then returns normally. What does the caller get?
+    options:
+      - text: A normal return, and only the failed row is missing
+        reason: A transaction is one unit. It cannot commit only a part of its work here.
+      - text: A normal return, and no row is saved
+        reason: The method itself ends normally, but the caller does not call it directly.
+      - text: An `UnexpectedRollbackException`, and no row is saved
+        correct: true
+      - text: The same exception again, although it was caught
+        reason: An exception that was caught does not appear a second time by itself.
+    explanation: The exception left `save`, so the transaction was marked rollback-only. At the end, it can only roll back, and Spring reports that.

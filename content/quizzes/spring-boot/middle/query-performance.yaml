@@ -1,0 +1,54 @@
+questions:
+  - question: "A query has `WHERE status = 'PAID' AND total > 100000`. Which index fits it best?"
+    options:
+      - text: '`(total, status)`'
+        reason: The index is sorted by `total` first, so the paid rows are scattered among all the others.
+      - text: Two indexes, `(total)` and `(status)`
+        reason: No index then holds both conditions, so the database has to combine two results or check many rows itself.
+      - text: '`(status, total)`'
+        correct: true
+      - text: '`(total)`'
+        reason: The database still has to check the status of every row above 100,000.
+    explanation: The column compared with `=` comes first, then the column compared with a range. The rows that you need are then next to each other in the index.
+  - question: A list shows the newest receipts first, 10 on each page, with `LIMIT` and `OFFSET`. While you read page 1, one receipt on that page is deleted. What happens when you open page 2?
+    options:
+      - text: One receipt is missed
+        correct: true
+      - text: One receipt appears twice
+        reason: This happens when a new row is added at the start. Here no row is added.
+      - text: Nothing changes, because page 2 starts after the last receipt of page 1
+        reason: '`OFFSET` does not know which receipt you saw last. It only counts rows.'
+    explanation: Every row moves forward by one place, so the first receipt of page 2 is now the last one of page 1. `OFFSET 10` skips it, and you never see it.
+  - question: 'A list uses `ORDER BY price DESC, id DESC`. The last row of the page has the price 35000 and the id 8. Which condition gives the next page with keyset pagination?'
+    options:
+      - text: '`price < 35000`'
+        reason: Other drinks can also cost 35,000 and have a smaller id. This condition misses them.
+      - text: '`id < 8`'
+        reason: The list is sorted by price first. A cheaper drink with a larger id also comes later in the list.
+      - text: '`price < 35000 AND id < 8`'
+        reason: This misses a cheaper drink with the id 20, although it comes later in the list.
+      - text: '`(price, id) < (35000, 8)`'
+        correct: true
+    explanation: This comparison looks at `price` first, and at `id` only when the prices are equal. This is exactly how the list is sorted, so no row is repeated or missed.
+  - question: '`EXPLAIN ANALYZE` shows an `Index Scan` with `rows=150020`, but the page needs only 20 rows. What does this tell you?'
+    options:
+      - text: The query is already fast, because it uses an index
+        reason: An index does not make every query fast. Going through the index can take a long time too.
+      - text: The database reads far too many rows
+        correct: true
+      - text: The database does not use the index
+        reason: '`Index Scan` means that the database does use the index.'
+      - text: The query returns 150,020 rows
+        reason: This number belongs to one step of the query, not to the final result.
+    explanation: The database goes through 150,020 rows and throws away almost all of them. Look at the number of rows that were really read, not only at the words `Index Scan`.
+  - question: A user searches the names of drinks and cakes with `creme brulee -latte`. The search works as in the lesson, with `unaccent`, `to_tsvector` and `websearch_to_tsquery`. Which names match?
+    options:
+      - text: Crème brûlée
+        correct: true
+      - text: Crème brûlée latte
+        reason: A minus sign before a word means that this word must not be there.
+      - text: Crème caramel
+        reason: Every word that you type without a minus sign must be there.
+      - text: Brûlée with crème
+        correct: true
+    explanation: The accents are removed, and the order of the words does not matter. Both words must be there, and the word after the minus sign must not.

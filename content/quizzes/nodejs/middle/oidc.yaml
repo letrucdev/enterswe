@@ -1,0 +1,56 @@
+questions:
+  - question: After login with Keycloak, your web page has three tokens. Which one does it send to the API?
+    options:
+      - text: The ID token
+        reason: It tells the web page who has just logged in. It is not meant for the API.
+      - text: The refresh token
+        reason: This one goes only to the identity provider.
+      - text: The access token
+        correct: true
+      - text: All three, so that the API can choose
+        reason: Each token has one reader. The more places receive a token, the easier it is to steal.
+    explanation: The API reads the access token, and its `aud` contains the name of the API. The web page reads the ID token, and Keycloak reads the refresh token.
+  - question: An API checks the signature, `exp` and `iss` of a token, but forgets `aud`. It receives a token that the same Keycloak realm issued for the `payroll` application, and the token has not expired. What happens?
+    options:
+      - text: The signature check fails
+        reason: The key belongs to Keycloak, not to one application. The signature is correct here.
+      - text: The API accepts the token
+        correct: true
+      - text: The check of `iss` fails
+        reason: The issuer is the same Keycloak realm, so the value matches.
+      - text: Keycloak rejects the token
+        reason: The API verifies tokens by itself. Keycloak does not see this request.
+    explanation: Keycloak signs the tokens of all applications with the same key. Only `aud` tells who a token is meant for.
+  - question: With PKCE, somebody copies the `code` from the URL after login. Why can this person not get the tokens?
+    options:
+      - text: The code is encrypted
+        reason: The code is normal text in the URL. Anybody who copies it can read it.
+      - text: They do not have the challenge
+        reason: The challenge is not a secret. It is sent when login starts.
+      - text: They do not know the password of the user
+        reason: The password is typed before the code exists. Nobody asks for it again.
+      - text: They do not have the verifier
+        correct: true
+    explanation: The web page sends the verifier only when it exchanges the code. Keycloak calculates its hash and compares it with the challenge from the start of the login.
+  - question: Keycloak signs tokens with a private key and publishes the public key. Which statements are true?
+    options:
+      - text: The API can verify a token with only the public key
+        correct: true
+      - text: The API must keep the public key secret
+        reason: Everybody may download this key. It is in the public list of Keycloak.
+      - text: A person who has only the public key cannot create a valid token
+        correct: true
+      - text: The API must ask Keycloak about each token
+        reason: Then every request would be slower, and no request would work without Keycloak.
+    explanation: The private key signs, the public key only verifies. The API downloads the public keys from the JWKS, keeps them, and checks the tokens itself.
+  - question: Your database stores a nickname for each user. All tokens come from one Keycloak realm. Which claim identifies the user in your table?
+    options:
+      - text: '`email`'
+        reason: An address can change, and later it can belong to another person.
+      - text: '`sub`'
+        correct: true
+      - text: '`preferred_username`'
+        reason: This is a name to show. It is not made to identify a user for a long time.
+      - text: '`azp`'
+        reason: This is the client that asked for the token, so it is the same for many users.
+    explanation: '`sub` is the user id and never changes. If you accept tokens from several issuers, store `iss` as well, because `sub` is unique only within one issuer.'

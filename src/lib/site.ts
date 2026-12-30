@@ -1,3 +1,5 @@
+// The content holds the answers of the quizzes. Not in `source.ts`: Fumadocs also runs that file outside Next.js.
+import 'server-only';
 import { defaultLanguage, languages, localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from '@/lib/languages';
 import { blogRoute, docsRoute, newsRoute } from '@/lib/shared';
 import { contents, type Content } from '@/lib/source';

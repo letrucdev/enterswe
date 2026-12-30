@@ -32,6 +32,8 @@ One opening sentence says what the reader can do or answer afterwards. Then, in 
 4. `## Practice`: Fresher, Junior and language tracks start with `<Exercise title="Warm-up: ...">`, 5 to 10 minutes
    on the small example. The main exercise follows, with its requirements unchanged.
 
+After the practice, the site adds the section "Review" by itself, from the quiz of the lesson. See "The quiz".
+
 Beginners stopped at these gaps in the first drafts of the two model lessons, so look for them:
 
 - An object or class that the examples use but the page never shows, such as the connection or the class being injected.
@@ -46,6 +48,21 @@ Beginners stopped at these gaps in the first drafts of the two model lessons, so
 
 Keep the page within 1,440 visible words, about 1,200 in Vietnamese. Depth that a first reading can skip goes into `<Advanced title="...">`. Never
 drop a correct fact or warning of the old lesson without a reason: shorten it, or move it into `<Advanced>`.
+
+## The quiz
+
+Every lesson has five questions in `content/quizzes/<path of the lesson>.yaml`. The model is
+`content/quizzes/spring-boot/fresher/dependency-injection.yaml`; `src/lib/quiz.ts` checks the shape during the build.
+
+- Ask only what the page teaches outside `<Advanced>`, one important concept for each question. Prefer a small situation
+  ("what happens when", "how many statements") to the definition of a word.
+- Three to five options. One is correct, or several: the page then says "Choose all correct answers" by itself.
+- A wrong option is a mistake that a beginner really makes. Never a joke, a trick of words, or "all of the above".
+- `reason` says why this option is wrong. It does not name the correct one, because the reader tries again.
+- `explanation` appears after the correct answer: why it is correct, in one to three sentences.
+- Spread the correct options over the positions, and do not make them longer than the others.
+- Text is plain, with code between backticks. Each value stays on one line, so that `pnpm quizzes:check` finds it.
+- Never write a question or an answer in the MDX: a page is also in the search, in `llms.txt` and in the copied Markdown.
 
 ## Language
 
@@ -80,10 +97,13 @@ without leaving the site. Never write a link, an error message or a default valu
 
 1. `pnpm lessons:check --links <files>` proves that a link opens, not that it fits. Open every cited section again and compare
    it with the text above it. Then run the tests of the changed exercise project.
-2. **Read as a beginner.** After the lessons of a level are done, a fresh subagent that did not write them reads the level
+2. `pnpm build` ends with `pnpm quizzes:check`: no file that the browser can load contains a reason or an explanation.
+3. **Read as a beginner.** After the lessons of a level are done, a fresh subagent that did not write them reads the level
    in menu order. It knows only what "The reader" says and may not use other knowledge to fill a gap. For each lesson it:
    - lists every sentence, symbol or step it could not follow, with the quote and what was missing;
    - lists every riddle, and every term used before it is explained;
-   - answers in its own words the questions the lesson opens with, and does the warm-up from the page alone.
+   - answers in its own words the questions the lesson opens with, and does the warm-up from the page alone;
+   - answers the quiz from the page alone, then reports every question that the page does not answer, that has two
+     readings, or whose reason gives the answer away.
    Fix every finding, then let a new reader check the changed lessons. The level is done when a reader reports nothing
    that stops them.

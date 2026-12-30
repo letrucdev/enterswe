@@ -1,0 +1,56 @@
+questions:
+  - question: Some bids are slow. Each bid goes through HTTP, PostgreSQL and Kafka. Which data shows you best where the time is spent?
+    options:
+      - text: A metric with the average time of all bids
+        reason: It shows that bids are slow, but not which step of a bid is slow.
+      - text: A trace of one slow bid
+        correct: true
+      - text: The error log of the server
+        reason: A slow bid is not an error, so it may leave nothing there.
+      - text: The health check
+        reason: It only tells whether the application works, not how long each step of a bid takes.
+    explanation: A trace consists of spans, one for each step, with a start time and an end time. The longest span is the slow place.
+  - question: A histogram records how long customers wait. Which attributes are suitable for it?
+    options:
+      - text: 'The kind of drink: coffee, tea or blended'
+        correct: true
+      - text: The order id
+        reason: Each order would create its own series. This costs memory, and above the limit the orders are mixed together.
+      - text: 'The way of paying: cash or card'
+        correct: true
+      - text: The email address of the customer
+        reason: There are as many addresses as customers, so the number of series keeps growing.
+    explanation: Each combination of attribute values is a separate series, so an attribute should have only a few values. Ids belong in traces and logs.
+  - question: The coffee machine breaks. Customers are still waiting, but no order finishes any more. Which metric still gets a new measurement each time the data is sent?
+    options:
+      - text: A histogram of the time it takes to make a drink
+        reason: It gets a new value only when a drink is finished.
+      - text: The same histogram, with more ranges
+        reason: More ranges only divide the values more finely. No new values arrive.
+      - text: A gauge of the number of waiting customers
+        correct: true
+      - text: None, because nothing is recorded any more
+        reason: Not every kind of metric depends on a call to `record`.
+    explanation: OpenTelemetry asks a gauge for its number each time it sends the data, so a gauge has a number even when all work stands still.
+  - question: A bid saves a message in the outbox, and a relay sends it to Kafka later. How do you keep the consumer in the same trace as the bid?
+    options:
+      - text: You do nothing, OpenTelemetry connects it by itself
+        reason: This works for HTTP and Kafka. But the relay does not run inside the request of the bid.
+      - text: Start a new trace in the relay, with the same name as the bid
+        reason: Traces are not connected by their names. This would be a second trace.
+      - text: Write the trace id into the log of the relay
+        reason: This helps a person to search, but the consumer does not read the log.
+      - text: Save `traceparent` with the message, and restore it when sending
+        correct: true
+    explanation: The relay runs on its own schedule, so it does not know the trace. `traceparent` carries the trace id from the bid to the relay, and then to Kafka.
+  - question: The first line of `main.ts` imports `pg`, and OpenTelemetry is configured further down in the same file. What happens?
+    options:
+      - text: The application stops with an error at startup
+        reason: The order of these lines does not make the startup fail.
+      - text: All is well, if the first query comes after the configuration
+        reason: The time of the first query does not matter. Something happened earlier.
+      - text: The application runs, but spans of the SQL queries are missing
+        correct: true
+      - text: All spans are there, but they have no names
+        reason: The order of these lines has no effect on the names of the spans.
+    explanation: OpenTelemetry modifies a library while it is being imported. So the configuration is in a separate file, which `--import` loads before the application.

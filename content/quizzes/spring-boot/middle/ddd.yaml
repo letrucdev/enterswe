@@ -1,0 +1,54 @@
+questions:
+  - question: Which of these are value objects?
+    options:
+      - text: An amount of 35,000 VND
+        correct: true
+      - text: The customer with id 12, who can change their phone number
+        reason: After the change, it is still the same customer. The id tells you who it is, not the values.
+      - text: The time range from 9:00 to 10:00
+        correct: true
+      - text: Tray number 7, which receives more and more cups
+        reason: Another tray can hold the same cups and still be a different tray. Its number matters, not only its content.
+    explanation: You recognize a value object only by its value, so two objects with the same value are the same. Something with its own identity that changes over time is an entity.
+  - question: 'The compact constructor of the record `Cup` throws an exception when `size <= 0`. What happens at `tray.add(new Cup("Tea", 0))`?'
+    options:
+      - text: The cup is created, then `add` refuses it
+        reason: '`add` checks only how many cups are on the tray. It does not check the size of a cup.'
+      - text: The code does not compile
+        reason: The compiler does not run your rule. For the compiler, 0 is a normal `int`.
+      - text: No cup is created
+        correct: true
+      - text: The tray receives a cup of size 0
+        reason: The compact constructor runs each time a `Cup` is created, here too.
+    explanation: The compact constructor throws the exception, so the object never exists and `add` is not called. Code that receives a `Cup` does not have to check its size again.
+  - question: A tray holds at most 4 cups, and `add` checks this. Somebody adds the method `getCups()` to `Tray`, and it returns the list `cups` itself. What is the problem?
+    options:
+      - text: Other code can add a fifth cup
+        correct: true
+      - text: The code does not compile, because `cups` is `private`
+        reason: A method of the class may return a private field. `private` only stops other classes from using the name `cups`.
+      - text: Other code can change the size of a cup in the list
+        reason: '`Cup` is a record, and a record cannot be changed after you create it.'
+    explanation: With the list itself, other code can call `getCups().add(...)` and go around the check. An aggregate protects its rule only when every change goes through the root.
+  - question: When a tab is closed, the customer gets points on a loyalty card. `Tab` and `Card` are two aggregates. Where do you add the points, by the rules of the lesson?
+    options:
+      - text: In the same transaction, so both are saved together
+        reason: One transaction then changes two aggregates. It locks more data, and more people wait for each other.
+      - text: In a method with `@EventListener`
+        reason: By default this method runs in the same transaction as the code that publishes the event.
+      - text: In `Tab.close()`, with a `Card` object as a field of `Tab`
+        reason: One aggregate points to another one by its id. With an object reference, code of the tab can change the card by mistake.
+      - text: After the commit, with an event
+        correct: true
+    explanation: One transaction changes only one aggregate. The event `TabClosed` tells the other part to do its work after the commit, with `@TransactionalEventListener` or an outbox.
+  - question: '`tab.close()` calls `registerEvent`. A method with `@Transactional` loads a tab from the database and calls `tab.close()`, but nobody calls `tabs.save(tab)`. What is the result?'
+    options:
+      - text: The tab is closed in the database, and the event is published
+        reason: '`registerEvent` does not publish the event. It only remembers it.'
+      - text: The tab is closed in the database, but the event is not published
+        correct: true
+      - text: The tab stays open in the database, and the event is not published
+        reason: Hibernate watches the entities that it loaded in a transaction and writes their changes by itself.
+      - text: The tab stays open in the database, but the event is published
+        reason: Hibernate does not need a call of `save()` to write the changes of an entity that it loaded in this transaction.
+    explanation: Hibernate saves the change at the commit, but Spring Data publishes the remembered events only when you call `save()`. For an aggregate that has events, always call it.

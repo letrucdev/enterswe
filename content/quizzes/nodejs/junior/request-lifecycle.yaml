@@ -1,0 +1,56 @@
+questions:
+  - question: A route has a middleware, a guard, an interceptor and a pipe. The guard returns `false`. What happens?
+    options:
+      - text: The pipe still checks the data, then Nest returns 400 or 403
+        reason: The guard runs before the pipe, and a refused request goes no further.
+      - text: Nest returns 403, and the handler does not run
+        correct: true
+      - text: The handler runs, but Nest replaces its result with 403
+        reason: A guard decides before the handler, not after it.
+      - text: The middleware does not run, because the guard is checked first
+        reason: A middleware runs before Nest even chooses a guard.
+    explanation: A guard answers whether the request may continue. When it returns `false`, the steps after it are skipped and the response is 403.
+  - question: In which order do these run for a valid request?
+    options:
+      - text: middleware, guard, interceptor before, pipe, handler, interceptor after
+        correct: true
+      - text: middleware, pipe, guard, interceptor before, handler, interceptor after
+        reason: In this order, a caller without permission could learn which data the API accepts.
+      - text: guard, middleware, interceptor before, pipe, handler, interceptor after
+        reason: A middleware runs before Nest chooses a guard, as in Express.
+      - text: middleware, interceptor before, guard, pipe, handler, interceptor after
+        reason: The interceptor only starts when the request is already allowed to continue.
+    explanation: The request passes the middleware, the guard, the first half of the interceptor, the pipe and the handler, then the second half of the interceptor.
+  - question: An interceptor measures the time of a handler and writes it with `tap`. The handler runs for one second, then throws an error. What happens?
+    options:
+      - text: The time is written, because `tap` runs for every end of the handler
+        reason: '`tap` does not react to every way in which a handler can end.'
+      - text: The time is written, and the client gets status 200
+        reason: An error does not turn into a result. An exception filter creates the error response.
+      - text: Nothing is measured, because an interceptor runs only before the handler
+        reason: An interceptor can run both before and after the handler.
+      - text: The time is not written
+        correct: true
+    explanation: '`tap` runs only when a result arrives. Use `finalize` to run code after an error too.'
+  - question: "`@Body() drink: Drink` has no `schema`, and the `StandardSchemaValidationPipe` is turned on for the application. A client sends a negative price. What happens?"
+    options:
+      - text: TypeScript rejects the request, because the body does not match `Drink`
+        reason: TypeScript types do not exist at runtime, so they cannot check a request.
+      - text: The code does not compile until you add the schema
+        reason: The code is valid TypeScript without a schema, so the compiler accepts it.
+      - text: The invalid data reaches the handler
+        correct: true
+      - text: The pipe returns 400, because it checks every body by itself
+        reason: The pipe needs a schema to know the rules. Here the parameter gives it none.
+    explanation: The rules come from the schema that you attach to the parameter. Without it, nothing checks the body, so test each route with invalid data.
+  - question: Which statements about these NestJS components are true?
+    options:
+      - text: A pipe converts and checks one parameter before the handler receives it
+        correct: true
+      - text: An exception filter checks the data of a request before the handler runs
+        reason: A filter works with errors that were thrown. It decides what the error response looks like.
+      - text: An interceptor can run code both before and after the handler
+        correct: true
+      - text: A guard changes the string from the URL into a number for the handler
+        reason: A guard only answers whether the request may continue.
+    explanation: A guard allows or refuses, a pipe converts and checks, an interceptor surrounds the handler and an exception filter formats errors.

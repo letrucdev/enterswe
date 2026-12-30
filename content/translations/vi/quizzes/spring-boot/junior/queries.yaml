@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một món có thể có nhiều nhãn, và một nhãn gắn được cho nhiều món. Bạn lưu việc này bằng foreign key thế nào?'
+    options:
+      - text: Một cột trong bảng món trỏ tới nhãn của nó
+        reason: Cột foreign key chỉ trỏ tới một dòng, nên một món chỉ có được một nhãn.
+      - text: Một cột trong bảng nhãn trỏ tới món của nó
+        reason: Thiết kế này khiến một nhãn chỉ gắn được cho một món.
+      - text: Một danh sách mã nhãn trong một cột của bảng món
+        reason: Cột foreign key chỉ trỏ tới một dòng. Nó không chứa được một danh sách mã.
+      - text: Một bảng thứ ba, mỗi dòng là một cặp
+    explanation: Quan hệ many-to-many cần một bảng nối. Mỗi dòng là một cặp gồm món và nhãn.
+  - question: 'Khách muốn món có cả hai nhãn `cold` và `less sugar`. Query chỉ có `WHERE t.name IN (''cold'', ''less sugar'')`. Sai ở đâu?'
+    options:
+      - text: Nó báo lỗi, vì `IN` chỉ nhận một giá trị
+        reason: '`IN` nhận một danh sách nhiều giá trị.'
+      - text: Nó chỉ trả những món không có nhãn nào trong hai
+        reason: '`IN` giữ các dòng có giá trị nằm trong danh sách, không phải các dòng còn lại.'
+      - text: Nó không trả món nào, vì một dòng không có hai tên
+        reason: '`IN` không đòi một dòng có cả hai tên.'
+      - text: Nó trả cả những món chỉ có một trong hai nhãn
+    explanation: '`IN` đúng khi nhãn là một trong hai. Muốn đủ cả hai thì gom dòng theo món và dùng `HAVING` giữ nhóm khớp hai nhãn.'
+  - question: 'Một báo cáo gom lần bán theo ngày. Ngày 02/02 không bán gì, nhưng báo cáo vẫn phải hiện ngày đó với số 0. Bạn làm thế nào?'
+    options:
+      - text: Thêm `HAVING` với tổng bằng 0
+        reason: '`HAVING` chỉ chọn trong các nhóm đã có. Ngày không có lần bán thì không có nhóm.'
+      - text: Sắp kết quả theo ngày để ngày trống hiện ra
+        reason: Sắp xếp chỉ đổi thứ tự dòng. Nó không thêm dòng.
+      - text: Tạo danh sách ngày trước, rồi `LEFT JOIN` doanh thu
+      - text: Chỉ bọc `coalesce` quanh tổng của bảng bán hàng
+        reason: '`coalesce` thay `NULL` trong một dòng. Ở đây không có dòng nào cho ngày đó.'
+    explanation: '`generate_series` tạo một dòng cho mỗi ngày. `LEFT JOIN` giữ lại ngày không bán, và `coalesce` đổi tổng trống thành 0.'
+  - question: 'Cột `sold_at` đã có index. Query có `WHERE (sold_at AT TIME ZONE ''Asia/Ho_Chi_Minh'')::date = ''2026-12-15''` và chạy chậm. Cách nào giúp được?'
+    options:
+      - text: So chính `sold_at` với mốc đầu và cuối ngày
+      - text: Tạo thêm một index cùng loại trên cột `sold_at`
+        reason: Index đang có lưu giá trị của cột. Thêm một index cùng loại thì vẫn vướng giới hạn đó.
+      - text: Tải hết lần bán về rồi lọc bằng Java
+        reason: Khi đó mọi lần bán đều phải gửi về ứng dụng, còn đọc nhiều dữ liệu hơn.
+      - text: Chạy `EXPLAIN` trước query mỗi lần
+        reason: '`EXPLAIN` chỉ cho xem kế hoạch. Nó không làm query nhanh hơn.'
+    explanation: Cột bị bọc trong phép tính thì index trên `sold_at` không dùng được. Hãy đổi giá trị so sánh, để nguyên cột.
+  - question: 'Những câu nào đúng về `EXPLAIN`?'
+    options:
+      - text: '`EXPLAIN ANALYZE` chạy query thật'
+      - text: '`Seq Scan` nghĩa là đọc cả bảng'
+      - text: '`Rows Removed by Filter` lớn cho thấy query nhanh'
+        reason: Đó là số dòng đọc lên rồi bỏ đi. Hãy nghĩ xem công đọc đó có ích không.
+      - text: Đã có index thì database không bao giờ đọc cả bảng
+        reason: Trong bài, cột `sold_at` có index mà cách viết query thứ nhất vẫn đọc cả bảng.
+    explanation: '`EXPLAIN` cho xem kế hoạch, `ANALYZE` thêm số đo từ lần chạy thật. `Seq Scan` là đọc cả bảng.'

@@ -1,0 +1,49 @@
+questions:
+  - question: 'Một method xử lý `@GetMapping("/api/cups/{size}")` và có `@RequestParam(defaultValue = "0") int sugar`. Client gửi `GET /api/cups/M?sugar=abc`. Client nhận được gì?'
+    options:
+      - text: Status code 200, với 0 viên đường
+        reason: Giá trị mặc định dành cho client không gửi gì. Ở đây client có gửi.
+      - text: Status code 404
+        reason: Đường dẫn khớp với method. Vấn đề nằm ở một giá trị trong query string.
+      - text: Status code 400
+      - text: Status code 500
+        reason: Server không hỏng gì cả. Spring thấy vấn đề trước khi gọi method.
+    explanation: '`abc` không đổi được sang `int`. Client gửi dữ liệu sai, nên response là `400`.'
+  - question: '`POST /api/notes` tạo một ghi chú mới. Method trả về `ResponseEntity.created(...)`. Client nhận được response nào?'
+    options:
+      - text: 201 kèm header `Location`
+      - text: 200 kèm header `Location`
+        reason: 200 chỉ nói là thành công. Method này còn cho biết có thứ mới được tạo.
+      - text: 204 kèm ghi chú trong body
+        reason: 204 nghĩa là thành công nhưng không có nội dung, nên không kèm được ghi chú.
+      - text: 201 và địa chỉ mới chỉ nằm trong body
+        reason: '`created` không đặt địa chỉ vào body của response.'
+    explanation: '`created` trả status code 201 và đặt địa chỉ của ghi chú mới vào header `Location`.'
+  - question: Mạng bị đứt, client không biết request của mình đã tới nơi chưa. Những request nào gửi lại được an toàn, vì gửi lần hai không đổi thêm gì?
+    options:
+      - text: '`GET /api/notes/1`'
+      - text: '`PUT /api/tables/2/occupancy` với `{"occupied": true}`'
+      - text: '`DELETE /api/notes/1`'
+      - text: '`POST /api/notes` với `{"text": "Buy milk"}`'
+        reason: Mỗi lần gọi kiểu này có thể tạo thêm một ghi chú, nên gửi lần hai dễ bị trùng.
+    explanation: '`GET`, `PUT` và `DELETE` là idempotent, nên gửi lại không đổi thêm gì. `POST` thì không.'
+  - question: Bạn muốn có một endpoint để tạo món uống mới. Cách nào đúng thiết kế REST?
+    options:
+      - text: '`GET /api/drinks/create`'
+        reason: '`GET` dùng để đọc và không được sửa dữ liệu.'
+      - text: '`POST /api/createDrink`'
+        reason: Method đã nói việc cần làm, nên đường dẫn chỉ cần gọi tên resource.
+      - text: '`PUT /api/newDrink`'
+        reason: '`PUT` dùng để thay toàn bộ một thứ, còn `newDrink` mô tả một hành động chứ không gọi tên resource.'
+      - text: '`POST /api/drinks`'
+    explanation: Trong REST API, URL gọi tên resource bằng danh từ, còn HTTP method nói việc cần làm với nó.
+  - question: 'Một `@RestController` giữ dữ liệu trong field `Map<Long, Note> notes = new HashMap<>()`. Vì sao đây là vấn đề?'
+    options:
+      - text: Mỗi request có một controller mới, nên map luôn rỗng
+        reason: Spring không tạo controller mới cho từng request.
+      - text: Nhiều request có thể sửa map này cùng lúc
+      - text: Jackson không đổi được ghi chú trong `HashMap` sang JSON
+        reason: Jackson đổi những record bạn trả về. Loại map ở đây không quan trọng với nó.
+      - text: Spring không cho controller có field
+        reason: Controller có field được. Nó còn nhận bean khác rồi giữ lại.
+    explanation: Tomcat giao mỗi request cho một thread, và tất cả dùng chung một controller. `HashMap` không an toàn khi nhiều thread cùng ghi, nên dữ liệu dùng chung cần kiểu an toàn với nhiều thread, như `ConcurrentHashMap`.

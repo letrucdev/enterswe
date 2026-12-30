@@ -1,0 +1,48 @@
+questions:
+  - question: Một request `GET` tới external service bị lỗi. Với những kết quả nào thì nên gửi lại?
+    options:
+      - text: Status 503
+      - text: Status 400
+        reason: Mã này nói request của bạn sai. Gửi lại đúng request đó thì vẫn sai.
+      - text: Hết thời gian chờ
+      - text: Status 404
+        reason: Thứ bạn hỏi không có ở đó. Gửi lại đúng request đó cũng không làm nó xuất hiện.
+    explanation: Chỉ thử lại những lỗi có thể tự hết, như sự cố tạm thời hoặc mạng chập chờn.
+  - question: Với cấu hình mặc định của `HttpClient`, một `POST /orders` không có idempotency key nhận 503. Chuyện gì xảy ra?
+    options:
+      - text: Thư viện gửi lại, tổng cộng tối đa 3 lần
+        reason: Mặc định, thư viện làm vậy với các method như `GET`, `PUT`, không làm với method này.
+      - text: Lời gọi thất bại sau một request
+      - text: Thư viện tự thêm idempotency key rồi thử lại
+        reason: Key là do bạn tạo, và service bên kia phải hỗ trợ nó.
+      - text: Lời gọi đợi tới khi service trả 200
+        reason: 503 đã là một câu trả lời. Thư viện không đợi câu trả lời khác.
+    explanation: Lần đầu có thể đã tạo đơn rồi, nên thư viện không tự gửi lại `POST`.
+  - question: Một lời gọi `GET` có timeout 3 giây và `attempts` là 3. Service không bao giờ trả lời. Lời gọi có thể mất khoảng bao lâu?
+    options:
+      - text: 3 giây
+        reason: Timeout không tính cho cả lời gọi gồm mọi lần thử.
+      - text: 1 giây, vì 3 giây được chia cho các lần thử
+        reason: Thư viện không chia timeout cho số lần thử.
+      - text: 9 giây, cộng thêm các khoảng nghỉ giữa những lần thử
+      - text: Không bao giờ kết thúc, vì mỗi lần thử lại timeout tính lại từ đầu
+        reason: '`attempts` giới hạn tổng số lần thử, nên lời gọi sẽ kết thúc.'
+    explanation: Timeout tính cho mỗi lần thử, và thư viện còn nghỉ giữa hai lần thử.
+  - question: Code gọi `http.get<Quote>()`. Service bên kia không gửi trường `unit` nữa. Nếu không kiểm tra gì thêm, chuyện gì xảy ra?
+    options:
+      - text: '`get` ném lỗi, vì câu trả lời không khớp `Quote`'
+        reason: Kiểu `Quote` chỉ có với TypeScript. Lúc chạy không gì so câu trả lời với nó.
+      - text: Code không còn biên dịch được
+        reason: Trình biên dịch không thấy được service khác gửi gì trong lúc ứng dụng chạy.
+      - text: Giá trị thiếu đi tiếp dưới dạng `undefined`
+    explanation: '`get<Quote>()` chỉ là lời hứa với TypeScript. Hãy kiểm tra câu trả lời bằng schema trước khi dùng.'
+  - question: Vì sao khoảng nghỉ trước khi retry có thêm một phần ngẫu nhiên (jitter)?
+    options:
+      - text: Để nhiều client không cùng thử lại đúng một thời điểm
+      - text: Để một request sai có thể thành công ở lần thử sau
+        reason: Khoảng nghỉ không làm request thay đổi, nên request sai vẫn sai.
+      - text: Để mỗi lần thử được timeout dài hơn
+        reason: Khoảng nghỉ nằm giữa hai lần thử. Timeout là một cấu hình riêng.
+      - text: Để service nhận ra một `POST` bị gửi lặp lại
+        reason: Thời điểm gửi không cho biết request đang lặp lại thao tác nào.
+    explanation: Một nghìn client cùng thử lại một lúc có thể làm sập service vừa mới hồi phục.

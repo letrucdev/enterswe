@@ -1,0 +1,54 @@
+questions:
+  - question: 'You load a drink with `findOneByOrFail({ id })`, without `relations`. What is `drink.category`?'
+    options:
+      - text: The `Category` object, loaded by a second SQL statement
+        reason: TypeORM does not load a relation of this entity by itself. No second statement is sent.
+      - text: The number in the column `category_id`
+        reason: The entity declares an object `category`, not a number. TypeORM does not put the `id` there.
+      - text: '`undefined`'
+        correct: true
+      - text: Nothing, because the method throws an error
+        reason: The method only throws when it does not find the drink. It says nothing about the category.
+    explanation: TypeORM does not load a relation until you ask for it. Use `findOneOrFail` with `relations` to load the category together with the drink.
+  - question: A cafe has 50 drinks in 5 categories. The code loads the drinks, then loads the category of each drink inside a loop. How many SQL statements does it send?
+    options:
+      - text: '1'
+        reason: One statement is enough only when the categories are loaded from the start with `relations`.
+      - text: '6'
+        reason: The loop runs once for each drink, not once for each category.
+      - text: '50'
+        reason: Count again. The loop is only one part of the code.
+      - text: '51'
+        correct: true
+    explanation: One statement gets the 50 drinks, then the loop adds 50 more. This is the N+1 problem. With `relations`, TypeORM joins the two tables and sends one statement.
+  - question: "A query contains `.where('drink.price <= :max', { max })` and ends with `getMany()`. What is true?"
+    options:
+      - text: '`:max` is a parameter, and its value comes from `{ max }`'
+        correct: true
+      - text: The SQL statement is sent as soon as `.where()` is called
+        reason: '`.where()` only adds a part to the statement. Nothing is sent at that moment.'
+      - text: Concatenating the value into the string in `.where()` is just as safe
+        reason: Then text from a user can change the SQL statement itself. This makes SQL injection possible.
+      - text: '`getMany()` returns an array of entities'
+        correct: true
+    explanation: A query builder collects the parts of a statement, and `getMany()` sends it. The parameter keeps the value separate from the SQL text.
+  - question: You need the highest price of each category, as rows with `categoryId` and `highest`. How do you read the result?
+    options:
+      - text: With `getRawMany()`, because these rows do not match an entity
+        correct: true
+      - text: With `getMany()`, because there are many rows
+        reason: '`getMany()` creates entities, and no entity has the property `highest`.'
+      - text: With `getRawOne()`, because each category has one row
+        reason: '`getRawOne()` returns one row in total, so you get only one of the categories.'
+      - text: With `find()`, because it returns an array
+        reason: '`find()` returns whole drinks. It does not calculate the highest price of a category.'
+    explanation: Choose the columns with `select` and `addSelect`, group them with `groupBy`, then read the raw rows with `getRawMany()`.
+  - question: Why should you not turn on `synchronize` for a database with real data?
+    options:
+      - text: It makes every query slower
+        reason: '`synchronize` works when the application starts. It does not change how queries run.'
+      - text: It can change tables and lose data
+        correct: true
+      - text: It turns off the relations between the entities
+        reason: Relations are declared in the entities. This option does not touch them.
+    explanation: With `synchronize`, TypeORM changes the tables by itself at every startup, without a review. Write a migration, so that you decide what happens to the data.

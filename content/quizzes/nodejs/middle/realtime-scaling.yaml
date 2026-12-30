@@ -1,0 +1,56 @@
+questions:
+  - question: Two servers run Socket.IO with the default adapter. An is connected to server 1, Binh to server 2, and both are in the room `order:12`. Server 2 sends a message to this room. Who receives it?
+    options:
+      - text: Both
+        reason: The two servers do not know about each other's rooms with this adapter.
+      - text: Only An
+        reason: An is connected to the other server, not to the one that sends.
+      - text: Only Binh
+        correct: true
+      - text: Nobody
+        reason: The message does leave server 2. Check which connections this server holds.
+    explanation: The default adapter keeps the list of rooms in the memory of each server. With the Redis adapter, the message also reaches the other servers.
+  - question: A server is subscribed to a Redis channel. It loses its connection for 5 seconds, and during that time another server publishes a message. What happens to this message?
+    options:
+      - text: The server receives it when it subscribes again
+        reason: Redis pub/sub does not store messages for somebody who is absent.
+      - text: The server never receives it
+        correct: true
+      - text: Redis repeats it until every server has received it
+        reason: Redis sends a published message once. It does not wait for a reply from the receivers.
+      - text: '`publish` throws an error, so the sender can try again'
+        reason: '`publish` works also when nobody listens. It only returns the number of receivers.'
+    explanation: Pub/sub delivers only to those who are listening at that moment. So the client must be able to recover, for example by reading the state again.
+  - question: Two servers are behind a load balancer that sends requests to each server in turn. Socket.IO clients with the default configuration cannot connect. Which changes solve this?
+    options:
+      - text: "Clients use `transports: ['websocket']`"
+        correct: true
+      - text: Add the Redis adapter
+        reason: It passes messages for rooms between the servers. The requests of one client still go to different servers.
+      - text: Turn on sticky sessions in the load balancer
+        correct: true
+      - text: Add a third server
+        reason: With more servers, it is even less likely that the requests of a client reach the same one.
+    explanation: Long polling consists of many requests, and they must all reach the same server. A WebSocket is one connection, so it stays on its server.
+  - question: A screen shows the price of an auction. Messages can get lost. What should each message contain, so that the next message repairs the screen?
+    options:
+      - text: The amount by which the price went up
+        reason: After one lost message, every later price on the screen is wrong.
+      - text: Only the time of the last bid
+        reason: The screen cannot calculate a price from a time.
+      - text: The new price
+        correct: true
+      - text: The last change, sent twice
+        reason: Two copies can both get lost, and if both arrive, the change is added twice.
+    explanation: A message should contain the whole state, not only the change. Then one message is enough to show the right value.
+  - question: A client uses versions as in this lesson. It receives the status `ready` with version 3, and after that `brewing` with version 2. What does the screen show?
+    options:
+      - text: '`ready`'
+        correct: true
+      - text: '`brewing`, because it arrived last'
+        reason: Messages can arrive late, so the order of arrival does not say which one is newer.
+      - text: Nothing, until the server sends the status again
+        reason: The client already has a status that it can show.
+      - text: An error, because a version is missing
+        reason: A gap or a late message is normal here. It is not an error.
+    explanation: The version only goes up on the server. The client ignores a message whose version is not higher than the one it has.

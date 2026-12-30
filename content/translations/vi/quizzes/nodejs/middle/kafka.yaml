@@ -1,0 +1,50 @@
+questions:
+  - question: 'Group `screen` đã đọc hết message của topic `drinks`. Bây giờ bộ phận thống kê bật một consumer với `groupId` mới và `fromBeginning: true`. Chưa message nào hết retention. Consumer mới nhận được gì?'
+    options:
+      - text: Không nhận được gì, vì các message đã được đọc rồi
+        reason: Kafka không xóa message sau khi có bên đọc nó.
+      - text: Chỉ nhận các message gửi từ bây giờ
+        reason: Hãy xem lại tùy chọn `fromBeginning`. Nó có tác dụng với group chưa đọc gì.
+      - text: Nhận mọi message của topic, cả cũ lẫn mới
+      - text: Nhận một nửa số message, `screen` nhận nửa còn lại
+        reason: Chỉ các consumer trong cùng một group mới chia nhau message.
+    explanation: 'Kafka là cuốn sổ: message nằm đó cho tới khi hết retention. Mỗi group có vị trí đọc riêng, nên group mới đọc lại được từ đầu.'
+  - question: Topic `drinks` có 6 partition. Các message của cùng một bàn phải tới đúng thứ tự đã gửi. Bạn làm gì?
+    options:
+      - text: Gửi số bàn làm `key`
+      - text: Chỉ chạy một server cho màn hình
+        reason: Một server vẫn đọc cả 6 partition, và message ở các partition khác nhau thì không có thứ tự chung.
+      - text: Cho mọi server dùng cùng `groupId`
+        reason: Việc này chia partition cho các server. Nó không quyết định message vào partition nào.
+      - text: Tăng số partition lên 8
+        reason: Thêm partition không gom message của một bàn lại với nhau. Các key còn bị đổi sang partition khác.
+    explanation: Message cùng key thì vào cùng partition, và Kafka giữ đúng thứ tự trong một partition.
+  - question: Một topic có 6 partition. Group `screen` có 2 server, group `statistics` có 1 server. Những câu nào đúng?
+    options:
+      - text: Mỗi message chỉ được giao cho một trong hai server của `screen`
+      - text: Ba server chia nhau topic, mỗi server 2 partition
+        reason: Partition chỉ được chia trong một group, mà ở đây có hai group.
+      - text: Server của `statistics` nhận message của cả 6 partition
+      - text: Nếu `screen` có 12 server thì mỗi server đọc nửa partition
+        reason: Một partition không bao giờ bị chia nhỏ. Nó thuộc về một server trong group.
+    explanation: Các server trong một group chia nhau partition, mỗi partition thuộc về một server của group. Group khác thì nhận lại đủ mọi message.
+  - question: Một consumer cộng số cà phê hạt vừa nhập vào kho trong database. Sau đó server của nó tắt, khi offset chưa được ghi. Message này ra sao?
+    options:
+      - text: Message bị mất, vì Kafka đã giao rồi
+        reason: Kafka không coi một message là đã đọc chỉ vì đã giao nó đi.
+      - text: Kafka bỏ qua nó, vì số trong kho đã đúng
+        reason: Kafka không biết trong database của bạn có gì. Nó chỉ biết các offset.
+      - text: Message đợi tới khi có người gửi lại
+        reason: Message vẫn còn trong topic, nên bên gửi không phải làm gì.
+      - text: Message tới lần nữa, và kho có thể bị cộng hai lần
+    explanation: Kafka giao ít nhất một lần, và giao tiếp từ offset đã ghi gần nhất. Vì vậy consumer phải chịu được message lặp.
+  - question: Một message sai định dạng, và lần nào đọc nó consumer cũng ném lỗi. Các message sau nó trong cùng partition thì sao?
+    options:
+      - text: Vẫn được xử lý, chỉ message sai bị trễ
+        reason: Kafka không đi qua một message mà offset của nó chưa được ghi.
+      - text: Phải đợi, không được xử lý
+      - text: Được chuyển sang partition khác
+        reason: Message đã ghi vào partition nào thì ở nguyên partition đó.
+      - text: Được xử lý, vì Kafka xóa message sai
+        reason: Kafka không xem nội dung, và không xóa message chỉ vì consumer bị lỗi.
+    explanation: 'Đây là poison message: nó chặn mọi message sau nó trong partition. Message không bao giờ xử lý được thì nên ghi log rồi bỏ qua, đừng ném lỗi.'

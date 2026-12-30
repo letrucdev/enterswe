@@ -1,0 +1,50 @@
+questions:
+  - question: 'Test của bạn dùng H2, một database trong bộ nhớ, còn ứng dụng thật dùng PostgreSQL. Rủi ro là gì?'
+    options:
+      - text: Test chậm hơn nhiều so với dùng PostgreSQL
+        reason: Database trong bộ nhớ thì nhanh. Vấn đề của nó không nằm ở tốc độ.
+      - text: Test đạt, nhưng ứng dụng thật lại lỗi
+      - text: Test cần Docker mới chạy được
+        reason: Database trong bộ nhớ chạy không cần Docker.
+      - text: Test xóa mất dữ liệu của database thật
+        reason: Database trong bộ nhớ có dữ liệu riêng, không đụng tới PostgreSQL.
+    explanation: H2 không phải PostgreSQL. Một số tính năng bị thiếu hoặc chạy khác, nên test không chứng minh được ứng dụng thật chạy đúng.
+  - question: 'Container PostgreSQL cho test được khai báo là một bean như trong bài, và có cổng ngẫu nhiên. Spring tìm database bằng cách nào?'
+    options:
+      - text: Bạn ghi cổng vào `application.yml` sau mỗi lần chạy
+        reason: Không ai phải chép cổng bằng tay. Lần chạy sau nó lại khác.
+      - text: Spring thử mọi cổng cho tới khi có cổng trả lời
+        reason: Spring không đi dò database. Phải có nơi cho nó biết database ở đâu.
+      - text: Container luôn dùng cổng 5432 trên máy bạn
+        reason: Cổng được chọn ngẫu nhiên, để không đụng PostgreSQL bạn đang chạy.
+      - text: '`@ServiceConnection` đọc địa chỉ từ bean container'
+    explanation: '`@ServiceConnection` lấy địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Không file nào phải ghi chúng.'
+  - question: 'Một class `@DataJpaTest` có hai test. Mỗi test lưu một nhãn, hai nhãn cùng tên, mà tên nhãn thì không được trùng. Không có cấu hình nào đổi transaction. Điều gì xảy ra?'
+    options:
+      - text: Test thứ hai lỗi, vì tên đã tồn tại
+        reason: Hãy nghĩ xem dữ liệu của test đầu ra sao khi test đó kết thúc.
+      - text: Cả hai test đều đạt
+      - text: Một test bị bỏ qua, vì nó lặp lại test kia
+        reason: Công cụ chạy test chạy mọi test. Nó không so xem chúng làm gì.
+      - text: Cả hai chỉ đạt khi bạn tự xóa nhãn
+        reason: Hãy nghĩ lại xem `@DataJpaTest` làm gì quanh mỗi test.
+    explanation: Mỗi test của `@DataJpaTest` nằm trong một transaction và bị rollback ở cuối, nên test sau thấy bảng trống.
+  - question: 'Một test bị rollback ở cuối KHÔNG kiểm tra được những gì?'
+    options:
+      - text: '`@TransactionalEventListener` chạy sau khi commit'
+      - text: Query của repository đọc dòng vừa lưu trong cùng test
+        reason: Ở trong transaction, test vẫn đọc được những gì nó đã ghi.
+      - text: Constraint mà database chỉ kiểm tra lúc commit
+      - text: Phần ánh xạ của một entity mà query tải lên
+        reason: Query chạy ngay trong test và điền dữ liệu vào entity, việc này cần phần ánh xạ.
+    explanation: Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra lúc commit sẽ không chạy. Với các trường hợp đó, dùng test không có `@Transactional`.
+  - question: 'Bộ test của bạn khởi động nhiều container PostgreSQL. Một class test thêm một `@MockitoBean` riêng. Vì sao điều đó có thể khiến thêm một container nữa được tạo?'
+    options:
+      - text: Mock cần một database riêng để lưu dữ liệu của nó
+        reason: Mock là một object giả trong Java. Nó không dùng database.
+      - text: Method test nào cũng khởi động một container mới
+        reason: Nhiều method test có thể lần lượt dùng cùng một container.
+      - text: Class này có cấu hình khác, nên Spring tạo context mới
+      - text: Testcontainers xóa container sau mỗi class test
+        reason: Nhiều class test có thể dùng chung một container, như các class kế thừa `IntegrationTest` trong project.
+    explanation: Spring chỉ dùng lại context cho các class test có cùng cấu hình. Container là bean, nên context mới kéo theo container mới.

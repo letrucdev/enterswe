@@ -1,0 +1,56 @@
+questions:
+  - question: Three services with their own databases handle an order, without a saga. The kitchen reservation and the deposit are committed. Booking the van throws an error, and its `@Transactional` method rolls back. What is the result?
+    options:
+      - text: All three steps are undone
+        reason: '`@Transactional` reaches only one database, and there are three here.'
+      - text: Only the deposit is undone, because it was the step before
+        reason: The order of the steps does not matter here. The deposit is in another database.
+      - text: The reservation and the deposit stay
+        correct: true
+      - text: The first two steps wait until the van is booked
+        reason: They are already committed. Nothing is waiting anymore.
+    explanation: A rollback only undoes the work in its own database. To undo the other steps, a saga runs a compensation step for each of them.
+  - question: A saga reserves the kitchen, then takes a deposit. The van service answers `NO_VAN`. What does the saga do now?
+    options:
+      - text: Return the deposit, then release the kitchen
+        correct: true
+      - text: Release the kitchen, then return the deposit
+        reason: This is the order in which the work was done. A saga does not go back in this order.
+      - text: Cancel the van, return the deposit, then release the kitchen
+        reason: The answer says clearly that no van was booked, so there is nothing to cancel there.
+      - text: Only return the deposit
+        reason: Then the kitchen stays reserved for an order that will never happen.
+    explanation: The work that was done last is undone first. Each compensation step undoes one thing that is really done.
+  - question: The saga of the lesson is in the state `BOOKING_VAN`. The van service does not answer, and the time limit has passed. Which command does the saga send next?
+    options:
+      - text: '`RETURN_DEPOSIT`, because there is no van'
+        reason: Nobody said that there is no van. Silence is not the same as the answer `NO_VAN`.
+      - text: No command, because the order is simply `REJECTED`
+        reason: The deposit is already taken. The customer would lose the money.
+      - text: '`RELEASE_KITCHEN`, because that was the first step'
+        reason: The way back does not begin with the first step. Other steps were done after it.
+      - text: '`CANCEL_VAN`, because a van may have been booked'
+        correct: true
+    explanation: 'Silence does not mean failure: the van may have been booked, and only the answer was lost. So the saga cancels it first, then goes further back.'
+  - question: In a catering order, the point of no return is when the kitchen starts to cook. Which steps belong before it?
+    options:
+      - text: Send the confirmation email
+        reason: An email cannot be taken back. If a later step fails, you have to apologize.
+      - text: Book the van
+        correct: true
+      - text: Take the deposit
+        correct: true
+      - text: Send a text message that the order is certain
+        reason: At that moment, the order can still fail, so the message may be wrong.
+    explanation: First come the steps that can be undone, then the point of no return, then the steps that you repeat until they work, such as sending messages.
+  - question: A process has seven steps in five services, with time limits and compensation. Who should decide the next step?
+    options:
+      - text: Each service by itself, when it hears an event
+        reason: With this many steps, nobody sees the whole picture, and time limits have no clear owner.
+      - text: One service that sends the commands and waits for the answers
+        correct: true
+      - text: The database, with one transaction for all seven steps
+        reason: The data is in five services with their own databases. One transaction does not reach all of them.
+      - text: The user interface, which calls the services one after the other
+        reason: When the customer closes the page, the process would stop halfway.
+    explanation: This is orchestration. The coordinating service remembers the state, so it can handle time limits and the way back. Choreography fits 2 to 3 steps.

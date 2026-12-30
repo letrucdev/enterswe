@@ -1,0 +1,54 @@
+questions:
+  - question: A `Dockerfile` copies all project files first and runs `npm ci` after that. You change one line of code and build again. What happens?
+    options:
+      - text: Only the changed file is copied, and `npm ci` comes from the cache
+        reason: Docker works with whole layers. It does not copy a single file into an old layer.
+      - text: '`npm ci` runs again'
+        correct: true
+      - text: All layers come from the cache, because `package.json` did not change
+        reason: The copy instruction has all project files as its input, and one of them has changed.
+      - text: The build fails until you delete the cache
+        reason: A change of the input is normal. Docker builds the affected layers again.
+    explanation: The changed layer and all layers after it are built again. Install the libraries before you copy the code.
+  - question: In a `Dockerfile` with two stages, the `build` stage holds the TypeScript compiler and the source files. What does the final image contain?
+    options:
+      - text: Everything from both stages
+        reason: Each `FROM` starts a new stage with its own base image.
+      - text: The compiler, but not the source files, which Docker removes by itself
+        reason: Docker does not know which files are tools and which are source files.
+      - text: The base image of the last stage, and what that stage adds to it
+        correct: true
+      - text: Only the first stage, because the other one is for tests
+        reason: The last stage is the image that you get. The earlier stage only prepares files.
+    explanation: The tools of the build stay in their stage unless you copy them with `COPY --from=build`.
+  - question: A `Dockerfile` ends with `CMD node server.mjs; echo stopped`. What happens on `docker stop`?
+    options:
+      - text: Node.js receives `SIGTERM` and exits at once with code 0
+        reason: In shell form with a second command, `node` is not the main process of the container.
+      - text: '`node` does not receive the signal, and after the wait the container is killed'
+        correct: true
+      - text: The container keeps running, because `docker stop` only works with exec form
+        reason: '`docker stop` works for every container, whatever the form of its `CMD`.'
+      - text: The image cannot be built, because `CMD` needs a list in brackets
+        reason: The form without brackets is valid. It runs the command through `sh`.
+    explanation: With a second command, `sh` stays as the main process. Exec form, `CMD ["node", "server.mjs"]`, runs `node` directly.
+  - question: Somebody copies `.env` with a password into an image, and a later instruction deletes the file. Is the secret safe?
+    options:
+      - text: Yes, because a deleted file is not part of the image any more
+        reason: An image is made of layers, and a later layer does not change an earlier one.
+      - text: Yes, if the container runs with `USER node`
+        reason: The user of the running process does not protect what others can download.
+      - text: No, people who can download the image can still get it
+        correct: true
+    explanation: The earlier layer still holds the file. List `.env` in `.dockerignore`, so that it is never sent to the build.
+  - question: Which problems can CI find that your own machine may hide?
+    options:
+      - text: A file that the code needs was not committed
+        correct: true
+      - text: A new feature for which nobody has written a test
+        reason: CI runs the checks that exist. It cannot check what no test covers.
+      - text: The code only works because of something that is installed only on your machine
+        correct: true
+      - text: A change that you have not pushed yet
+        reason: The CI machine downloads the code from the repository, so it never sees this change.
+    explanation: On every push, a clean machine downloads the code and runs the checks, without your local files and settings.
