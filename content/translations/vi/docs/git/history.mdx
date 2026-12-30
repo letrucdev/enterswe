@@ -1,0 +1,215 @@
+---
+title: "Bài 2: Staging và lịch sử"
+seoTitle: "Git diff, git add -p, git log và .gitignore"
+description: "Xem commit tiếp theo chứa gì, commit một phần của file, đọc lịch sử bằng git log, git show, và dùng .gitignore để loại file khỏi Git."
+icon: GitCompare
+---
+
+Học xong bài này, bạn kiểm tra được commit tiếp theo chứa gì, chọn nội dung cho nó theo từng dòng, đọc lịch sử và giữ file nằm ngoài Git.
+
+## Lý thuyết
+
+Ở [bài 1](/docs/git/first-commit), bạn đã biết `git add` đưa thay đổi vào danh sách của commit tiếp theo, tức **staging area**. **Stage** một thay đổi nghĩa là đưa nó vào đó.
+
+### Hai loại diff
+
+`git status` cho biết file nào đổi, nhưng không cho biết đổi gì bên trong. **Diff** hiện các dòng đã đổi. Ở đây một món đã được stage, sau đó thêm một món nữa:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/two-diffs.sh</include>
+
+```text title="Kết quả của hai lệnh diff, rút gọn"
+$ git diff
+ Milk coffee 29000
+ Peach tea 39000
++Salt coffee 35000
+$ git diff --staged
+ Milk coffee 29000
++Peach tea 39000
+```
+
+- Dòng có `+` là dòng thêm vào, dòng có `-` là dòng đã xóa, dòng bắt đầu bằng khoảng trắng thì không đổi. Kết quả đầy đủ còn ghi tên file và, sau `@@`, vị trí các dòng đó trong file.
+- `git diff` hiện phần **chưa** stage: commit tiếp theo không lấy phần này.
+- `git diff --staged` hiện phần **đã** stage: đúng những gì commit tiếp theo thêm vào.
+
+Hãy chạy lệnh thứ hai trước khi commit. Có ba kết quả hay làm người ta bất ngờ:
+
+- `git diff` không in gì: thường là mọi thứ đã stage hết, chứ không phải không có gì đổi.
+- File mới không xuất hiện trong cả hai diff cho tới khi bạn add nó.
+- `git commit` báo `no changes added to commit` (chưa có thay đổi nào được đưa vào commit): bạn đã sửa file nhưng chưa stage gì. Chạy `git add` trước.
+
+Nếu kết quả dài hơn màn hình, di chuyển bằng phím mũi tên và bấm `q` để thoát.
+
+Đọc kỹ hơn: [Pro Git: Viewing Your Staged and Unstaged Changes](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_git_diff_staged)
+
+### Stage một phần của file
+
+Trong một file thường có hai thay đổi vì hai lý do khác nhau. `git add menu.txt` sẽ lấy cả hai. `git add -p` (patch) hỏi bạn về từng **hunk**, tức một khối dòng đã đổi:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/add-patch.sh</include>
+
+```text title="Kết quả trong terminal, rút gọn; y và n là câu trả lời"
+-Milk coffee 29000
++Milk coffee 32000
+(1/2) Stage this hunk [y,n,q,a,d,k,K,j,J,g,/,e,p,P,?]? y
+-Lychee tea 42000
++Lychee tea 45000
+(2/2) Stage this hunk [y,n,q,a,d,K,J,g,/,e,p,P,?]? n
+```
+
+Khi tự gõ, bạn chỉ chạy `git add -p menu.txt` rồi trả lời `y`, sau đó `n`. Phần `printf` gõ sẵn câu trả lời cho ví dụ. Ở chỗ khác, `printf '%s\n' ...` ghi mỗi đoạn chữ thành một dòng.
+
+`y` stage hunk, `n` để lại, `q` dừng, còn `?` giải thích các chữ cái khác. Commit khi đó chỉ có giá cà phê sữa, và `git diff` vẫn hiện giá trà vải. Các thay đổi nằm gần nhau được gộp thành một hunk: `s` tách nó ra, nếu giữa chúng có dòng không đổi.
+
+Đọc kỹ hơn: [Pro Git: Staging Patches](https://git-scm.com/book/en/v2/Git-Tools-Interactive-Staging#_staging_patches)
+
+### Bỏ một file khỏi danh sách
+
+`git add .` stage mọi thứ trong thư mục, kể cả ghi chú riêng của bạn:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/unstage.sh</include>
+
+```text title="Kết quả của hai lệnh status"
+M  menu.txt
+A  notes.txt
+M  menu.txt
+?? notes.txt
+```
+
+`git restore --staged notes.txt` bỏ file khỏi danh sách. File và nội dung vẫn còn. Không có `--staged`, `git restore` vứt bỏ phần bạn đã sửa trong file, nên đừng quên ghi nó. Khi repository chưa có commit nào, lệnh này báo lỗi `fatal: could not resolve 'HEAD'` (không xác định được `HEAD`): `HEAD` là commit bạn đang đứng, mà chưa có commit nào. Lúc đó dùng `git rm --cached notes.txt`.
+
+Đọc kỹ hơn: [Pro Git: Unstaging a Staged File with git restore](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_unstaging_a_staged_file_with_git_restore)
+
+### Đọc lịch sử
+
+Giờ quán đóng cửa muộn hơn, và bạn muốn biết đổi từ khi nào, vì sao.
+
+<include cwd lang="bash">projects/git-exercises/examples/history/log.sh</include>
+
+```text title="Kết quả, rút gọn"
+$ git log --oneline --graph
+* ef8b5b9 Add peach tea
+* 07c1710 Close at 23:00
+* ccfcc4f Add the menu and the hours
+$ git log --oneline -- hours.txt
+07c1710 Close at 23:00
+ccfcc4f Add the menu and the hours
+$ git show HEAD~1
+    Close at 23:00
+
+    Students of the evening classes asked for it.
+-Mon to Fri 07:00-22:00
++Mon to Fri 07:00-23:00
+```
+
+`commit -a`, dùng trong script, stage mọi file đã đổi mà Git đang track (theo dõi), rồi commit. Lệnh này không add file mới.
+
+| Lệnh | Hiện gì |
+|---|---|
+| `git log --oneline --graph` | Mỗi commit một dòng. `--graph` vẽ đường nối khi các branch tách ra, xem [bài 3](/docs/git/branches) |
+| `git log -- hours.txt` | Chỉ các commit đã đổi file này. `--` báo rằng theo sau là tên file |
+| `git log -p -1` | Commit kèm diff (`-p`), ở đây chỉ commit mới nhất (`-1`) |
+| `git show HEAD~1` | Một commit kèm message và diff. `HEAD~1` là commit trước commit bạn đang đứng (`HEAD`). Dùng commit id cũng được |
+
+Đọc kỹ hơn: [Pro Git: Viewing the Commit History](https://git-scm.com/book/en/v2/Git-Basics-Viewing-the-Commit-History#_viewing_history) và [git show](https://git-scm.com/docs/git-show#_description)
+
+### Viết message có ích
+
+"update" không cho người đọc biết gì. Viết dòng đầu ngắn, nói commit làm gì: "Close at 23:00" (đóng cửa lúc 23:00). Khi người đọc khó đoán ra lý do, thêm một `-m` thứ hai như trong ví dụ. Git chèn một dòng trống giữa hai phần, và `git log --oneline` chỉ hiện dòng đầu.
+
+Đọc kỹ hơn: [Pro Git: Commit Guidelines](https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project#_commit_guidelines)
+
+### Giữ file ngoài Git bằng .gitignore
+
+Log, mật khẩu và file sinh ra khi build không nên nằm trong lịch sử. File tên `.gitignore` liệt kê chúng:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/ignore.sh</include>
+
+Lệnh status đầu liệt kê `.env`, `menu.txt` và `orders.log`. Lệnh thứ hai chỉ còn `.gitignore` và `menu.txt`. `*.log` khớp mọi file có đuôi `.log`, còn `.env` là một file chứa mật khẩu. Hãy commit `.gitignore`, để cả nhóm có cùng quy tắc.
+
+Một điều hay gây bất ngờ: **Git không bỏ qua file mà nó đã track**.
+
+<include cwd lang="bash">projects/git-exercises/examples/history/untrack.sh</include>
+
+Lệnh status đầu vẫn hiện ` M orders.log`, dù `*.log` đã có trong `.gitignore`. `git rm --cached` ngừng track file và vẫn giữ nó trên ổ đĩa. Sau commit, lệnh status cuối không in gì. `cat` không phải lệnh Git: nó in nội dung file.
+
+Không có `--cached`, `git rm` xóa luôn file khỏi ổ đĩa, hoặc từ chối nếu file có thay đổi chưa commit. Khi đồng nghiệp tải commit này về, file bị xóa khỏi thư mục của họ.
+
+Các commit cũ vẫn chứa file đó. Nếu file có mật khẩu, [bài 13](/docs/git/secrets-and-hooks) chỉ cách xử lý.
+
+Đọc kỹ hơn: [Git: gitignore, Pattern format](https://git-scm.com/docs/gitignore#_pattern_format) và [Pro Git: Removing Files](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_removing_files)
+
+<Advanced title="Ký tự xuống dòng trên Windows">
+Windows kết thúc dòng bằng hai ký tự (CRLF), Linux và macOS bằng một (LF). Git for Windows gợi ý cài đặt `core.autocrlf true`: Git lưu file với LF, rồi ghi ra thư mục của bạn với CRLF. Vì vậy bạn có thể thấy cảnh báo sau (LF sẽ được đổi thành CRLF), đó không phải lỗi:
+
+```text
+warning: in the working copy of 'menu.txt', LF will be replaced by CRLF the next time Git touches it
+```
+
+Nhóm không nên phụ thuộc vào cài đặt của từng máy. Một file `.gitattributes` được commit sẽ quyết định cho tất cả:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/line-endings.sh</include>
+
+`* text=auto eol=lf` nghĩa là: Git tự nhận ra file văn bản, lưu với LF và check out (ghi ra thư mục) cũng với LF. `git ls-files --eol menu.txt` in `i/lf w/lf`: LF trong Git và LF trong thư mục của bạn.
+
+Đọc kỹ hơn: [Pro Git: core.autocrlf](https://git-scm.com/book/en/v2/Customizing-Git-Git-Configuration#_core_autocrlf) và [Git: gitattributes, End-of-line conversion](https://git-scm.com/docs/gitattributes#_end_of_line_conversion)
+</Advanced>
+
+## Cơ chế hoạt động
+
+Mỗi diff so sánh hai trong ba nơi đã nói ở bài 1:
+
+<Uml kind="flow" title="Mỗi diff so sánh gì" caption="git diff xem phần bạn chưa stage, git diff --staged xem phần bạn sắp commit." code={`
+dir TB
+artifact folder "Thư mục của bạn: Peach tea, Salt coffee"
+artifact staging "Staging area: Peach tea"
+db history "Commit cuối: Add the menu"
+folder -- staging : git diff
+staging -- history : git diff --staged
+`} />
+
+`git commit` lưu staging area, không lưu thư mục của bạn. Salt coffee (cà phê muối) chưa vào commit.
+
+## Giải thích code
+
+Bài tập dựng repository này:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/history-split/setup.sh</include>
+
+Script commit menu, và commit nhầm cả `orders.log`. Sau đó nó sửa cả hai file mà không commit. `menu.txt` có giá mới ở dòng đầu và một dòng mới ở cuối. Hai chỗ cách xa nhau, nên `git add -p` hiện hai hunk.
+
+## Thực hành
+
+<Exercise title="Khởi động: cái gì đã stage?">
+Gõ các lệnh của ví dụ đầu tiên trong một thư mục trống. Rồi chạy `git restore --staged menu.txt`. Lúc này `git diff --staged` và `git diff` sẽ in gì? Đoán trước, rồi chạy.
+
+<Solution>
+`git diff --staged` không in gì: danh sách lại trống. `git diff` hiện cả `+Peach tea 39000` và `+Salt coffee 35000`. File không đổi, chỉ danh sách đổi.
+</Solution>
+</Exercise>
+
+<Exercise title="Hai thay đổi, hai commit">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh history-split
+cd work/history-split
+```
+
+`menu.txt` có hai thay đổi chưa commit, và `orders.log` đã bị commit nhầm.
+
+1. Chỉ commit giá mới của cà phê sữa. Commit này chỉ đổi `menu.txt`.
+2. Chỉ commit món mới, cà phê muối. Commit này cũng chỉ đổi `menu.txt`.
+3. Ngừng track `orders.log`, nhưng giữ file trong thư mục. Thêm `.gitignore` để Git bỏ qua nó, rồi commit cả hai thay đổi.
+
+```bash
+cd ../..
+bash check.sh history-split
+```
+
+<Hint title="Gợi ý 1">Bắt đầu bằng `git diff`, rồi `git add -p menu.txt`. Kiểm tra bằng `git diff --staged` trước khi commit.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/history-split/solution.sh</include>
+
+Dòng `printf` gõ sẵn câu trả lời để chạy test. Bạn thì chạy `git add -p menu.txt` rồi trả lời `y`, sau đó `n`.
+</Solution>
+</Exercise>
