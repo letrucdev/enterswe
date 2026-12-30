@@ -1,0 +1,229 @@
+---
+title: "Lesson 3: Branches and merge"
+seoTitle: "Git branches: switch, merge, fast-forward, detached HEAD"
+description: "Create and switch Git branches with git switch, merge them, delete them, and get out of a detached HEAD without losing commits."
+icon: GitBranch
+---
+
+After this lesson, you can try a change on a separate branch, bring it into `main`, and recover when Git refuses to switch or says "detached HEAD".
+
+## Theory
+
+### A branch is a name
+
+The cafe wants to try a new drink, while the menu in use stays as it is. A **branch** is a name that points to one commit. When you commit on a branch, the name moves to the new commit. **HEAD** marks where you are: normally it points to a branch name.
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/first-branch.sh</include>
+
+```text title="Output, from git branch"
+$ git branch
+  main
+* new-drink
+$ git log --oneline --decorate
+52a9eb1 (HEAD -> new-drink) Add salt coffee
+d906de7 (main) Add the menu
+$ git switch main
+Switched to branch 'main'
+$ cat menu.txt
+Milk coffee 29000
+```
+
+- `git switch -c new-drink` creates the branch (`-c`) and moves to it. Without `-c`, `git switch` only moves to a branch that exists.
+- `git branch` lists the branches. `*` marks yours.
+- `--decorate` shows the names next to the commits. `HEAD -> new-drink` means that you are on `new-drink`.
+- `git switch main` changes the files in your folder to the version of `main`. Salt coffee is not lost: it is in the commit of `new-drink`.
+
+Creating a branch copies no files, so it is instant and costs almost nothing.
+
+Read more: [Pro Git: Creating a New Branch](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell#_create_new_branch) and [Switching Branches](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell#_switching_branches)
+
+### Merge: fast-forward
+
+The new drink is good, so `main` should get it. You go **to the branch that receives**, then **merge** the other branch into it:
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/fast-forward.sh</include>
+
+```text title="Output, from the merge"
+$ git merge new-drink
+Updating d906de7..52a9eb1
+Fast-forward
+ menu.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git log --oneline --decorate
+52a9eb1 (HEAD -> main, new-drink) Add salt coffee
+d906de7 Add the menu
+$ git branch -d new-drink
+Deleted branch new-drink (was 52a9eb1).
+```
+
+`main` had no new commit since the branch started. Git only moves the name `main` forward, which is a **fast-forward**. `-q` in the script hides messages that you have seen.
+
+`git branch -d` deletes the name, not the commits: they are in `main` now.
+
+Read more: [Pro Git: Basic Branching](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_branching)
+
+### Merge: a merge commit
+
+Often `main` gets new commits while you work on your branch:
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/merge-commit.sh</include>
+
+```text title="Output, from the merge"
+$ git merge --no-edit new-drink
+Merge made by the 'ort' strategy.
+ menu.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git log --oneline --graph
+*   64ab38a Merge branch 'new-drink'
+|\  
+| * ee4f320 Add salt coffee
+* | f1a33af Close at 23:00
+|/  
+* ccfcc4f Add the menu and the hours
+```
+
+Both names moved, so Git cannot only move one forward. It creates a **merge commit**, which has two parents and contains the work of both. `--no-edit` accepts the message that Git suggests. Without it, Git opens an editor: save and close it to finish. In Vim, type `:wq` and press Enter.
+
+If both branches changed the same lines, Git stops. [Lesson 4](/docs/git/conflicts) covers that.
+
+Read more: [Pro Git: Basic Merging](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merging)
+
+### Delete a branch that is not merged
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/not-merged.sh</include>
+
+```text title="Output, from git branch -d"
+error: the branch 'new-drink' is not fully merged
+hint: If you are sure you want to delete it, run 'git branch -D new-drink'
+```
+
+`-d` protects you: salt coffee exists only on this branch. Merge first. Use `-D` only when you want to throw the work away. You also cannot delete the branch you are on (`error: cannot delete branch ... used by worktree`): switch to another one first.
+
+Read more: [Pro Git: Branch Management](https://git-scm.com/book/en/v2/Git-Branching-Branch-Management#_branch_management)
+
+### When Git refuses to switch
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/switch-refused.sh</include>
+
+```text title="Output, from the last switch"
+error: Your local changes to the following files would be overwritten by checkout:
+	menu.txt
+Please commit your changes or stash them before you switch branches.
+Aborting
+```
+
+You changed `menu.txt` without a commit, and the other branch has a different `menu.txt`. Switching would destroy your change, so Git stays on `main`. Commit the change first, then switch. **Stash**, which puts changes aside, is in [lesson 12](/docs/git/find-and-switch).
+
+When the two branches have the same version of the file, Git switches and takes your change along. So if you started on the wrong branch and have not committed, `git switch -c new-name` moves the work to a new branch.
+
+Committed on `main` by mistake? `git branch new-name` keeps the commit on a branch. [Lesson 10](/docs/git/undo) shows how to move `main` back.
+
+Read more: [Git: git switch](https://git-scm.com/docs/git-switch#_description)
+
+### Detached HEAD
+
+To look at an old version, you can point `HEAD` to a commit instead of a branch. This is a **detached HEAD**.
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/detached.sh</include>
+
+```text title="Output, shortened"
+$ git switch --detach HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git status
+HEAD detached at d906de7
+$ git switch -c try-egg-coffee
+Switched to a new branch 'try-egg-coffee'
+```
+
+`HEAD~1` is the commit before the current one. Without `--detach`, `git switch` refuses with `fatal: a branch is expected, got commit 'HEAD~1'`. Looking is safe. A commit made here has no branch name. If you leave without one, Git warns:
+
+```text title="Output of bash run.sh branches/left-behind, shortened"
+Warning: you are leaving 1 commit behind, not connected to
+any of your branches:
+
+  19f2722 Try egg coffee
+```
+
+To keep it, run `git branch try-egg-coffee 19f2722` with the id from your warning. Better, create the branch before you leave, as above. To only go back, run `git switch main`.
+
+Read more: [Git: git checkout, Detached HEAD](https://git-scm.com/docs/git-checkout#DETACHED_HEAD)
+
+<Advanced title="The older command: git checkout">
+Many guides use `git checkout`. It does several different jobs, so Git added `git switch` and `git restore`.
+
+| Old | New |
+|---|---|
+| `git checkout main` | `git switch main` |
+| `git checkout -b new-drink` | `git switch -c new-drink` |
+| `git checkout d906de7` | `git switch --detach d906de7` |
+| `git checkout -- menu.txt` | `git restore menu.txt` |
+
+The last one throws away your edits in the file.
+</Advanced>
+
+## How it works
+
+Both merges from the examples, seen as names and commits:
+
+<Uml kind="flow" title="A merge commit" caption="Arrows go from a commit to its parent. main points to the merge commit, new-drink stays where it was." code={`
+dir TB
+note main "main (HEAD)"
+note drink "new-drink"
+state m "Merge branch 'new-drink'"
+state s "Add salt coffee"
+state c "Close at 23:00"
+state a "Add the menu and the hours"
+main -> m
+drink -> s
+m -> c
+m -> s
+c -> a
+s -> a
+`} />
+
+With a fast-forward there is no `m` and no `c`: Git only moves `main` to `s`.
+
+## Code explained
+
+The exercise starts with work on the wrong branch:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/branches-feature/setup.sh</include>
+
+The last command adds a drink on `main` and does not commit it. You move it to a branch, as explained under "When Git refuses to switch".
+
+## Practice
+
+<Exercise title="Warm-up: merge your first branch">
+Type the commands of the first example in an empty folder. You end on `main`. Merge `new-drink` and delete it. Which kind of merge was it?
+
+<Solution>
+`git merge new-drink` prints `Fast-forward`, because `main` had no commit of its own. Then `git branch -d new-drink`.
+</Solution>
+</Exercise>
+
+<Exercise title="Finish the winter menu">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh branches-feature
+cd work/branches-feature
+```
+
+You are on `main`, and `menu.txt` has a new drink that is not committed. Do these steps in this order:
+
+1. Create the branch `winter-menu` and commit egg coffee there, not on `main`.
+2. Go back to `main`. Change `hours.txt` to `Mon to Fri 07:00-23:00` and commit it on `main`.
+3. Merge `winter-menu` into `main`, then delete `winter-menu`.
+
+```bash
+cd ../..
+bash check.sh branches-feature
+```
+
+<Hint title="Hint 1">`git switch -c winter-menu` takes the uncommitted change with you.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/branches-feature/solution.sh</include>
+
+The merge creates a merge commit, because both branches got a commit.
+</Solution>
+</Exercise>

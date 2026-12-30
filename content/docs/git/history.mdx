@@ -1,0 +1,205 @@
+---
+title: "Lesson 2: Staging and history"
+seoTitle: "Git diff, git add -p, git log and .gitignore"
+description: "See what the next Git commit contains, commit only part of a file, read the history with git log and git show, and keep files out of Git with .gitignore."
+icon: GitCompare
+---
+
+After this lesson, you can check what the next commit contains, choose it line by line, read the history and keep files out of Git.
+
+## Theory
+
+In [lesson 1](/docs/git/first-commit) you learned that `git add` puts changes on the list for the next commit, the **staging area**. To **stage** a change means to put it there.
+
+### Two diffs
+
+`git status` says which files changed, but not what changed in them. A **diff** shows the changed lines. Here one drink is staged, and another one is added afterwards:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/two-diffs.sh</include>
+
+```text title="Output of the two diffs, shortened"
+$ git diff
+ Milk coffee 29000
+ Peach tea 39000
++Salt coffee 35000
+$ git diff --staged
+ Milk coffee 29000
++Peach tea 39000
+```
+
+- A line with `+` was added, a line with `-` was removed, and a line with a space did not change. The full output also names the file and, after `@@`, the line numbers.
+- `git diff` shows what is **not** staged: the next commit leaves it out.
+- `git diff --staged` shows what **is** staged: exactly what the next commit adds.
+
+Run the second one before you commit. If you only run `git diff`, an empty result can mislead you: it often means that everything is staged, not that nothing changed. A new file appears in neither diff until you add it. And if `git commit` says `no changes added to commit`, you changed files but staged nothing: run `git add` first.
+
+If a long output fills the screen, move with the arrow keys and press `q` to leave.
+
+Read more: [Pro Git: Viewing Your Staged and Unstaged Changes](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_git_diff_staged)
+
+### Stage part of a file
+
+One file often holds two changes for two reasons. `git add menu.txt` would take both. `git add -p` (patch) asks about each **hunk**, a block of changed lines:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/add-patch.sh</include>
+
+```text title="Output in a terminal, shortened; y and n are the answers"
+-Milk coffee 29000
++Milk coffee 32000
+(1/2) Stage this hunk [y,n,q,a,d,k,K,j,J,g,/,e,p,P,?]? y
+-Lychee tea 42000
++Lychee tea 45000
+(2/2) Stage this hunk [y,n,q,a,d,K,J,g,/,e,p,P,?]? n
+```
+
+`y` stages the hunk, `n` leaves it, `q` stops, and `?` explains the other letters. The commit then has only the price of milk coffee, and `git diff` still shows the price of lychee tea. Changes that are close together come as one hunk: `s` splits it when unchanged lines lie between them.
+
+Read more: [Pro Git: Staging Patches](https://git-scm.com/book/en/v2/Git-Tools-Interactive-Staging#_staging_patches)
+
+### Take a file off the list
+
+`git add .` stages everything in the folder, also your private notes:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/unstage.sh</include>
+
+```text title="Output of the two status commands"
+M  menu.txt
+A  notes.txt
+M  menu.txt
+?? notes.txt
+```
+
+`git restore --staged notes.txt` takes the file off the list. The file and its text stay. Without `--staged`, `git restore` throws away your edits in the file, so do not forget it. Before the first commit of a repository, this command fails with `fatal: could not resolve 'HEAD'`. Use `git rm --cached notes.txt` there.
+
+Read more: [Pro Git: Unstaging a Staged File with git restore](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_unstaging_a_staged_file_with_git_restore)
+
+### Read the history
+
+The cafe closes later now, and you want to know since when and why.
+
+<include cwd lang="bash">projects/git-exercises/examples/history/log.sh</include>
+
+```text title="Output, shortened"
+$ git log --oneline --graph
+* ef8b5b9 Add peach tea
+* 07c1710 Close at 23:00
+* ccfcc4f Add the menu and the hours
+$ git log --oneline -- hours.txt
+07c1710 Close at 23:00
+ccfcc4f Add the menu and the hours
+$ git show HEAD~1
+    Close at 23:00
+
+    Students of the evening classes asked for it.
+-Mon to Fri 07:00-22:00
++Mon to Fri 07:00-23:00
+```
+
+| Command | What it shows |
+|---|---|
+| `git log --oneline --graph` | One line for each commit. `--graph` draws lines when branches split, see [lesson 3](/docs/git/branches) |
+| `git log -- hours.txt` | Only the commits that changed this file. `--` says that a file name follows |
+| `git log -p -1` | Commits with their diffs (`-p`), here only the newest one (`-1`) |
+| `git show HEAD~1` | One commit with its message and diff. `HEAD` is the commit you are on, `HEAD~1` the one before it. A commit id works too |
+
+Read more: [Pro Git: Viewing the Commit History](https://git-scm.com/book/en/v2/Git-Basics-Viewing-the-Commit-History#_viewing_history) and [git show](https://git-scm.com/docs/git-show#_description)
+
+### Write a useful message
+
+"update" tells a reader nothing. Write a short first line that says what the commit does: "Close at 23:00". When the reason is not obvious, add a second `-m`, as the example does. Git puts an empty line between them, and `git log --oneline` shows only the first line.
+
+Read more: [Pro Git: Commit Guidelines](https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project#_commit_guidelines)
+
+### Keep files out with .gitignore
+
+Logs, passwords and built files do not belong in the history. A file named `.gitignore` lists them:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/ignore.sh</include>
+
+The first status lists `.env`, `menu.txt` and `orders.log`. The second lists only `.gitignore` and `menu.txt`. `*.log` matches every file that ends in `.log`, and `.env` is one file with a password. Commit `.gitignore`, so that the whole team gets the rules.
+
+A common surprise: **a file that Git already tracks is not ignored**.
+
+<include cwd lang="bash">projects/git-exercises/examples/history/untrack.sh</include>
+
+The first status still shows ` M orders.log`, although `*.log` is in `.gitignore`. `git rm --cached` stops tracking the file and keeps it on your disk. After the commit, the last status prints nothing. Without `--cached`, `git rm` also deletes the file. When your colleagues pull this commit, the file is deleted from their folders.
+
+The old commits still contain the file. If it held a password, [lesson 13](/docs/git/secrets-and-hooks) says what to do.
+
+Read more: [Git: gitignore, Pattern format](https://git-scm.com/docs/gitignore#_pattern_format) and [Pro Git: Removing Files](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_removing_files)
+
+<Advanced title="Line endings on Windows">
+Windows ends a line with two characters (CRLF), Linux and macOS with one (LF). Git for Windows suggests the setting `core.autocrlf true`: files are stored with LF and written to your folder with CRLF. So you may see this warning, which is not an error:
+
+```text
+warning: in the working copy of 'menu.txt', LF will be replaced by CRLF the next time Git touches it
+```
+
+A team should not depend on the setting of each machine. A committed file `.gitattributes` decides for everybody:
+
+<include cwd lang="bash">projects/git-exercises/examples/history/line-endings.sh</include>
+
+`* text=auto eol=lf` says: Git detects text files, stores them with LF and checks them out with LF. `git ls-files --eol menu.txt` prints `i/lf w/lf`: LF in Git and LF in your folder.
+
+Read more: [Pro Git: core.autocrlf](https://git-scm.com/book/en/v2/Customizing-Git-Git-Configuration#_core_autocrlf) and [Git: gitattributes, End-of-line conversion](https://git-scm.com/docs/gitattributes#_end_of_line_conversion)
+</Advanced>
+
+## How it works
+
+Each diff compares two of the three places of lesson 1:
+
+<Uml kind="flow" title="What each diff compares" caption="git diff looks at what you have not staged, git diff --staged at what you will commit." code={`
+dir LR
+artifact folder "Your folder: Peach tea, Salt coffee"
+artifact staging "Staging area: Peach tea"
+db history "Last commit: Add the menu"
+folder -- staging : git diff
+staging -- history : git diff --staged
+`} />
+
+`git commit` saves the staging area, not your folder. Salt coffee stays behind.
+
+## Code explained
+
+The exercise builds this repository:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/history-split/setup.sh</include>
+
+It commits a menu and, by mistake, `orders.log`. Then it changes both files without a commit. `menu.txt` gets a new first price and a new last line. They are far apart, so `git add -p` shows two hunks.
+
+## Practice
+
+<Exercise title="Warm-up: what is staged?">
+Type the commands of the first example in an empty folder. Then run `git restore --staged menu.txt`. Before you run them, say what `git diff --staged` and `git diff` will print. Then check.
+
+<Solution>
+`git diff --staged` prints nothing: the list is empty again. `git diff` shows both `+Peach tea 39000` and `+Salt coffee 35000`. The file did not change, only the list did.
+</Solution>
+</Exercise>
+
+<Exercise title="Two changes, two commits">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh history-split
+cd work/history-split
+```
+
+`menu.txt` has two changes that are not committed, and `orders.log` was committed by mistake.
+
+1. Commit only the new price of milk coffee. The commit changes only `menu.txt`.
+2. Commit only the new drink, salt coffee. This commit also changes only `menu.txt`.
+3. Stop tracking `orders.log`, but keep the file in the folder. Add a `.gitignore` so that Git ignores it, and commit both changes.
+
+```bash
+cd ../..
+bash check.sh history-split
+```
+
+<Hint title="Hint 1">Start with `git diff`, then `git add -p menu.txt`. Check with `git diff --staged` before you commit.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/history-split/solution.sh</include>
+
+The `printf` line types the answers for the test. You can run `git add -p menu.txt` and answer `y`, then `n`.
+</Solution>
+</Exercise>
