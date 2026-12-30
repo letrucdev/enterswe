@@ -102,6 +102,8 @@ A pool of two threads that gets ten tasks per second and finishes four has a que
 
 You cannot interrupt JavaScript that is calculating. So when a running task is aborted, Piscina stops the whole thread and starts a new one.
 
+The two do not work together by themselves: Piscina 5.4 does not count tasks with a `signal` for `maxQueue`, so it accepts all of them. If you use both, compare `pool.queueSize` with the limit yourself before `run`.
+
 Read more: [Piscina: Backpressure](https://github.com/piscinajs/piscina#backpressure) about the queue, and [Cancelable Tasks](https://github.com/piscinajs/piscina#cancelable-tasks)
 
 ## How it works
@@ -130,7 +132,7 @@ Members of the cafe can download a statement with their points. This class hides
 <include cwd lang="ts">projects/node-senior-exercises/src/statement/statements.ts</include>
 
 - `minThreads` equals `maxThreads`, so the threads are ready before the first request.
-- A full queue becomes a `TooBusyError`. Piscina throws a normal `Error` with a text, and code that compares the texts of errors breaks with the next version of the library.
+- `create` checks the queue itself, because every task has a `signal`. A full queue becomes a `TooBusyError`, so the caller can recognize it by its class.
 - `close` waits for the running tasks. In NestJS, call it in a method with the name `onApplicationShutdown` of your service. NestJS calls this method when the application stops, if `main.ts` has `enableShutdownHooks` ([Junior, lesson 11](/docs/nodejs/junior/observability)).
 - `task` exists for the tests. They replace the task by one that never ends.
 

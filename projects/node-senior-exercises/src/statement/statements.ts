@@ -29,7 +29,7 @@ export class Statements {
   }
 
   async create(memberId: number, visits: Visit[]): Promise<Statement> {
-    // Checked here, because the error of a full queue is only recognizable by its message.
+    // Checked here, because Piscina does not count tasks with a signal for `maxQueue`.
     if (this.pool.queueSize >= this.pool.options.maxQueue) throw new TooBusyError();
     return this.pool.run({ memberId, visits }, { signal: AbortSignal.timeout(this.timeoutMs) });
   }

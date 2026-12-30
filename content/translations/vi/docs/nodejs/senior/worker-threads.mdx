@@ -102,6 +102,8 @@ Pool hai thread mỗi giây nhận mười task mà chỉ xong bốn thì queue 
 
 Bạn không ngắt ngang được JavaScript đang tính toán. Vì vậy khi task đang chạy bị abort, Piscina dừng hẳn thread đó và khởi động thread mới.
 
+Hai thiết lập này không tự phối hợp với nhau: Piscina 5.4 không tính task có `signal` vào `maxQueue`, nên nhận tất cả. Khi dùng cả hai, hãy tự so `pool.queueSize` với giới hạn trước khi gọi `run`.
+
 Đọc kỹ hơn: [Piscina: Backpressure](https://github.com/piscinajs/piscina#backpressure) về queue, và [Cancelable Tasks](https://github.com/piscinajs/piscina#cancelable-tasks)
 
 ## Cơ chế hoạt động
@@ -130,7 +132,7 @@ Thành viên của quán tải được bảng kê điểm của mình. Class n�
 <include cwd lang="ts">projects/node-senior-exercises/src/statement/statements.ts</include>
 
 - `minThreads` bằng `maxThreads`, nên các thread sẵn sàng trước request đầu tiên.
-- Queue đầy được đổi thành `TooBusyError`. Piscina ném `Error` thường kèm một câu chữ, và code so sánh câu chữ của lỗi sẽ hỏng khi thư viện ra bản mới.
+- `create` tự kiểm tra queue, vì task nào cũng có `signal`. Queue đầy thì thành `TooBusyError`, nên nơi gọi nhận ra lỗi này qua class của nó.
 - `close` đợi các task đang chạy. Trong NestJS, hãy gọi nó trong method tên `onApplicationShutdown` của service. NestJS gọi method này khi ứng dụng dừng, nếu `main.ts` có `enableShutdownHooks` ([Junior, bài 11](/docs/nodejs/junior/observability)).
 - `task` có mặt là để phục vụ test. Test thay task bằng một task không bao giờ kết thúc.
 
