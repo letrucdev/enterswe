@@ -123,7 +123,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Thứ tự | Hai bài mẫu (Dependency Injection, TypeORM), duyệt xong mới viết các bài còn lại. Bài Node.js Senior làm sau khi level đó merge |
 | Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết phần còn lại và rà soát |
 
-Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, trên branch `feat/lesson-quiz`, chưa merge. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Còn lại: bài Node.js Senior, viết sau khi level đó merge. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
+Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` ở máy cùng ngày, chưa push. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Còn lại: bài Node.js Senior, viết sau khi level đó merge. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
 
 ## 3. Đã xong
 
