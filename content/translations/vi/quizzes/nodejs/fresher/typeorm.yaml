@@ -1,0 +1,48 @@
+questions:
+  - question: 'Bạn tải một món bằng `findOneByOrFail({ id })`, không có `relations`. `drink.category` là gì?'
+    options:
+      - text: Object `Category`, được tải bằng câu SQL thứ hai
+        reason: TypeORM không tự tải relation của entity này. Không có câu SQL thứ hai nào được gửi đi.
+      - text: Con số trong cột `category_id`
+        reason: Entity khai báo một object `category`, không phải một số. TypeORM không đặt `id` vào đó.
+      - text: '`undefined`'
+      - text: Không có giá trị nào, vì method ném lỗi
+        reason: Method này chỉ ném lỗi khi không tìm thấy món. Nó không báo gì về nhóm.
+    explanation: TypeORM chỉ tải relation khi bạn yêu cầu. Dùng `findOneOrFail` với `relations` để tải nhóm cùng lúc với món.
+  - question: Quán có 50 món thuộc 5 nhóm. Code tải danh sách món, rồi tải nhóm của từng món bên trong vòng lặp. Có bao nhiêu câu SQL được gửi đi?
+    options:
+      - text: '1'
+        reason: Chỉ khi tải nhóm ngay từ đầu bằng `relations` thì một câu mới đủ.
+      - text: '6'
+        reason: Vòng lặp chạy một lần cho mỗi món, không phải một lần cho mỗi nhóm.
+      - text: '50'
+        reason: Hãy đếm lại. Vòng lặp chỉ là một phần của đoạn code.
+      - text: '51'
+    explanation: Một câu lấy 50 món, rồi vòng lặp gửi thêm 50 câu. Đây là lỗi N+1. Với `relations`, TypeORM ghép hai bảng lại và chỉ gửi một câu.
+  - question: "Một query có `.where('drink.price <= :max', { max })` và kết thúc bằng `getMany()`. Những điều nào đúng?"
+    options:
+      - text: '`:max` là parameter, và giá trị của nó lấy từ `{ max }`'
+      - text: Câu SQL được gửi đi ngay khi gọi `.where()`
+        reason: '`.where()` chỉ thêm một phần vào câu lệnh. Lúc đó chưa có gì được gửi đi.'
+      - text: Ghép thẳng giá trị vào chuỗi trong `.where()` cũng an toàn như vậy
+        reason: Khi đó chuỗi do người dùng nhập có thể làm thay đổi chính câu SQL. Đây là lỗ hổng SQL injection.
+      - text: '`getMany()` trả về một mảng entity'
+    explanation: Query builder gom từng phần của câu lệnh, và `getMany()` mới gửi nó đi. Parameter giữ cho giá trị tách riêng khỏi câu SQL.
+  - question: Bạn cần giá cao nhất của mỗi nhóm, mỗi dòng gồm `categoryId` và `highest`. Lấy kết quả bằng cách nào?
+    options:
+      - text: Bằng `getRawMany()`, vì các dòng này không ứng với entity nào
+      - text: Bằng `getMany()`, vì có nhiều dòng
+        reason: '`getMany()` tạo ra entity, mà không entity nào có thuộc tính `highest`.'
+      - text: Bằng `getRawOne()`, vì mỗi nhóm có một dòng
+        reason: '`getRawOne()` chỉ trả về đúng một dòng, nên bạn chỉ nhận được một trong các nhóm.'
+      - text: Bằng `find()`, vì nó trả về mảng
+        reason: '`find()` trả về nguyên từng món. Nó không tính giá cao nhất của mỗi nhóm.'
+    explanation: Chọn cột bằng `select` và `addSelect`, gom nhóm bằng `groupBy`, rồi lấy các dòng thô bằng `getRawMany()`.
+  - question: Vì sao không nên bật `synchronize` cho database có dữ liệu thật?
+    options:
+      - text: Nó làm mọi query chậm đi
+        reason: '`synchronize` chạy lúc ứng dụng khởi động. Nó không đổi cách các query chạy.'
+      - text: Nó có thể sửa bảng và làm mất dữ liệu
+      - text: Nó tắt relation giữa các entity
+        reason: Relation được khai báo trong entity. Tùy chọn này không đụng tới chúng.
+    explanation: Với `synchronize`, TypeORM tự sửa bảng mỗi lần khởi động mà không ai kiểm tra lại. Hãy viết migration để chính bạn quyết định dữ liệu sẽ ra sao.

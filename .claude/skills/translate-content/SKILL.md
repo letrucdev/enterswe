@@ -10,8 +10,10 @@ Vietnamese. Read `i18n/glossary/en.md` first, from right to left, and add a row 
 
 ## Files
 
-- `content/translations/vi/<docs|blog|news>/...` has the same path and name as the source file in `content`.
+- `content/translations/vi/<docs|blog|news|quizzes>/...` has the same path and name as the source file in `content`.
 - Interface texts are in `src/messages/<language>.ts`. The types fail when one is missing.
+- A quiz is translated option by option, in the same order. Leave out `correct: true`: only the source names the correct
+  options, and the build fails when a `reason` is on another option than in the source.
 - A file that is not there is hidden in that language, so never copy an untranslated file.
 
 ## What stays the same

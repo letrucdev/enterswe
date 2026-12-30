@@ -1,6 +1,7 @@
 import { TracingBeam } from '@/components/aceternity/tracing-beam';
 import { JsonLd } from '@/components/json-ld';
 import { getMDXComponents } from '@/components/mdx';
+import { getQuizTocItem, Quiz } from '@/components/quiz';
 import { getArticleJsonLd } from '@/lib/article-json-ld';
 import { getCurrentSite } from '@/lib/current-site';
 import { pageParams } from '@/lib/route-site';
@@ -33,6 +34,8 @@ export default async function Page(props: PageProps<'/[lang]/docs/[[...slug]]'>)
   const { lang, t, href, source } = site;
 
   const { body: MDX, toc } = await page.data.load();
+  const lesson = page.slugs.join('/');
+  const pageToc = site.quizzes.has(lesson) ? [...toc, getQuizTocItem(t.client.quiz.heading)] : toc;
   const markdownUrl = href(getPageMarkdownUrl(splitPath(page.url).path));
   const docsHome = getDocsHome(site);
   const track = findTrack(site.groups, page.url);
@@ -40,7 +43,7 @@ export default async function Page(props: PageProps<'/[lang]/docs/[[...slug]]'>)
   const breadcrumb = [docsHome, ...getDocsTrail(site, page.url), { name: page.data.title, url: page.url }].filter(({ url }) => url !== undefined);
 
   return (
-    <DocsPage toc={toc} full={page.data.full} breadcrumb={{ enabled: false }}>
+    <DocsPage toc={pageToc} full={page.data.full} breadcrumb={{ enabled: false }}>
       {page.url !== docsHome.url && (
         <JsonLd
           data={{
@@ -85,6 +88,7 @@ export default async function Page(props: PageProps<'/[lang]/docs/[[...slug]]'>)
       <TracingBeam>
         <DocsBody>
           <MDX components={getMDXComponents(site, (Anchor) => createRelativeLink(source, page, Anchor))} />
+          <Quiz lesson={lesson} />
         </DocsBody>
       </TracingBeam>
     </DocsPage>

@@ -38,6 +38,11 @@ export interface ClientMessages {
   enlargeDiagram: string;
   chatSuggestions: string[];
   stocks: { label: string; note: string; play: string; stop: string };
+  quiz: Record<
+    | 'heading' | 'intro' | 'chooseOne' | 'chooseMany' | 'check' | 'reveal' | 'correct' | 'correctOption' | 'revealed' | 'wrong' | 'missing'
+    | 'failed' | 'score' | 'restart',
+    string
+  >;
   demo: {
     title: string;
     label: string;
