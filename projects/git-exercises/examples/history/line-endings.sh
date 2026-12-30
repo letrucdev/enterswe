@@ -6,4 +6,6 @@ git add menu.txt
 echo "* text=auto eol=lf" > .gitattributes
 git add .gitattributes
 git commit -q -m "Store and check out LF"
+rm menu.txt
+git restore menu.txt
 git ls-files --eol menu.txt

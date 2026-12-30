@@ -27,7 +27,7 @@ d906de7 Add the menu
 - `git -C binh ...` chạy Git trong thư mục `binh`. Một script đóng vai hai người, `binh` và `duc`, còn `server.git` là server.
 - `--force` bảo server thay `main` bằng `main` của Binh, bất kể trong đó có gì.
 
-"Add peach tea", commit của Duc, không còn trong `main`. Không ai thấy cảnh báo. Lời thống nhất không chặn được sai sót, nên server phải từ chối. Git server làm được:
+"Add peach tea", commit của Duc, không còn trong `main`. Không ai thấy cảnh báo. Chỉ thống nhất với nhau thì không chặn được sai sót, nên server phải là bên từ chối. Git server làm được. Ví dụ này bắt đầu lại từ trước lúc force push, nên đừng gõ tiếp vào ví dụ trên. Hãy chạy `bash run.sh github-rules/block-force-push` trong bộ bài tập:
 
 <include cwd lang="bash">projects/git-exercises/examples/github-rules/block-force-push.sh#rule</include>
 
@@ -45,11 +45,11 @@ d906de7 Add the menu
 
 ### Tạo ruleset
 
-**Ruleset** là danh sách rule có tên, áp cho branch hoặc tag. Trên trang repository:
+**Ruleset** là danh sách rule có tên, áp cho branch, hoặc cho tag (tên cố định của một phiên bản, xem [bài 9](/docs/git/workflows)). Trên trang repository:
 
 1. Mở **Settings**. Ở thanh bên trái, bấm **Rulesets**. Trong menu vừa mở, bấm **Rulesets** lần nữa.
 2. Bấm **New ruleset**, rồi **New branch ruleset**. Đặt tên `protect-main`.
-3. Đổi enforcement status từ **Disabled** sang **Active**. Quên thì rule không có tác dụng.
+3. Đổi enforcement status từ **Disabled** sang **Active**. Quên bước này thì rule có đó nhưng không chặn gì.
 4. Ở "Target branches", chọn **Add a target** và thêm default branch. Thiếu target thì ruleset không áp cho branch nào.
 5. Chọn rule, rồi bấm **Create**.
 
@@ -78,7 +78,7 @@ remote: - Changes must be made through a pull request.
  ! [remote rejected] main -> main (push declined due to repository rule violations)
 ```
 
-Mỗi dòng bắt đầu bằng `-` nêu một rule bị vi phạm, ở đây: phải qua pull request. Force push còn in `- Cannot force-push to this branch`. Pull không giúp gì. Commit không sai, chỉ nằm nhầm branch. Chuyển sang branch riêng rồi push:
+Mỗi dòng bắt đầu bằng `-` nêu một rule bị vi phạm, ở đây: phải qua pull request. Force push còn in `- Cannot force-push to this branch`. Lúc này `git pull` không giúp được gì. Commit của bạn không sai, chỉ nằm nhầm branch. Hãy chuyển nó sang một branch riêng rồi push:
 
 ```bash
 git switch -c add-matcha
@@ -87,17 +87,21 @@ git push -u origin add-matcha
 
 Rồi mở pull request. `main` trên máy vẫn còn commit đó. [Bài 10](/docs/git/undo#commit-nhầm-branch) chỉ cách gỡ.
 
-Pull request vi phạm rule thì không merge được. Khung nút merge cuối trang cho biết còn thiếu gì. `gh pr merge` in `the base branch policy prohibits the merge` (chính sách của base branch cấm merge).
+Pull request vi phạm rule thì không merge được. Khung chứa nút merge ở cuối trang cho biết còn thiếu gì. Lệnh `gh pr merge` thì in `the base branch policy prohibits the merge` (chính sách của base branch cấm merge).
 
 Đọc kỹ hơn: [GitHub: Troubleshooting rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#troubleshooting-rulesets)
 
 ### Ai được bỏ qua rule
 
-Mặc định không ai được, kể cả chủ repository. Trong "Bypass list", bạn thêm được role, ví dụ repository admin. Khi đó họ push được, và Git in `Bypassed rule violations for refs/heads/main` (đã bỏ qua vi phạm).
+Mặc định không ai được, kể cả chủ repository.
 
-Nên để trống danh sách này. Phòng khi khẩn cấp, thêm admin với **For pull requests only**: họ merge không cần approval, nhưng thay đổi vẫn có trang cho mọi người xem. Chủ repository sửa được cả ruleset, nên rule chống sai sót, không chống chủ.
+<Advanced title="Cho admin bỏ qua rule khi khẩn cấp">
+Trong "Bypass list" của ruleset, bạn có thể thêm một role, ví dụ repository admin. Người có role đó push thẳng được, và Git in `Bypassed rule violations for refs/heads/main` (đã bỏ qua vi phạm).
+
+Nên để trống danh sách này. Phòng khi khẩn cấp, thêm admin với **For pull requests only**: họ merge không cần approval, nhưng thay đổi vẫn có trang cho mọi người xem. Chủ repository còn sửa được cả ruleset. Vì vậy rule giúp tránh sai sót, chứ không ngăn được chính chủ repository.
 
 Đọc kỹ hơn: [GitHub: Granting bypass permissions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#granting-bypass-permissions-for-your-branch-or-tag-ruleset)
+</Advanced>
 
 ### CODEOWNERS: ai review phần nào
 
@@ -110,7 +114,7 @@ Binh nắm giá, Duc nắm phần còn lại. Chẳng ai muốn tự chọn ngư
 - Trong `/.github/`, dấu `/` đầu là "ở gốc repository", dấu `/` cuối là "thư mục này và mọi thứ bên trong". `/.github/*` bỏ sót file trong thư mục con.
 - `.github` là thư mục chứa quy tắc này. Nếu nó không có owner, ai cũng tự đổi được owner.
 
-Khi pull request sửa file, GitHub tự nhờ owner của file review. Với draft, GitHub đợi đến khi sẵn sàng. Muốn bắt buộc review này, chọn thêm **Require review from Code Owners** trong ruleset. Owner cần quyền write. GitHub bỏ qua tên không tồn tại hoặc không có quyền, đánh dấu lỗi khi mở file trên website.
+Khi pull request sửa file, GitHub tự nhờ owner của file review. Muốn bắt buộc review này, chọn thêm **Require review from Code Owners** trong ruleset. Owner cần quyền write. GitHub bỏ qua tên không tồn tại hoặc không có quyền. Mở file trên website sẽ thấy chỗ lỗi.
 
 Đọc kỹ hơn: [GitHub: CODEOWNERS syntax](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-syntax)
 
@@ -144,7 +148,7 @@ Repository cá nhân có hai cấp: chủ và **collaborator**, người đượ
 | Maintain | Quản lý repository, không xóa được |
 | Admin | Làm được mọi thứ, kể cả ruleset và xóa repository |
 
-Cho role thấp nhất đủ dùng: tài khoản bị đánh cắp ít gây hại hơn.
+Hãy cho role thấp nhất mà vẫn đủ việc. Nếu tài khoản bị đánh cắp, thiệt hại sẽ ít hơn.
 
 Đọc kỹ hơn: [GitHub: Repository roles for organizations](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#repository-roles-for-organizations)
 
@@ -164,8 +168,6 @@ direct -> rules : không, qua pull request
 rules -> wait : không
 rules -> merge : có
 `} />
-
-Push thẳng chỉ thành công với người trong bypass list.
 
 ## Giải thích code
 
