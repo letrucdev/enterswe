@@ -110,6 +110,28 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
 | Mảng mới | Đã viết tiếp được, vì bản Anh lên production ngày 2026-12-29 |
 
+### Git và CI/CD (chốt ngày 2026-12-31)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Mục tiêu | Học xong là làm được ngay. Dễ hiểu, không dài dòng, không hàn lâm |
+| Chia mảng | Dùng hai mảng có sẵn. `git`: Git, làm việc trên GitHub và GitLab, sự cố. `ci-cd`: GitHub Actions, GitLab CI, runner, tự host GitLab |
+| Bài của mảng Git | 14 bài: commit đầu tiên; staging, diff, log, `.gitignore`; branch và merge; conflict; remote và SSH key; pull request trên GitHub; ruleset, CODEOWNERS, issue; merge request, group và quyền trên GitLab; quy trình branch, tag, release; restore, reset, revert, reflog; rebase, squash, cherry-pick; stash, bisect, blame, worktree; lộ secret, file lớn, hook, ký commit; thực hành tổng hợp |
+| Bài của mảng CI/CD | 13 bài: workflow đầu tiên; test, cache, matrix, artifact; secret, permissions, environment; dùng lại workflow và action; build image, deploy, rollback; pipeline GitLab đầu tiên; rules, needs, cache, include; GitHub runner trên Linux; runner an toàn, dùng một lần; GitLab Runner; cài GitLab với domain và HTTPS; backup, restore, nâng cấp; thực hành tổng hợp |
+| Sự cố | Trong từng bài, thêm một trang tra cứu theo thông báo lỗi cho mỗi mảng, và script tạo repo bị hỏng để người học tự sửa |
+| Mẫu bài | Giữ mẫu hiện tại của `write-lesson` |
+| Quy tắc "vì sao" | Mỗi ví dụ nêu vấn đề cần giải quyết, từng phần làm gì, bỏ đi thì sao. Đã thêm vào `write-lesson` |
+| Bài cũ | Rà hơn 90 bài theo quy tắc "vì sao" sau khi xong hai mảng này, mỗi mảng một lần duyệt |
+| Công cụ | Dòng lệnh là chính. VS Code chỉ cho conflict và xem diff |
+| Thực hành cuối mảng | Tình huống như đi làm, không phải dự án có đặc tả. Script tự chấm phần chấm được |
+| GitLab CI | Runner có sẵn của GitLab.com đòi thẻ thanh toán, nên bài đầu cho người học tự chạy runner |
+| Tự host GitLab | Chỉ trên server Linux, cài bằng Linux package trên Ubuntu. Người học dùng VPS hoặc máy ảo từ 8 GB RAM. Docker trên Windows không được GitLab hỗ trợ |
+| Kiểm chứng GitLab | Máy ảo Ubuntu trên máy chủ dự án, dùng cho mọi bài GitLab. HTTPS thử bằng chứng chỉ tự ký, Let's Encrypt viết theo tài liệu và ghi là chưa kiểm tra |
+| Kiểm chứng runner GitHub | Repo riêng tư mới, runner trong container. Hỏi chủ dự án trước khi tạo. Không gắn runner vào repo công khai như `enterswe` |
+| Deploy | Lên một server Linux bằng Docker, có rollback. Không dùng Kubernetes |
+| Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
+| Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục. Nút ngôn ngữ và sáng/tối nằm ở chân sidebar (trang bài học) và cột đầu của chân trang (các trang khác), không để trên header cho khỏi chật (chủ dự án chốt 2026-12-29), chữ giao diện tiếng Việt, tìm kiếm tĩnh.

@@ -25,6 +25,8 @@ One opening sentence says what the reader can do or answer afterwards. Then, in 
    - the smallest example that shows it, and what it prints or returns in a ```` ```text title="Output" ```` block or
      a sentence;
    - an explanation of every new symbol, annotation, method and option in that example;
+   - the reason for the example: why it is written this way, and what goes wrong when the command, option or line is left
+     out. Show that result, or say it in one sentence, for every part that is not only decoration;
    - a last line `Read more: [Product: Section title](url)`, to the exact section of the official docs.
 2. `## How it works`: a `<Uml>` diagram of what happens when the small example runs, with the same names.
 3. `## Code explained`: code of the level's exercises or project. Say first what it is for and what is new compared to

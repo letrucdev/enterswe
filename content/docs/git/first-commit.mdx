@@ -1,0 +1,188 @@
+---
+title: "Lesson 1: Your first commit"
+seoTitle: "Git for beginners: init, add, commit, status, log"
+description: "Install Git, tell it who you are, then save your first changes with git init, add, commit, status and log, and see why each step exists."
+icon: GitCommitVertical
+---
+
+After this lesson, you can turn a folder into a Git repository, save changes in it, and read back what was saved.
+
+## Theory
+
+### Why Git exists
+
+Without Git, people keep old versions by copying: `menu.txt`, `menu-new.txt`, `menu-new-final.txt`. Nobody remembers which one is right, who changed it, or why.
+
+**Git** is a program that saves versions of a folder. Each saved version is a **commit**: it holds the content of the files at that moment, the author, the date and a message. You can return to any commit later.
+
+A folder whose versions Git saves is a **repository**, often called a "repo". Git runs on your machine and needs no Internet. GitHub and GitLab are websites that store a copy of a repository, and they come in later lessons.
+
+Read more: [Pro Git: Snapshots, Not Differences](https://git-scm.com/book/en/v2/Getting-Started-What-is-Git%3F#_snapshots_not_differences)
+
+### Tell Git who you are
+
+After you install Git (see [What to install](/docs/git#what-to-install)), run these three commands once on each machine, with your own name and email:
+
+```bash
+git config --global user.name "Binh"
+git config --global user.email "binh@cafe.example"
+git config --global init.defaultBranch main
+```
+
+- `user.name` and `user.email` are written into every commit, so that the team knows whom to ask about a change. Without them, Git may refuse to commit and print `Please tell me who you are`.
+- `--global` saves the setting for every repository on this machine. Without it, the setting only counts in the current repository.
+- `init.defaultBranch main` names the first branch of a new repository `main`, the name that GitHub and GitLab also use. Lesson 3 explains branches.
+
+These commands print nothing when they succeed. Check them with `git config --global --list`.
+
+Read more: [Pro Git: Your Identity](https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup#_your_identity) and [Your default branch name](https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup#_new_default_branch)
+
+### Create a repository and a commit
+
+The cafe wants to keep every version of its menu. Make an empty folder, open a terminal in it, and type these commands one by one:
+
+<include cwd lang="bash">projects/git-exercises/examples/first-commit/one-commit.sh</include>
+
+```text title="Output"
+$ git init
+Initialized empty Git repository in .../.git/
+$ echo "Milk coffee 29000" > menu.txt
+$ git status --short
+?? menu.txt
+$ git add menu.txt
+$ git status --short
+A  menu.txt
+$ git commit -m "Add the menu"
+[main (root-commit) d906de7] Add the menu
+ 1 file changed, 1 insertion(+)
+ create mode 100644 menu.txt
+$ git log --oneline
+d906de7 Add the menu
+```
+
+- `git init` creates a hidden folder `.git`. All versions are stored there. Delete `.git` and the history is gone, although your files stay.
+- `echo ... > menu.txt` is not a Git command. It writes one line into a new file, so that there is something to save.
+- `git status` shows what is not saved yet. `--short` prints one line for each file. `??` means that Git sees the file but does not keep versions of it yet.
+- `git add menu.txt` puts the file on the list for the next commit. `A` means "added".
+- `git commit` saves everything on that list. `-m` gives the message. Without `-m`, Git opens a text editor and waits for a message, which surprises many beginners.
+- `git log` lists the commits, the newest first. `--oneline` prints one line for each commit.
+
+`d906de7` is the start of the **commit id**, a code that Git calculates from the content, the author and the time. Yours is different. You use it to point to one commit.
+
+Read more: [Pro Git: Initializing a Repository in an Existing Directory](https://git-scm.com/book/en/v2/Git-Basics-Getting-a-Git-Repository#_initializing_a_repository_in_an_existing_directory) and [Tracking New Files](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_tracking_files)
+
+### Why add comes before commit
+
+You often change several files for different reasons. `git add` lets you choose what goes into this commit, so that one commit has one purpose. The list of chosen changes is the **staging area**.
+
+What happens if you skip it?
+
+<include cwd lang="bash">projects/git-exercises/examples/first-commit/forgotten-add.sh</include>
+
+```text title="Output, shortened"
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	menu.txt
+
+nothing added to commit but untracked files present (use "git add" to track)
+```
+
+Nothing was saved. Git also says what to do: run `git add` first. An **untracked** file is a file that was never added.
+
+Read more: [Pro Git: The Three States](https://git-scm.com/book/en/v2/Getting-Started-What-is-Git%3F#_the_three_states) and [Committing Your Changes](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_committing_changes)
+
+## How it works
+
+A change passes through three places. `git add` and `git commit` each move it one step:
+
+<Uml kind="sequence" title="From your folder to the history" caption="Only the last place is a saved version. Until the commit, a change exists only in your folder and on the list." code={`
+actor you "You"
+entity folder "Your folder"
+entity staging "Staging area"
+db history "History in .git"
+you -> folder : write menu.txt
+you -> staging : git add menu.txt
+staging --> you : the file is on the list
+you -> history : git commit
+history ->> history : save the list as d906de7
+history --> you : commit id
+`} />
+
+If you edit the file again after `git add`, the new edit is not on the list. Run `git add` again before you commit, otherwise the commit has the older content.
+
+## Code explained
+
+Now the cafe adds a drink. This example starts from the first commit and shows a second one:
+
+<include cwd lang="bash">projects/git-exercises/examples/first-commit/second-commit.sh</include>
+
+```text title="Output, from the second echo"
+$ echo "Peach tea 39000" >> menu.txt
+$ git status --short
+ M menu.txt
+$ git add menu.txt
+$ git commit -m "Add peach tea"
+[main 9fdc0c8] Add peach tea
+ 1 file changed, 1 insertion(+)
+$ git log --oneline
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+$ git show --stat --oneline
+9fdc0c8 Add peach tea
+ menu.txt | 1 +
+ 1 file changed, 1 insertion(+)
+```
+
+- `-q` (quiet) hides messages that you have already seen.
+- `>>` adds a line at the end of the file. A single `>` would replace the whole file.
+- `M` means "modified": Git knows the file, and its content changed. You need `git add` for a changed file too, not only for a new one.
+- `git show` prints one commit, here the last one. `--stat` shows only which files changed and by how many lines.
+
+The message says what the commit does: "Add peach tea". In three months, "update" or "fix" tells nobody anything, while a clear message lets you find a change by reading the log.
+
+Read more: [Pro Git: Staging Modified Files](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_staging_modified_files) and [Short Status](https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository#_short_status)
+
+## Practice
+
+<Exercise title="Warm-up: one more drink">
+Do the first example in an empty folder of your own. Then:
+
+1. Add the line `Black coffee 25000` to the end of `menu.txt` and save it in a second commit.
+2. Change the file again, run `git add`, change it once more, then run `git status --short`. What do you see, and why?
+
+<Solution>
+1. `echo "Black coffee 25000" >> menu.txt`, then `git add menu.txt` and `git commit -m "Add black coffee"`.
+2. You see `MM menu.txt`. The first `M` is the change on the list, the second `M` is the change you made afterwards. A commit now saves only the first one.
+</Solution>
+</Exercise>
+
+<Exercise title="Save the files of the cafe">
+[Download the exercise project](/downloads/git-exercises.zip) and extract it. Open a terminal in the folder that contains `start.sh`. On Windows, use Git Bash, which is installed together with Git.
+
+```bash
+bash start.sh first-menu
+cd work/first-menu
+```
+
+The folder has two files and no repository yet:
+
+1. Create a repository there.
+2. Save `menu.txt` in one commit, and `hours.txt` in a second commit.
+3. Add the line `Salt coffee 35000` to the end of `menu.txt` and save it in a third commit.
+
+Go back to the folder of the project and check your work:
+
+```bash
+cd ../..
+bash check.sh first-menu
+```
+
+A line that starts with `TODO` tells you what is still missing. To start over, run `bash start.sh first-menu` again. It deletes `work/first-menu` and builds it again.
+
+<Hint title="Hint 1">`git add .` puts every file on the list, so it cannot give you two separate commits. Name the file.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/first-menu/solution.sh</include>
+
+Two commits instead of one, because the menu and the hours are two different things. If the hours turn out to be wrong, you can undo that commit and keep the menu.
+</Solution>
+</Exercise>

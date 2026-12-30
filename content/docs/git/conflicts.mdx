@@ -1,0 +1,240 @@
+---
+title: "Lesson 4: Conflicts"
+seoTitle: "Git merge conflict: why it happens and how to fix it"
+description: "Why a Git merge conflict happens, how to read the conflict markers, how to fix it by hand or in VS Code, and how to cancel a merge safely."
+icon: GitMerge
+---
+
+After this lesson, you can explain why Git stops during a merge, fix the file, finish the merge, or cancel it without losing work.
+
+A conflict is not a failure and nothing is lost. Git found two answers to one question and asks you to choose.
+
+## Theory
+
+### When Git can merge by itself
+
+You know from [lesson 3](/docs/git/branches) that a merge brings the changes of another branch into yours. Binh raises the price of the first drink on a branch. Duc lowers the price of the last drink on `main`:
+
+<include cwd lang="bash">projects/git-exercises/examples/conflicts/no-conflict.sh</include>
+
+```text title="Output, from the merge"
+$ git merge raise-price
+Auto-merging menu.txt
+Merge made by the 'ort' strategy.
+ menu.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ cat menu.txt
+Milk coffee 32000
+Black coffee 25000
+White coffee 30000
+Peach tea 35000
+```
+
+- `printf '%s\n' ...` writes each text on its own line.
+- `sed -i 's/old/new/' menu.txt` replaces a text in the file. It stands in for your editor, so that you can run the example.
+- `commit -a` adds every changed file that Git already knows, then commits.
+
+Both prices changed in the same file, and Git still needed no help, because the two people changed **different places**. `ort` is only the name of the method that Git used.
+
+Read more: [Pro Git: Basic Merging](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merging)
+
+### When Git stops
+
+Now both change the price of the same drink:
+
+<include cwd lang="bash">projects/git-exercises/examples/conflicts/price.sh</include>
+
+```text title="Output, from the merge"
+$ git merge raise-price
+Auto-merging menu.txt
+CONFLICT (content): Merge conflict in menu.txt
+Automatic merge failed; fix conflicts and then commit the result.
+$ git status --short
+UU menu.txt
+$ cat menu.txt
+<<<<<<< HEAD
+Milk coffee 25000
+=======
+Milk coffee 32000
+>>>>>>> raise-price
+```
+
+A **conflict** happens when both branches changed the same lines, or lines next to each other, in different ways. Git cannot know whether milk coffee costs 25000 or 32000. If it guessed, one of the two prices would disappear without anybody noticing.
+
+`UU` means that both sides changed the file and nobody has chosen yet.
+
+Read more: [Pro Git: Basic Merge Conflicts](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merge_conflicts)
+
+### Read the markers
+
+Git writes both versions into the file, between three **conflict markers**:
+
+| Lines | Meaning |
+|---|---|
+| Between `<<<<<<< HEAD` and `=======` | The version of the branch you are on, here `main` |
+| Between `=======` and `>>>>>>> raise-price` | The version of the branch that you are merging |
+
+`HEAD` is the name Git uses for the commit you are on. The markers are ordinary text in your file. If you leave them there, a program that reads the file breaks, so removing them is part of the fix.
+
+Read more: [Git: git merge, True merge](https://git-scm.com/docs/git-merge#_true_merge)
+
+### Fix the conflict
+
+First ask the other person what the right result is. The answer can be your version, their version, both, or something new. Then:
+
+<include cwd lang="bash">projects/git-exercises/examples/conflicts/resolve.sh</include>
+
+```text title="Output, from the last echo"
+$ echo "Milk coffee 32000" > menu.txt
+$ git add menu.txt
+$ git status
+On branch main
+All conflicts fixed but you are still merging.
+  (use "git commit" to conclude merge)
+
+Changes to be committed:
+	modified:   menu.txt
+
+$ git commit -m "Merge raise-price: milk coffee costs 32000"
+[main 3c17a49] Merge raise-price: milk coffee costs 32000
+$ git log --oneline --graph
+*   3c17a49 Merge raise-price: milk coffee costs 32000
+|\  
+| * 6ca8839 Raise the price of milk coffee
+* | 56bb865 Lower the price of milk coffee
+|/  
+* d906de7 Add the menu
+```
+
+1. **Edit the file** until it looks exactly the way it should, without the markers. Here `echo` replaces the whole file, because the file has only one line.
+2. **`git add`** tells Git that this file is solved. Git does not check your answer: a file that still has markers is accepted too.
+3. **`git commit`** finishes the merge. Without it, you are still in the middle of the merge, and Git refuses the next one.
+
+`--graph` draws the branches: the two lines split after `d906de7` and meet again in the merge commit.
+
+Read more: [Pro Git: Basic Merge Conflicts](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merge_conflicts)
+
+### Cancel the merge
+
+You started the merge at a bad moment, or you no longer know what you changed. Go back to before the merge:
+
+```bash
+git merge --abort
+```
+
+```text title="Output of git status afterwards"
+On branch main
+nothing to commit, working tree clean
+```
+
+The branch `raise-price` still has its commit, so you can merge again later. Commit your own work **before** you start a merge: `--abort` cannot always bring back changes that were not committed.
+
+Read more: [Git: git merge --abort](https://git-scm.com/docs/git-merge#Documentation/git-merge.txt---abort)
+
+## How it works
+
+Git compares three versions: yours, theirs, and the last commit that both branches share, called the **merge base**.
+
+<Uml kind="flow" title="How Git decides for each place in a file" caption="Git asks you only when both sides changed the same place in different ways." code={`
+dir TB
+start s "One place in the file"
+decision one "Changed on one side only?"
+decision same "Same change on both sides?"
+action take "Take the changed version"
+action stop "Write markers and stop"
+s -> one
+one -> take : yes
+one -> same : no
+same -> take : yes
+same -> stop : no
+`} />
+
+This is why small branches that live for a short time have fewer conflicts: fewer places have time to change on both sides.
+
+## Code explained
+
+In a real project, a conflict is usually in several files. This is how the repository of the exercise below is built:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/menu-conflict/setup.sh</include>
+
+- `summer-menu` changes the price of milk coffee, adds peach tea at the end and closes later.
+- `main` adds lychee tea at the end and opens earlier.
+
+When you merge, Git takes the new price of milk coffee by itself, because only one side changed that line. It stops at two places:
+
+- **The end of the menu.** Both sides added a line at the same place. Here both lines are right, so the answer is to keep both.
+- **The opening hours.** Each side changed a different half of one line. Git compares whole lines, so it sees a conflict. The right answer, `06:30-23:00`, is in neither version.
+
+So "take mine" or "take theirs" would be wrong for both. Always read the two versions before you choose.
+
+### The same work in VS Code
+
+Open the folder in VS Code and click the file under **Merge Changes** in the Source Control view. Above each conflict there are four links:
+
+| Link | Result |
+|---|---|
+| Accept Current Change | Keeps the version of your branch |
+| Accept Incoming Change | Keeps the version of the other branch |
+| Accept Both Changes | Keeps both, yours first |
+| Compare Changes | Shows the two versions next to each other |
+
+You can also ignore the links and edit the text. Save the file, click **+** next to it (this is `git add`), then commit.
+
+Read more: [VS Code: Resolve conflicts with inline actions](https://code.visualstudio.com/docs/sourcecontrol/merge-conflicts#_resolve-conflicts-with-inline-actions)
+
+## Practice
+
+<Exercise title="Warm-up: decide the price">
+Do the example of the section "When Git stops" in an empty folder. When Git stops:
+
+1. Cancel the merge, then check with `cat menu.txt` which price you have.
+2. Merge again. This time the cafe decides on 30000. Finish the merge.
+3. Look at the result with `git log --oneline --graph`.
+
+<Solution>
+1. `git merge --abort`. The price is 25000, the version of `main`.
+2. `git merge raise-price`, then write `Milk coffee 30000` into the file without the markers, then `git add menu.txt` and `git commit -m "Merge raise-price: milk coffee costs 30000"`. The result does not have to be one of the two versions.
+3. The graph shows two lines that meet in your merge commit.
+</Solution>
+</Exercise>
+
+<Exercise title="Merge the summer menu">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh menu-conflict
+cd work/menu-conflict
+```
+
+You are on `main`. Merge the branch `summer-menu`. The cafe agreed on this:
+
+- Milk coffee costs 32000. Both new teas are sold: peach tea first, then lychee tea.
+- The cafe is open from 06:30 to 23:00.
+
+Finish the merge with a commit, then go back to the folder of the project and check:
+
+```bash
+cd ../..
+bash check.sh menu-conflict
+```
+
+<Hint title="Hint 1">`git status` lists the files that still have a conflict under "Unmerged paths".</Hint>
+<Hint title="Hint 2">"Accept Both Changes" puts lychee tea first. Move the line afterwards.</Hint>
+<Solution>
+Run `git merge summer-menu`. After you edit the two files, they contain:
+
+```text title="menu.txt"
+Milk coffee 32000
+Black coffee 25000
+Yogurt 30000
+Peach tea 39000
+Lychee tea 42000
+```
+
+```text title="hours.txt"
+Mon to Fri 06:30-23:00
+```
+
+Then run `git add menu.txt hours.txt` and `git commit -m "Merge summer-menu"`.
+</Solution>
+</Exercise>
