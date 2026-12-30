@@ -1,0 +1,305 @@
+---
+title: "Bài 11: Rebase, squash và cherry-pick"
+seoTitle: "Git rebase, squash, cherry-pick và force-with-lease"
+description: "Rebase branch lên main, squash các commit lộn xộn trước khi review, push an toàn bằng --force-with-lease, và chép một bản sửa với git cherry-pick."
+icon: GitGraph
+---
+
+Sau bài này, bạn dọn được branch trước khi review, push an toàn, và chép bản sửa sang branch khác.
+
+## Lý thuyết
+
+### Đặt branch của bạn lên trên main
+
+Trong lúc bạn làm trên branch, `main` có thêm commit bạn muốn có. `git merge main` được, nhưng lần nào cũng thêm merge commit. **Rebase** thì tạo lại commit của bạn trên `main` mới nhất:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/rebase.sh</include>
+
+```text title="Kết quả từ đồ thị đầu tiên"
+$ git log --oneline --graph --all
+* 9fdc0c8 Add peach tea
+| * 3a23f78 Add the opening hours
+|/  
+* d906de7 Add the menu
+$ git rebase main
+Successfully rebased and updated refs/heads/opening-hours.
+$ git log --oneline --graph --all
+* 924ba6f Add the opening hours
+* 9fdc0c8 Add peach tea
+* d906de7 Add the menu
+```
+
+- Chạy **ở branch của bạn**, ghi tên branch làm nền: `git rebase main`. Đứng ở `main` mà gõ ngược lại là viết lại `main`, branch mọi người dùng chung.
+- Lịch sử thành đường thẳng, người review chỉ thấy việc của bạn.
+- Id `3a23f78` thành `924ba6f`: commit mới, cùng thay đổi.
+
+Commit việc đang làm trước, không thì Git báo `error: cannot rebase: You have unstaged changes.` (bạn còn thay đổi chưa add).
+
+Đọc kỹ hơn: [Pro Git: The Basic Rebase](https://git-scm.com/book/en/v2/Git-Branching-Rebasing#_the_basic_rebase)
+
+### Chỉ viết lại commit của riêng bạn
+
+Rebase, squash, `commit --amend` đều thay commit bằng commit mới. Nếu Duc đã làm tiếp trên commit cũ, một việc thành hai bản, và Duc phải sửa branch của mình.
+
+Chỉ viết lại commit không ai khác đang dùng. Branch riêng trước review thì được, kể cả đã lên server. Đừng bao giờ viết lại `main` hay branch chung.
+
+Rebase hỏng? Commit cũ còn trong reflog, như ở [bài 10](/docs/git/undo#commit-tưởng-như-đã-mất).
+
+Đọc kỹ hơn: [Pro Git: The Perils of Rebasing](https://git-scm.com/book/en/v2/Git-Branching-Rebasing#_rebase_peril)
+
+### Push branch đã viết lại
+
+Branch đã lên server rồi mới viết lại. Push thường sẽ xóa commit cũ ở đó, nên Git từ chối:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/force-with-lease.sh</include>
+
+```text title="Kết quả từ lần push đầu tiên, rút gọn"
+$ git push
+ ! [rejected]        peach-tea -> peach-tea (non-fast-forward)
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+$ git push --force-with-lease
+ + ac1e624...9fdc0c8 peach-tea -> peach-tea (forced update)
+```
+
+Ở đây đừng theo gợi ý `git pull`: commit cũ sẽ quay về, nằm cạnh commit mới.
+
+- `--force` thay branch trên server, bất kể có gì. Commit Duc vừa push một phút trước sẽ biến mất khỏi branch.
+- `--force-with-lease` kiểm tra server còn như lần cuối bạn thấy không, nếu khác thì từ chối.
+
+Vậy luôn dùng `--force-with-lease`, chỉ trên branch riêng.
+
+Đọc kỹ hơn: [Git: git push --force-with-lease](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-lease)
+
+### Conflict khi rebase
+
+Branch của bạn và `main` sửa cùng một dòng:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/rebase-conflict.sh</include>
+
+```text title="Kết quả từ lệnh rebase, rút gọn"
+$ git rebase main
+CONFLICT (content): Merge conflict in menu.txt
+error: could not apply 6ca8839... Raise the price of milk coffee
+$ cat menu.txt
+<<<<<<< HEAD
+Milk coffee 25000
+=======
+Milk coffee 32000
+>>>>>>> 6ca8839 (Raise the price of milk coffee)
+$ echo "Milk coffee 32000" > menu.txt
+$ git add menu.txt
+$ git rebase --continue
+Successfully rebased and updated refs/heads/raise-price.
+```
+
+1. Sửa file, như ở [bài 4](/docs/git/conflicts).
+2. `git add` đánh dấu là đã giải quyết.
+3. `git rebase --continue`, **không phải** `git commit`, để đi tiếp. Trình soạn thảo mở message: lưu rồi đóng. Đến commit sau, file đó có thể lại conflict.
+
+`git rebase --abort` hủy, về trạng thái trước rebase.
+
+**Hai bên bị đổi chỗ.** Khi merge, `HEAD` là việc của bạn. Khi rebase, Git đứng trên `main`, thêm commit của bạn vào. Nên `HEAD`, "ours" và "Current Change" trong VS Code là `main`, còn "theirs" và "Incoming Change" là commit **của bạn**. Quên là tự vứt việc của mình.
+
+Đọc kỹ hơn: [Git: git rebase --merge](https://git-scm.com/docs/git-rebase#Documentation/git-rebase.txt---merge), về hai bên đổi chỗ
+
+### Dọn commit trước khi review
+
+Branch có commit `lunch`, `wip` ("work in progress", đang làm dở) và `fix typo`. Người review cần một commit, message rõ. **Interactive** rebase, `-i`, cho bạn quyết định từng commit:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/squash.sh</include>
+
+```text title="Kết quả từ lần rebase đầu tiên, rút gọn"
+$ GIT_SEQUENCE_EDITOR=cat git rebase -q -i main
+pick 1ecd39b # lunch
+pick 698627c # wip
+pick 0cf7f0c # fix typo
+...
+$ git log --oneline --stat main..lunch-menu
+8f6464a Add the lunch menu
+ lunch.txt | 2 ++
+ 1 file changed, 2 insertions(+)
+```
+
+Hai biến `EDITOR` chỉ để ví dụ tự chạy: `cat` in danh sách, `sed` sửa nó. Đừng gõ hai dòng `export`: chúng có tác dụng đến khi đóng terminal. Khi làm việc, chỉ gõ `git rebase -i main`:
+
+1. Trình soạn thảo mở danh sách, **commit cũ nhất ở trên**. Đổi từ đầu của các dòng, rồi lưu và đóng:
+
+   ```text
+   reword 1ecd39b # lunch
+   fixup 698627c # wip
+   fixup 0cf7f0c # fix typo
+   ```
+
+2. Với `reword`, trình soạn thảo thứ hai mở ra. Viết message mới, lưu, đóng.
+
+| Từ | Git làm gì |
+|---|---|
+| `pick` | Giữ commit |
+| `reword` | Giữ commit, hỏi message mới |
+| `squash` | Gộp vào dòng trên, hỏi message ghép từ cả hai |
+| `fixup` | Gộp vào dòng trên, bỏ message của nó |
+
+Dời dòng để đổi thứ tự. **Xóa một dòng là xóa commit đó**, và commit sau có thể conflict. `main..lunch-menu` là commit có ở `lunch-menu` mà không có ở `main`.
+
+Nếu Vim mở ra, bấm `i` để gõ, rồi `Esc`, gõ `:wq` để lưu và đóng. Muốn dùng VS Code, chạy `git config --global core.editor "code --wait"` một lần.
+
+<Advanced title="Dời một dòng trong Vim">
+1. Bấm `Esc`, rồi dùng phím mũi tên đến dòng cần dời.
+2. Gõ `dd` để cắt dòng đó.
+3. Đến dòng ngay trên chỗ mới, gõ `p` để dán xuống dưới.
+</Advanced>
+
+Đọc kỹ hơn: [Pro Git: Squashing Commits](https://git-scm.com/book/en/v2/Git-Tools-Rewriting-History#_squashing) và [Your Editor](https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup#_editor)
+
+### Chép một commit với cherry-pick
+
+Quán dùng bản 1.0 bị sai giá. Bản sửa ở `main`, cạnh menu trà chưa xong. Merge sẽ mang cả hai. `git cherry-pick` chỉ chép một commit:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/cherry-pick.sh</include>
+
+```text title="Kết quả từ lệnh cherry-pick, rút gọn"
+$ git cherry-pick -x main
+[release-1.0 5737d76] Fix the price of milk coffee
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git log -2 --format="%h %B"
+5737d76 Fix the price of milk coffee
+
+(cherry picked from commit a8c0db0194aa0f10c316f13883579ea1cec5faf2)
+
+af6d122 Add the menu
+
+$ ls
+menu.txt
+```
+
+- Chuyển sang branch **nhận** bản sửa trước. Rồi ghi commit, thường bằng id. `main` ở đây là commit cuối của `main`.
+- Ở `git log`, `%h` là id ngắn, `%B` là toàn bộ message.
+- `-x` ghi id gốc vào message, cho biết chép từ đâu.
+- `ls` không có `tea.txt`: chỉ bản sửa được chép.
+
+Conflict thì dùng `git cherry-pick --continue` hoặc `--abort`, như khi rebase.
+
+Đọc kỹ hơn: [Git: git cherry-pick, Description](https://git-scm.com/docs/git-cherry-pick#_description) và [-x](https://git-scm.com/docs/git-cherry-pick#Documentation/git-cherry-pick.txt--x)
+
+### Pull mà không có merge commit
+
+Bạn và Duc đều có commit mới trên cùng branch. `git pull` trơn bắt bạn chọn cách ghép:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/pull-rebase.sh</include>
+
+```text title="Kết quả từ lệnh pull, rút gọn"
+$ git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+fatal: Need to specify how to reconcile divergent branches.
+$ git pull --rebase
+Successfully rebased and updated refs/heads/main.
+$ git log --oneline --graph
+* 9e3030a Add peach tea
+* 3a23f78 Add the opening hours
+* d906de7 Add the menu
+```
+
+Nghĩa là hai branch đã rẽ hướng. Trên Windows, `git pull` thường merge luôn. Nếu trình soạn thảo mở ra, lưu rồi đóng. Sau đó `git pull --rebase` vẫn cho kết quả như trên.
+
+`--rebase` đặt commit chưa push lên trên commit của Duc. Cách này an toàn trên branch chung, vì chỉ commit chưa push bị viết lại. `git config --global pull.rebase true` đặt nó làm mặc định.
+
+Đọc kỹ hơn: [Git: git pull --rebase](https://git-scm.com/docs/git-pull#Documentation/git-pull.txt---rebasetruemergesfalseinteractive)
+
+## Cơ chế hoạt động
+
+Rebase không dời commit: nó chép từng cái, rồi dời tên branch:
+
+<Uml kind="flow" title="git rebase main, từng bước" caption="Branch có năm commit có thể dừng đến năm lần, mỗi bản chép một lần." code={`
+dir TB
+start s "git rebase main"
+action stand "Đứng trên commit cuối của main"
+decision more "Branch còn commit nào?"
+action copy "Áp thay đổi của nó thành commit mới"
+decision conflict "Conflict?"
+action fix "Bạn: sửa, git add, rebase --continue"
+action name "Dời tên branch tới bản chép cuối"
+end e "Xong"
+s -> stand
+stand -> more
+more -> copy : có
+copy -> conflict
+conflict -> fix : có
+conflict -> more : không
+fix -> more
+more -> name : không
+name -> e
+`} />
+
+## Giải thích code
+
+`--force-with-lease` làm gì khi Duc thật sự đã push? Binh và Duc có repository riêng, hai thư mục. `git clone -b peach-tea` mở branch đó sau khi clone:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/lease-refused.sh</include>
+
+```text title="Kết quả từ lần push cuối, rút gọn"
+$ git push --force-with-lease
+ ! [rejected]        peach-tea -> peach-tea (stale info)
+```
+
+`stale info` (thông tin cũ) nghĩa là điều máy bạn biết về server đã cũ. Dùng `--force` thì "Add lychee tea" biến mất khỏi server. Giữ nó lại như sau:
+
+1. `git fetch`, rồi `git log HEAD..origin/peach-tea` hiện hai commit: commit của Duc, và bản cũ của bạn trước khi amend.
+2. `git cherry-pick <id>` **chỉ chép commit của Duc** vào branch của bạn.
+3. `git push --force-with-lease` giờ thành công. Báo Duc branch đã viết lại.
+
+Đừng chạy `git fetch` rồi push lại mà không xem. Sau fetch, thông tin đã mới nên kiểm tra cho qua và commit của Duc bị ghi đè. Có trình soạn thảo tự chạy `git fetch`, nên xem log cả khi không bị từ chối.
+
+Đọc kỹ hơn: [Git: git push, a general note on safety](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-lease)
+
+## Thực hành
+
+<Exercise title="Khởi động: hai commit thành một">
+Ở thư mục trống, tạo repository và commit `menu.txt`. Tạo branch `tea` với hai commit: `Add peach tea`, rồi `wip`, mỗi commit thêm một dòng vào `menu.txt`.
+
+1. Gộp hai commit bằng interactive rebase, giữ message đầu.
+2. Kiểm tra bằng `git log --oneline`. Id nào đã đổi?
+
+<Solution>
+1. `git rebase -i main`. Giữ `pick` ở dòng đầu, viết `fixup` ở dòng hai, lưu và đóng.
+2. Có hai commit: commit của `main`, id giữ nguyên, và `Add peach tea` với id mới. Nội dung của nó đổi, nên đó là commit mới.
+</Solution>
+</Exercise>
+
+<Exercise title="Dọn branch trước khi review">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh messy-branch
+cd work/messy-branch/cafe
+```
+
+Bạn đang ở `lunch-menu`, branch đã có trên server. Không ai khác làm trên đó. `git log --oneline` hiện `wip`, `hours` và `fix typo`.
+
+1. Đặt branch lên trên `main` mới nhất của server. Duc đã push một commit.
+2. Để lại đúng hai commit: trước là `Add the lunch menu` với `lunch.txt`, sau là `Add the lunch hours` với `hours.txt`. Nội dung file không đổi.
+3. Push branch.
+
+Kiểm tra:
+
+```bash
+cd ../../..
+bash check.sh messy-branch
+```
+
+<Hint title="Gợi ý 1">`main` trên máy bạn đã cũ. Chạy `git fetch`, rồi dùng `origin/main`.</Hint>
+<Hint title="Gợi ý 2">`fix typo` sửa `lunch.txt`, nhưng nằm dưới `hours`. Hãy dời dòng của nó.</Hint>
+<Solution>
+Chạy `git fetch`, rồi `git rebase -i origin/main`. Sửa danh sách thành như sau, với id của bạn:
+
+```text
+pick 1111111 # Add the lunch menu
+fixup 2222222 # wip
+fixup 4444444 # fix typo
+reword 3333333 # hours
+```
+
+Viết `Add the lunch hours` khi trình soạn thảo thứ hai mở ra. Sau đó chạy `git push --force-with-lease`.
+</Solution>
+</Exercise>

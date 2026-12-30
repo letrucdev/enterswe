@@ -201,3 +201,23 @@ Use exactly these, so that the same page of two projects looks the same.
 | Đọc trang này sau khi đã tự làm. | Read this page after you have built it yourself. |
 | Đọc kỹ hơn, NestJS: | Read more, NestJS: |
 | Học xong bài này, bạn ... | After this lesson, you can ... |
+
+## Git and GitLab
+
+These stay in English in Vietnamese: commit, branch, merge, rebase, squash, stash, tag, remote, push, pull, fetch, clone,
+fork, conflict, staging area, upstream, fast-forward, detached HEAD, reflog, hook, hotfix, release, pull request, merge
+request, review, approve, ruleset, protected branch, worktree, issue, label, template, runner. The Vietnamese verb is
+"tạo commit" or "commit", never "cam kết"; "tạo branch", never "nhánh".
+
+| Vietnamese | English |
+|---|---|
+| Lịch sử (commit) | History |
+| Chép commit | Copy a commit |
+| Hoàn tác | Undo |
+| Máy chủ | Server |
+| Trên máy của bạn | On your machine |
+| Bộ bài tập | Exercise project |
+| Tra cứu, Xử lý sự cố | Look up, Troubleshooting |
+| Mật khẩu, khóa: secret | Secret |
+| Thu hồi | Revoke |
+| Cơ bản, Làm việc nhóm, Nâng cao | Basics, Teamwork, Advanced |

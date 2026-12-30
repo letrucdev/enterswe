@@ -1,0 +1,222 @@
+---
+title: "Bài 5: Remote và SSH key"
+seoTitle: "Git push bị rejected, fetch và pull, SSH key"
+description: "Clone, push, fetch và pull với remote repository, sửa lỗi push bị rejected mà không dùng --force, và tạo SSH key cho GitHub, GitLab."
+icon: KeyRound
+---
+
+Học xong bài này, bạn chia sẻ được commit qua server, xử lý được push bị từ chối, và kết nối GitHub hoặc GitLab bằng SSH key.
+
+## Lý thuyết
+
+### Clone và push
+
+Repository của bạn chỉ nằm trên máy bạn. **Remote** là một bản sao khác của repository, thường nằm trên server như GitHub. Repository của bạn gọi bản sao đó bằng một cái tên. Ở đây một thư mục đóng vai server, nên không cần tài khoản:
+
+<include cwd lang="bash">projects/git-exercises/examples/remotes/clone.sh</include>
+
+```text title="Kết quả của lệnh push; WORK thay cho một đường dẫn dài"
+$ git push -u origin main
+To WORK/example-remotes-clone/server.git
+ * [new branch]      main -> main
+branch 'main' set up to track 'origin/main'.
+$ git remote -v
+origin	WORK/example-remotes-clone/server.git (fetch)
+origin	WORK/example-remotes-clone/server.git (push)
+$ git status -sb
+## main...origin/main
+```
+
+- `git init --bare` tạo repository không có file làm việc, như trên server.
+- `git clone <address> binh` chép repository vào thư mục `binh`. Cảnh báo repository rỗng ở đây là bình thường.
+- `origin` là tên mà `clone` đặt cho địa chỉ gốc, nơi repository được chép về. `git remote -v` liệt kê tên và địa chỉ.
+- `git push` gửi commit của bạn đi. `origin main` cho biết gửi đến đâu, branch nào.
+- `-u` lưu `origin/main` làm **upstream** của `main`, để sau này gõ `git push` và `git pull` không cần kèm tên. Thiếu `-u`, lần `git push` sau trên branch mới sẽ báo lỗi `has no upstream branch` (chưa có upstream).
+- `git status -sb` hiện branch và upstream: `-s` là dạng ngắn của `--short`, `-b` thêm dòng đầu. Git còn gọi đây là `main` của bạn **track** (theo dõi) `origin/main`.
+
+Repository đã có sẵn trên máy thì nối với server bằng `git remote add origin <address>`, rồi push kèm `-u`.
+
+Đọc kỹ hơn: [Pro Git: Working with Remotes](https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes#_remote_repos) và [Tracking Branches](https://git-scm.com/book/en/v2/Git-Branching-Remote-Branches#_tracking_branches)
+
+### Fetch và pull
+
+Duc push một món mới. Repository của bạn chưa biết gì cho đến khi bạn hỏi server:
+
+<include cwd lang="bash">projects/git-exercises/examples/remotes/fetch-pull.sh</include>
+
+```text title="Kết quả, từ git fetch"
+$ git fetch
+From WORK/example-remotes-fetch-pull/server
+   d906de7..b122247  main       -> origin/main
+$ git status -sb
+## main...origin/main [behind 1]
+$ cat menu.txt
+Milk coffee 29000
+$ git log --oneline main..origin/main
+b122247 Add lychee tea
+$ git pull
+Updating d906de7..b122247
+Fast-forward
+```
+
+- `git fetch` tải commit về và cập nhật `origin/main`, nơi máy bạn ghi lại `main` trên server đang ở commit nào. File của bạn không đổi.
+- `behind 1` nghĩa là server có một commit mà `main` của bạn chưa có. `main..origin/main` liệt kê commit đó.
+- `git pull` là fetch rồi merge vào branch của bạn. Giờ file đã có trà vải.
+
+Muốn xem trước thì fetch, muốn lấy thay đổi thì pull. Hãy commit phần việc của mình trước khi pull.
+
+Đọc kỹ hơn: [Pro Git: Fetching and Pulling from Your Remotes](https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes#_fetching_and_pulling)
+
+### Push bị từ chối
+
+Duc đã push trước, còn bạn không biết và vẫn commit:
+
+<include cwd lang="bash">projects/git-exercises/examples/remotes/rejected.sh</include>
+
+```text title="Kết quả, rút gọn"
+$ git push
+ ! [rejected]        main -> main (fetch first)
+$ git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+fatal: Need to specify how to reconcile divergent branches.
+$ git push
+ ! [rejected]        main -> main (non-fast-forward)
+$ git merge --no-edit origin/main
+Merge made by the 'ort' strategy.
+$ git push
+   b122247..5655abb  main -> main
+```
+
+Trên Windows, kết quả có thể khác: Git for Windows thường được cấu hình sẵn để merge luôn, nên `git pull` đầu tiên thành công và lần push sau cũng vậy. Nếu editor mở ra với merge message, hãy lưu rồi đóng (trong Vim: `Esc`, `:wq`, Enter).
+
+- **`(fetch first)`**: server có commit bạn chưa tải về. **`(non-fast-forward)`**: đã tải về, nhưng branch của bạn chưa chứa các commit đó. Cách sửa giống nhau: chạy `git pull` để đưa chúng vào branch của bạn, rồi `git push` lại.
+- **`Need to specify how to reconcile divergent branches`**: hai bên đều có commit mới, Git không biết nên merge hay rebase ([bài 11](/docs/git/rewrite-history)). Chọn merge bằng `git config pull.rebase false`, sau đó `git pull` sẽ chạy được.
+- Script chỉ cần gọi `git merge`, vì lần pull lỗi đã fetch xong rồi.
+
+**Khi push bị từ chối, đừng dùng `git push --force`.** Lệnh này thay branch trên server bằng branch của bạn, và commit của Duc biến mất khỏi đó.
+
+Đọc kỹ hơn: [Git: git push, Note about fast-forwards](https://git-scm.com/docs/git-push#_note_about_fast_forwards) và [git pull, Default behaviour](https://git-scm.com/docs/git-pull#DEFAULT-BEHAVIOUR)
+
+### HTTPS hay SSH
+
+GitHub và GitLab cho mỗi repository hai địa chỉ:
+
+| Địa chỉ | Bạn chứng minh mình là ai bằng |
+|---|---|
+| `https://github.com/OWNER/REPO.git` | Đăng nhập trên trình duyệt, hoặc **token**, một mã dài bạn tạo trên website |
+| `git@github.com:OWNER/REPO.git` (SSH) | Một key trên máy bạn |
+
+Từ tháng 8/2021, GitHub không còn nhận mật khẩu tài khoản cho Git qua HTTPS. Dùng mật khẩu sẽ gặp `fatal: Authentication failed` (xác thực thất bại). Git for Windows có sẵn Git Credential Manager, công cụ tự mở trình duyệt để bạn đăng nhập. SSH thì thiết lập một lần, sau đó không cần đăng nhập trên website nữa.
+
+Đọc kỹ hơn: [GitHub: Cloning with HTTPS URLs](https://docs.github.com/en/get-started/git-basics/about-remote-repositories#cloning-with-https-urls)
+
+### Tạo SSH key
+
+SSH key là một cặp file. **Private key** nằm lại trên máy, không bao giờ đưa cho ai. **Public key** (`.pub`) thì đưa lên website.
+
+**1. Tìm key.** Chạy `ls ~/.ssh`. `~` là thư mục home. Nếu danh sách có `id_ed25519.pub`, dùng key đó và sang bước 3. `No such file or directory` nghĩa là bạn chưa có key.
+
+**2. Tạo key.**
+
+```bash
+ssh-keygen -t ed25519 -C "work-laptop"
+```
+
+`-t ed25519` chọn loại key, `-C` thêm ghi chú để biết key này của máy nào. Nhấn Enter để dùng tên file có sẵn. Rồi gõ **passphrase**, mật khẩu bảo vệ private key phòng khi có người chép mất. Khi gõ, màn hình không hiện gì. Lần nào SSH cũng hỏi passphrase, trừ khi có chương trình `ssh-agent` nhớ hộ: xem liên kết cuối mục này.
+
+**3. Chép public key.**
+
+```bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+Chép cả dòng, bắt đầu bằng `ssh-ed25519`.
+
+**4. Thêm lên website.**
+
+| Trang | Ở đâu |
+|---|---|
+| GitHub | Ảnh đại diện, **Settings**, **SSH and GPG keys**, **New SSH key** |
+| GitLab | Avatar, **Edit profile**, **Access**, **SSH keys**, **Add new key** |
+
+**5. Thử kết nối.** Chỉ chạy dòng của trang mà bạn đã thêm key:
+
+```bash
+ssh -T git@github.com
+ssh -T git@gitlab.com
+```
+
+Lần đầu, SSH hiện **fingerprint**, một mã ngắn của key trên server, và hỏi `yes/no`. Hãy so mã này với trang của [GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) hoặc [GitLab](https://docs.gitlab.com/user/gitlab_com/#ssh-host-keys-fingerprints) để chắc đó là server thật. Khớp thì gõ đủ chữ `yes` rồi Enter. Thành công thì GitHub báo `Hi USERNAME! You've successfully authenticated` (đã xác thực), GitLab báo `Welcome to GitLab`.
+
+### Permission denied (publickey)
+
+Thông báo này nghĩa là server không nhận key nào của bạn. Kiểm tra xem dòng `.pub` đã được thêm vào đúng tài khoản chưa, và giữ `git@` ở đầu địa chỉ, không thay bằng tên người dùng của bạn. `ssh -vT git@github.com` in ra các file key mà SSH đã thử.
+
+Chuyển một clone đang dùng HTTPS sang SSH:
+
+```bash
+git remote set-url origin git@github.com:OWNER/REPO.git
+```
+
+Đọc kỹ hơn: [GitHub: Generating a new SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent#generating-a-new-ssh-key), [Permission denied](https://docs.github.com/en/authentication/troubleshooting-ssh/error-permission-denied-publickey), [GitLab: SSH keys](https://docs.gitlab.com/user/ssh/#add-an-ssh-key-to-your-gitlab-account) và [GitHub: Adding your SSH key to the ssh-agent](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent#adding-your-ssh-key-to-the-ssh-agent)
+
+## Cơ chế hoạt động
+
+Push bị từ chối, từng bước:
+
+<Uml kind="sequence" title="Push bị từ chối và cách sửa" caption="Server chỉ nhận push khi commit của bạn chứa mọi thứ server đang có." code={`
+actor binh "Binh"
+participant server "server.git"
+actor duc "Duc"
+duc -> server : push: Add lychee tea
+binh -> server : push: Add the opening hours
+server --> binh : từ chối (fetch first)
+binh -> server : fetch
+server --> binh : Add lychee tea
+binh ->> binh : merge origin/main
+binh -> server : push
+server --> binh : chấp nhận
+`} />
+
+## Giải thích code
+
+Bài tập tạo một server và hai clone:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/remotes-team/setup.sh</include>
+
+`binh` là thư mục của bạn. Duc sửa `hours.txt` và push. Bạn không biết, và commit một thay đổi ở `menu.txt`, nên lần push tiếp theo bị từ chối.
+
+## Thực hành
+
+<Exercise title="Khởi động: clone thứ hai">
+Gõ các lệnh của ví dụ đầu tiên trong một thư mục trống, bỏ dòng `#`. Rồi chạy `cd ..` và clone `server.git` vào thư mục `duc`. `git log --oneline` ở đó hiện gì?
+
+<Solution>
+`git clone server.git duc`, `cd duc`, `git log --oneline`. Lệnh cuối hiện `Add the menu`: clone lấy về cả lịch sử, không chỉ các file.
+</Solution>
+</Exercise>
+
+<Exercise title="Push sau đồng nghiệp">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh remotes-team
+cd work/remotes-team/binh
+```
+
+1. Đưa commit của bạn lên `main` trên server, và giữ commit của Duc.
+2. Tạo branch `summer-menu`, thêm dòng `Peach tea 39000` vào cuối `menu.txt` và commit.
+3. Push branch đó sao cho nó track `origin/summer-menu`.
+
+```bash
+cd ../../..
+bash check.sh remotes-team
+```
+
+<Hint title="Gợi ý 1">Nếu `git pull` hỏi cách reconcile (gộp), dùng `git pull --no-rebase`, tức là merge. Nếu editor mở ra với merge message, hãy lưu rồi đóng.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/remotes-team/solution.sh</include>
+
+`--no-edit` nhận luôn message của merge commit mà không mở editor.
+</Solution>
+</Exercise>

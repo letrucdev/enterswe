@@ -110,6 +110,35 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
 | Mảng mới | Đã viết tiếp được, vì bản Anh lên production ngày 2026-12-29 |
 
+### Git và CI/CD (chốt ngày 2026-12-31)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Mục tiêu | Học xong là làm được ngay. Dễ hiểu, không dài dòng, không hàn lâm |
+| Chia mảng | Dùng hai mảng có sẵn. `git`: Git, làm việc trên GitHub và GitLab, sự cố. `ci-cd`: GitHub Actions, GitLab CI, runner, tự host GitLab |
+| Bài của mảng Git | 14 bài: commit đầu tiên; staging, diff, log, `.gitignore`; branch và merge; conflict; remote và SSH key; pull request trên GitHub; ruleset, CODEOWNERS, issue; merge request, group và quyền trên GitLab; quy trình branch, tag, release; restore, reset, revert, reflog; rebase, squash, cherry-pick; stash, bisect, blame, worktree; lộ secret, file lớn, hook, ký commit; thực hành tổng hợp |
+| Bài của mảng CI/CD | 13 bài: workflow đầu tiên; test, cache, matrix, artifact; secret, permissions, environment; dùng lại workflow và action; build image, deploy, rollback; pipeline GitLab đầu tiên; rules, needs, cache, include; GitHub runner trên Linux; runner an toàn, dùng một lần; GitLab Runner; cài GitLab với domain và HTTPS; backup, restore, nâng cấp; thực hành tổng hợp |
+| Sự cố | Trong từng bài, thêm một trang tra cứu theo thông báo lỗi cho mỗi mảng, và script tạo repo bị hỏng để người học tự sửa |
+| Mẫu bài | Giữ mẫu hiện tại của `write-lesson` |
+| Quy tắc "vì sao" | Mỗi ví dụ nêu vấn đề cần giải quyết, từng phần làm gì, bỏ đi thì sao. Đã thêm vào `write-lesson` |
+| Bài cũ | Rà hơn 90 bài theo quy tắc "vì sao" sau khi xong hai mảng này, mỗi mảng một lần duyệt |
+| Công cụ | Dòng lệnh là chính. VS Code chỉ cho conflict và xem diff |
+| Thực hành cuối mảng | Tình huống như đi làm, không phải dự án có đặc tả. Script tự chấm phần chấm được |
+| GitLab CI | Runner có sẵn của GitLab.com đòi thẻ thanh toán, nên bài đầu cho người học tự chạy runner |
+| Tự host GitLab | Chỉ trên server Linux, cài bằng Linux package trên Ubuntu. Người học dùng VPS hoặc máy ảo từ 8 GB RAM. Docker trên Windows không được GitLab hỗ trợ |
+| Kiểm chứng GitLab | Máy ảo Ubuntu trên máy chủ dự án, dùng cho mọi bài GitLab. HTTPS thử bằng chứng chỉ tự ký, Let's Encrypt viết theo tài liệu và ghi là chưa kiểm tra |
+| Kiểm chứng runner GitHub | Repo riêng tư `letrucdev/runner-lesson-lab` (chủ dự án đồng ý, tạo ngày 2026-12-31), runner trong container. Hỏi trước khi xóa repo. Không gắn runner vào repo công khai như `enterswe` |
+| Deploy | Lên một server Linux bằng Docker, có rollback. Không dùng Kubernetes |
+| Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
+| Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
+
+**Phần 1 đã viết xong (2026-12-31), kèm 5 câu trắc nghiệm cho mỗi bài, chờ duyệt.** 14 bài và trang tra cứu ở `content/docs/git`, bản Việt ở `content/translations/vi/docs/git`. Ví dụ và bài tập ở `projects/git-exercises` (`bash test.sh` chạy lại mọi ví dụ và lời giải).
+
+- Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Người đọc thử như người mới: hai lượt cho bài 1 đến 5, 10 đến 14 và trang tra cứu, một lượt cho bài 6 đến 9.
+- Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection, nhãn Verified, lỗi file quá 100 MB, fork, macOS, thao tác trong trình soạn thảo thật.
+- Không gắn runner vào `git-lesson-sandbox`. Hỏi chủ dự án trước khi xóa repo này.
+- Git mỗi phiên bản in chữ hơi khác nhau, nên `test.sh` có thể báo ví dụ sai khi không dùng Git 2.56. Xem README của dự án bài tập.
+
 ### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
 
 | Chủ đề | Quyết định |

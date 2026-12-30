@@ -1,0 +1,219 @@
+---
+title: "Lesson 8: GitLab"
+seoTitle: "GitLab basics: groups, roles and merge requests"
+description: "Work in GitLab when you know GitHub: groups and projects, roles, protected branches, merge requests from the browser or the terminal, and how to move."
+icon: FolderGit2
+---
+
+After this lesson, you can join a project on GitLab, know what your role allows, and bring a change into `main` through a merge request.
+
+Git itself does not change. `commit`, `push` and `pull` work the same. What changes is the website around them, and some of its names.
+
+## Theory
+
+### The same ideas under other names
+
+| GitHub | GitLab |
+|---|---|
+| Repository | Project |
+| Organization | Group |
+| Pull request | Merge request, often "MR" |
+| Ruleset | Protected branch |
+| GitHub Actions | GitLab CI/CD |
+| `github.com` only, or a paid server edition | `gitlab.com`, or your own server for free |
+
+The last line is the reason why many companies choose GitLab: they can keep the code on their own server. The address is then not `gitlab.com` but something like `gitlab.your-company.com`. This lesson works on both.
+
+You add your SSH key once for each website. Click your avatar, then **Edit profile**, **Access**, **SSH keys**, **Add new key**, and paste the **public** key from [lesson 5](/docs/git/remotes). Check it with `ssh -T git@gitlab.com`.
+
+Read more: [GitLab: Use SSH keys to communicate with GitLab](https://docs.gitlab.com/user/ssh/)
+
+### Push a branch
+
+This is the daily work, with a folder in the role of the server:
+
+<include cwd lang="bash">projects/git-exercises/examples/gitlab/push-branch.sh</include>
+
+```text title="Output of the last command on a real GitLab, address shortened"
+remote: To create a merge request for add-peach-tea, visit:
+remote:   http://gitlab.../menu/-/merge_requests/new?merge_request%5Bsource_branch%5D=add-peach-tea
+To http://gitlab.../cafe/menu.git
+ * [new branch]      add-peach-tea -> add-peach-tea
+branch 'add-peach-tea' set up to track 'origin/add-peach-tea'.
+```
+
+- `git switch -c add-peach-tea` starts a branch, because on GitLab you usually may not push to `main`.
+- `-u origin add-peach-tea` remembers where the branch belongs, so that the next time `git push` is enough.
+- Lines that start with `remote:` are written by the server, not by your Git. Here GitLab gives you a link. Open it and the form of the merge request is already filled in.
+
+Read more: [GitLab: When you create a branch](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/#when-you-create-a-branch)
+
+### Group and project
+
+A company has many projects. Adding every person to every project by hand takes long, and somebody who leaves is easily forgotten in one of them.
+
+A **group** holds projects and people. Whoever is a member of the group can work in all of its projects with the same role. A group can contain **subgroups**, and you can see this in the address:
+
+```text
+gitlab.com/leaf-cafe/website/menu
+           group     subgroup project
+```
+
+A person can have a role in the group and another one in the project. The higher role counts. So give a low role in the group and a higher one only in the projects that need it, because you cannot lower a role again inside a project.
+
+Read more: [GitLab: Group hierarchy](https://docs.gitlab.com/user/group/#group-hierarchy)
+
+### Roles
+
+The **role** decides what you may do. These are the ones you meet every day, in a private project:
+
+| Role | Can | Cannot |
+|---|---|---|
+| Guest | See and write issues | Download the code |
+| Reporter | Download the code | Push |
+| Developer | Push branches, open merge requests | Merge into `main`, change the settings |
+| Maintainer | Merge into `main`, change the settings, add members | Delete the project |
+| Owner | Everything | |
+
+A person who writes code needs **Developer**. If the role is too low, Git says so:
+
+```text title="Guest runs git fetch, then Reporter runs git push"
+remote: You are not allowed to download code from this project.
+remote: You are not allowed to push code to this project.
+```
+
+Your SSH key and your password are fine in this case. Ask a Maintainer for a higher role. A Maintainer adds you and sets your role in **Manage > Members** of the project or the group.
+
+Read more: [GitLab: Default roles](https://docs.gitlab.com/user/permissions/#default-roles)
+
+### Protected branches
+
+`main` is what customers get, so nobody should change it by accident. GitLab makes the default branch a **protected branch** by itself. Only Maintainers may push to it or merge into it, and nobody may force push. When a Developer pushes to `main`:
+
+```text title="Output, address shortened"
+remote: GitLab: You are not allowed to push code to protected branches on this project.
+To http://gitlab.../cafe/menu.git
+ ! [remote rejected] main -> main (pre-receive hook declined)
+error: failed to push some refs to 'http://gitlab.../cafe/menu.git'
+```
+
+Your commit is still on your machine. Put it on a branch and push that one:
+
+```bash
+git switch -c add-peach-tea
+git push -u origin add-peach-tea
+```
+
+Your local `main` still has that commit too. [Lesson 10](/docs/git/undo#a-commit-on-the-wrong-branch) shows how to remove it.
+
+A Maintainer can still push to `main` without a review. To stop that too, open **Settings > Repository > Branch rules**, then **View details** next to `main`, and set **Allowed to push and merge** to **No one**. Now every change needs a merge request. In a small team, set **Allowed to merge** to **Developers + Maintainers**, otherwise everybody waits for one person.
+
+Read more: [GitLab: Require merge requests](https://docs.gitlab.com/user/project/repository/branches/protected/#require-merge-requests)
+
+### Merge request
+
+A **merge request** asks to merge your branch, and is the place where others read the change first. It is the pull request of [lesson 6](/docs/git/pull-requests):
+
+1. Open the link from your push. Write a title and a description, and click **Create merge request**.
+2. The reviewer opens the tab **Changes**, comments on a line, and clicks **Approve** on the overview.
+3. A Maintainer clicks **Merge**.
+
+The differences are small:
+
+- **Draft:** a title that starts with `Draft:` means "look, but do not merge". GitLab then blocks the merge.
+- **Approve:** on the Free plan everybody from Developer up can approve, but an approval is not **required**. The merge works without one. Required approvals and `CODEOWNERS` need a paid plan. On Free, the team agrees on "one approval first" and keeps to it.
+- **Squash commits** joins all commits of the branch into one when merging. **Delete source branch** removes the branch afterwards.
+- `Closes #12` in the description closes issue 12 when the merge request is merged into the default branch.
+
+Read more: [GitLab: Approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/#configure-approval-rules), [Drafts](https://docs.gitlab.com/user/project/merge_requests/drafts/#mark-merge-requests-as-drafts) and [Closing issues automatically](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
+
+## How it works
+
+<Uml kind="sequence" title="A change on the way to main" caption="The protected branch forces the way through the merge request. Only the last step changes main." code={`
+actor duc "Duc, Developer"
+control gl "GitLab"
+actor binh "Binh, Maintainer"
+duc -> gl : push main
+gl --> duc : rejected, main is protected
+duc -> gl : push add-peach-tea
+gl --> duc : link to create a merge request
+duc ->> gl : create the merge request
+binh ->> gl : read, comment, approve
+binh ->> gl : Merge
+gl ->> gl : main moves, issue is closed
+`} />
+
+## Code explained
+
+You can create the merge request with the push itself, without opening the browser. This is useful for small changes and for scripts. **Push options** (`-o`) are messages for the server:
+
+```bash
+git push -u origin add-salt-coffee -o merge_request.create -o merge_request.target=main \
+  -o merge_request.title="Add salt coffee" -o merge_request.description="Closes #1"
+```
+
+```text title="Output, address shortened"
+remote: View merge request for add-salt-coffee:
+remote:   http://gitlab.../menu/-/merge_requests/1
+```
+
+- `merge_request.create` creates it. Without this option, the others do nothing for a new branch.
+- `merge_request.target` is the branch to merge into.
+- `merge_request.title` and `merge_request.description` fill in the form. Without a title, GitLab takes one from your commits.
+- `\` at the end continues the command on the next line. In PowerShell, write everything on one line.
+
+GitHub does not understand these options. There you use `gh pr create`.
+
+A reviewer needs to know what changed and how to check it. A **template** asks for that every time, so nobody forgets. Save this file as `.gitlab/merge_request_templates/Default.md` on the default branch:
+
+<include cwd lang="md">projects/git-exercises/examples/gitlab/Default.md</include>
+
+The name `Default.md` makes GitLab put it into every new merge request. With another name, you have to choose it from a list. In `Closes #`, write the number of the issue, or delete the line.
+
+Read more: [GitLab: Push options for merge requests](https://docs.gitlab.com/topics/git/commit/#push-options-for-merge-requests) and [Create a merge request template](https://docs.gitlab.com/user/project/description_templates/#create-a-merge-request-template)
+
+## Practice
+
+<Exercise title="Warm-up: your first merge request">
+You need a free account on gitlab.com. GitLab checks your email address, and asks some new users for a phone number or a payment card as well.
+
+1. Create a project: click **+** (**Create new**), **New project/repository**, **Create blank project**. Name it `cafe-menu`, choose **Private**, and keep the README selected. Then click **Code**, copy the SSH address, and run `git clone <address>`.
+2. On a branch `add-peach-tea`, add a file `menu.txt` with one line, then push. Open the link in the output and create the merge request.
+3. Change the title so that it starts with `Draft:`. What happens to the Merge button? Remove the word again and merge.
+4. On your machine, switch to `main` and get the new state.
+
+<Solution>
+In step 3, GitLab does not let you merge as long as the merge request is a draft. In step 4: `git switch main`, then `git pull`. You are the Owner of your own project, so you may merge. In a team, a Developer may not merge into a protected branch, unless the settings allow it.
+</Solution>
+</Exercise>
+
+<Exercise title="Move a repository to a new server">
+A common job: the team moves from GitHub to GitLab, with all branches and tags. In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh move-to-gitlab
+cd work/move-to-gitlab/menu
+```
+
+`../github.git` plays the old server. `../gitlab.git` plays the new one and is empty.
+
+1. Rename the remote `origin` to `github`: `git remote rename <old> <new>`.
+2. Add `../gitlab.git` as the remote `origin`.
+3. Push the branches `main` and `summer-menu`, and the tag `v1.0.0` (a **tag** is a fixed name for one commit, here the first menu), to the new server. A tag is pushed by its name, like a branch.
+4. After that, a plain `git push` on `main` must go to the new server.
+
+```bash
+cd ../../..
+bash check.sh move-to-gitlab
+```
+
+<Hint title="Hint 1">`git remote add <name> <address>` adds a remote. Look at the result with `git remote -v`.</Hint>
+<Hint title="Hint 2">A branch remembers its server. `-u` in `git push -u origin main` changes that.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/move-to-gitlab/solution.sh</include>
+
+Without `-u`, the branch still belongs to the remote `github`, and the next `git push` goes to the old server. Keep the old remote until everybody has moved, then delete it with `git remote remove github`.
+
+Issues and pull requests are not part of Git, so they do not move with a push. GitLab can import them: click **+** (**Create new**), then **New project/repository**, **Import project**, **GitHub**.
+</Solution>
+</Exercise>

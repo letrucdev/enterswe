@@ -1,0 +1,229 @@
+---
+title: "Bài 3: Branch và merge"
+seoTitle: "Git branch: switch, merge, fast-forward, detached HEAD"
+description: "Tạo và chuyển Git branch bằng git switch, merge, xóa branch, và thoát khỏi trạng thái detached HEAD mà không mất commit nào."
+icon: GitBranch
+---
+
+Học xong bài này, bạn thử được thay đổi trên một branch riêng, đưa nó vào `main`, và xử lý được khi Git không cho chuyển branch hoặc báo "detached HEAD".
+
+## Lý thuyết
+
+### Branch là một cái tên
+
+Quán muốn thử một món mới, trong khi menu đang dùng vẫn giữ nguyên. **Branch** là một cái tên trỏ tới một commit. Khi bạn commit trên một branch, tên đó dời sang commit mới. **HEAD** đánh dấu bạn đang ở đâu: bình thường nó trỏ tới tên một branch.
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/first-branch.sh</include>
+
+```text title="Kết quả, từ lệnh git branch"
+$ git branch
+  main
+* new-drink
+$ git log --oneline --decorate
+52a9eb1 (HEAD -> new-drink) Add salt coffee
+d906de7 (main) Add the menu
+$ git switch main
+Switched to branch 'main'
+$ cat menu.txt
+Milk coffee 29000
+```
+
+- `git switch -c new-drink` tạo branch (`-c`) và chuyển sang đó. Không có `-c`, `git switch` chỉ chuyển sang branch đã có.
+- `git branch` liệt kê các branch. `*` đánh dấu branch bạn đang đứng.
+- `--decorate` hiện tên cạnh các commit. `HEAD -> new-drink` nghĩa là bạn đang ở `new-drink`.
+- `git switch main` đổi file trong thư mục về phiên bản của `main`. Salt coffee (cà phê muối) không mất: nó nằm trong commit của `new-drink`.
+
+Tạo branch không chép file nào, nên xong ngay và gần như không tốn gì.
+
+Đọc kỹ hơn: [Pro Git: Creating a New Branch](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell#_create_new_branch) và [Switching Branches](https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell#_switching_branches)
+
+### Merge: fast-forward
+
+Món mới ổn, nên `main` cần có nó. Bạn chuyển **sang branch nhận**, rồi **merge** (gộp) branch kia vào:
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/fast-forward.sh</include>
+
+```text title="Kết quả, từ lệnh merge"
+$ git merge new-drink
+Updating d906de7..52a9eb1
+Fast-forward
+ menu.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git log --oneline --decorate
+52a9eb1 (HEAD -> main, new-drink) Add salt coffee
+d906de7 Add the menu
+$ git branch -d new-drink
+Deleted branch new-drink (was 52a9eb1).
+```
+
+Từ lúc tách branch, `main` không có commit mới. Git chỉ việc dời tên `main` về phía trước, gọi là **fast-forward**. `-q` trong script ẩn các thông báo bạn đã thấy.
+
+`git branch -d` xóa cái tên, không xóa commit: các commit giờ đã nằm trong `main`.
+
+Đọc kỹ hơn: [Pro Git: Basic Branching](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_branching)
+
+### Merge: merge commit
+
+Thường thì `main` có thêm commit mới trong lúc bạn làm trên branch của mình:
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/merge-commit.sh</include>
+
+```text title="Kết quả, từ lệnh merge"
+$ git merge --no-edit new-drink
+Merge made by the 'ort' strategy.
+ menu.txt | 1 +
+ 1 file changed, 1 insertion(+)
+$ git log --oneline --graph
+*   64ab38a Merge branch 'new-drink'
+|\  
+| * ee4f320 Add salt coffee
+* | f1a33af Close at 23:00
+|/  
+* ccfcc4f Add the menu and the hours
+```
+
+`ort` chỉ là tên cách merge mà Git đã dùng. Cả hai tên đều đã đi tiếp, nên Git không thể chỉ dời một tên về phía trước. Git tạo một **merge commit**, có hai commit cha và chứa phần việc của cả hai. `--no-edit` nhận luôn message Git gợi ý. Không có nó, Git mở trình soạn thảo chứa message: lưu và đóng là xong. Nếu trình soạn thảo là Vim, bấm `Esc`, gõ `:wq` rồi Enter.
+
+Nếu hai branch sửa cùng những dòng, Git dừng lại. [Bài 4](/docs/git/conflicts) nói về chuyện đó.
+
+Đọc kỹ hơn: [Pro Git: Basic Merging](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merging)
+
+### Xóa branch chưa merge
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/not-merged.sh</include>
+
+```text title="Kết quả, từ lệnh git branch -d"
+error: the branch 'new-drink' is not fully merged
+hint: If you are sure you want to delete it, run 'git branch -D new-drink'
+```
+
+`-d` bảo vệ bạn: nó báo branch chưa được merge hết, vì cà phê muối chỉ có trên branch này. Hãy merge trước. Chỉ dùng `-D` khi bạn muốn vứt bỏ phần việc đó. Bạn cũng không xóa được branch đang đứng (`error: cannot delete branch ... used by worktree`, nghĩa là branch đang được dùng): chuyển sang branch khác trước.
+
+Đọc kỹ hơn: [Pro Git: Branch Management](https://git-scm.com/book/en/v2/Git-Branching-Branch-Management#_branch_management)
+
+### Khi Git không cho chuyển branch
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/switch-refused.sh</include>
+
+```text title="Kết quả, từ lệnh switch cuối"
+error: Your local changes to the following files would be overwritten by checkout:
+	menu.txt
+Please commit your changes or stash them before you switch branches.
+Aborting
+```
+
+Bạn đã sửa `menu.txt` mà chưa commit, và branch kia có `menu.txt` khác. Chuyển branch sẽ làm mất thay đổi của bạn, nên Git ở lại `main`. Hãy commit thay đổi trước rồi mới chuyển. **Stash**, tức cất tạm thay đổi sang một bên, học ở [bài 12](/docs/git/find-and-switch).
+
+Khi hai branch có cùng phiên bản của file, Git chuyển branch và mang thay đổi của bạn theo. Vậy nên nếu lỡ làm nhầm branch mà chưa commit, `git switch -c new-name` chuyển phần việc sang một branch mới.
+
+Lỡ commit trên `main`? `git branch new-name` đặt cho commit đó tên thứ hai, nhưng nó vẫn còn trên `main`. [Bài 10](/docs/git/undo) chỉ cách lùi `main` lại.
+
+Đọc kỹ hơn: [Git: git switch](https://git-scm.com/docs/git-switch#_description)
+
+### Detached HEAD
+
+Để xem một phiên bản cũ, bạn có thể cho `HEAD` trỏ thẳng tới một commit thay vì một branch. Trạng thái này gọi là **detached HEAD**.
+
+<include cwd lang="bash">projects/git-exercises/examples/branches/detached.sh</include>
+
+```text title="Kết quả, rút gọn"
+$ git switch --detach HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git status
+HEAD detached at d906de7
+$ git switch -c try-egg-coffee
+Switched to a new branch 'try-egg-coffee'
+```
+
+`HEAD~1` là commit trước commit hiện tại. Không có `--detach`, `git switch` từ chối với `fatal: a branch is expected, got commit 'HEAD~1'` (cần một branch nhưng nhận được commit). Chỉ xem thì an toàn. Commit tạo ở đây không có tên branch nào. Nếu bạn rời đi mà chưa đặt tên, Git cảnh báo:
+
+```text title="Kết quả của bash run.sh branches/left-behind, rút gọn"
+Warning: you are leaving 1 commit behind, not connected to
+any of your branches:
+
+  19f2722 Try egg coffee
+```
+
+Cảnh báo nói bạn đang bỏ lại 1 commit không thuộc branch nào. Muốn giữ nó, chạy `git branch try-egg-coffee 19f2722` với id trong cảnh báo của bạn. Tốt hơn là tạo branch trước khi rời đi, như ở trên. Nếu chỉ muốn quay về, chạy `git switch main`.
+
+Đọc kỹ hơn: [Git: git checkout, Detached HEAD](https://git-scm.com/docs/git-checkout#DETACHED_HEAD)
+
+<Advanced title="Lệnh cũ hơn: git checkout">
+Nhiều hướng dẫn dùng `git checkout`. Lệnh này làm nhiều việc khác nhau, nên Git đã thêm `git switch` và `git restore`.
+
+| Cũ | Mới |
+|---|---|
+| `git checkout main` | `git switch main` |
+| `git checkout -b new-drink` | `git switch -c new-drink` |
+| `git checkout d906de7` | `git switch --detach d906de7` |
+| `git checkout -- menu.txt` | `git restore menu.txt` |
+
+Lệnh cuối vứt bỏ phần bạn đã sửa trong file.
+</Advanced>
+
+## Cơ chế hoạt động
+
+Merge commit của ví dụ thứ ba, nhìn theo tên và commit:
+
+<Uml kind="flow" title="Một merge commit" caption="Mũi tên đi từ commit tới commit cha. main trỏ tới merge commit, new-drink vẫn ở chỗ cũ." code={`
+dir TB
+note main "main (HEAD)"
+note drink "new-drink"
+state m "Merge branch 'new-drink'"
+state s "Add salt coffee"
+state c "Close at 23:00"
+state a "Add the menu and the hours"
+main -> m
+drink -> s
+m -> c
+m -> s
+c -> a
+s -> a
+`} />
+
+Với fast-forward, `main` không có commit riêng nào như "Close at 23:00". Không cần merge commit: Git chỉ dời tên `main` tới "Add salt coffee".
+
+## Giải thích code
+
+Bài tập bắt đầu với phần việc làm nhầm branch:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/branches-feature/setup.sh</include>
+
+Lệnh cuối thêm một món trên `main` mà không commit. Bạn chuyển nó sang một branch, như đã giải thích ở mục "Khi Git không cho chuyển branch".
+
+## Thực hành
+
+<Exercise title="Khởi động: merge branch đầu tiên">
+Gõ các lệnh của ví dụ đầu tiên trong một thư mục trống. Cuối cùng bạn ở `main`. Merge `new-drink` rồi xóa nó. Đó là kiểu merge nào?
+
+<Solution>
+`git merge new-drink` in `Fast-forward`, vì `main` không có commit riêng. Sau đó chạy `git branch -d new-drink`.
+</Solution>
+</Exercise>
+
+<Exercise title="Hoàn thiện menu mùa đông">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh branches-feature
+cd work/branches-feature
+```
+
+Bạn đang ở `main`, và `menu.txt` có một món mới chưa commit. Làm đúng thứ tự sau:
+
+1. Tạo branch `winter-menu` và commit cà phê trứng ở đó, không phải trên `main`.
+2. Quay lại `main`. Sửa `hours.txt` thành `Mon to Fri 07:00-23:00` và commit trên `main`.
+3. Merge `winter-menu` vào `main`, rồi xóa `winter-menu`.
+
+```bash
+cd ../..
+bash check.sh branches-feature
+```
+
+<Hint title="Gợi ý 1">`git switch -c winter-menu` mang theo thay đổi chưa commit.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/branches-feature/solution.sh</include>
+
+Lần merge này tạo merge commit, vì cả hai branch đều có thêm commit.
+</Solution>
+</Exercise>

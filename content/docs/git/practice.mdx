@@ -1,0 +1,111 @@
+---
+title: "Practice: a working day and a broken repository"
+seoTitle: "Git practice: a day at work and a broken repository"
+description: "Git practice: take a small task from a branch to a pushed branch without conflicts, then repair a repository with four problems. A script checks your work."
+icon: FlaskConical
+---
+
+You work one day in the team of the cafe, then repair a repository in which several things went wrong. Everything you need is in lessons 1 to 13. This page does not name the commands: finding the right one is the exercise.
+
+## Preparation
+
+Download the [exercise project](/downloads/git-exercises.zip), extract it, and open a terminal in the folder that contains `start.sh`. On Windows, use Git Bash.
+
+Each part has a folder `server.git`, which plays the role of GitHub, and a folder `cafe`, which is your clone. You can break everything without any danger: `bash start.sh <name>` builds the part again from the beginning.
+
+## Part A: a day at work
+
+Duc works on the same menu as you. Your clone is from yesterday, and Duc has pushed since then.
+
+```bash
+bash start.sh practice-day
+cd work/practice-day/cafe
+```
+
+| Step | Work | Done when |
+|---|---|---|
+| 1. Start | Bring your `main` up to date, then create the branch `salt-coffee` | `hours.txt` says that the cafe opens at 06:30 |
+| 2. Do the task | Add the line `Salt coffee 35000` to the end of `menu.txt`, and a new file `news.txt` with the line `New: salt coffee`. Commit both | `git status` has nothing left to commit |
+| 3. Share | Push the branch | The branch is on the server |
+| 4. Duc is faster | Run `bash ../duc-merges.sh`. It plays the role of Duc, whose work is merged now | It prints `Duc merged lychee tea into main` |
+| 5. Catch up | Bring your branch up to date with the new `main`. The cafe sells both drinks: lychee tea first, then salt coffee | The menu has five lines and no conflict markers |
+| 6. Share again | Push the branch. Do not push to `main`: that is for the review | The check below prints `Done` |
+
+```bash
+cd ../../..
+bash check.sh practice-day
+```
+
+<Hint title="Hint 1: which main?">Your local `main` does not move when somebody pushes. Fetch first. After that, `origin/main` is the version of the server.</Hint>
+<Hint title="Hint 2: the conflict">Both of you added a line at the end of the menu, so Git asks you. Both lines are right. See [lesson 4](/docs/git/conflicts).</Hint>
+<Hint title="Hint 3: the last push is rejected">This happens if you used rebase in step 5: the commit on the server is now an old version of yours. Nobody else works on this branch, so you may replace it, but use the safe form of the force push from [lesson 11](/docs/git/rewrite-history).</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/practice-day/solution.sh</include>
+
+`printf` stands in for your editor, and `|| true` only keeps the script running when the merge stops.
+
+This solution uses merge. Rebase is right too: `git rebase origin/main`, fix the file, `git add menu.txt`, `git rebase --continue`, then `git push --force-with-lease`. The history is then a straight line, but you must replace the branch on the server. Follow the rule of your team.
+</Solution>
+
+### The same on GitHub (optional)
+
+Do the review step too, with your own account:
+
+1. Create a new empty repository on GitHub, without a README, so that its history cannot differ from yours.
+2. In the folder `cafe`, add it as a second remote with the name `github` ([lesson 5](/docs/git/remotes)).
+3. Update your local `main`. Push it to `github` with `-u`, then push `salt-coffee` in the same way. Without `-u`, `git pull` in step 6 still asks `server.git`.
+4. Open a pull request from `salt-coffee` to `main`. In the description, write what changes and why ([lesson 6](/docs/git/pull-requests)).
+5. Read the **Files changed** tab as if a colleague had written it. You should see two files and two new lines, and nothing about lychee tea.
+6. Merge it, delete the branch on GitHub, then update your local `main` from `github` and delete your local branch.
+
+If lychee tea is in the changes, the `main` on GitHub is too old. Push the current one.
+
+## Part B: repair the repository
+
+Monday morning. Four messages are waiting for you:
+
+```bash
+bash start.sh practice-repair
+cd work/practice-repair/cafe
+```
+
+1. **Binh:** "I wanted to try matcha latte on a branch named `matcha`, but I committed it to `main`. `main` must not sell it yet."
+2. **Linh:** "I deleted the branch `happy-hour` this morning. It was never pushed. I need it back, on the server too."
+3. **Duc:** "Customers pay 2900 for milk coffee! It is on the server, and everybody has pulled it already. It must be 29000 again."
+4. **Binh:** "My branch `card-payment` is ready, but I think I committed `.env` with the password. I still need the file on this machine."
+
+All of them used this clone, so their work is in your folder `cafe`. At the end, the server has `main` and the branches `matcha`, `happy-hour` and `card-payment`.
+
+Look before you repair. `git status`, `git log --oneline --graph --all` and `git branch -vv` change nothing and answer most questions: which commits are here, which are on the server, and where you are. `-vv` shows the server branch that belongs to each branch, and how far ahead or behind you are.
+
+Check as often as you like. The number at the start of each line is the number of the message:
+
+```bash
+cd ../../..
+bash check.sh practice-repair
+```
+
+<Hint title="Hint: where to start">Start with message 1. As long as the matcha commit is on your `main`, every push of `main` also sends it to the server.</Hint>
+<Hint title="Hint for message 1">A branch is only a name for a commit. Give the commit a second name first. Then move `main` back to the version of the server. See [lesson 10](/docs/git/undo).</Hint>
+<Hint title="Hint for message 2">Deleting a branch deletes only the name. Git keeps a list of the commits that this clone was on, and you can create a branch at any of them. See [lesson 10](/docs/git/undo).</Hint>
+<Hint title="Hint for message 3">Everybody already has this commit, so you must not remove it. Add a commit that does the opposite of that one commit. The later change of the opening hours must stay.</Hint>
+<Hint title="Hint for message 4">Was it pushed? `git branch -vv` shows no server branch next to `card-payment`. So the password is still only here, and the commit can be replaced. See [lesson 13](/docs/git/secrets-and-hooks).</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/practice-repair/solution.sh</include>
+
+- **Message 1:** the branch `matcha` comes first. After `git reset --hard` without it, only the reflog would still know the commit.
+- **Message 2:** you can read the commit id from the output of `git reflog` yourself. The long command only does this for the script.
+- **Message 3:** `HEAD~1` is the commit "Update the menu", one before the last. A reset and a force push would also give the right price, but every colleague would still have the old commits, and the next push could bring them back.
+- **Message 4:** `--no-edit` keeps the message of the commit. On the other branches, `git status` now shows `?? .env`, because the rule that ignores it is only on `card-payment` until that branch is merged. If the branch had been pushed, the first step would be to replace the password.
+</Solution>
+
+## Completion criteria
+
+- `bash check.sh practice-day` and `bash check.sh practice-repair` both print `Done`.
+- In part A, you never pushed to `main`, and you never used `--force`.
+- In part B, you can say for each message why you chose this repair, and what would go wrong with another one: reset instead of revert, or a new commit that deletes `.env`.
+- You did part B a second time without the hints.
+
+## Next
+
+Read [Docker and CI for Spring Boot](/docs/spring-boot/junior/docker-ci) or [Docker and CI for Node.js](/docs/nodejs/junior/docker-ci) to let the server test every branch that you push. When a real repository is broken, open [Troubleshooting](/docs/git/troubleshooting) and search for the error message.

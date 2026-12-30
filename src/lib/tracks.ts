@@ -31,7 +31,7 @@ const entries = [
       { id: 'javascript', icon: Braces, stack: ['Node.js 26', 'TypeScript 6'] },
       { id: 'linux', icon: Terminal },
       { id: 'network', icon: Network },
-      { id: 'git', icon: GitBranch },
+      { id: 'git', icon: GitBranch, stack: ['Git 2.56', 'GitLab 19.7'] },
       { id: 'sql', icon: Database },
     ],
   },
