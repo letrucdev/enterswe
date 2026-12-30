@@ -127,7 +127,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | GitLab CI | Runner có sẵn của GitLab.com đòi thẻ thanh toán, nên bài đầu cho người học tự chạy runner |
 | Tự host GitLab | Chỉ trên server Linux, cài bằng Linux package trên Ubuntu. Người học dùng VPS hoặc máy ảo từ 8 GB RAM. Docker trên Windows không được GitLab hỗ trợ |
 | Kiểm chứng GitLab | Máy ảo Ubuntu trên máy chủ dự án, dùng cho mọi bài GitLab. HTTPS thử bằng chứng chỉ tự ký, Let's Encrypt viết theo tài liệu và ghi là chưa kiểm tra |
-| Kiểm chứng runner GitHub | Repo riêng tư mới, runner trong container. Hỏi chủ dự án trước khi tạo. Không gắn runner vào repo công khai như `enterswe` |
+| Kiểm chứng runner GitHub | Repo riêng tư `letrucdev/runner-lesson-lab` (chủ dự án đồng ý, tạo ngày 2026-12-31), runner trong container. Hỏi trước khi xóa repo. Không gắn runner vào repo công khai như `enterswe` |
 | Deploy | Lên một server Linux bằng Docker, có rollback. Không dùng Kubernetes |
 | Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
 | Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
