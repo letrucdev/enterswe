@@ -1,0 +1,46 @@
+questions:
+  - question: Một generator đọc một bảng một triệu dòng theo từng trang, và `Readable.from` biến nó thành stream. Client nhận lần lượt từng dòng. Có bao nhiêu dòng trong bộ nhớ?
+    options:
+      - text: Tất cả, ngay từ đầu
+        reason: Đó là khi đưa mọi dòng vào mảng. Generator tạm dừng ở mỗi `yield`.
+      - text: Ngày càng nhiều, cuối cùng là tất cả
+        reason: Dòng đã gửi thì không được giữ lại.
+      - text: Lúc nào cũng chỉ một ít
+    explanation: Generator chỉ tạo giá trị tiếp theo khi có người cần, và stream chỉ giữ sẵn một số ít. Vì vậy bảng lớn hay nhỏ không quan trọng.
+  - question: 'Một `Writable` ở object mode có `highWaterMark: 2` và chạy chậm. Vòng lặp của bạn gọi `write` 1.000 lần và bỏ qua giá trị trả về. Điều gì xảy ra?'
+    options:
+      - text: Vòng lặp dừng lại sau hai giá trị
+        reason: '`write` trả về ngay. Vòng lặp thường không đợi stream.'
+      - text: Mọi giá trị nằm đợi trong bộ nhớ
+      - text: Stream bỏ các giá trị vượt giới hạn
+        reason: Stream không làm mất giá trị chỉ vì nó chậm.
+      - text: Lần `write` thứ ba ném lỗi
+        reason: Vượt qua mức đó vẫn được phép.
+    explanation: '`highWaterMark` là vạch cảnh báo, không phải bức tường. Node.js nhận tất cả và chỉ trả về `false` để báo là đã quá nhiều.'
+  - question: '`write(row)` trả về `false`. Bước tiếp theo đúng là gì?'
+    options:
+      - text: Ghi lại dòng đó
+        reason: Stream đã nhận dòng này rồi, nên nó sẽ được gửi hai lần.
+      - text: Đóng stream, vì nó bị lỗi
+        reason: '`false` không phải lỗi. Stream vẫn hoạt động.'
+      - text: Tăng `highWaterMark`
+        reason: Khi đó tín hiệu chỉ tới muộn hơn, và nhiều dữ liệu hơn nằm trong bộ nhớ.
+      - text: Đợi `drain` rồi mới ghi dòng tiếp
+    explanation: '`drain` nghĩa là đã có chỗ trở lại. Tín hiệu từ bên nhận chậm về nguồn như vậy là backpressure, và `pipeline` xử lý nó giúp bạn.'
+  - question: Một chức năng export dùng `rows.pipe(file)`, trong đó `rows` đọc từ database. Ổ đĩa đầy, `file` bị lỗi, và code của bạn ghi log lỗi đó. Điều gì xảy ra với `rows`?
+    options:
+      - text: Nó vẫn mở
+      - text: Nó được đóng, và `finally` của nó chạy
+        reason: '`pipeline` thì làm vậy, nhưng code này dùng `pipe`.'
+      - text: Nó đọc lại từ dòng đầu
+        reason: Không có gì trong stream tự làm lại công việc.
+    explanation: Khi đó nguồn có thể giữ một kết nối database mà không cho ai cả. `pipeline` đóng mọi phần khi một phần lỗi, và promise của nó bị reject với lỗi đó.
+  - question: Một chức năng export tạo từng dòng CSV bằng `join(',')`. Khách hàng tự gõ được ghi chú. Những ghi chú nào gây ra vấn đề?
+    options:
+      - text: '`less ice, less sugar`'
+      - text: '`no sugar`'
+        reason: Ghi chú này không có ký tự nào mang nghĩa đặc biệt trong CSV hay trong bảng tính.
+      - text: '`=1+1`'
+      - text: '`2 cups`'
+        reason: Số ở đầu ở đây chỉ là chữ. Không có gì chạy hay cắt nó ra.
+    explanation: Dấu phẩy trong giá trị sẽ mở ra một cột mới, còn bảng tính chạy ô bắt đầu bằng `=` như công thức. `csv-stringify` lo việc đầu, và option `escape_formulas` của nó lo việc sau.

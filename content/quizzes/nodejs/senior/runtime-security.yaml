@@ -1,0 +1,52 @@
+questions:
+  - question: The `.npmrc` of a project has `strict-allow-scripts=true`. A new dependency has an install script that nobody has reviewed. What does `npm ci` do?
+    options:
+      - text: It runs the script and prints a warning
+        reason: npm 11.20 does this when the line is not in `.npmrc`.
+      - text: It stops with an error and installs nothing
+        correct: true
+      - text: It installs the package without its script
+        reason: This happens after somebody has denied the script. Here, nobody has decided.
+    explanation: The line turns the warning into an error. Install once with `npm ci --ignore-scripts`, look at the package, then use `npm install-scripts approve` or `deny`. The decision is saved in `package.json`.
+  - question: 'A recursive `merge` copies `JSON.parse(''{"__proto__": {"isAdmin": true}}'')` into the settings. Afterwards, the code runs `const guest = {}`. What is `guest.isAdmin`?'
+    options:
+      - text: '`undefined`, because `guest` is empty'
+        reason: '`guest` has no keys of its own, but JavaScript does not stop looking there.'
+      - text: '`false`, because nobody set it'
+        reason: JavaScript has no default value `false` for a missing key.
+      - text: An error, because `__proto__` is not allowed in JSON
+        reason: '`JSON.parse` accepts this name like any other key.'
+      - text: '`true`'
+        correct: true
+    explanation: '`merge` wrote into `Object.prototype`, from which almost every object inherits. This is prototype pollution: one request changes all objects of the process.'
+  - question: Settings arrive as JSON from strangers and are merged into the current ones. Which protection is the strongest?
+    options:
+      - text: Check them with a schema that lists the allowed keys
+        correct: true
+      - text: Remove every key with the name `__proto__`
+        reason: There is another way to the same object, through `constructor.prototype`.
+      - text: Put `try` and `catch` around the merge
+        reason: The attack causes no error, so there is nothing to catch.
+    explanation: A list of allowed keys does not need to know any attack. With `z.strictObject`, an unknown key is an error before the merge starts.
+  - question: A field uses `z.string().max(100).regex(pattern)`, and `pattern` is very slow for some long texts. Somebody sends such a text with 5,000 characters. What can happen?
+    options:
+      - text: The text is cut to 100 characters
+        reason: '`max` checks a text. It does not change it.'
+      - text: Only this request is slow
+        reason: Other customers notice it too.
+      - text: The pattern still runs and blocks the event loop
+        correct: true
+      - text: Nothing, `max` refuses the text first
+        reason: '`max` does report an error, but something else happens before you get it.'
+    explanation: 'A later check can still run after `max` has failed. Write `.max(100, { abort: true })`, so that a text that is too long never reaches the pattern.'
+  - question: You start a program with `node --permission --allow-fs-read=src/ src/app.ts`. Which statements are true?
+    options:
+      - text: Reading `package.json` fails
+        correct: true
+      - text: The program can still read environment variables
+        correct: true
+      - text: Malicious code in a package is now safely locked in
+        reason: Node.js says itself that this is a seat belt for code that you trust.
+      - text: The program cannot start another process
+        correct: true
+    explanation: With `--permission`, files, network, other processes and workers are closed until you allow them. Against malicious code, you still need a container with a user that has few rights.

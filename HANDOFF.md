@@ -120,10 +120,10 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Tổng kết | Số câu đúng ngay lần đầu. Không lưu kết quả |
 | Nơi khác | Câu hỏi không có trong tìm kiếm, bản chép Markdown, `llms.txt`, Hỏi AI |
 | Giới hạn số lần gọi | Chưa làm |
-| Thứ tự | Hai bài mẫu (Dependency Injection, TypeORM), duyệt xong mới viết các bài còn lại. Bài Node.js Senior làm sau khi level đó merge |
+| Thứ tự | Hai bài mẫu (Dependency Injection, TypeORM), duyệt xong mới viết các bài còn lại. Bài Node.js Senior làm cùng branch của level đó, trước khi merge |
 | Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết phần còn lại và rà soát |
 
-Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` ở máy cùng ngày, chưa push. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Còn lại: bài Node.js Senior, viết sau khi level đó merge. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
+Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` ở máy cùng ngày, chưa push. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Sáu bài Node.js Senior có câu hỏi từ ngày 2026-12-31, viết trên branch của level đó và được một subagent khác rà soát. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
 
 ## 3. Đã xong
 
@@ -274,7 +274,7 @@ Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 b
        - Người bán chỉ hủy được trước giờ mở. Đợi thêm 5 phút cho thông báo thanh toán tới trễ.
        - Người khác chỉ thấy số thứ tự của người trả giá. Theo dõi trực tiếp phải đăng nhập, xem bằng REST thì không cần.
        - Tin báo nằm trong ứng dụng, không gửi email. Tiền của người bán chỉ được ghi nhận, không chuyển.
-   - **Level Senior.** Chủ dự án đã chốt ngày 2026-12-31, làm trên branch `feat/node-senior`, viết và dịch xong cả level rồi mới duyệt:
+   - **Level Senior.** Chủ dự án đã chốt ngày 2026-12-31, làm trên branch `feat/node-senior`, viết và dịch xong cả level rồi mới duyệt. Cùng ngày, chủ dự án giao việc duyệt và merge cho phiên "Điều phối 3 phiên làm việc":
      - **Bài học**: 6 bài: bộ nhớ và leak; CPU profile; worker threads; streams và backpressure; bảo mật runtime và package npm; module NestJS dùng chung. Kiến trúc và vận hành liên kết sang Senior của Spring Boot.
      - **Dự án "The release on Friday"**: xử lý sự cố trên bản 1.4 của `node-middle-auction-api`, có ba lỗi thật (giữ lại mọi lượt xem, chặn event loop, nạp hết lượt trả giá vào bộ nhớ). Người học tái hiện, đo, sửa, đo lại và viết postmortem.
      - Ví dụ và lời giải bài học nằm ở `projects/node-senior-exercises` (45 test, không cần Docker). Đã thử phá năm chỗ trong lời giải: mỗi chỗ đều có test đỏ.

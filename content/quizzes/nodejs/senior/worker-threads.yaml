@@ -1,0 +1,54 @@
+questions:
+  - question: An endpoint waits 800 ms for one SQL query. A colleague moves the query into a worker. What changes for the customer?
+    options:
+      - text: The query is faster, because it has its own thread
+        reason: PostgreSQL does the work of the query, and it does not know about your threads.
+      - text: Other customers no longer wait for this query
+        reason: They did not wait for it before. A query does not block the event loop.
+      - text: Nothing, the answer still takes about 800 ms
+        correct: true
+    explanation: A worker helps with JavaScript that calculates. Waiting for a database does not block the event loop, and a second thread does not make it shorter.
+  - question: The main thread sends `new Drink('latte')` to a worker with `postMessage`. `Drink` has a field `name` and a method `label()`. What can the worker do?
+    options:
+      - text: Read `name`
+        correct: true
+      - text: Call `label()`
+        reason: The worker gets a plain object. The class does not travel with it.
+      - text: Change `name` for the main thread
+        reason: Two threads do not share an object that is sent like this.
+      - text: Nothing, because only text can be sent
+        reason: '`postMessage` accepts objects, arrays and numbers too.'
+    explanation: '`postMessage` makes a copy with the rules of `structuredClone`: the data arrives, the class does not. So send plain objects.'
+  - question: Every night, JavaScript calculates a report for five seconds and sends it by email. Nobody waits for the result. What does the lesson recommend?
+    options:
+      - text: Mark the function as `async`
+        reason: The calculation still runs in one go on the main thread.
+      - text: A job in a queue such as BullMQ
+        correct: true
+      - text: A new worker for each report
+        reason: The lesson keeps workers for the case that somebody needs the result now.
+      - text: A pool with one thread for each manager
+        reason: The number of people does not decide the number of threads.
+    explanation: When nobody waits, the work does not need to happen inside the application that answers requests. A job in a queue can run in another process, at a quiet time.
+  - question: A server has 4 CPU cores. Its pool for heavy calculations gets 32 threads instead of 4. What happens?
+    options:
+      - text: The work is done about 8 times as fast
+        reason: A calculation needs more than a thread.
+      - text: 28 threads fail to start
+        reason: The system lets you start more threads than you have cores.
+      - text: The threads share the memory of 4 threads
+        reason: Every worker has its own heap.
+      - text: The threads take turns on the 4 cores
+        correct: true
+    explanation: Only 4 threads can calculate at the same moment. The others cost memory without making anything faster.
+  - question: 'The class `Statements` of this lesson runs with `waiting: 10` and `timeoutMs: 5_000`. Which statements are true?'
+    options:
+      - text: When 10 tasks wait, the next one gets an error at once
+        correct: true
+      - text: A task can be ended while it is still in the queue
+        correct: true
+      - text: An aborted task finishes its loop first
+        reason: A loop may never end, so Piscina does not wait for it.
+      - text: The thread of a running task that is aborted is replaced
+        correct: true
+    explanation: The limit of the queue and the timeout protect against too much work. JavaScript that is calculating cannot be interrupted, so Piscina stops the thread and starts a new one.
