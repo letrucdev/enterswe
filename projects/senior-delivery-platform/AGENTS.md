@@ -1,6 +1,6 @@
 # Delivery platform
 
-- `specs/001-split-monolith/spec.md` decides behaviour. When code and spec disagree, ask before changing either.
+- `specs/001-split-monolith/spec.md` decides behavior. When code and spec disagree, ask before changing either.
 - Large decisions are in `docs/adr`. Never edit an accepted one. Write a new one that replaces it.
 - Work through `tasks.md` in order. One task, one commit. Run `mvn verify` before each commit.
 - A service never reads the database of another one and never shares a business class. `platform-spring-boot-starter` holds technical code only.

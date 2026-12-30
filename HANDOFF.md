@@ -314,6 +314,7 @@ Khi làm Senior:
 - `-DskipTests` không bỏ qua integration test ở bản Failsafe đang dùng. Cần thêm `-DskipITs`.
 - Không build lẻ được một module của `senior-delivery-platform`. Luôn thêm `-am`.
 - Không dùng `mvn -T` với `senior-delivery-platform`: các module cùng dùng thư mục `pacts`, contract test có thể hỏng ngẫu nhiên.
+- Test của `tracking-service` mở server gRPC ở cổng 9090. Cổng bận thì đặt `SPRING_GRPC_SERVER_PORT` cho riêng module đó: đặt cho cả dự án sẽ làm `FaultsIT` hỏng, vì các service con cũng nhận biến này.
 - Gateway: bộ lọc `Retry` có `cacheBody` vẫn gửi request rỗng nếu thiếu `AdaptCachedBody` đứng sau nó.
 - `DROP TABLE` và bỏ khóa ngoại khóa cả bảng ở đầu kia của khóa ngoại, nên có thể deadlock với request đang chạy. Chỉ thấy khi test có tải.
 - Pact gửi thống kê sử dụng ra ngoài theo mặc định. Đã tắt bằng `pact_do_not_track`.

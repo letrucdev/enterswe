@@ -22,7 +22,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
-/** Describes the behaviour clients rely on today. The services must keep it. */
+/** Describes the behavior clients rely on today. The services must keep it. */
 @SpringBootTest
 @AutoConfigureMockMvc
 @Import(Infrastructure.class)

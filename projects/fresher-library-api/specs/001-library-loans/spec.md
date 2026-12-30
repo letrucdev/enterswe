@@ -10,7 +10,7 @@ A small library records loans in a paper notebook. The librarian cannot tell at 
 
 ## Out of scope
 
-- Sign-in and authorization. The API runs only on the internal network. The Junior project teaches this part.
+- Login and authorization. The API runs only on the internal network. The Junior project teaches this part.
 - Fines, reservations, reminder emails.
 - A user interface.
 - Tracking single copies (a barcode for each one). The system only counts copies.
