@@ -16,10 +16,10 @@ class ThreadBenchmark {
         Runnable computes = ThreadBenchmark::compute;
         run("warm-up", 1000, computes, Executors.newFixedThreadPool(POOL));
 
-        run("10.000 tasks that wait 100 ms, pool of 200", 10_000, waits, Executors.newFixedThreadPool(POOL));
-        run("10.000 tasks that wait 100 ms, virtual", 10_000, waits, Executors.newVirtualThreadPerTaskExecutor());
-        run("2.000 tasks that compute, pool of 200", 2_000, computes, Executors.newFixedThreadPool(POOL));
-        run("2.000 tasks that compute, virtual", 2_000, computes, Executors.newVirtualThreadPerTaskExecutor());
+        run("10,000 tasks that wait 100 ms, pool of 200", 10_000, waits, Executors.newFixedThreadPool(POOL));
+        run("10,000 tasks that wait 100 ms, virtual", 10_000, waits, Executors.newVirtualThreadPerTaskExecutor());
+        run("2,000 tasks that compute, pool of 200", 2_000, computes, Executors.newFixedThreadPool(POOL));
+        run("2,000 tasks that compute, virtual", 2_000, computes, Executors.newVirtualThreadPerTaskExecutor());
     }
 
     private static void run(String name, int tasks, Runnable task, ExecutorService threads) {

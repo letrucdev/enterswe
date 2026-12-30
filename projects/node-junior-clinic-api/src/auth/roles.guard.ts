@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import type { Role } from '../account/role.ts';
 import type { Caller } from './caller.ts';
 
-/** Limits a route to some roles. Without it, every signed-in user may call the route. */
+/** Limits a route to some roles. Without it, every logged-in user may call the route. */
 export const Roles = Reflector.createDecorator<Role[]>();
 
 /** Runs after the authentication guard, so the caller is known here. */
