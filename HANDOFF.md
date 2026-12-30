@@ -132,12 +132,14 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
 | Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
 
-**Phần 1 đã viết xong (2026-12-31), kèm 5 câu trắc nghiệm cho mỗi bài, chờ duyệt.** 14 bài và trang tra cứu ở `content/docs/git`, bản Việt ở `content/translations/vi/docs/git`. Ví dụ và bài tập ở `projects/git-exercises` (`bash test.sh` chạy lại mọi ví dụ và lời giải).
+**Phần 1 đã merge vào `main` ở máy ngày 2026-12-31 (`c5c6204`), chưa push.** Mỗi bài có 5 câu trắc nghiệm. 14 bài và trang tra cứu ở `content/docs/git`, bản Việt ở `content/translations/vi/docs/git`. Ví dụ và bài tập ở `projects/git-exercises` (`bash test.sh` chạy lại mọi ví dụ và lời giải).
 
-- Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Người đọc thử như người mới: hai lượt cho bài 1 đến 5, 10 đến 14 và trang tra cứu, một lượt cho bài 6 đến 9.
-- Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection, nhãn Verified, lỗi file quá 100 MB, fork, macOS, thao tác trong trình soạn thảo thật.
+- Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Mọi trang tiếng Anh và tiếng Việt đã qua người đọc thử như người mới, và đọc lại sau khi sửa. Đã thử thêm: phím bấm trong Vim, nano trên Ubuntu, `>` của PowerShell 5.1.
+- Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection và câu chữ nó in ra, nhãn Verified, lỗi file quá 100 MB, fork, Git LFS, ký commit, macOS, các bước trong VS Code, vị trí mục "Open Git Bash here" trong menu Windows 11.
 - Không gắn runner vào `git-lesson-sandbox`. Hỏi chủ dự án trước khi xóa repo này.
 - Git mỗi phiên bản in chữ hơi khác nhau, nên `test.sh` có thể báo ví dụ sai khi không dùng Git 2.56. Xem README của dự án bài tập.
+
+**Phần 2 và 3 đang viết trên branch `feat/ci-cd-track` (từ 2026-12-31).** Phần 2 gồm 7 bài đầu của bảng trên: 5 bài GitHub Actions, 2 bài GitLab CI. Dự án bài tập: `projects/ci-cd-exercises`. Workflow chạy thử trên `git-lesson-sandbox` bằng máy của GitHub, pipeline GitLab chạy trên `gitlab-lab`.
 
 ### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
 
