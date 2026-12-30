@@ -10,7 +10,7 @@ keys="$(cd "$here/../../../work/server" && pwd)"
 
 if [ ! -f "$keys/deploy_key" ]; then ssh-keygen -q -t ed25519 -N "" -C "deploy cafe" -f "$keys/deploy_key"; fi
 docker build --quiet --tag practice-server "$here" > /dev/null
-docker rm --force practice-server > /dev/null 2>&1 || true
+docker rm --force --volumes practice-server > /dev/null 2>&1 || true
 # --privileged: Docker inside a container needs it. Use this only for practice, on your own machine.
 docker run --detach --privileged --name practice-server --publish 127.0.0.1:2222:22 --publish 127.0.0.1:$site_port:80 \
   --env DEPLOY_KEY="$(cat "$keys/deploy_key.pub")" practice-server > /dev/null

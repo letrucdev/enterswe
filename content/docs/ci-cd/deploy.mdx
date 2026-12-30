@@ -108,6 +108,7 @@ A **registry** is a store for images. GitHub has one, `ghcr.io`. This job of `de
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy.yml#image</include>
 
+{/* UNVERIFIED: this job builds and pushes to ghcr.io. Run 52851405003, job image */}
 - `packages: write` lets the `GITHUB_TOKEN` of this job push an image. You need no password.
 - `${GITHUB_REPOSITORY,,}` is `you/cafe` in lower-case letters, because Docker refuses capital letters. `$GITHUB_SHA` is the commit id.
 - `--password-stdin` reads the token from the pipe `|`, so it is not part of the command.
@@ -149,6 +150,7 @@ The steps on the server are in a reusable workflow, `deploy-version.yml`, becaus
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy-version.yml#steps</include>
 
+{/* UNVERIFIED: the whole file on GitHub, with the environment secret, the login and the deployment. Run 52851405003, job deploy. The script itself is proven on the practice server */}
 - **Check the version** accepts only a full commit id: 40 characters, `0` to `9` and `a` to `f`.
 - **Prepare SSH** writes the two files that SSH looks for. SSH refuses a key that others can read, so `chmod 600` allows only you.
 - **Let the server read the image** logs in on the server, because a new package is private. This token stops working when the job ends.
@@ -160,6 +162,7 @@ To go back by hand, `rollback.yml` calls the same workflow:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/rollback.yml</include>
 
+{/* UNVERIFIED: a run of rollback.yml. Start it after run 52851405003 has pushed an image */}
 On GitHub, click **Actions**, then **Roll back** on the left, then **Run workflow**. Paste the full commit id and click **Run workflow** again. `git log` prints the ids.
 
 Afterwards the mistake is still in `main`, and the next push deploys it again. So revert the commit too, as in [lesson 10 of the Git track](/docs/git/undo).
@@ -196,7 +199,15 @@ Read more: [Docker: Manage Docker as a non-root user](https://docs.docker.com/en
 </Advanced>
 
 <Advanced title="Error messages and their fixes">
-@@ERRORS@@
+| Message | Cause and fix |
+|---|---|
+| `Host key verification failed.` | The server is not in `KNOWN_HOSTS`, or its key changed. Print the line on the server again and compare |
+| `Permission denied (publickey).` | The public key is not in `authorized_keys` of the user `deploy`, or `SSH_KEY` is not the matching private key |
+| `repository name must be lowercase` | The image name has a capital letter. Use `${GITHUB_REPOSITORY,,}` |
+| `Bind for 0.0.0.0:80 failed: port is already allocated` | Another container on the server uses port 80. Find it with `docker ps` |
+| `pull access denied for cafe` | The image is not on the practice server. Run `docker save` with `docker load` again |
+
+{/* UNVERIFIED: add the exact message of a push without packages: write. Run 52857247880, job noperm */}
 </Advanced>
 
 <Advanced title="Shorter downtime">
@@ -256,8 +267,9 @@ The script has three mistakes: `healthy` never fails, `previous` is read too lat
 
 <include cwd lang="bash">projects/ci-cd-exercises/scenarios/broken-deploy/solution/deploy/deploy.sh</include>
 
+{/* UNVERIFIED on GitHub, proven with the same options of bash on a computer. Run 52857247880, jobs pipe and pipebash */}
 In the workflow, remove `| tee deploy.log`, because GitHub keeps the log anyway. Or add `shell: bash` to the step: GitHub then uses the option `pipefail`, and a failure anywhere in the line counts.
 </Solution>
 </Exercise>
 
-When you are done, remove the practice server with `docker rm --force practice-server`.
+When you are done, remove the practice server with `docker rm --force --volumes practice-server`.

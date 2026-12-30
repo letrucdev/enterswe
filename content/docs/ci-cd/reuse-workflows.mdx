@@ -50,6 +50,7 @@ git commit -m "Share the setup steps"
 git push -u origin reuse
 ```
 
+{/* UNVERIFIED: both jobs green, and the name of the step in the log. Run 52849658146 */}
 Open the tab **Actions**, then the run of **Checks**, then the job **lint**. The log shows your action as one step with the name `Run ./.github/actions/setup-cafe`.
 
 Read more: [GitHub: Creating a composite action within the same repository](https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action#creating-a-composite-action-within-the-same-repository) and, for each key, [runs for composite actions](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions)
@@ -89,6 +90,7 @@ In `kitchens.yml`, a later job reads it:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/kitchens.yml#report</include>
 
+{/* UNVERIFIED: without needs the value is empty and no error appears. Run 52849658301 */}
 `needs` gives the order, and it also gives access to the outputs. Without `needs: hanoi`, the text after "since" is empty, and no error appears.
 
 Read more: [GitHub: Defining and using job outputs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs#defining-and-using-job-outputs) and [Using outputs from a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-outputs-from-a-reusable-workflow)
@@ -108,6 +110,8 @@ Read more: [GitHub: Reusable workflows versus composite actions](https://docs.gi
 ### Use one from another repository
 
 `actions/checkout@v7` is an action in the repository `actions/checkout`. Yours work in the same way, for example from a repository `cafe-actions`:
+
+{/* UNVERIFIED: both forms with owner, repository and version. Run 52849658311, jobs action and hanoi */}
 
 ```yaml
 uses: binh/cafe-actions/.github/actions/setup-cafe@v1             # in a step
@@ -155,10 +159,7 @@ git commit -m "Send the menu to two kitchens"
 git push
 ```
 
-```text title="The logs of the three jobs, shortened"
-@@KITCHENS@@
-```
-
+{/* UNVERIFIED: put the logs of the three jobs here, and check the names of the jobs. Run 52849658199 */}
 GitHub names a called job after both files: `hanoi / send` is the job `send`, called by the job `hanoi`.
 
 These are the common mistakes. The first three appear on the page of the run, which stops before any job starts:
@@ -168,11 +169,16 @@ These are the common mistakes. The first three appear on the page of the run, wh
 | `Input kitchen-url is required, but not provided while calling.` | Add it under `with` of the calling job |
 | `Secret kitchen-token is required, but not provided while calling.` | Add it under `secrets` of the calling job |
 | `failed to fetch workflow: workflow was not found.` | Correct the file name after `uses`, and commit that file too |
-@@ROWS@@
 
+Two mistakes of a composite action appear only in the log of the job: the step names a folder that does not exist (a wrong path, or no checkout before it), or a `run` step has no `shell`.
+
+{/* UNVERIFIED: add the exact messages for no checkout, wrong path and missing shell. Run 52849658232, jobs a, wrongpath, noshell */}
+
+{/* UNVERIFIED: the empty secret reaches the script. Run 52849658254 */}
 One mistake has no such message. If the caller passes `${{ secrets.HANOI_TOKN }}`, a name that does not exist, GitHub passes an empty text, and `required` does not notice. Here the script itself stops with `KITCHEN_TOKEN is missing`.
 
 <Advanced title="The new prefix $/ instead of ./">
+{/* UNVERIFIED: $/ for an action without a checkout, and for a workflow. Run 52849658232, job self, and run 52849658311, job self */}
 The GitHub documentation now recommends `uses: $/.github/actions/setup-cafe`. `$/` means "the repository of this file, at this commit", and it needs no checkout. This helps when a reusable workflow is called from another repository: there, `./` looks for the action in the repository of the caller.
 
 This lesson uses `./` because it works everywhere, also on GitHub Enterprise Server, and because version 1.7.12 of the checking tool actionlint still reports `$/` as an error. The jobs of the cafe need the checkout in any case, for `npm ci`.
@@ -200,7 +206,8 @@ Work on the branch `reuse`, in `work/cafe`.
 
 <Hint title="Hint 1">`needs` can be a list, as in lesson 2: `needs: [hanoi, danang]`.</Hint>
 <Solution>
-1. `@@NOSHELL@@`
+{/* UNVERIFIED: put the exact message here. Run 52849658232, job noshell */}
+1. The run is red. GitHub does not know which program runs `npm ci`, because `shell` is required in an action.
 2. Copy the job `hue`. Change its name and `kitchen-url`.
 3. With `needs: [hanoi, danang]`, add the variable `DANANG_AT: ${{ needs.danang.outputs.time }}` under `env`, and one more step or line: `echo "Da Nang has the menu since $DANANG_AT UTC"`.
 </Solution>

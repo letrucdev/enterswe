@@ -11,7 +11,7 @@ After this lesson, you can show every problem of a change in one run, test on tw
 
 ### Jobs that run at the same time
 
-In lesson 1, everything was in one job. Suppose you add `npm run lint` before `npm test`. If the linter finds a mistake, the job stops, and you do not learn that a test fails too. You repair, push, wait, and only then see the second problem.
+In lesson 1, everything was in one job. Suppose you add `npm run lint` before `npm test`. If the linter finds a mistake, the job stops, and you learn only after the next push that a test fails too.
 
 The file `two-jobs.yml` has two jobs instead. This is the first:
 
@@ -25,9 +25,7 @@ Sometimes a job must wait, such as a deployment. This is what `needs` is for. Th
 
 `needs: [lint, test]` means: start when both have passed. With a failed test, the run ends like this:
 
-```text title="Output of gh run view, shortened"
-@@NEEDS
-```
+{/* UNVERIFIED: insert the job list with lint passed, test failed, ready skipped, from sandbox run 52849940263 (ci-a-tworaed). */}
 
 `ready` was skipped, and lint still gave its result. Without `needs`, `ready` would start at once and say "Both checks passed" before any check has finished.
 
@@ -39,15 +37,11 @@ Every job starts on an empty machine, so `npm ci` downloads the same libraries a
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/cache.yml#cache</include>
 
-```text title="Log of the first run, then of the second run, shortened"
-@@CACHELOG
-```
+{/* UNVERIFIED: insert the cache lines of setup-node: cache not found and saved, from run 52849940549 (ci-a-cache); cache restored, from a second run of the same branch. The key described below comes from the README of setup-node. */}
 
-The long text is the **cache key**, the name of the saved copy. It contains the system and a code that is calculated from `package-lock.json`. When you change a library, this file changes, so the key changes too, and the next run downloads again and saves a new copy. You never get old libraries from an old cache.
+The long text is the **cache key**, the name of the saved copy. It contains the system and a code that is calculated from `package-lock.json`. When you change a library, this file changes, so the key changes too, and the next run downloads again and saves a new copy.
 
-Is it faster? Measured with this small app:
-
-@@CACHETABLE
+{/* UNVERIFIED: measure the step npm ci without the cache (run 52849940810, ci-a-two), with an empty cache and with a full cache (ci-a-cache), then write here if it is faster. Say so if the gain is small. */}
 
 A cache never holds something that you need: GitHub may delete it, and the job must still work. It also skips only the download. `npm ci` still runs.
 
@@ -66,11 +60,11 @@ Read more: [GitHub: Dependency caching](https://docs.github.com/en/actions/conce
 
 In this run, a new function of the app used `Temporal`, the date and time functions that Node.js 26 has and 24 does not:
 
-```text title="Output of gh run view, then the log of test (24), shortened"
-@@MATRIX
-```
+{/* UNVERIFIED: insert the job list and the error "Temporal is not defined" of test (24), from run 52849939747 (ci-a-matrix). Local proof: Node.js 24.24.0 has no Temporal, 26.13.1 has it. */}
 
-You see at once that only the old version has the problem. With `fail-fast: true`, @@FAILFAST
+You see at once that only the old version has the problem.
+
+{/* UNVERIFIED: add one sentence on what happened with fail-fast true, from run 52849940833 (ci-a-nocache). */}
 
 Read more: [GitHub: Running variations of jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#adding-a-matrix-strategy-to-your-workflow-job) and [Handling failures](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#handling-failures)
 
@@ -85,11 +79,10 @@ The machine is deleted after the job, with every file on it. An **artifact** is 
 - `if` decides whether a step runs. Normally a step is skipped after a failure, and then the report would be missing exactly when you need it. `!cancelled()` means "always, except when the run was cancelled". GitHub recommends it instead of `always()`, which also runs after you cancel. Keep the `${{ }}` around it: without them, the file is invalid, with the message `Unexpected tag '!cancelled()'`.
 - `name` contains the version, because each name can exist only once in a run. With the same name twice, the second job fails:
 
-```text title="Log of the step Keep the report"
-@@CONFLICT
-```
+{/* UNVERIFIED: insert the conflict error of upload-artifact, from run 52849942687 (ci-a-samename). */}
 
-You find the file at the bottom of the page of the run, under **Artifacts**. GitHub deletes it after 90 days, unless you choose another number.
+{/* UNVERIFIED: place of the artifact and 90 days: from docs, not seen. Upload after a failed test: run 52851959614 (ci-a-ex2-red). */}
+You find the file on the page of the run, under **Artifacts**. GitHub deletes it after 90 days, unless you choose another number.
 
 | | Cache | Artifact |
 |---|---|---|
@@ -109,8 +102,9 @@ You push, see a mistake, and push again one minute later. Now two runs work, and
 - The name of the group has the name of the workflow and `github.ref`, the branch or pull request. So a push to your branch never stops the run of a colleague.
 - `cancel-in-progress: true` stops the older run. Without it, the new run waits for the old one.
 
-```text title="The page of the older run"
-@@CANCEL
+{/* UNVERIFIED: seen when the older run was still queued (run 52849941078). The message of a run that already works may differ. */}
+```text title="The page of an older run that was still waiting for a machine"
+Canceling since a higher priority waiting request for Test-refs/heads/ci-a-full exists
 ```
 
 Use this for tests, not for deployments: a deployment that stops in the middle can leave a broken server.
@@ -129,7 +123,7 @@ Read more: [GitHub: Only cancel runs of the current workflow](https://docs.githu
 
 `src/**` means every file in `src` and its subfolders. This saves time when somebody only corrects the README.
 
-The trap: if the ruleset requires the check, a pull request for the README can never be merged. The workflow does not start, so the check stays at "Expected" and GitHub waits for it. We tried it, and the merge was refused with `the base branch policy prohibits the merge`. Do not use `paths` in a workflow whose check is required.
+The trap: if the ruleset requires the check, a pull request for the README can never be merged. The workflow does not start, so the check never arrives and GitHub waits for it. We tried it, and the merge was refused with `the base branch policy prohibits the merge`. Do not use `paths` in a workflow whose check is required.
 
 Read more: [GitHub: Handling skipped but required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
 </Advanced>
@@ -155,9 +149,15 @@ b -> rb
 
 ## Code explained
 
-This is the job `test` of `test.yml`, with everything together:
+`test.yml` puts everything together. You know its start, `when`, and the steps for the report. This is the job `lint`:
 
-@@FULLJOB
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#lint</include>
+
+- There is no `matrix`: the linter reads the code and does not run it, so one version is enough.
+
+The job `test` adds the matrix and the two steps for the report. No job has `needs`, so all three machines work at the same time.
+
+The checks of a pull request now have the names `lint`, `test (24)` and `test (26)`. A ruleset that requires `Unit tests` from lesson 1 would wait forever, so you change it in the exercise.
 
 ## Practice
 
@@ -176,6 +176,7 @@ cp ../../examples/test-workflow/two-jobs.yml .github/workflows/test.yml
 3. Undo the mistake, push again, and look at the new run.
 
 <Solution>
+{/* UNVERIFIED: runs 52849940263 (with the mistake) and 52849940810 (without). */}
 2. `lint` passes, because the code is well written, only wrong. `test` fails. `ready` is skipped, because it needs both.
 3. All three are green, and `ready` started last.
 </Solution>
@@ -209,6 +210,7 @@ The names of the checks are new. If your ruleset still requires `Unit tests`, th
 <Hint title="Hint 1">Copy the job `test`, rename it, and delete the command that it does not need. Then add one requirement after the other.</Hint>
 <Hint title="Hint 2">Times such as `07:30` always have five characters, so `time >= '07:00'` compares them correctly as text.</Hint>
 <Solution>
+{/* UNVERIFIED: message from run 52851959614 (ci-a-ex2-red); the repaired version is run 52851973236 (ci-a-ex2-green). */}
 `test (24)` fails with `Temporal is not defined`. This is the function without `Temporal`:
 
 <include cwd lang="js">projects/ci-cd-exercises/scenarios/faster-checks/solution/src/hours.js</include>
