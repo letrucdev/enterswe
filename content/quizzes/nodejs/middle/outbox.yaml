@@ -1,0 +1,56 @@
+questions:
+  - question: The code saves a finished drink in PostgreSQL and commits, then sends a message to Kafka inside `try/catch`. The server is killed between the two steps. What is the result?
+    options:
+      - text: The `catch` block sends the message later
+        reason: A killed process runs no more code, and that includes `catch`.
+      - text: The drink is saved, but nobody is told
+        correct: true
+      - text: PostgreSQL removes the drink again
+        reason: The transaction has already been committed. PostgreSQL does not know about Kafka.
+      - text: Kafka asks the server for the missing message
+        reason: Kafka only knows the messages that it has received.
+    explanation: PostgreSQL and Kafka have no shared transaction. This problem is called the dual write, and an outbox solves it.
+  - question: One transaction saves an order and writes a message to the `outbox` table. Then an error rolls this transaction back. What does the relay send?
+    options:
+      - text: Nothing
+        correct: true
+      - text: The message, because it was already in the table
+        reason: The relay cannot see a row before the transaction commits.
+      - text: The message, but without the order
+        reason: The two rows were written in one transaction, so one of them cannot stay alone.
+      - text: The message, when the relay runs the next time
+        reason: Waiting does not bring back a row that was rolled back.
+    explanation: The transaction guarantees both rows or neither of them. So there is never a message about an order that does not exist.
+  - question: A relay sends a message to Kafka, then stops before it deletes the row from the `outbox` table. What happens when it runs again?
+    options:
+      - text: The message is lost
+        reason: The row is still in the table, so the message is not lost.
+      - text: The relay skips the row, because it was already sent
+        reason: Nothing in the table says so. The relay stopped before it could change the row.
+      - text: The relay deletes the row and sends nothing
+        reason: The relay does not remember what it did before it stopped.
+      - text: It sends the message a second time
+        correct: true
+    explanation: An outbox guarantees that messages are not lost, but a message can be sent twice. Preventing duplicates is the job of the receiver.
+  - question: 'A receiver uses an inbox as in this lesson: it records the message id and does the work in one transaction. Which statements are true?'
+    options:
+      - text: When the message arrives again, the work does not run
+        correct: true
+      - text: When the message arrives again, the receiver throws an error
+        reason: '`ON CONFLICT DO NOTHING` inserts no row, and it does not report an error.'
+      - text: If the work fails, the id is not recorded either
+        correct: true
+      - text: It is just as safe to commit the id first, then do the work
+        reason: If the server stops between the two, the message counts as processed, but the work was never done.
+    explanation: The id and the result are committed together. So a message is either fully processed or can be processed again.
+  - question: The same message arrives twice, one directly after the other. For which work can you leave out the inbox?
+    options:
+      - text: Add 500 g of beans to the stock
+        reason: After the second message, the stock is 500 g too high.
+      - text: Send a text message to the customer
+        reason: The customer receives two messages, and you cannot take one back.
+      - text: Set the price of a drink to 45,000 VND
+        correct: true
+      - text: Raise the price of a drink by 5,000 VND
+        reason: The second message raises the price again.
+    explanation: 'Setting a fixed value is idempotent: doing it twice gives the same result as doing it once. Then an inbox is not needed.'

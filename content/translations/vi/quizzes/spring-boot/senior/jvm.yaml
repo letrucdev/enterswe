@@ -1,0 +1,48 @@
+questions:
+  - question: Khách báo một ứng dụng web chạy chậm. Bạn chưa đo gì. Việc đầu tiên là gì?
+    options:
+      - text: Cho JVM heap lớn hơn
+        reason: Bạn chưa biết bộ nhớ có phải là vấn đề không. Làm vậy là đoán.
+      - text: Đổi sang garbage collector có thời gian dừng ngắn hơn
+        reason: Cách này chỉ có ích khi vấn đề nằm ở lúc dừng, mà chưa có gì cho thấy điều đó.
+      - text: Viết lại các vòng lặp tạo nhiều object
+        reason: Phần chậm hiếm khi là phần bạn nghĩ. Có thể bạn tối ưu một chỗ mà không ai nhận ra.
+      - text: Xem trace để biết thời gian nằm ở đâu
+    explanation: Đo trước, sửa sau. Ở phần lớn ứng dụng web, thời gian nằm ở database, và trace cho thấy điều đó.
+  - question: Log ghi `Pause Young (Normal) (G1 Evacuation Pause) 35M->1M(64M) 0.714ms`. Dòng này cho biết những gì?
+    options:
+      - text: Dọn xong, heap còn dùng 1 MB
+      - text: Lần dọn này lấy đi 1 MB rác
+        reason: Hãy nhìn lại mũi tên. Số đứng sau nó không phải lượng rác đã lấy đi.
+      - text: Các thread của ứng dụng đứng lại 0,714 ms
+      - text: Heap chỉ lớn được tới 35 MB
+        reason: 35 MB là phần đang dùng lúc đó. Đó không phải kích thước của heap.
+    explanation: 'Các con số lần lượt là: đang dùng trước khi dọn, còn lại sau khi dọn, và tổng kích thước trong ngoặc. Thời gian ở cuối là lúc mọi thread đứng lại.'
+  - question: Một pod có `limits.memory` là 512 MB. Ứng dụng chạy trên JDK 25, và không ai chọn garbage collector. JVM dùng loại nào?
+    options:
+      - text: G1, vì đó là mặc định cho mọi ứng dụng web
+        reason: JVM không biết đây là ứng dụng web. Nó nhìn vào máy hoặc `limits`.
+      - text: Serial, vì container nhỏ
+      - text: ZGC, vì thời gian dừng ngắn nhất
+        reason: JVM không bao giờ tự chọn ZGC. Bạn phải tự bật nó.
+      - text: Không loại nào, cho tới khi bạn bật
+        reason: Lúc nào cũng có một garbage collector đang chạy. Nếu không, heap chỉ có đầy lên.
+    explanation: JVM chọn theo số CPU và bộ nhớ mà nó thấy. Muốn G1 trong container nhỏ thì ghi rõ `-XX:+UseG1GC`.
+  - question: Một ứng dụng không trả lời nữa, nhưng tiến trình vẫn còn và gần như không tốn CPU. Bạn muốn biết nó đang đợi gì. Cách nào có ích nhất?
+    options:
+      - text: Heap dump, mở bằng Eclipse MAT
+        reason: Nó cho biết trong bộ nhớ có object nào. Đây là công cụ khi có object không được giải phóng.
+      - text: Log của garbage collector
+        reason: Nó cho biết các lần dọn và lúc dừng, không cho biết thread đang ở dòng code nào.
+      - text: '`jcmd <pid> Thread.print`'
+      - text: Đo bằng JMH
+        reason: JMH so tốc độ của hai cách viết. Nó không xem một ứng dụng đang chạy.
+    explanation: Lệnh này in ra mỗi thread đang ở dòng nào. Nhiều thread cùng nằm ở một dòng thì đó là chỗ ứng dụng đang đợi.
+  - question: Bạn dùng AOT cache để khởi động nhanh hơn. Giờ bạn nâng cấp một thư viện của ứng dụng. Phải làm gì với cache?
+    options:
+      - text: Tạo lại bằng một lần chạy thử mới
+      - text: Không cần làm gì, vì nó chỉ phụ thuộc vào JDK
+        reason: JDK có ảnh hưởng, nhưng cache không chỉ phụ thuộc vào JDK.
+      - text: Không cần làm gì, vì lần chạy thật kế tiếp sẽ thêm class mới vào
+        reason: Lần chạy với `-XX:AOTCache` chỉ đọc file. Nó không ghi vào đó.
+    explanation: Cache chỉ dùng được với đúng JDK và đúng classpath đã tạo ra nó. Vì vậy hãy tạo nó trong một bước của mỗi lần build.

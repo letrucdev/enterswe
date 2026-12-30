@@ -1,0 +1,47 @@
+questions:
+  - question: Trong 100 request, 97 request mất 20 ms và 3 request mất 4.000 ms. p95 là bao nhiêu?
+    options:
+      - text: 4.000 ms
+        reason: Đây là số lâu nhất. Hãy xếp 100 thời gian theo thứ tự rồi tìm vị trí 95%.
+      - text: Khoảng 139 ms
+        reason: Đây là trung bình của mọi request. Percentile không tính theo cách này.
+      - text: 20 ms
+      - text: 3.800 ms
+        reason: Đây là 95% của số lâu nhất. Con số 95% nói về số lượng request.
+    explanation: 95% request xong trong 20 ms, nên p95 không cho thấy 3 request chậm. Hãy xem thêm số lâu nhất.
+  - question: 'Một script k6 có `check` rằng status là 200, và chỉ có một threshold: p95 dưới 100 ms. Do nhầm lẫn, server trả 404 cho mọi request, rất nhanh. Lần chạy này kết thúc thế nào?'
+    options:
+      - text: k6 không báo lỗi
+      - text: k6 báo lỗi, vì mọi `check` đều sai
+        reason: '`check` sai thì được ghi trong kết quả, nhưng không làm lần chạy bị tính là thất bại.'
+      - text: k6 dừng ngay ở 404 đầu tiên
+        reason: k6 vẫn gửi tiếp các request sau. Nó không dừng lại vì một status sai.
+      - text: k6 báo lỗi, vì không đạt threshold
+        reason: Threshold này chỉ xem thời gian, mà các câu trả lời đó đều nhanh.
+    explanation: Chỉ threshold mới quyết định lần chạy có thất bại không, mà trang lỗi thì trả về rất nhanh. Vì vậy hãy luôn có threshold cho `http_req_failed`.
+  - question: Một bài thử tải dùng closed model với 20 người dùng ảo, không nghỉ giữa các lần gọi. Giữa chừng, server chậm hẳn đi. Số request mỗi giây thay đổi thế nào?
+    options:
+      - text: Giữ nguyên
+        reason: Open model mới như vậy, vì ở đó số request mỗi giây được cố định.
+      - text: Tăng lên, vì k6 thêm người dùng
+        reason: Trong cách này, số người dùng không đổi.
+      - text: Giảm xuống
+    explanation: Mỗi người xong lần này mới gọi lần sau, nên server chậm thì nhận ít request hơn, và bạn không thấy lúc quá tải. Open model thì vẫn gửi đủ số request mỗi giây.
+  - question: Một ứng dụng NestJS chạy thành một tiến trình. Một request bắt đầu vòng lặp 300 ms trong code JavaScript của bạn. Ngay sau đó có một health check tới. Health check này ra sao?
+    options:
+      - text: Được trả lời ngay, vì gần như không tốn công
+        reason: Việc lớn hay nhỏ không quan trọng. Thứ khác mới quyết định khi nào nó được chạy.
+      - text: Phải đợi tới khi vòng lặp xong
+      - text: Được một thread trong thread pool trả lời
+        reason: Thread pool làm những việc như `pbkdf2`. Code xử lý request của bạn không chạy ở đó.
+      - text: Chen ngang vòng lặp, xong thì vòng lặp chạy tiếp
+        reason: Node.js không dừng code của bạn giữa vòng lặp để chạy việc khác.
+    explanation: Code JavaScript của bạn chạy trên một thread. Vòng lặp chưa xong thì event loop không lấy được việc nào khác ra chạy.
+  - question: Một phép tính trong API chặn event loop nửa giây. Những cách sửa nào giúp các request khác được chạy trong lúc đó?
+    options:
+      - text: Chuyển phép tính sang một thread của `worker_threads`
+      - text: Thêm `async` vào hàm chứa vòng lặp
+        reason: Vòng lặp bên trong vẫn chạy một mạch trên thread đó. Chữ `async` không chuyển nó đi đâu cả.
+      - text: Chia nhỏ vòng lặp, giữa các phần gọi `setImmediate`
+      - text: Nếu là tính hash thì thay `pbkdf2Sync` bằng `pbkdf2`
+    explanation: Việc nặng phải rời khỏi event loop, hoặc đều đặn nhường lượt cho việc khác. Nếu dữ liệu nằm trong database thì một câu SQL như `SUM` còn tốt hơn.

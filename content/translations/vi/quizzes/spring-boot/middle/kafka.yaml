@@ -1,0 +1,48 @@
+questions:
+  - question: 'Mỗi đơn hàng gửi ba message "đã tạo", "đã trả tiền" và "đã giao" vào một topic có 6 partition. Ba message của cùng một đơn phải được đọc đúng thứ tự này. Bạn chọn gì làm key?'
+    options:
+      - text: Trạng thái, ví dụ `paid`
+        reason: Khi đó ba message của một đơn có ba key khác nhau, và có thể rơi vào các partition khác nhau.
+      - text: Id của đơn hàng
+      - text: Một id ngẫu nhiên mới cho mỗi message
+        reason: Khi đó Kafka rải message của một đơn ra nhiều partition, và không có gì giữ thứ tự của chúng.
+      - text: Thời điểm gửi message
+        reason: Kafka không sắp xếp theo key. Nó chỉ dùng key để chọn partition.
+    explanation: Message cùng key vào cùng partition, và Kafka giữ thứ tự trong một partition. Vì vậy key là thứ mà bạn cần giữ thứ tự.
+  - question: Một topic có 3 partition. Nhóm `bar` có 4 server, nhóm `screen` có 1 server. Những điều nào đúng?
+    options:
+      - text: Một server của `bar` không có việc để làm
+      - text: Mỗi message chỉ tới `bar` hoặc `screen`
+        reason: Các nhóm không chia message với nhau. Mỗi nhóm nhớ offset của riêng mình.
+      - text: Có hai server của `bar` cùng đọc một partition
+        reason: Trong một nhóm, mỗi partition chỉ được giao cho một server.
+      - text: Server của `screen` nhận đủ mọi message
+    explanation: Các server trong một nhóm chia nhau partition, nên có 3 partition thì tối đa 3 server làm việc. Nhóm khác vẫn nhận đủ mọi message, dù có bao nhiêu server.
+  - question: Consumer đã lưu kết quả xử lý một message vào database, nhưng bị tắt ngay trước khi báo offset cho Kafka. Khi nó chạy lại, điều gì xảy ra?
+    options:
+      - text: Kafka giao message tiếp theo, vì kết quả đã được lưu
+        reason: Kafka không xem database của bạn. Nó chỉ biết offset mà consumer báo về.
+      - text: Message bị chuyển sang dead letter topic
+        reason: Message chỉ sang đó khi xử lý mãi vẫn lỗi. Ở đây việc xử lý đã thành công.
+      - text: Message không còn nữa, vì đã được đọc rồi
+        reason: Kafka không xóa message sau khi đọc, mà giữ theo thời hạn đặt cho topic.
+      - text: Kafka giao lại chính message đó
+    explanation: Không có offset thì Kafka tưởng message chưa được xử lý. Vì vậy consumer phải idempotent, để lần giao thứ hai không làm thay đổi gì.
+  - question: Consumer lưu id của message vào `processed_message` rồi commit. Sau đó, trong một transaction thứ hai, nó cộng số tiền vào doanh thu. Nó bị tắt đúng giữa hai bước. Khi message đó tới lần nữa thì sao?
+    options:
+      - text: Message bị bỏ qua, và doanh thu thiếu số tiền đó
+      - text: Số tiền được cộng vào, và mọi thứ đều đúng
+        reason: Consumer kiểm tra id trước. Hãy xem trong bảng đã có gì.
+      - text: Số tiền bị cộng hai lần
+        reason: Lần đầu số tiền chưa hề được cộng, vì consumer bị tắt trước bước đó.
+    explanation: Id đã được ghi nhớ nhưng việc thì chưa làm. Hãy đặt hai bước vào một transaction, để chúng cùng được lưu hoặc cùng không.
+  - question: Với `DefaultErrorHandler` và `DeadLetterPublishingRecoverer` như trong bài, một message lần nào xử lý cũng lỗi. Sau lần thử cuối cùng, điều gì xảy ra?
+    options:
+      - text: Message quay lại cuối chính topic đó
+        reason: Như vậy message hỏng sẽ quay lại mãi, không bao giờ dứt.
+      - text: Consumer dừng lại cho tới khi có người sửa message
+        reason: Như vậy một message hỏng sẽ chặn mọi message sau nó trong partition.
+      - text: Message được chuyển sang topic riêng, và message sau được xử lý
+      - text: Message bị xóa, và message sau được xử lý
+        reason: Message không bị mất, vì phải có người xem lại được nó.
+    explanation: Message sang dead letter topic, có tên kết thúc bằng `-dlt`, nên không còn chặn partition. Hãy đặt cảnh báo ở đó, nếu không thì chẳng ai thấy lỗi.

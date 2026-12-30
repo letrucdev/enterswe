@@ -1,0 +1,50 @@
+questions:
+  - question: Đăng nhập xong, một trang web có access token, ID token và refresh token. Nó gửi token nào trong mỗi lần gọi API của bạn?
+    options:
+      - text: ID token, vì nó cho biết người dùng là ai
+        reason: ID token dành cho chính trang web, để nó biết ai vừa đăng nhập.
+      - text: Access token
+      - text: Refresh token, vì nó dùng được lâu hơn
+        reason: Chỉ identity provider đọc token này. Trang web dùng nó để lấy access token mới.
+      - text: Cả ba token cùng lúc
+        reason: Mỗi token có người đọc riêng. API chỉ cần một trong số đó.
+    explanation: Access token được tạo cho API và nằm trong header `Authorization`. Claim `aud` của nó ghi những API được phép nhận nó.
+  - question: Ứng dụng dùng Authorization Code với PKCE. Những điều nào đúng?
+    options:
+      - text: Người dùng nhập mật khẩu trên trang của identity provider
+      - text: Ứng dụng kiểm tra mật khẩu, rồi xin token
+        reason: Ứng dụng không bao giờ thấy mật khẩu. Đó chính là mục đích của flow này.
+      - text: Trình duyệt mang ngay access token về cho ứng dụng
+        reason: Khi quay về từ trang đăng nhập, trình duyệt không mang theo token nào.
+      - text: Ứng dụng đổi một mã lấy token
+    explanation: Identity provider lo việc đăng nhập và chuyển trình duyệt quay về kèm authorization code. Sau đó ứng dụng đổi mã này lấy token.
+  - question: Kẻ trộm lấy được authorization code và thấy cả challenge. Lần đăng nhập này có dùng PKCE. Kẻ trộm làm được gì ở identity provider?
+    options:
+      - text: Đổi được mã lấy token, vì challenge chứng minh lần đăng nhập
+        reason: Challenge đi qua trình duyệt, nên nó không chứng minh được ai đang gửi mã.
+      - text: Tính ra verifier từ challenge, rồi đổi mã lấy token
+        reason: Challenge là bản băm bằng SHA-256, và không thể tính ngược ra chuỗi ban đầu.
+      - text: Lấy được ID token, nhưng không lấy được access token
+        reason: Hai token này đến từ cùng một lần đổi mã, nên kẻ trộm lấy được cả hai hoặc không lấy được gì.
+      - text: Không làm được gì có ích
+    explanation: Muốn đổi mã thì phải gửi verifier, thứ mà ứng dụng thật giữ kín. Identity provider băm nó rồi so kết quả với challenge.
+  - question: Identity provider ký token bằng private key, còn API của bạn có public key. Kẻ tấn công chép được public key từ API. Người đó làm được gì với nó?
+    options:
+      - text: Kiểm tra token, nhưng không ký được
+      - text: Ký một token có role bất kỳ
+        reason: Đó là nguy hiểm ở level Junior, khi một khóa bí mật vừa ký vừa kiểm tra token.
+      - text: Đăng nhập vào API của bạn dưới tên bất kỳ ai
+        reason: Muốn vậy phải có token với chữ ký đúng, mà khóa này không tạo ra được.
+      - text: Đọc mật khẩu của người dùng
+        reason: Mật khẩu nằm ở identity provider. Khóa này không mở được gì ở đó.
+    explanation: Public key chỉ dùng để kiểm tra chữ ký, nên đưa cho ai cũng được. Private key thì chỉ identity provider giữ.
+  - question: API của bạn kiểm tra chữ ký, `exp` và `iss` của token, nhưng không kiểm tra `aud`. Nó nhận nhầm token nào?
+    options:
+      - text: Token đã hết hạn từ hôm qua
+        reason: API có xem hạn dùng trong `exp`, nên nó từ chối token này.
+      - text: Token do kẻ tấn công ký bằng khóa của mình
+        reason: Bước kiểm tra chữ ký từ chối token này.
+      - text: Token dành cho ứng dụng khác trong công ty
+      - text: Token từ identity provider của một công ty khác
+        reason: Nơi phát hành khác nhau, nên bước kiểm tra `iss` từ chối token này.
+    explanation: Token đó là thật và do đúng identity provider phát hành, nhưng không dành cho API của bạn. Trong Spring Boot, cấu hình `audiences` bật việc kiểm tra này.

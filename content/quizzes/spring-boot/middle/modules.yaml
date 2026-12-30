@@ -1,0 +1,52 @@
+questions:
+  - question: 'The root package is `com.example.shop`, with the modules `payment` and `delivery`. No module has an annotation, and all the classes below are `public`. Which classes may `delivery` use, by the convention of Spring Modulith?'
+    options:
+      - text: '`payment.gateway.CardClient`'
+        reason: Every sub-package of a module is an internal part, whatever its name is.
+      - text: '`payment.PaymentService`'
+        correct: true
+      - text: '`payment.internal.CardNumber`'
+        reason: The class is `public` for Java, but it is in a sub-package of the module.
+      - text: '`payment.PaymentDone`'
+        correct: true
+    explanation: Only the public classes directly in the package of a module are for the outside. Java does not check this, so you need the test of Spring Modulith.
+  - question: '`OrderDesk` calls `publishEvent(new OrderPlaced(...))`. A method with `@EventListener` in another module throws an exception. What happens in `OrderDesk`, by default?'
+    options:
+      - text: Nothing, because the publisher does not know who listens
+        reason: The two classes do not know each other, but Spring still runs them one after another.
+      - text: Nothing, because the listener runs on another thread
+        reason: By default, the listener runs on the same thread as the publisher.
+      - text: The event is published again later
+        reason: A simple Spring event is not stored anywhere, so nobody can send it again.
+      - text: '`publishEvent` throws the exception'
+        correct: true
+    explanation: '`publishEvent` calls the listeners and waits for them, so their errors come back to the caller. To separate the two sides completely, use messages.'
+  - question: '`ordering` calls `loyalty` to add a stamp, and `loyalty` uses the class `Order` of `ordering`. How do you remove this circular dependency with an event?'
+    options:
+      - text: '`loyalty` publishes `StampNeeded`, and `ordering` listens'
+        reason: Both modules then still know each other. Ordering also has to know about stamps.
+      - text: '`ordering` publishes `OrderPlaced`, and `loyalty` listens'
+        correct: true
+      - text: '`ordering` publishes an event that is a class of `loyalty`'
+        reason: To create this event, `ordering` has to use a class of `loyalty`, so the circle is still there.
+    explanation: Ordering only says that something has happened and does not know who listens. Only one direction is left, from `loyalty` to `ordering`.
+  - question: 'The module `kitchen` has `@ApplicationModule(allowedDependencies = "ordering")`. Somebody adds code in `kitchen` that uses a public class directly in the package `loyalty`. When do you find out?'
+    options:
+      - text: When a test calls `verify()`
+        correct: true
+      - text: When the project is compiled
+        reason: The compiler only follows the rules of Java, and for Java the class is `public`.
+      - text: When this code runs for the first time
+        reason: The annotation does not check calls while the application is running.
+    explanation: '`verify()` reads the compiled classes and throws an error when a module uses something that it did not declare. Without such a test, nobody protects the boundary.'
+  - question: What is true for a modular monolith, compared with microservices?
+    options:
+      - text: Each module is deployed on its own
+        reason: All modules are in one application, and this application is deployed as one block.
+      - text: Two modules can take part in one database transaction
+        correct: true
+      - text: Modules call each other over the network
+        reason: The modules run in the same application, so a call is a normal method call or an event.
+      - text: A wrong boundary is easier to correct
+        correct: true
+    explanation: One application means one deployment and shared transactions. Moving a boundary is a refactoring there, while between two services it is a whole project.

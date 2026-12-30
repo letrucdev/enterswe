@@ -1,0 +1,56 @@
+questions:
+  - question: 'You use H2, an in-memory database, in tests and PostgreSQL in the real application. What is the risk?'
+    options:
+      - text: The tests are much slower than with PostgreSQL
+        reason: An in-memory database is fast. Speed is not the problem with it.
+      - text: The tests pass, but the real application fails
+        correct: true
+      - text: The tests need Docker to run
+        reason: An in-memory database runs without Docker.
+      - text: The tests delete the data of the real PostgreSQL database
+        reason: An in-memory database has its own data and does not touch PostgreSQL.
+    explanation: H2 is not PostgreSQL. Some features are missing or behave differently, so a test does not prove that the real application works.
+  - question: 'The PostgreSQL container of your tests is declared as a bean, as in the lesson, and gets a random port. How does Spring find the database?'
+    options:
+      - text: You write the port into `application.yml` after each run
+        reason: Nobody has to copy a port by hand. It would be different again on the next run.
+      - text: Spring tries all ports until one of them answers
+        reason: Spring does not search for databases. It has to be told where one is.
+      - text: The container always uses port 5432 on your machine
+        reason: The port is chosen at random, so that it does not collide with a PostgreSQL that you run.
+      - text: '`@ServiceConnection` reads the address from the container bean'
+        correct: true
+    explanation: '`@ServiceConnection` takes the address and the password from the container and configures the `DataSource`. No file has to state them.'
+  - question: 'A `@DataJpaTest` class has two tests. Each one saves a tag with the same unique name. No other setting changes the transaction. What happens?'
+    options:
+      - text: The second test fails, because the name already exists
+        reason: Think about what happens to the data of the first test when that test ends.
+      - text: Both tests pass
+        correct: true
+      - text: One test is skipped, because it repeats the other
+        reason: The test framework runs every test. It does not compare what they do.
+      - text: Both tests pass only if you delete the tags yourself
+        reason: Think again about what `@DataJpaTest` does around each test.
+    explanation: Each test of `@DataJpaTest` runs in a transaction that is rolled back at the end, so the next test sees an empty table.
+  - question: 'Which things are NOT checked by a test that is rolled back at the end?'
+    options:
+      - text: A `@TransactionalEventListener` that runs after the commit
+        correct: true
+      - text: A repository query that reads rows saved in the same test
+        reason: Inside the transaction, the test can read what it has written.
+      - text: A constraint that the database only checks at commit
+        correct: true
+      - text: The mapping of an entity that a query loads
+        reason: The query runs during the test and fills the entity, and this needs the mapping.
+    explanation: A rolled back test never commits, so anything that only happens at commit time does not run. Use a test without `@Transactional` for those cases.
+  - question: 'Your test suite starts several PostgreSQL containers. One test class adds its own `@MockitoBean`. Why can that start one more container?'
+    options:
+      - text: A mock needs a database of its own to store its data
+        reason: A mock is a fake object in Java. It does not use a database.
+      - text: Each test method always starts a new container
+        reason: Many test methods can use the same container, one after the other.
+      - text: The class has a different configuration, so Spring creates a new context
+        correct: true
+      - text: Testcontainers deletes the container after each test class
+        reason: Several test classes can share one container, like the ones that extend `IntegrationTest` in the project.
+    explanation: Spring keeps a context only for test classes with the same configuration. The container is a bean, so a new context brings a new container.

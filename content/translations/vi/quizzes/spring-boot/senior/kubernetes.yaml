@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một Deployment có `replicas: 3`, và ba pod đang chạy. Bạn xóa một pod. Điều gì xảy ra?'
+    options:
+      - text: Còn hai pod cho tới khi bạn chạy lại `kubectl apply`
+        reason: Kubernetes đã có file đó rồi. Nó luôn so trạng thái mong muốn với thực tế.
+      - text: Deployment tạo một pod khác
+      - text: Service chạy lại pod vừa bị xóa
+        reason: Service chỉ chuyển request tới pod. Nó không tạo và không khởi động pod.
+      - text: Chính pod đó quay lại với địa chỉ cũ
+        reason: Pod đã xóa thì không quay lại, và ứng dụng khác không nên dựa vào địa chỉ của một pod.
+    explanation: Bạn viết ra trạng thái mong muốn, ở đây là ba pod, và Kubernetes làm cho thực tế giống như vậy. Service đứng trước cho bên gọi một địa chỉ cố định.
+  - question: Liveness probe trỏ vào `/actuator/health`, đường dẫn này kiểm tra cả database. Database ngừng mười phút. Kubernetes làm gì?
+    options:
+      - text: Chỉ ngừng gửi request tới các pod
+        reason: Đó là khi readiness probe thất bại. Còn đây là liveness probe.
+      - text: Khởi động lại database
+        reason: Probe này thuộc về các pod của ứng dụng. Kubernetes không biết vì sao ứng dụng báo lỗi.
+      - text: Không làm gì, vì tiến trình vẫn đang chạy
+        reason: Probe hỏi chính ứng dụng, nên tiến trình còn chạy là chưa đủ.
+      - text: Khởi động lại mọi pod của ứng dụng
+    explanation: Pod nào cũng báo lỗi như nhau, mà khởi động lại thì không sửa được database. Vì vậy liveness chỉ được nhìn chính ứng dụng, bằng `/actuator/health/liveness`.
+  - question: Những câu nào đúng về `requests` và `limits`?
+    options:
+      - text: Kubernetes dựa vào `requests` để chọn node cho pod
+      - text: Container dùng quá `limits.cpu` thì bị dừng
+        reason: Dùng quá CPU thì container chỉ chạy chậm lại. Nó vẫn chạy tiếp.
+      - text: Container dùng quá `limits.memory` thì bị dừng
+      - text: Mặc định, heap của JVM được dùng hết `limits.memory`
+        reason: Mặc định, JVM chỉ lấy một phần tư cho heap. Thread và class cũng cần bộ nhớ.
+    explanation: '`requests` là phần được giữ chỗ, `limits` là mức tối đa container được dùng. Hãy đặt heap thấp hơn giới hạn bộ nhớ, ví dụ bằng `-XX:MaxRAMPercentage=60`.'
+  - question: Một Secret được gắn vào `/etc/secrets`, và Spring Boot đọc `configtree:/etc/secrets/`. Làm sao Spring Boot biết một giá trị thuộc về cấu hình nào?
+    options:
+      - text: Nhờ tên của Secret trong manifest
+        reason: Tên đó chỉ cho Kubernetes biết phải gắn cái gì. Ứng dụng không thấy nó.
+      - text: Nhờ dòng đầu của mỗi file
+        reason: Nội dung file chỉ là giá trị, ví dụ chính mật khẩu.
+      - text: Nhờ tên của mỗi file
+      - text: Nhờ thứ tự các giá trị trong Secret
+        reason: Mỗi giá trị thành một file riêng, nên thứ tự không có ý nghĩa gì.
+    explanation: Mỗi giá trị trong Secret thành một file, ví dụ `spring.datasource.password`, và nội dung file là giá trị. Mật khẩu không nằm trong Git.
+  - question: 'Spring Boot đã có sẵn graceful shutdown. Vì sao pod vẫn có `preStop` với `sleep: { seconds: 5 }`?'
+    options:
+      - text: Các node khác có thể vẫn gửi request tới pod này
+      - text: Request đang dở cần 5 giây này để làm nốt
+        reason: Graceful shutdown đã lo việc đó, sau `SIGTERM`.
+      - text: Pod mới cần 5 giây để khởi động
+        reason: Readiness probe mới cho biết khi nào pod mới nhận được request, không phải một khoảng thời gian cố định.
+      - text: Không có nó thì Kubernetes gửi `SIGKILL` ngay
+        reason: Kubernetes lúc nào cũng gửi `SIGTERM` trước, rồi đợi hết thời hạn.
+    explanation: Báo cho các node khác mất một lúc. Trong khi `sleep`, ứng dụng vẫn trả lời, nên request tới muộn không bị từ chối.

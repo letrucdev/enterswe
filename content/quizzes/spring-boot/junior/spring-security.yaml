@@ -1,0 +1,56 @@
+questions:
+  - question: 'A chain has `requestMatchers("/door/safe").hasRole("MANAGER")` and then `anyRequest().authenticated()`. A logged-in barista calls `/door/safe`. What do they get?'
+    options:
+      - text: Status 200
+        reason: The first rule that matches the path decides. The later rule is not used for this request.
+      - text: Status 401
+        reason: A barista who is logged in correctly does not get this status here.
+      - text: Status 403
+        correct: true
+      - text: Status 404
+        reason: The path exists in the controller, so nothing is missing here.
+    explanation: The server knows who the caller is, but the rule for this path needs the manager role. That gives 403.
+  - question: 'When does a client get 401 and not 403?'
+    options:
+      - text: When the server does not know who the caller is
+        correct: true
+      - text: When the role of the caller is not enough
+        reason: Logging in again with the same account would not help in this case.
+      - text: When the path does not exist in the controller
+        reason: These two statuses are about the caller, not about a missing page.
+      - text: When the controller method throws an exception
+        reason: A request that is blocked by security does not reach the controller at all.
+    explanation: 401 means that the server does not know who you are yet. You may get through after you log in correctly.
+  - question: 'The door chain has a `securityMatcher` for every path below `/door/`, and `@Order(1)`. Another chain has no `securityMatcher` and `@Order(5)`. What happens to a request for `/door/safe`?'
+    options:
+      - text: Both chains check it, one after the other
+        reason: A request goes through one chain only.
+      - text: Only the door chain handles it
+        correct: true
+      - text: Only the other chain handles it, because its number is higher
+        reason: A higher number does not make a chain more important. It only sets the place in the order.
+      - text: It is rejected, because two chains match it
+        reason: Two chains that match are not an error. One of them is chosen.
+    explanation: The chains are checked by `@Order`, lowest number first, and the first one that matches handles the request. A chain without `securityMatcher` matches every path, so it must come last.
+  - question: 'When is it safe to turn CSRF protection off?'
+    options:
+      - text: The API is only called by command line tools
+        correct: true
+      - text: The browser sends the session cookie by itself
+        reason: This is exactly what a malicious page can use. The browser adds the cookie to its request too.
+      - text: The API only accepts a token that the client code adds to the `Authorization` header
+        correct: true
+      - text: The browser uses HTTP Basic that it remembers
+        reason: The browser sends these credentials by itself, also for a request that another website started.
+    explanation: CSRF works because a browser sends login information by itself. Without a browser, or with a token that the client code adds, another website cannot do this.
+  - question: 'What does deny by default protect you from?'
+    options:
+      - text: A new endpoint that you forget to declare stays open
+        correct: true
+      - text: A password that someone reads from the database
+        reason: This is about how passwords are stored, not about which requests are allowed.
+      - text: A request whose data is read while it travels
+        reason: Protecting data on the network is the job of HTTPS.
+      - text: A manager who uses their own rights in a wrong way
+        reason: A rule that allows the manager still allows them.
+    explanation: You list what is allowed and block everything else. An endpoint that you forget is then locked and not exposed.

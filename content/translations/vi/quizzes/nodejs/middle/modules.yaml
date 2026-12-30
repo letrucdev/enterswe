@@ -1,0 +1,50 @@
+questions:
+  - question: Những câu nào về modular monolith là đúng?
+    options:
+      - text: Cả ứng dụng được deploy thành một khối
+      - text: Các module gọi nhau qua mạng
+        reason: Microservices mới như vậy. Ở đây các module chạy trong cùng một ứng dụng.
+      - text: Hai module được import lẫn nhau, nếu cả hai bên đồng ý
+        reason: Khi đó bạn không còn sửa riêng được module nào trong hai module đó.
+      - text: Một module chỉ dùng được những gì module khác cho phép
+    explanation: 'Đây là một ứng dụng có boundary thật ở bên trong: module nào cũng có cửa vào, và phụ thuộc chỉ đi một chiều.'
+  - question: Một file của `menu` có dòng `import { toGrams } from '../stock/units.ts'`. `StockModule` không ghi `toGrams` trong `exports`, và dự án chưa có quy tắc ESLint nào cho module. Điều gì xảy ra?
+    options:
+      - text: NestJS báo lỗi và dừng lúc khởi động
+        reason: NestJS chỉ kiểm tra những gì được inject. Nó không thấy một dòng `import` thường.
+      - text: Code chạy bình thường, không có gì báo lỗi
+      - text: TypeScript báo lỗi, vì `exports` không ghi hàm này
+        reason: TypeScript không đọc `exports` của `@Module`. Nó chỉ xem file được import.
+      - text: '`toGrams` là `undefined` khi code chạy'
+        reason: '`exports` của `@Module` không làm thay đổi giá trị mà một dòng `import` thường lấy về.'
+    explanation: '`exports` của `@Module` chỉ quyết định provider nào được inject. Muốn bảo vệ phần bên trong của module thì phải có công cụ khác kiểm tra các import.'
+  - question: Một dự án dùng `no-restricted-imports` như trong bài. Vi phạm nào ESLint không phát hiện được?
+    options:
+      - text: '`menu` import `../stock/stock.ts`'
+        reason: Đường dẫn này đi vòng qua cửa vào, và mẫu trong quy tắc cấm nó.
+      - text: '`stock` import `../menu/menu.ts`'
+        reason: Đây là chiều sai, và `stock` có một dòng cấm riêng cho việc này.
+      - text: '`menu` đọc bảng của `stock` bằng SQL'
+      - text: '`stock` import `../menu/index.ts`'
+        reason: Với `stock` thì cả thư mục `menu` bị cấm, nên cửa vào cũng bị cấm.
+    explanation: Quy tắc này so đường dẫn của các import, còn câu SQL chỉ là một chuỗi. Với bảng thì cần quy ước, ví dụ mỗi bảng có một module sở hữu.
+  - question: '`menu` đang import `stock`. Giờ `stock` phải báo cho thực đơn biết bánh đã hết. Làm thế nào để không tạo ra vòng?'
+    options:
+      - text: '`stock` khai báo interface, còn `menu` tự đăng ký'
+      - text: '`stock` import `menu` qua `index.ts`'
+        reason: Đi qua cửa vào không làm đổi chiều. Hai module vẫn phụ thuộc lẫn nhau.
+      - text: '`stock` chỉ import một method của `menu`, ngoài ra không gì khác'
+        reason: Một import, dù nhỏ tới đâu, cũng đủ tạo ra vòng.
+      - text: '`menu` đưa class của nó vào `exports` của `@Module`'
+        reason: Như vậy class inject được, nhưng `stock` vẫn phải import nó.
+    explanation: Đây là đảo chiều phụ thuộc. Lúc chạy, lời gọi đi từ `stock` sang `menu`, nhưng trong code chỉ có `menu` import `stock`.
+  - question: Tiền về ở `payment`, và `deposit` phải ghi nhận khoản đó. Hoặc cả hai được lưu, hoặc không bên nào. `payment` báo cho `deposit` bằng cách nào?
+    options:
+      - text: Gửi message sau khi commit
+        reason: Khi đó khoản tiền được lưu trước, còn việc ghi cọc sau đó vẫn có thể thất bại.
+      - text: Gọi trực tiếp sau khi commit
+        reason: Nếu server tắt đúng giữa hai việc thì chỉ có khoản tiền được lưu.
+      - text: Gọi trực tiếp trong cùng transaction
+      - text: Gửi message trước khi commit
+        reason: Message vẫn được gửi đi, kể cả khi sau đó transaction bị hủy.
+    explanation: Những việc phải thành công cùng nhau thì nằm trong một transaction. Message dành cho việc được phép tới sau, như tin báo.

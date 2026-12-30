@@ -1,0 +1,54 @@
+questions:
+  - question: 'Each order sends the messages "created", "paid" and "delivered" to a topic with 6 partitions. The three messages of one order must be read in this order. What do you choose as the key?'
+    options:
+      - text: The state, such as `paid`
+        reason: The three messages of one order then have three different keys, and they can land in different partitions.
+      - text: The id of the order
+        correct: true
+      - text: A new random id for each message
+        reason: Kafka then spreads the messages of one order over the partitions, and nothing keeps their order.
+      - text: The time when the message was sent
+        reason: Kafka does not sort by the key. It only uses the key to choose a partition.
+    explanation: Messages with the same key go to the same partition, and Kafka keeps the order inside one partition. So the key is the thing whose order you need to keep.
+  - question: A topic has 3 partitions. The group `bar` has 4 servers, and the group `screen` has 1 server. What is true?
+    options:
+      - text: One server of `bar` has nothing to do
+        correct: true
+      - text: Each message goes either to `bar` or to `screen`
+        reason: Groups do not share messages with each other. Each group remembers its own offset.
+      - text: Two servers of `bar` read the same partition together
+        reason: Inside one group, each partition is given to only one server.
+      - text: The server of `screen` receives every message
+        correct: true
+    explanation: The servers of one group share the partitions, so with 3 partitions at most 3 of them work. Another group also receives every message, however many servers it has.
+  - question: A consumer has saved the result of a message in the database. It stops just before it reports the offset to Kafka. What happens when it starts again?
+    options:
+      - text: Kafka delivers the next message, because the result is saved
+        reason: Kafka does not look into your database. It only knows the offset that the consumer reports.
+      - text: The message goes to the dead letter topic
+        reason: A message goes there when processing it keeps failing. Here the processing succeeded.
+      - text: The message is gone, because it was already read
+        reason: Kafka does not delete a message after it is read. It keeps it for the time that is set for the topic.
+      - text: Kafka delivers the same message again
+        correct: true
+    explanation: Without the offset, Kafka thinks that the message was not processed. This is why a consumer must be idempotent, so that a second delivery changes nothing.
+  - question: A consumer saves the message id in `processed_message` and commits. Then, in a second transaction, it adds the amount to the revenue. It stops between the two. What happens when the same message arrives again?
+    options:
+      - text: The message is skipped, and the amount is missing
+        correct: true
+      - text: The amount is added, and everything is correct
+        reason: The consumer checks the id first. Look at what the table already contains.
+      - text: The amount is added twice
+        reason: The amount was not added at all the first time, because the consumer stopped before that step.
+    explanation: The id is remembered, but the work was never done. Put both steps in one transaction, so that they are saved together or not at all.
+  - question: With the `DefaultErrorHandler` and `DeadLetterPublishingRecoverer` of the lesson, processing a message fails at every try. What happens after the last try?
+    options:
+      - text: The message goes back to the end of the same topic
+        reason: Then the broken message would come back again and again without an end.
+      - text: The consumer stops until a person repairs the message
+        reason: Then one broken message would block every message after it in the partition.
+      - text: The message moves to a separate topic, and the next one is processed
+        correct: true
+      - text: The message is deleted, and the next one is processed
+        reason: The message is not lost, because a person must be able to check it.
+    explanation: The message goes to the dead letter topic, whose name ends in `-dlt`, so it no longer blocks the partition. Set up an alert there, or nobody sees the error.

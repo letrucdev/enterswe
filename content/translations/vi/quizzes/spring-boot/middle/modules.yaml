@@ -1,0 +1,45 @@
+questions:
+  - question: 'Package gốc là `com.example.shop`, có hai module `payment` và `delivery`. Không module nào có annotation, và mọi class dưới đây đều là `public`. Theo quy ước của Spring Modulith, `delivery` được dùng những class nào?'
+    options:
+      - text: '`payment.gateway.CardClient`'
+        reason: Mọi package con của module đều là phần nội bộ, dù tên của nó là gì.
+      - text: '`payment.PaymentService`'
+      - text: '`payment.internal.CardNumber`'
+        reason: Với Java thì class này là `public`, nhưng nó nằm trong package con của module.
+      - text: '`payment.PaymentDone`'
+    explanation: Chỉ những class `public` nằm thẳng trong package của module mới dành cho bên ngoài. Java không kiểm tra điều này, nên bạn cần test của Spring Modulith.
+  - question: '`OrderDesk` gọi `publishEvent(new OrderPlaced(...))`. Một method có `@EventListener` ở module khác ném exception. Mặc định, điều gì xảy ra trong `OrderDesk`?'
+    options:
+      - text: Không có gì, vì bên phát không biết ai nghe
+        reason: Hai class không biết nhau, nhưng Spring vẫn chạy chúng nối tiếp nhau.
+      - text: Không có gì, vì bên nghe chạy ở thread khác
+        reason: Mặc định, bên nghe chạy trong cùng thread với bên phát.
+      - text: Event được phát lại vào lúc khác
+        reason: Event đơn giản của Spring không được lưu ở đâu cả, nên không ai phát lại được.
+      - text: '`publishEvent` ném exception đó ra'
+    explanation: '`publishEvent` gọi các bên nghe và đợi chúng làm xong, nên lỗi của chúng quay về nơi gọi. Muốn hai bên tách hẳn thì dùng message.'
+  - question: '`ordering` gọi `loyalty` để thêm con dấu, còn `loyalty` dùng class `Order` của `ordering`. Gỡ phụ thuộc vòng tròn này bằng event như thế nào?'
+    options:
+      - text: '`loyalty` phát `StampNeeded`, và `ordering` nghe'
+        reason: Khi đó hai module vẫn biết nhau. Đặt món còn phải biết cả chuyện con dấu.
+      - text: '`ordering` phát `OrderPlaced`, và `loyalty` nghe'
+      - text: '`ordering` phát một event là class của `loyalty`'
+        reason: Muốn tạo event này, `ordering` phải dùng class của `loyalty`, nên vòng tròn vẫn còn.
+    explanation: Đặt món chỉ nói rằng một việc đã xảy ra và không biết ai nghe. Chỉ còn một chiều, từ `loyalty` tới `ordering`.
+  - question: 'Module `kitchen` có `@ApplicationModule(allowedDependencies = "ordering")`. Có người thêm vào `kitchen` đoạn code dùng một class `public` nằm thẳng trong package `loyalty`. Khi nào bạn biết?'
+    options:
+      - text: Khi một test gọi `verify()`
+      - text: Khi biên dịch dự án
+        reason: Compiler chỉ theo luật của Java, mà với Java thì class đó là `public`.
+      - text: Khi đoạn code đó chạy lần đầu tiên
+        reason: Annotation này không kiểm tra các lời gọi trong lúc ứng dụng chạy.
+    explanation: '`verify()` đọc các class đã biên dịch và ném lỗi khi một module dùng thứ nó không khai báo. Không có test như vậy thì không ai giữ boundary.'
+  - question: So với microservices, những điều nào đúng về modular monolith?
+    options:
+      - text: Mỗi module được deploy riêng
+        reason: Mọi module nằm trong một ứng dụng, và ứng dụng này được deploy cả khối.
+      - text: Hai module có thể cùng nằm trong một transaction của database
+      - text: Các module gọi nhau qua mạng
+        reason: Các module chạy trong cùng một ứng dụng, nên chúng gọi method bình thường hoặc dùng event.
+      - text: Boundary chia sai thì dễ sửa hơn
+    explanation: Một ứng dụng thì deploy một lần và dùng chung transaction được. Ở đó, sửa boundary chỉ là một lần refactor, còn giữa hai service thì là cả một dự án.

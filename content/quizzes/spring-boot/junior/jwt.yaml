@@ -1,0 +1,56 @@
+questions:
+  - question: 'A developer puts the phone number of the user in the payload of a signed JWT. What should you tell them?'
+    options:
+      - text: It is safe, because only the server can read a signed token
+        reason: A signature has another job. It shows whether the content was changed.
+      - text: It is safe, because the payload is encrypted with the key
+        reason: The payload is only written in Base64. Turning it back into text needs no key.
+      - text: The token will be rejected, because the claim has no predefined name
+        reason: A payload may hold claims of your own besides the predefined ones.
+      - text: Anyone who holds the token can read it
+        correct: true
+    explanation: The payload is not hidden. The signature only protects it against changes, so do not put personal data or passwords in it.
+  - question: 'A user changes `barista` to `manager` in the payload of their token and sends it. What happens?'
+    options:
+      - text: The server rejects the token, because the signature does not match
+        correct: true
+      - text: The server accepts it, because the expiry time is still valid
+        reason: The expiry time is only one of the checks.
+      - text: The server signs the new payload again and accepts it
+        reason: Checking a token never signs it. A new signature needs a request for a new token.
+      - text: The server rejects it, because it compares the token with a stored copy
+        reason: The server does not store the JWT that it issued.
+    explanation: The signature is computed from the content and a secret key. The user does not have the key, so the changed content no longer matches the signature.
+  - question: 'Why is an access token usually valid for only a few minutes?'
+    options:
+      - text: The signature stops being correct after some minutes
+        reason: A signature does not wear out. The token is rejected because of the time written in it.
+      - text: The server cannot delete a token that it has already issued
+        correct: true
+      - text: A short token is faster to send with each request
+        reason: The time that a token lives does not change its length in any important way.
+      - text: The client may only send the same token once
+        reason: An access token is sent with every request until it expires.
+    explanation: The server does not store the JWT, so a stolen one keeps working. A short life limits how long it can be used.
+  - question: 'The server uses rotation. A thief copied the refresh token `R1`. The user used `R1` and got `R2`. Then the thief uses `R1`. What happens?'
+    options:
+      - text: The thief gets a new token, because `R1` was once valid
+        reason: A refresh token is exchanged for a new one when it is used. Think about what an old one means to the server.
+      - text: Only the thief is refused, and `R2` keeps working
+        reason: The server cannot tell who is the thief and who is the real user.
+      - text: The session is cancelled, so `R2` stops working too
+        correct: true
+      - text: The server asks the thief for the password
+        reason: A refresh request with a wrong token is answered with an error, not with a question.
+    explanation: An old token that comes back may have been copied. The server cancels the whole session, so the user has to log in again and the thief gets nothing.
+  - question: 'Your decoder checks the signature. Which other checks make sense?'
+    options:
+      - text: Check that the token has not expired
+        correct: true
+      - text: Check `aud`, so a token for another application is refused
+        correct: true
+      - text: Use the signing algorithm that the token itself names
+        reason: The token comes from the client. The server should decide which algorithm it accepts.
+      - text: Accept the token if the `sub` in it looks like a real user
+        reason: The way a name looks proves nothing. The token of an employee who has left also has a real name in it.
+    explanation: A correct signature is not always enough. The expiry time, the issuer and the audience are checked too, and the server itself decides which algorithm it accepts.

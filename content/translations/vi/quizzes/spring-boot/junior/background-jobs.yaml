@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một báo cáo phải chạy mỗi ngày lúc 8 giờ ở Việt Nam. Server chạy theo UTC. Code là `@Scheduled(cron = "0 0 8 * * *")`. Điều gì xảy ra?'
+    options:
+      - text: Báo cáo chạy lúc 8 giờ ở Việt Nam
+        reason: Code này không có chỗ nào cho Spring biết bạn muốn giờ Việt Nam.
+      - text: Báo cáo chạy lúc 15 giờ ở Việt Nam
+      - text: Báo cáo chạy 8 giây một lần
+        reason: Phần đầu tiên là giây, ở đây là `0`. Số 8 nằm ở phần khác.
+      - text: Ứng dụng không đọc được biểu thức này
+        reason: Cron expression của Spring có sáu phần, và biểu thức này có đủ sáu phần.
+    explanation: Không ghi `zone` thì ở đây giờ của server được dùng, tức UTC. 8 giờ UTC là 15 giờ ở Việt Nam, nên hãy luôn ghi `zone`.
+  - question: '`sendMessage` có `@Async`, và `placeOrder` trong cùng class gọi thẳng nó. Gửi tin mất 3 giây. Điều gì xảy ra?'
+    options:
+      - text: '`placeOrder` đi tiếp ngay'
+        reason: Chỉ khi lời gọi đi qua object mà Spring đặt trước class của bạn thì việc mới sang thread khác.
+      - text: '`sendMessage` không được chạy'
+        reason: Nó vẫn là một method Java bình thường, nên gọi là chạy.
+      - text: '`placeOrder` phải chờ hết 3 giây'
+      - text: Compiler báo lỗi
+        reason: Đây là một lời gọi method bình thường trong Java, nên code vẫn biên dịch được.
+    explanation: '`@Async` chạy qua proxy. Gọi từ trong cùng class thì không đi qua proxy, nên method chạy ngay trên thread hiện tại.'
+  - question: 'Một method phát một event. Method `@EventListener` bình thường in `B`. Nơi phát in `A` trước `publishEvent` và in `C` sau đó. Mặc định, các chữ được in theo thứ tự nào?'
+    options:
+      - text: '`A`, `C`, `B`'
+        reason: Thứ tự này cần listener chạy muộn hơn hoặc chạy ở thread khác. Mặc định, listener bình thường không làm vậy.
+      - text: '`A`, `B`, `C`'
+      - text: '`B`, `A`, `C`'
+        reason: Listener không thể chạy trước khi event được phát.
+      - text: Mỗi lần chạy một thứ tự khác
+        reason: Ở đây không có việc nào chạy cùng lúc với việc khác.
+    explanation: Mặc định, listener chạy ngay trên cùng thread. Nơi phát chỉ đi tiếp khi listener đã chạy xong.
+  - question: 'Biên nhận chỉ được gửi khi khoản thanh toán đã thật sự được lưu. Vì sao dùng `@TransactionalEventListener` thay cho `@EventListener`?'
+    options:
+      - text: Nó chờ transaction commit xong mới chạy
+      - text: Nó gửi lại biên nhận cho tới khi thành công
+        reason: Cả hai annotation đều không thử lại khi có lỗi.
+      - text: Nó lưu event vào database
+        reason: Event vẫn nằm trong bộ nhớ. Việc không được phép mất thì phải được ghi lại ở nơi khác trước.
+      - text: Nó chạy listener ở một thread khác
+        reason: Đó là việc của một annotation khác đặt trên cùng method.
+    explanation: Listener bình thường chạy ngay, nên có thể gửi biên nhận cho một khoản tiền sau đó bị rollback.
+  - question: 'Hai server cùng chạy một job lúc 8 giờ. Job phải tặng mỗi khách đúng một phiếu trong năm. Cách nào giữ được điều đó?'
+    options:
+      - text: Primary key gồm khách và năm, kèm `ON CONFLICT DO NOTHING`
+      - text: '`SELECT` tìm phiếu cũ rồi mới `INSERT`, bảng không có constraint'
+        reason: Cả hai server có thể cùng tìm trước khi có bên nào lưu phiếu. Khi đó cả hai cùng thêm.
+      - text: Một field `boolean alreadyDone` trong job
+        reason: Mỗi server có bộ nhớ riêng. Field ở server này thì server kia không thấy.
+      - text: Một constraint `UNIQUE` trên khách và năm
+    explanation: Database là nơi duy nhất cả hai server cùng nhìn thấy. Primary key hay constraint `UNIQUE` không cho thêm dòng thứ hai cho cùng khách và cùng năm.

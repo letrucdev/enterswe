@@ -1,6 +1,6 @@
 // Checks lessons against the rules in .claude/skills/write-lesson/SKILL.md.
 // Usage: node scripts/check-lessons.mjs [--links] <file or folder>...
-import { readFileSync, statSync, globSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, globSync } from 'node:fs';
 
 /** The fixed texts of a lesson, and how many words it may show: the same content takes more words in English. */
 const TEXTS = {
@@ -47,6 +47,9 @@ function countWords(body) {
   return prose.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
 }
 
+/** The questions of a lesson have the same path below `quizzes`. */
+const getQuizPath = (path) => path.replace('/docs/', '/quizzes/').replace(/\.mdx$/, '.yaml');
+
 function checkLesson(path, text) {
   const problems = [];
   const language = path.replaceAll('\\', '/').match(/content\/translations\/([^/]+)\//)?.[1];
@@ -69,6 +72,7 @@ function checkLesson(path, text) {
   }
   if (!theory.includes(readMore)) problems.push(`the theory needs a "${readMore.trim()}" line with the official docs`);
   if (!body.includes('<Uml ')) problems.push('needs a diagram');
+  if (!existsSync(getQuizPath(path))) problems.push(`needs a quiz: ${getQuizPath(path)}`);
   if (WARM_UP_LEVELS.test(path) && !body.includes(warmUp)) problems.push('needs a warm-up exercise');
 
   for (const [, language, code] of body.matchAll(FENCE)) {

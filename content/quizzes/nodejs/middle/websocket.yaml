@@ -1,0 +1,56 @@
+questions:
+  - question: What does Socket.IO add to a plain WebSocket?
+    options:
+      - text: The client reconnects by itself when the network drops
+        correct: true
+      - text: The server can send a message without being asked
+        reason: A plain WebSocket can already do this, because it works in both directions.
+      - text: The server can send a message to a named group of connections
+        correct: true
+      - text: The connection stays open
+        reason: A plain WebSocket also stays open. This is how it differs from a normal HTTP request.
+    explanation: A WebSocket is only a pipe with two directions. Socket.IO adds reconnection, rooms and replies to events.
+  - question: Lan's client sends `follow` for order 12, and the server puts the connection into the room `order:12`. Then the network drops, and Socket.IO reconnects. The client sends nothing more. What happens when order 12 is ready?
+    options:
+      - text: Lan receives the message, because the room remembers Lan
+        reason: A room does not know people. Look at what is inside a room.
+      - text: Lan receives the message, but only after some delay
+        reason: The server does not keep the messages of a room in order to send them later.
+      - text: Lan receives nothing
+        correct: true
+      - text: The server throws an error, because the room is empty
+        reason: It is allowed to send a message to an empty room.
+    explanation: A room belongs to a connection, and after the network drops there is a new connection. So the client has to send `follow` again.
+  - question: Order 12 is ready, and the gateway calls `this.server.emit('order', text)`. Who receives the message?
+    options:
+      - text: Everybody in the room `order:12`
+        reason: The code does not name a room anywhere.
+      - text: Only the client that sent the last event
+        reason: Such a reply is the value that the method returns, not a call to `server.emit`.
+      - text: Nobody, because the room is missing
+        reason: The code works without a room. This is why the mistake is easy to miss.
+      - text: Every connected client
+        correct: true
+    explanation: Without `to(...)`, `emit` sends to all connections. Write `this.server.to(room).emit(...)` to reach only one room.
+  - question: An application has a global guard. A client without a token connects, sends nothing, and still receives messages that the server sends to everybody. How do you stop this?
+    options:
+      - text: Put `@UseGuards` on the gateway class too
+        reason: A guard runs only when a client sends a message, wherever you put it.
+      - text: Check the token in `handleConnection`
+        correct: true
+      - text: Put a guard on each method with `@SubscribeMessage`
+        reason: These methods run only when the client sends an event, and this client sends none.
+      - text: Send the messages with `server.emit` only
+        reason: This sends to every connection, and the client without a token is one of them.
+    explanation: NestJS calls `handleConnection` for each new client. There you check the token and disconnect the client if the token is missing or wrong.
+  - question: A client wants to watch the price of an auction. The server reads the price first, and puts the client into the room afterwards. What can go wrong?
+    options:
+      - text: The client misses a bid that arrives between the two steps
+        correct: true
+      - text: The client receives the prices of other auctions
+        reason: The room belongs to one auction, so only the messages of this auction arrive.
+      - text: Other clients in the room stop receiving prices
+        reason: A new connection in a room does not change anything for the others.
+      - text: The server cannot send the price that it has read
+        reason: The reply goes straight to the client that asked. It does not need a room.
+    explanation: Join the room first, then read the price. A bid between the two steps then reaches the client through the room.

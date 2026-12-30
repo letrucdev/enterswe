@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một Deployment có ba pod, `maxUnavailable: 0` và `maxSurge: 1`. Bạn deploy bản mới, nhưng pod đầu tiên của nó mãi không sẵn sàng. Khách thấy gì?'
+    options:
+      - text: Một phần ba số request bị lỗi
+        reason: Service chỉ gửi request tới những pod đã sẵn sàng.
+      - text: Hệ thống chậm hơn, vì một pod cũ đã rời đi
+        reason: 'Với `maxUnavailable: 0`, không lúc nào thiếu pod so với `replicas`.'
+      - text: Lỗi trong chốc lát, tới khi bản cũ được bật lại
+        reason: Bản cũ chưa hề bị tắt, nên không có gì phải bật lại.
+      - text: Không thấy gì khác, vì ba pod cũ vẫn trả lời
+    explanation: Pod mới sẵn sàng rồi thì một pod cũ mới rời đi. Ở đây ba pod cũ vẫn phục vụ, và bạn có thời gian tìm lỗi.
+  - question: Trong lúc rolling update, migration của bản mới chạy `ALTER TABLE drink RENAME COLUMN price TO price_vnd`. Bản cũ vẫn đang chạy. Điều gì xảy ra?
+    options:
+      - text: Request vào bản cũ bị lỗi khi đọc `price`
+      - text: Cả hai bản đều chạy, vì PostgreSQL vẫn nhớ tên cũ
+        reason: Chạy xong câu lệnh, bảng chỉ còn một cột giá, với một cái tên.
+      - text: Bản cũ thấy tên mới và dùng luôn
+        reason: Tên cột nằm trong các câu SQL của code cũ. Chúng không tự đổi.
+      - text: PostgreSQL từ chối đổi tên một cột đang được dùng
+        reason: PostgreSQL không biết ứng dụng nào cần cái tên này. Nó vẫn đổi tên cột.
+    explanation: Có lúc hai phiên bản dùng chung một database, nên mỗi thay đổi schema phải chạy được với cả hai. Đổi tên bằng một lệnh thì không.
+  - question: Bạn thay cột `price` bằng `price_vnd` theo cách expand/contract. Khi nào thì xóa `price`?
+    options:
+      - text: Trong cùng migration thêm `price_vnd`
+        reason: Lúc đó bản cũ vẫn đang chạy, và nó cần cột của mình.
+      - text: Ngay khi chép xong các giá cũ
+        reason: Khi đó dữ liệu đã an toàn, nhưng có thể vẫn còn pod đọc và ghi `price`.
+      - text: Ở một lần deploy sau, khi không còn pod nào dùng nó
+      - text: Khi pod đầu tiên của bản mới sẵn sàng
+        reason: Lúc này các pod còn lại vẫn chạy bản cũ.
+    explanation: Bước contract làm khi không còn ai dùng cột cũ. Sau bước này, bạn không quay lại bản cũ được nữa.
+  - question: Bạn vừa thêm cột trống `price_vnd` và trigger `BEFORE INSERT OR UPDATE ... FOR EACH ROW`, chép `price` sang cột này. Các giá cũ chưa được chép. Những món nào có giá trị trong `price_vnd`?
+    options:
+      - text: Món mà bản cũ vừa thêm lúc này
+      - text: Món có từ trước và chưa bị sửa lần nào từ đó
+        reason: Từ khi có trigger, chưa có gì ghi vào dòng này.
+      - text: Món mà bản cũ vừa đổi giá lúc này
+      - text: Mọi món, vì `FOR EACH ROW` duyệt cả bảng
+        reason: Nó nghĩa là một lần cho mỗi dòng mà câu lệnh ghi, không phải cho mỗi dòng của bảng.
+    explanation: Trigger chạy khi có dòng được ghi, kể cả khi bên ghi không biết cột mới. Bước migrate điền các dòng có từ trước.
+  - question: Một báo cáo dài đang đọc một bảng. `ALTER TABLE` bắt đầu và đợi báo cáo, không có `lock_timeout`. Lúc này một câu `SELECT` bình thường trên cùng bảng đó tới. Câu này ra sao?
+    options:
+      - text: Chạy ngay, vì hai lần đọc không chặn nhau
+        reason: Nếu chỉ có báo cáo thì đúng. Nhưng đứng trước câu này không chỉ có báo cáo.
+      - text: Cũng phải đợi, vì `ALTER TABLE` đang đợi phía trước
+      - text: Báo lỗi ngay, vì bảng đang bị khóa
+        reason: Lock không gây lỗi ngay. Không đặt thời hạn thì không ai bỏ cuộc.
+      - text: Chạy ngay, còn báo cáo bị dừng lại
+        reason: PostgreSQL không dừng một câu đang chạy để nhường cho câu khác.
+    explanation: Ai tới sau cũng phải đợi sau `ALTER TABLE`, tới khi báo cáo xong. Với `lock_timeout = '3s'`, migration bỏ cuộc, và các câu khác được chạy tiếp.

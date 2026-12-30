@@ -1,0 +1,50 @@
+questions:
+  - question: Có những lượt trả giá bị chậm. Mỗi lượt đi qua HTTP, PostgreSQL và Kafka. Dữ liệu nào cho thấy rõ nhất thời gian mất ở đâu?
+    options:
+      - text: Metric thời gian trung bình của mọi lượt trả giá
+        reason: Nó cho biết trả giá bị chậm, nhưng không cho biết chậm ở bước nào.
+      - text: Trace của một lượt trả giá bị chậm
+      - text: Log lỗi của server
+        reason: Chậm không phải là lỗi, nên có thể trong log không có gì.
+      - text: Health check
+        reason: Nó chỉ cho biết ứng dụng có hoạt động không, chứ không đo từng bước của một lượt trả giá.
+    explanation: Trace gồm nhiều span, mỗi span là một bước có giờ bắt đầu và kết thúc. Span nào dài nhất là chỗ chậm.
+  - question: Một histogram ghi thời gian khách phải đợi. Những attribute nào phù hợp với nó?
+    options:
+      - text: 'Loại đồ uống: cà phê, trà hoặc đồ xay'
+      - text: Mã đơn
+        reason: Mỗi đơn sẽ tạo ra một series riêng. Như vậy tốn bộ nhớ, và quá giới hạn thì các đơn bị gộp chung.
+      - text: 'Cách trả tiền: tiền mặt hoặc thẻ'
+      - text: Email của khách hàng
+        reason: Có bao nhiêu khách thì có bấy nhiêu email, nên số series cứ tăng mãi.
+    explanation: Mỗi tổ hợp giá trị của attribute là một series riêng, nên attribute chỉ nên có vài giá trị. Mã số thuộc về trace và log.
+  - question: Máy pha cà phê hỏng. Khách vẫn đang đợi, nhưng không đơn nào xong nữa. Metric nào vẫn được đo lại mỗi lần gửi số liệu?
+    options:
+      - text: Histogram thời gian pha một ly
+        reason: Chỉ khi pha xong một ly thì nó mới có thêm giá trị.
+      - text: Vẫn histogram đó, nhưng chia nhiều khoảng hơn
+        reason: Thêm khoảng chỉ là chia các giá trị nhỏ hơn, chứ không có giá trị mới nào.
+      - text: Gauge đếm số khách đang đợi
+      - text: Không có, vì không còn gì được ghi nữa
+        reason: Không phải loại metric nào cũng cần code gọi `record`.
+    explanation: Mỗi lần gửi số liệu, OpenTelemetry tự hỏi con số của gauge, nên gauge vẫn có số kể cả khi mọi thứ đứng yên.
+  - question: Một lượt trả giá ghi message vào outbox, rồi relay gửi message đó tới Kafka sau. Làm thế nào để consumer nằm trong cùng trace với lượt trả giá?
+    options:
+      - text: Không cần làm gì, OpenTelemetry tự nối
+        reason: Với HTTP và Kafka thì đúng vậy. Nhưng relay không chạy trong request của lượt trả giá.
+      - text: Mở một trace mới trong relay, đặt cùng tên với trace của lượt trả giá
+        reason: Các trace không được nối với nhau bằng tên. Đây sẽ là một trace thứ hai.
+      - text: Ghi mã trace vào log của relay
+        reason: Việc này giúp người đi tìm, nhưng consumer không đọc log.
+      - text: Lưu `traceparent` cùng message, và mở lại nó lúc gửi
+    explanation: Relay chạy theo giờ của nó nên không biết trace nào cả. `traceparent` mang mã trace từ lượt trả giá tới relay, rồi tới Kafka.
+  - question: Dòng đầu của `main.ts` import `pg`, còn OpenTelemetry được cấu hình ở phía dưới, trong cùng file. Điều gì xảy ra?
+    options:
+      - text: Ứng dụng báo lỗi và dừng lúc khởi động
+        reason: Thứ tự các dòng này không làm ứng dụng bị lỗi lúc khởi động.
+      - text: Vẫn ổn, nếu query đầu tiên chạy sau phần cấu hình
+        reason: Query đầu tiên chạy lúc nào không quan trọng. Có một việc đã xảy ra trước đó.
+      - text: Ứng dụng vẫn chạy, nhưng thiếu span của các câu SQL
+      - text: Có đủ span, nhưng chúng không có tên
+        reason: Thứ tự các dòng này không ảnh hưởng tới tên của span.
+    explanation: OpenTelemetry sửa thư viện trong lúc thư viện được import. Vì vậy phần cấu hình nằm ở file riêng, và `--import` nạp nó trước ứng dụng.

@@ -1,0 +1,48 @@
+questions:
+  - question: "Một query có `WHERE status = 'PAID' AND total > 100000`. Index nào hợp với nó nhất?"
+    options:
+      - text: '`(total, status)`'
+        reason: Index này được sắp theo `total` trước, nên các dòng đã trả tiền nằm rải rác giữa những dòng khác.
+      - text: Hai index, `(total)` và `(status)`
+        reason: Khi đó không index nào chứa đủ hai điều kiện, nên database phải ghép hai kết quả hoặc tự kiểm tra rất nhiều dòng.
+      - text: '`(status, total)`'
+      - text: '`(total)`'
+        reason: Database vẫn phải kiểm tra trạng thái của mọi dòng trên 100.000.
+    explanation: Cột so sánh bằng `=` đứng trước, rồi tới cột so sánh khoảng. Nhờ vậy, các dòng cần tìm nằm liền nhau trong index.
+  - question: Một danh sách hiện hóa đơn mới nhất trước, mỗi trang 10 hóa đơn, dùng `LIMIT` và `OFFSET`. Trong lúc bạn xem trang 1, một hóa đơn trên trang đó bị xóa. Khi bạn mở trang 2 thì sao?
+    options:
+      - text: Bị sót một hóa đơn
+      - text: Có một hóa đơn hiện hai lần
+        reason: Chuyện đó xảy ra khi có dòng mới chen vào đầu. Ở đây không có dòng nào được thêm.
+      - text: Không có gì thay đổi, vì trang 2 bắt đầu sau hóa đơn cuối của trang 1
+        reason: '`OFFSET` không biết bạn xem tới hóa đơn nào. Nó chỉ đếm dòng.'
+    explanation: Mọi dòng phía sau tiến lên một chỗ, nên hóa đơn đầu của trang 2 giờ là hóa đơn cuối của trang 1. `OFFSET 10` bỏ qua nó, và bạn không bao giờ thấy nó.
+  - question: 'Một danh sách dùng `ORDER BY price DESC, id DESC`. Dòng cuối của trang có giá 35000 và id 8. Với keyset pagination, điều kiện nào lấy ra trang tiếp theo?'
+    options:
+      - text: '`price < 35000`'
+        reason: Có thể còn món khác cũng giá 35.000 và có id nhỏ hơn. Điều kiện này bỏ sót chúng.
+      - text: '`id < 8`'
+        reason: Danh sách được sắp theo giá trước. Một món rẻ hơn nhưng id lớn hơn cũng đứng ở phía sau.
+      - text: '`price < 35000 AND id < 8`'
+        reason: Điều kiện này bỏ sót món rẻ hơn có id 20, dù món đó đứng ở phía sau.
+      - text: '`(price, id) < (35000, 8)`'
+    explanation: Phép so sánh này xét `price` trước, bằng nhau thì mới xét `id`. Danh sách cũng được sắp đúng như vậy, nên không dòng nào bị lặp hay bị sót.
+  - question: '`EXPLAIN ANALYZE` cho thấy một `Index Scan` với `rows=150020`, trong khi trang chỉ cần 20 dòng. Điều đó cho bạn biết gì?'
+    options:
+      - text: Query đã nhanh rồi, vì nó dùng index
+        reason: Có index không có nghĩa là query nào cũng nhanh. Đi qua index cũng có thể mất nhiều thời gian.
+      - text: Database đọc quá nhiều dòng
+      - text: Database không dùng index
+        reason: '`Index Scan` nghĩa là database có dùng index.'
+      - text: Query trả về 150.020 dòng
+        reason: Con số này là của một bước trong query, không phải của kết quả cuối cùng.
+    explanation: Database đi qua 150.020 dòng rồi bỏ gần hết. Hãy nhìn số dòng thật sự đã đọc, đừng chỉ nhìn chữ `Index Scan`.
+  - question: Người dùng tìm theo tên món bằng `creme brulee -latte`. Phần tìm kiếm làm như trong bài, với `unaccent`, `to_tsvector` và `websearch_to_tsquery`. Những tên nào khớp?
+    options:
+      - text: Crème brûlée
+      - text: Crème brûlée latte
+        reason: Dấu trừ đứng trước một từ nghĩa là không được có từ đó.
+      - text: Crème caramel
+        reason: Mọi từ bạn gõ mà không có dấu trừ đều phải xuất hiện.
+      - text: Brûlée with crème
+    explanation: Dấu đã được bỏ, và thứ tự của các từ không quan trọng. Phải có đủ hai từ đầu, và không được có từ đứng sau dấu trừ.

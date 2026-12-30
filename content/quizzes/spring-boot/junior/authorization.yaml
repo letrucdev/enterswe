@@ -1,0 +1,56 @@
+questions:
+  - question: 'A method has `@PreAuthorize("hasRole(''MANAGER'')")`, but the application does not have `@EnableMethodSecurity`. A barista calls it. What happens?'
+    options:
+      - text: The application does not start
+        reason: An annotation that nothing reads does not stop the application.
+      - text: The method runs
+        correct: true
+      - text: The caller gets `AccessDeniedException`
+        reason: Something has to check the expression before this exception can be thrown. Nothing does that here.
+      - text: The method is skipped without a message
+        reason: Method security never skips a method in silence. A check that fails throws an exception.
+    explanation: '`@EnableMethodSecurity` turns method security on. Without it, `@PreAuthorize` has no effect and there is no warning.'
+  - question: '`readTips` has `@PreAuthorize("#owner == authentication.name")`. The user `an` has the role `MANAGER` and calls `readTips("binh")` through the bean. Method security is on. What is the result?'
+    options:
+      - text: The tips of `binh`, because a manager may see everything
+        reason: A role only counts when the expression asks about it. Read the expression of this method again.
+      - text: The tips of `an`, because the caller is `an`
+        reason: The check does not change the argument. It only lets the call run or stops it.
+      - text: An empty result without an exception
+        reason: This annotation is evaluated before the method runs. It does not filter what the method returns.
+      - text: '`AccessDeniedException`'
+        correct: true
+    explanation: The expression only compares `owner` with the name of the caller. `binh` is not `an`, and nothing in the expression mentions the role.
+  - question: 'Customer A asks for a reservation of customer B by its id. Why should the API answer 404 and not 403?'
+    options:
+      - text: A 403 tells the caller that the reservation exists
+        correct: true
+      - text: A 403 is only meant for users who are not logged in yet
+        reason: A logged-in user can get 403 too, for example when the role is not enough.
+      - text: A 404 is faster because the database is not asked
+        reason: The application still has to search for the reservation to know that there is nothing to show.
+      - text: A query by owner can never lead to a 403
+        reason: The status is a choice of the application. The code can also answer 403 when the query finds nothing.
+    explanation: With 403, the caller learns that the data is real. When ids are increasing numbers, the caller can even count the customers.
+  - question: 'Inside `PriceBoard`, another method calls `this.changePrices()`. `changePrices` has `@PreAuthorize`. Method security is on. What happens to the check?'
+    options:
+      - text: It runs as for any other call
+        reason: The check is not part of the method itself. Think about which object receives this call.
+      - text: It runs after the method has finished
+        reason: '`@PreAuthorize` is made for a check before a method, never for one after it.'
+      - text: It is skipped
+        correct: true
+      - text: It runs twice, once for each method
+        reason: A call with `this` does not add a second check.
+    explanation: The check is done by the proxy that Spring puts in front of the object. A call with `this` does not go through the proxy.
+  - question: 'You write `GET /gift-cards`. A customer may only see their own cards. Which statements are true?'
+    options:
+      - text: The owner belongs in the condition of the query
+        correct: true
+      - text: A role check alone is enough, because customers have their own role
+        reason: All customers have the same role, so it cannot tell whose card is whose.
+      - text: '`@PreAuthorize` with `hasRole` removes the cards of others from the list'
+        reason: This condition lets the call run or stops it. It does not remove rows from a list.
+      - text: Checking the owner usually needs data from the database
+        correct: true
+    explanation: A role says what kind of user calls, not which data belongs to the user. A query with the owner in its condition returns only the rows of that user.

@@ -3,6 +3,7 @@ import { llms, loader } from 'fumadocs-core/source';
 import { blogPageSchema, getPosts } from './blog';
 import { localizePath, openLanguages, sourceLanguage, splitPath, type Lang } from './languages';
 import { getNewsDays, newsFileSchema } from './news';
+import { getQuizzes, quizFileSchema, translatedQuizFileSchema } from './quiz';
 import { blogRoute, docsRoute } from './shared';
 import { defineCollections, defineDocs } from 'fumadocs-mdx/macro';
 import { metaSchema, pageSchema } from 'fumadocs-core/source/schema';
@@ -24,6 +25,9 @@ const blog = defineCollections({ type: 'doc', dir: 'content/blog', schema: blogP
 // Data instead of MDX: the text comes from the web, so it must not be able to run code.
 const news = defineCollections({ type: 'meta', dir: 'content/news', files: ['*.yaml'], schema: newsFileSchema });
 
+// Data instead of MDX: a page also becomes Markdown, search results and `llms.txt`, and none of them may show an answer.
+const quizzes = defineCollections({ type: 'meta', dir: 'content/quizzes', files: ['**/*.yaml'], schema: quizFileSchema });
+
 // A translation has the same path as its source file, below `content/translations/<language>`.
 const translatedDocs = defineCollections({
   type: 'doc',
@@ -35,9 +39,15 @@ const translatedDocs = defineCollections({
 const translatedMeta = defineCollections({ type: 'meta', dir: 'content/translations', files: ['*/docs/**/meta.json'], schema: metaSchema });
 const translatedBlog = defineCollections({ type: 'doc', dir: 'content/translations', files: ['*/blog/**/*.mdx'], schema: blogPageSchema });
 const translatedNews = defineCollections({ type: 'meta', dir: 'content/translations', files: ['*/news/*.yaml'], schema: newsFileSchema });
+const translatedQuizzes = defineCollections({
+  type: 'meta',
+  dir: 'content/translations',
+  files: ['*/quizzes/**/*.yaml'],
+  schema: translatedQuizFileSchema,
+});
 
 /** The files of one language, with the paths of their sources. */
-function inLanguage<File extends { path: string }>(files: File[], lang: Lang, section: 'docs' | 'blog' | 'news'): File[] {
+function inLanguage<File extends { path: string }>(files: File[], lang: Lang, section: 'docs' | 'blog' | 'news' | 'quizzes'): File[] {
   const folder = `${lang}/${section}/`;
   return files.filter(({ path }) => path.startsWith(folder)).map((file) => ({ ...file, path: file.path.slice(folder.length) }));
 }
@@ -76,6 +86,13 @@ function getNewsFiles(lang: Lang) {
   return lang === sourceLanguage ? files : inLanguage(files, lang, 'news');
 }
 
+const sourceQuizFiles = quizzes.entries.map(({ info, questions }) => ({ path: info.path, questions }));
+
+function getQuizFiles(lang: Lang) {
+  if (lang === sourceLanguage) return sourceQuizFiles;
+  return inLanguage(translatedQuizzes.entries.map(({ info, questions }) => ({ path: info.path, questions })), lang, 'quizzes');
+}
+
 // One loader for each language: the menu, the search index and llms.txt then only hold what exists in it.
 function createContent(lang: Lang) {
   // See https://fumadocs.dev/docs/headless/source-api for more info
@@ -87,6 +104,7 @@ function createContent(lang: Lang) {
     blogSource,
     blogPosts: getPosts(lang, blogSource.getPages()),
     newsDays: getNewsDays(lang, getNewsFiles(lang)),
+    quizzes: getQuizzes(lang, getQuizFiles(lang), sourceQuizFiles),
     docsLlms: llms(source, {
       renderPage: async (page) => `# ${page.data.title} (${page.url})
 

@@ -1,0 +1,50 @@
+questions:
+  - question: '`stock-service` chỉ mở trong mạng nội bộ nên không kiểm tra token. Kẻ tấn công vào được một máy khác trong mạng này. Họ làm được gì?'
+    options:
+      - text: Không gì cả, vì gateway kiểm tra mọi lời gọi
+        reason: Lời gọi từ trong mạng không cần đi qua gateway.
+      - text: Không gì cả, vì `stock-service` chạy trên máy khác
+        reason: Hai máy ở chung một mạng, và service này trả lời mọi lời gọi từ đó.
+      - text: Chỉ gọi được nó khi đánh cắp được một token
+        reason: Service này không xem token, nên không ai cần tới token cả.
+      - text: Gọi nó như mọi service khác
+    explanation: Zero trust nghĩa là ở trong mạng không làm ai đáng tin hơn. Mỗi lời gọi đều phải chứng minh mình là ai.
+  - question: '`stock-service` đòi scope `stock.read`. Một token có chữ ký đúng, audience là `stock-service`, và chỉ có scope `stock.write`. Service trả về gì?'
+    options:
+      - text: 200, vì chữ ký đúng
+        reason: Chữ ký cho biết token là thật. Nó không nói bên gọi được phép làm việc này.
+      - text: 403, vì token không có scope được yêu cầu
+      - text: 401, vì sai scope
+        reason: Status này nghĩa là token không được tính, ví dụ vì nó dành cho service khác.
+      - text: 200, vì được ghi thì cũng được đọc
+        reason: Scope chỉ là một cái tên. Service so tên, không đoán nó bao gồm những gì.
+    explanation: Token hợp lệ và dành cho đúng service này, nhưng thiếu quyền. Sai audience thì trả 401, thiếu scope thì trả 403.
+  - question: Khách mở trang theo dõi. Để hiện trang, `tracking-service` phải gọi API nội bộ của `dispatch-service`. Nó gửi token nào?
+    options:
+      - text: Token nó nhận được bằng id và secret của chính nó
+      - text: Token của khách
+        reason: 'Khi đó `dispatch-service` không biết ai đang gọi: khách hay một service.'
+      - text: Không cần token, vì cả hai là service của cùng một công ty
+        reason: Khi đó ai vào được mạng nội bộ cũng gọi được.
+      - text: Token của một quản trị viên, lưu trong cấu hình
+        reason: Khi đó service đóng vai một con người, với quyền nhiều hơn hẳn mức nó cần.
+    explanation: 'Đây là client credentials: service có danh tính riêng và chỉ xin đúng scope nó cần, như `couriers.read`.'
+  - question: Nên xử lý mật khẩu database theo những cách nào?
+    options:
+      - text: Để trong image, vì chỉ có đội tải được
+        reason: Ai có image cũng đọc được mật khẩu, và muốn đổi thì phải build lại.
+      - text: Đưa vào ứng dụng dưới dạng file, lấy từ một kho như Vault
+      - text: Để trong git, vì repository là riêng tư
+        reason: Ai đọc được code cũng thấy nó, và nó nằm lại trong lịch sử.
+      - text: Chuẩn bị để đổi được nó bất cứ lúc nào
+    explanation: Secret là thứ ai có thì vào được. Nếu đổi được mà không dừng hệ thống, bạn không phải tắt tất cả khi nó bị lộ.
+  - question: Đối tác gửi `2 latte` kèm chữ ký HMAC. Trên đường đi, có người sửa nội dung thành `9 latte`. Người đó không có khóa chung. Điều gì xảy ra?
+    options:
+      - text: Người đó tính chữ ký mới từ nội dung mới
+        reason: Chỉ có nội dung thì không tính được chữ ký. Còn một thứ khác được trộn vào.
+      - text: Chữ ký vẫn khớp, vì chỉ khác một ký tự
+        reason: Chỉ khác một ký tự là chữ ký đã khác hẳn.
+      - text: Bên nhận thấy chữ ký không khớp
+      - text: Không thể xảy ra, vì HMAC mã hóa nội dung
+        reason: HMAC chỉ tạo ra chữ ký. Nội dung vẫn đọc được.
+    explanation: Bên nhận tính lại chữ ký từ nội dung và khóa chung, rồi so sánh. Không có khóa thì không ai tạo được chữ ký đúng.

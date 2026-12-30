@@ -1,0 +1,50 @@
+questions:
+  - question: Quầy gọi service kho, service kho gọi service nhà cung cấp. Bên nào cũng đứng đợi câu trả lời, và không bên nào có câu trả lời thay thế. Service nhà cung cấp ngừng. Điều gì xảy ra?
+    options:
+      - text: Chỉ service kho gặp vấn đề
+        reason: Quầy đang đợi service kho, nên quầy không đứng ngoài chuyện này được.
+      - text: Lời gọi nằm trong hàng đợi tới khi service nhà cung cấp chạy lại
+        reason: Message trong Kafka mới như vậy. Synchronous call không được lưu ở đâu cả.
+      - text: Quầy vẫn chạy bình thường, vì nó không gọi nhà cung cấp
+        reason: Quầy không gọi thẳng nhà cung cấp, nhưng nó cần một câu trả lời phụ thuộc vào bên đó.
+      - text: Lời gọi của quầy cũng thất bại
+    explanation: Chuỗi synchronous call chỉ sống khi mọi service trong đó cùng sống. Vì vậy synchronous call phải có phương án khi không nhận được câu trả lời.
+  - question: Những tình huống nào hợp với event gửi qua Kafka?
+    options:
+      - text: Đơn đã trả tiền, và có ba service muốn biết
+      - text: Một trang cần vị trí hiện tại của tài xế để hiện ra ngay
+        reason: Đây là câu hỏi cần trả lời ngay. Bên gửi event thì không đợi câu trả lời.
+      - text: Khách mở thực đơn bằng trình duyệt
+        reason: Trình duyệt hỏi và đợi thực đơn. Không có việc gì vừa xảy ra cần báo cho bên khác.
+      - text: Giá vừa đổi, và các service khác đang giữ một bản sao của giá
+    explanation: Dùng event cho thay đổi trạng thái, dùng synchronous call cho câu hỏi cần trả lời ngay. Bên nghe đang ngừng thì message đợi nó.
+  - question: Trong file `.proto`, bạn xóa `string name = 1` và thêm `string size = 1`. Một client còn giữ file cũ đọc message mới. Nó nhận được gì?
+    options:
+      - text: Lỗi báo không biết trường `size`
+        reason: Trong message không có chữ `size`, nên client không thể báo lỗi về nó.
+      - text: '`name` rỗng, vì hai tên khác nhau'
+        reason: Tên trường không đi trên đường truyền, nên client không so được hai tên.
+      - text: Cỡ ly, nhưng nằm trong trường `name`
+      - text: Chữ `1` trong trường `name`
+        reason: Phần `= 1` không phải giá trị. Nó không phải nội dung của trường.
+    explanation: Trên đường truyền chỉ có số của trường. Bên chưa cập nhật đọc số 1 theo nghĩa cũ, nên đừng bao giờ dùng lại một số.
+  - question: Một message có trường `drink` và `price`, giá tính bằng đồng. Các bên nhận cũ vẫn đọc cả hai, và bỏ qua trường lạ. Lúc này thay đổi nào là an toàn?
+    options:
+      - text: Đổi tên `price` thành `amount`
+        reason: Bên nhận cũ tìm `price`. Chúng có thể nhận giá trống mà không có lỗi nào.
+      - text: Thêm trường tùy chọn `size`
+      - text: Giữ tên `price`, nhưng gửi giá bằng USD
+        reason: Hình dạng vẫn vậy, nhưng bên nhận cũ sẽ đọc 3 USD thành 3 đồng.
+      - text: Gửi `price` dưới dạng chữ như `"45,000 VND"`
+        reason: Làm vậy là đổi kiểu. Bên nhận cũ đợi một con số và không đọc được chuỗi này.
+    explanation: Tên, kiểu và nghĩa của trường đang có người đọc phải giữ nguyên. Trường tùy chọn mới thì bên nhận cũ chỉ việc bỏ qua.
+  - question: Message `DrinkOrdered` có `drink`, `quantity` và `customer`. Bếp là bên nhận duy nhất, và contract của bếp ghi `drink` và `quantity`. Điều gì làm build của bên gửi thất bại?
+    options:
+      - text: Đổi tên `quantity` thành `count`
+      - text: Đổi tên `customer` thành `customerName`
+        reason: Bếp không ghi `customer`, nên phần kiểm tra không xét trường này.
+      - text: Chạy build trong lúc service bếp đang ngừng
+        reason: Phần kiểm tra chỉ đọc những gì bếp đã ghi ra. Bếp không cần phải chạy.
+      - text: Thêm trường mới `table` vào message
+        reason: Phần kiểm tra tìm những trường bị thiếu. Thêm một trường thì không làm mất gì.
+    explanation: Trong consumer-driven contract, mỗi bên nhận ghi ra những gì nó cần, và bên gửi kiểm tra mỗi lần build. Nhờ vậy bên gửi biết trước khi deploy.

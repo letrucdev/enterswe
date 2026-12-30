@@ -1,0 +1,56 @@
+questions:
+  - question: 'The group `screen` has read all messages of the topic `drinks`. Now the statistics team starts a consumer with a new `groupId` and `fromBeginning: true`. The retention has not ended for any message. What does the new consumer receive?'
+    options:
+      - text: Nothing, because the messages have already been read
+        reason: Kafka does not delete a message after somebody reads it.
+      - text: Only messages that are sent from now on
+        reason: Look at the option `fromBeginning`. It matters for a group that has not read anything yet.
+      - text: All messages of the topic, old and new
+        correct: true
+      - text: One half of the messages, and `screen` gets the other half
+        reason: Only consumers of the same group share the messages between them.
+    explanation: 'Kafka is a logbook: a message stays until the retention ends. Each group has its own position, so a new group can read everything from the start.'
+  - question: The topic `drinks` has 6 partitions. The messages of one table must arrive in the order in which they were sent. What do you do?
+    options:
+      - text: Send the table number as the `key`
+        correct: true
+      - text: Run only one server for the screen
+        reason: One server still reads 6 partitions, and there is no order between messages of different partitions.
+      - text: Give all servers the same `groupId`
+        reason: This shares the partitions between the servers. It does not decide which partition a message goes to.
+      - text: Increase the number of partitions to 8
+        reason: More partitions do not bring the messages of a table together. The keys even move to other partitions.
+    explanation: Messages with the same key go to the same partition, and Kafka keeps the order within one partition.
+  - question: A topic has 6 partitions. The group `screen` has 2 servers, and the group `statistics` has 1 server. Which statements are true?
+    options:
+      - text: Each message is given to only one of the two servers of `screen`
+        correct: true
+      - text: The three servers share the topic, 2 partitions for each
+        reason: The partitions are only shared inside one group, and there are two groups here.
+      - text: The server of `statistics` receives the messages of all 6 partitions
+        correct: true
+      - text: With 12 servers in `screen`, each one reads half a partition
+        reason: A partition is never divided. It belongs to one server of the group.
+    explanation: Servers of one group share the partitions, and each partition belongs to one server of the group. Another group gets all messages again.
+  - question: A consumer adds beans to the stock in the database. Then its server stops, before the offset is recorded. What happens to this message?
+    options:
+      - text: It is lost, because Kafka has already delivered it
+        reason: Kafka does not count a message as read only because it was delivered.
+      - text: Kafka skips it, because the stock is already correct
+        reason: Kafka does not know what your database contains. It only knows the offsets.
+      - text: It waits until somebody sends it again
+        reason: The message is still in the topic, so the sender does not have to do anything.
+      - text: It arrives again, and the beans may be added twice
+        correct: true
+    explanation: Kafka delivers at least once, and it continues from the last recorded offset. So a consumer must handle duplicate messages correctly.
+  - question: One message is in the wrong format, and the consumer throws an error each time it reads it. What happens to the messages after it in the same partition?
+    options:
+      - text: They are processed, and only the wrong message is late
+        reason: Kafka does not go past a message whose offset has not been recorded.
+      - text: They wait and are not processed
+        correct: true
+      - text: They move to another partition
+        reason: A message stays in the partition that it was written to.
+      - text: They are processed, because Kafka deletes the wrong message
+        reason: Kafka does not look at the content, and it does not delete a message because of an error.
+    explanation: 'This is a poison message: it blocks everything after it in the partition. Write a log entry and skip a message that can never be processed. Do not throw an error for it.'

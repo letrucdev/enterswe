@@ -1,0 +1,56 @@
+questions:
+  - question: 'One drink can have many tags, and one tag can be on many drinks. How do you store this with foreign keys?'
+    options:
+      - text: A column in the drink table that points to its tag
+        reason: A foreign key column points to one row only, so a drink could have just one tag.
+      - text: A column in the tag table that points to its drink
+        reason: With this design, one tag could be on just one drink.
+      - text: A list of tag ids in one column of the drink table
+        reason: A foreign key column points to one row. It cannot hold a list of ids.
+      - text: A third table with one row for each pair
+        correct: true
+    explanation: A many-to-many relation needs a join table. Each row is one pair of a drink and a tag.
+  - question: 'A customer wants drinks that have both tags `cold` and `less sugar`. The query only has `WHERE t.name IN (''cold'', ''less sugar'')`. What is wrong?'
+    options:
+      - text: It reports an error, because `IN` accepts one value
+        reason: '`IN` takes a list of several values.'
+      - text: It returns only drinks that have neither of the two tags
+        reason: '`IN` keeps the rows whose value is in the list, not the other ones.'
+      - text: It returns no drink, because one row cannot have two names
+        reason: '`IN` does not ask one row to have both names.'
+      - text: It also returns drinks that have only one of the two tags
+        correct: true
+    explanation: '`IN` is true when a tag is one of the two. To ask for both, group the rows by drink and keep with `HAVING` the groups that match two tags.'
+  - question: 'A report groups sales by day. Nothing was sold on 2 February, but the report must show that day with 0. What do you do?'
+    options:
+      - text: Add `HAVING` with a total of 0
+        reason: '`HAVING` only chooses among groups that exist. A day without a sale has no group.'
+      - text: Sort the result by day, so the empty days appear
+        reason: Sorting changes the order of rows. It does not add rows.
+      - text: Create the list of days first, then `LEFT JOIN` the sales
+        correct: true
+      - text: Use `coalesce` around the sum of the sales table only
+        reason: '`coalesce` replaces a `NULL` in a row. Here there is no row for that day at all.'
+    explanation: '`generate_series` creates one row for each day. The `LEFT JOIN` keeps a day without sales, and `coalesce` turns its empty total into 0.'
+  - question: 'The column `sold_at` has an index. A query has `WHERE (sold_at AT TIME ZONE ''Asia/Ho_Chi_Minh'')::date = ''2026-12-15''`. It is slow. What helps?'
+    options:
+      - text: Compare `sold_at` itself with the start and end of the day
+        correct: true
+      - text: Create one more index of the same kind on the column `sold_at`
+        reason: The index that exists stores the values of the column. A second one of the same kind has the same limit.
+      - text: Put the whole condition in Java and load all sales
+        reason: Then every sale has to travel to the application, which reads even more data.
+      - text: Run `EXPLAIN` before the query each time
+        reason: '`EXPLAIN` only shows the plan. It does not make the query faster.'
+    explanation: An index on `sold_at` cannot be used when the column is wrapped in a calculation. Change the values that you compare with and leave the column as it is.
+  - question: 'Which statements about `EXPLAIN` are true?'
+    options:
+      - text: '`EXPLAIN ANALYZE` really runs the query'
+        correct: true
+      - text: '`Seq Scan` means that the whole table is read'
+        correct: true
+      - text: A large `Rows Removed by Filter` shows a fast query
+        reason: These rows were read and then thrown away. Think about whether that work was useful.
+      - text: With an index, the database never reads the whole table
+        reason: In the lesson, `sold_at` has an index, and the first way to write the query still read the whole table.
+    explanation: '`EXPLAIN` shows the plan, and `ANALYZE` adds measurements from a real run. `Seq Scan` reads the whole table.'
