@@ -1,0 +1,238 @@
+---
+title: "Bài 4: Conflict"
+seoTitle: "Git merge conflict: vì sao xảy ra và cách sửa"
+description: "Vì sao Git merge conflict xảy ra, cách đọc conflict marker, sửa bằng tay hoặc trong VS Code, và cách hủy một lần merge một cách an toàn."
+icon: GitMerge
+---
+
+Học xong bài này, bạn giải thích được vì sao Git dừng giữa lúc merge, sửa được file, hoàn tất merge, hoặc hủy merge mà không mất việc đã làm.
+
+Conflict không phải là thất bại, và không có gì bị mất. Git tìm thấy hai câu trả lời cho một câu hỏi và nhờ bạn chọn.
+
+## Lý thuyết
+
+### Khi Git tự merge được
+
+Ở [bài 3](/docs/git/branches), bạn đã biết merge đưa thay đổi của branch khác vào branch của mình. Binh tăng giá món đầu tiên trên một branch. Duc giảm giá món cuối trên `main`:
+
+<include cwd lang="bash">projects/git-exercises/examples/conflicts/no-conflict.sh</include>
+
+```text title="Kết quả của lệnh merge"
+$ git merge raise-price
+Auto-merging menu.txt
+Merge made by the 'ort' strategy.
+ menu.txt | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ cat menu.txt
+Milk coffee 32000
+Black coffee 25000
+White coffee 30000
+Peach tea 35000
+```
+
+`printf` ghi lại cả menu, mỗi món một dòng. Lệnh này thay cho editor, để bạn chạy được ví dụ.
+
+Hai giá cùng đổi trong một file mà Git vẫn tự merge được, vì hai người sửa **hai chỗ khác nhau**.
+
+Đọc kỹ hơn: [Pro Git: Basic Merging](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merging)
+
+### Khi Git dừng lại
+
+Giờ cả hai cùng đổi giá một món:
+
+<include cwd lang="bash">projects/git-exercises/examples/conflicts/price.sh</include>
+
+```text title="Kết quả của lệnh merge"
+$ git merge raise-price
+Auto-merging menu.txt
+CONFLICT (content): Merge conflict in menu.txt
+Automatic merge failed; fix conflicts and then commit the result.
+$ git status --short
+UU menu.txt
+$ cat menu.txt
+<<<<<<< HEAD
+Milk coffee 25000
+=======
+Milk coffee 32000
+>>>>>>> raise-price
+```
+
+**Conflict** xảy ra khi hai branch sửa cùng một dòng, hoặc các dòng sát nhau, theo hai cách khác nhau. Git không thể biết cà phê sữa giá 25000 hay 32000. Nếu Git đoán, một trong hai giá sẽ biến mất mà không ai hay. Thông báo `Automatic merge failed` nghĩa là Git không tự merge được: hãy sửa conflict rồi commit.
+
+`UU` nghĩa là cả hai bên đã sửa file và chưa ai chọn.
+
+Đọc kỹ hơn: [Pro Git: Basic Merge Conflicts](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merge_conflicts)
+
+### Đọc conflict marker
+
+Git ghi cả hai phiên bản vào file, giữa ba **conflict marker** (dòng đánh dấu):
+
+| Các dòng | Nghĩa |
+|---|---|
+| Giữa `<<<<<<< HEAD` và `=======` | Phiên bản của branch bạn đang đứng, ở đây là `main` |
+| Giữa `=======` và `>>>>>>> raise-price` | Phiên bản của branch kia, branch được merge vào `main` |
+
+`HEAD` là tên Git dùng cho commit bạn đang đứng. Marker là chữ bình thường trong file. Nếu để sót, chương trình đọc file này sẽ lỗi, nên sửa conflict là phải xóa cả marker.
+
+Đọc kỹ hơn: [Git: git merge, True merge](https://git-scm.com/docs/git-merge#_true_merge)
+
+### Sửa conflict
+
+Trước hết, hỏi người kia xem kết quả đúng là gì. Đó có thể là bản của bạn, bản của họ, cả hai, hoặc một nội dung mới. Sau đó:
+
+<include cwd lang="bash">projects/git-exercises/examples/conflicts/resolve.sh</include>
+
+```text title="Kết quả, từ lệnh echo cuối"
+$ echo "Milk coffee 32000" > menu.txt
+$ git add menu.txt
+$ git status
+On branch main
+All conflicts fixed but you are still merging.
+  (use "git commit" to conclude merge)
+
+Changes to be committed:
+	modified:   menu.txt
+
+$ git commit -m "Merge raise-price: milk coffee costs 32000"
+[main 3c17a49] Merge raise-price: milk coffee costs 32000
+$ git log --oneline --graph
+*   3c17a49 Merge raise-price: milk coffee costs 32000
+|\  
+| * 6ca8839 Raise the price of milk coffee
+* | 56bb865 Lower the price of milk coffee
+|/  
+* d906de7 Add the menu
+```
+
+1. **Sửa file** cho đúng nội dung cần có, không còn marker. Ở đây `echo` thay cả file vì file chỉ có một dòng.
+2. **`git add`** báo cho Git biết file này đã sửa xong. Git không kiểm tra lại: file còn marker nó cũng nhận.
+3. **`git commit`** hoàn tất merge. Chưa commit thì merge vẫn còn dở (`still merging`), và Git từ chối lần merge tiếp theo. Không có `-m` thì Git mở editor với message soạn sẵn: chỉ cần lưu rồi đóng lại.
+
+`--graph` vẽ các branch: hai đường tách ra sau `d906de7` và gặp lại ở merge commit.
+
+Đọc kỹ hơn: [Pro Git: Basic Merge Conflicts](https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging#_basic_merge_conflicts)
+
+### Hủy merge
+
+Bạn merge không đúng lúc, hoặc không còn nhớ mình đã sửa gì? Hãy quay về trước lúc merge:
+
+```bash
+git merge --abort
+```
+
+```text title="Kết quả của git status sau đó"
+On branch main
+nothing to commit, working tree clean
+```
+
+Commit trên branch `raise-price` vẫn còn, nên sau này merge lại được. Hãy commit phần việc của mình **trước khi** merge: `--abort` không phải lúc nào cũng lấy lại được thay đổi chưa commit.
+
+Đọc kỹ hơn: [Git: git merge --abort](https://git-scm.com/docs/git-merge#Documentation/git-merge.txt---abort)
+
+## Cơ chế hoạt động
+
+Git so sánh ba phiên bản: bản của bạn, bản của bên kia, và commit chung gần nhất của hai branch, gọi là **merge base**.
+
+<Uml kind="flow" title="Git quyết định thế nào ở mỗi chỗ trong file" caption="Git chỉ hỏi bạn khi hai bên sửa cùng một chỗ theo hai cách khác nhau." code={`
+dir TB
+start s "Một chỗ trong file"
+decision one "Chỉ một bên sửa?"
+decision same "Hai bên sửa giống nhau?"
+action take "Lấy bản đã sửa"
+action stop "Ghi marker và dừng"
+s -> one
+one -> take : có
+one -> same : không
+same -> take : có
+same -> stop : không
+`} />
+
+Vì thế branch nhỏ và merge sớm thì ít conflict: hai bên chưa kịp sửa trùng chỗ nhiều.
+
+## Giải thích code
+
+Trong dự án thật, conflict thường nằm ở nhiều file. Repository của bài tập bên dưới được tạo như sau:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/menu-conflict/setup.sh</include>
+
+- `summer-menu` đổi giá cà phê sữa, thêm trà đào ở cuối và đóng cửa muộn hơn.
+- `main` thêm trà vải ở cuối và mở cửa sớm hơn.
+
+Khi merge, Git tự lấy giá mới của cà phê sữa vì chỉ một bên sửa dòng đó. Git dừng ở hai chỗ:
+
+- **Cuối menu.** Hai bên cùng thêm một dòng vào một chỗ. Ở đây cả hai dòng đều đúng, nên giữ cả hai.
+- **Giờ mở cửa.** Mỗi bên sửa một nửa khác nhau của cùng một dòng. Git so sánh cả dòng, nên thấy conflict. Đáp án đúng, `06:30-23:00`, không có trong phiên bản nào.
+
+Vậy ở cả hai chỗ, "lấy bản của tôi" hay "lấy bản của bên kia" đều sai. Luôn đọc cả hai phiên bản trước khi chọn.
+
+### Làm tương tự trong VS Code
+
+Mở thư mục trong VS Code. Bấm biểu tượng Source Control ở thanh bên trái (hoặc `Ctrl+Shift+G`), rồi bấm vào file dưới **Merge Changes**. Trên mỗi conflict có bốn liên kết:
+
+| Liên kết | Kết quả |
+|---|---|
+| Accept Current Change | Giữ bản của branch bạn |
+| Accept Incoming Change | Giữ bản của branch kia |
+| Accept Both Changes | Giữ cả hai, bản của bạn đứng trước |
+| Compare Changes | Đặt hai bản cạnh nhau |
+
+Bạn cũng có thể bỏ qua các liên kết và tự sửa nội dung. Lưu file, bấm **+** cạnh tên file (chính là `git add`), rồi commit.
+
+Đọc kỹ hơn: [VS Code: Resolve conflicts with inline actions](https://code.visualstudio.com/docs/sourcecontrol/merge-conflicts#_resolve-conflicts-with-inline-actions)
+
+## Thực hành
+
+<Exercise title="Khởi động: chốt giá">
+Làm ví dụ ở mục "Khi Git dừng lại" trong một thư mục trống. Khi Git dừng:
+
+1. Hủy merge, rồi dùng `cat menu.txt` xem file đang có giá nào.
+2. Merge lại. Lần này quán chốt giá 30000. Hoàn tất merge.
+3. Xem kết quả bằng `git log --oneline --graph`.
+
+<Solution>
+1. `git merge --abort`. Giá là 25000, bản của `main`.
+2. `git merge raise-price`, ghi `Milk coffee 30000` vào file, không còn marker, rồi `git add menu.txt` và `git commit -m "Merge raise-price: milk coffee costs 30000"`. Kết quả không nhất thiết là một trong hai bản.
+3. Đồ thị có hai đường gặp nhau ở merge commit của bạn.
+</Solution>
+</Exercise>
+
+<Exercise title="Merge menu mùa hè">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh menu-conflict
+cd work/menu-conflict
+```
+
+Bạn đang ở `main`. Merge branch `summer-menu`. Quán đã thống nhất:
+
+- Cà phê sữa giá 32000. Bán cả hai loại trà mới: trà đào trước, rồi trà vải.
+- Quán mở cửa từ 06:30 đến 23:00.
+
+Hoàn tất merge bằng một commit, rồi về thư mục của bộ bài tập và kiểm tra:
+
+```bash
+cd ../..
+bash check.sh menu-conflict
+```
+
+<Hint title="Gợi ý 1">`git status` liệt kê các file còn conflict dưới "Unmerged paths".</Hint>
+<Hint title="Gợi ý 2">"Accept Both Changes" đặt trà vải lên trước. Sau đó chuyển dòng này xuống dưới.</Hint>
+<Solution>
+Chạy `git merge summer-menu`. Sau khi bạn sửa, hai file có nội dung:
+
+```text title="menu.txt"
+Milk coffee 32000
+Black coffee 25000
+Yogurt 30000
+Peach tea 39000
+Lychee tea 42000
+```
+
+```text title="hours.txt"
+Mon to Fri 06:30-23:00
+```
+
+Rồi chạy `git add menu.txt hours.txt` và `git commit -m "Merge summer-menu"`.
+</Solution>
+</Exercise>
