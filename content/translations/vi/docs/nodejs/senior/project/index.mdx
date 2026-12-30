@@ -1,0 +1,132 @@
+---
+title: "Dự án: Bản phát hành thứ sáu"
+seoTitle: "Thực hành sự cố Node.js: leak, event loop bị chặn, bộ nhớ"
+description: "Xử lý sự cố production của một ứng dụng NestJS: tái hiện ba lỗi, đo bằng snapshot và profile, sửa chúng rồi viết postmortem."
+icon: Siren
+---
+
+Bạn biết ứng dụng này rồi: [Đấu giá trực tuyến](/docs/nodejs/middle/project) ở level Middle. Ai đó đã thêm ba tính năng, mọi thứ đều xanh, và chiều thứ sáu thì hỏng. Lúc đó bạn không có mặt. Giờ bạn phải tìm ra vì sao.
+
+Ở các dự án trước, bạn nhận đặc tả rồi viết code. Ở đây bạn nhận code và lời phàn nàn. Code ngắn, nên bạn sẽ muốn đọc rồi đoán. **Hãy đo trước.** Trong một ứng dụng thật có hàng nghìn file, không thể đọc hết được.
+
+## Chuyện gì đã xảy ra
+
+Phiên bản 1.4 lên production lúc 15:00 thứ sáu, với ba tính năng mới:
+
+- `GET /api/v1/auctions/popular`: mười phiên được xem nhiều nhất trong một giờ qua.
+- `GET /api/v1/auctions/{id}/leaderboard`: mỗi người trả giá một dòng, gồm số lượt trả giá và giá cao nhất.
+- `GET /api/v1/my-auctions/{id}/bids.csv`: người bán tải toàn bộ lượt trả giá của một phiên.
+
+Mọi test đều đạt. Lúc 17:40 team quay về phiên bản 1.3, và ứng dụng ổn định trở lại. Trước đó đã có các tin sau:
+
+| Giờ | Người gửi | Nội dung |
+|---|---|---|
+| 15:50 | Monitoring | Server 2 khởi động lại: `JavaScript heap out of memory`. Bộ nhớ của nó đã tăng dần từ 15:00. |
+| 16:20 | Monitoring | Server 1 khởi động lại, cùng thông báo đó. Càng nhiều người xem các phiên thì chuyện này càng đến nhanh. |
+| 16:35 | Một người trả giá | "Cứ vài phút giá lại đứng yên, rồi năm lượt trả giá tới cùng một lúc." |
+| 16:36 | Monitoring | Cùng những lúc đó, **mọi** request tới server ấy đều chậm, kể cả những request gần như không làm gì. |
+| 17:10 | Một người bán | "Tôi tải các lượt trả giá của phiên lớn nhất của mình. Tải giữa chừng thì dừng. Tôi thử thêm hai lần, lần nào cũng dừng." |
+| 17:12 | Monitoring | Server 1, 2 và 3 khởi động lại trong vòng hai phút. Bộ nhớ của chúng vẫn bình thường cho tới vài giây trước đó. |
+
+Mỗi server được dùng 256 MB cho heap. Phiên lớn nhất có 400.000 lượt trả giá từ 1.000 người.
+
+## Bản sửa phải làm được gì
+
+Người bán muốn ba tính năng trở lại vào thứ hai. Địa chỉ và câu trả lời giữ nguyên.
+
+| Mã | Yêu cầu |
+|---|---|
+| R1 | Bộ nhớ dùng cho phiên được xem nhiều không tăng theo số lượt xem. "Một giờ qua" chỉ cần chính xác tới phút. |
+| R2 | Trong lúc dựng leaderboard của 400.000 lượt trả giá, không request nào khác phải đợi quá 100 ms vì nó. |
+| R3 | Tải 400.000 lượt trả giá cần thêm chưa tới 100 MB bộ nhớ, kể cả khi client không nhận gì. |
+| R4 | Chỉ người bán tải được các lượt trả giá: không có token thì trả về 401, người khác thì 404. |
+
+## Bạn nộp gì
+
+1. Bằng chứng cho từng lỗi: object hoặc hàm nào, và một con số.
+2. Bản sửa, đạt test nghiệm thu.
+3. Đúng phép đo đó lần nữa, sau khi sửa.
+4. Một postmortem trong `docs/postmortem.md`.
+
+Nội dung này cũng có trong file tải về, là `incident.md`.
+
+## Chuẩn bị
+
+Bạn cần Node.js 26, Docker, Git và Chrome. Tải hai file:
+
+- [node-middle-auction-api.zip](/downloads/node-middle-auction-api.zip): phiên bản 1.3, source mẫu của dự án Middle.
+- [node-senior-auction-incident.zip](/downloads/node-senior-auction-incident.zip): phiên bản 1.4 dưới dạng patch, mẫu postmortem, và lời giải. Chưa mở thư mục `solution`.
+
+**Patch** là file chứa các thay đổi của code, và `git apply` áp các thay đổi đó vào. Trong thư mục `node-middle-auction-api` đã giải nén, với đường dẫn đúng tới file thứ hai:
+
+```bash
+git init
+git add .
+git commit -m "Version 1.3"
+git apply --ignore-whitespace ../node-senior-auction-incident/release/release-1.4.patch
+git add .
+git commit -m "Version 1.4"
+npm ci
+npm run build
+docker compose up -d --wait postgres redis kafka
+```
+
+`npm ci` cảnh báo về các package có install script. Ở đây bạn có thể bỏ qua. Hãy dừng container của các dự án trước, vì các port 5437, 6379 và 9092 phải trống. Nếu chương trình khác đang dùng port 8080, đổi `PORT` trong `.env.incident`. File này chỉ chứa setting cho máy của bạn.
+
+Dự án dùng các phần "Nâng cao" của bài 1, 2 và 4. Nếu đã bỏ qua, hãy đọc ngay bây giờ.
+
+## Tái hiện sự cố
+
+`load/incident.mjs` tạo một phiên lớn rồi làm lại những gì khách đã làm. Nó cũng đóng vai identity provider, nên bạn không cần Keycloak. Dùng hai terminal. Ở terminal đầu, khởi động ứng dụng với đúng giới hạn như trên production:
+
+```bash
+node --env-file=.env.incident --max-old-space-size=256 dist/main.js
+```
+
+Mọi thứ ổn thì nó không in gì. Ở terminal thứ hai, chạy một trong ba kịch bản:
+
+```bash
+node --env-file=.env.incident load/incident.mjs views
+```
+
+| Kịch bản | Nó làm gì | Bạn thấy gì ở phiên bản 1.4 |
+|---|---|---|
+| `views` | 60.000 lượt xem một phiên | Ứng dụng chết |
+| `leaderboard` | Mở một leaderboard trong khi người khác đang đọc danh sách phiên | Người kia đợi hàng trăm mili giây |
+| `export` | Bắt đầu năm lượt tải và không đọc lượt nào | Ứng dụng chết |
+
+Khởi động lại ứng dụng trước mỗi kịch bản. Mỗi kịch bản mất chưa tới một phút. `leaderboard` dùng 100.000 lượt trả giá, còn test nghiệm thu dùng 400.000.
+
+## Các bước
+
+| Bước | Bạn làm | Xong khi |
+|---|---|---|
+| 1. Tái hiện | Chạy ba kịch bản | Bạn đã tự thấy từng vấn đề |
+| 2. Giả thuyết | Viết một câu cho mỗi triệu chứng: bạn nghĩ nó là gì, và phép đo nào sẽ chứng minh bạn sai? | Có ba câu, trước khi mở code mới |
+| 3. Đo | Dùng một công cụ trong các bài cho từng vấn đề | Bạn có một cái tên (object hoặc hàm) và một con số |
+| 4. Test | Chạy test nghiệm thu | Ba trong bốn test fail, vì đúng những lý do bạn tìm ra |
+| 5. Sửa | Mỗi lỗi một commit | Test nghiệm thu đạt |
+| 6. Đo lại | `npm run build`, khởi động lại ứng dụng, rồi chạy cùng kịch bản với cùng công cụ | Bạn có bảng số trước và sau |
+| 7. Viết | Tạo thư mục `docs` trong ứng dụng, chép `postmortem-template.md` từ file tải thứ hai thành `docs/postmortem.md`, rồi điền | Người không có mặt đọc vẫn hiểu |
+
+Test nghiệm thu tự khởi động database riêng, nên nó cần Docker, không cần ứng dụng đang chạy:
+
+```bash
+npx vitest run --project integration test/integration/release-1.4.test.ts
+```
+
+Cuối cùng, `npm run verify` chạy mọi test của ứng dụng. Việc này mất vài phút.
+
+**Postmortem** là báo cáo về một sự cố, giúp ngăn sự cố tiếp theo. Nó không đổ lỗi cho ai: câu hỏi là "vì sao hệ thống để chuyện này xảy ra?", không phải "ai làm?". Mỗi hành động trong đó có người phụ trách và ngày.
+
+Đọc kỹ hơn: [Site Reliability Engineering: Google's Postmortem Philosophy](https://sre.google/sre-book/postmortem-culture/#googles-postmortem-philosophy)
+
+## Gợi ý
+
+<Hint title="Kịch bản nào dùng công cụ nào?">Hãy nhìn hình dạng của vấn đề. Bộ nhớ tăng chậm và không bao giờ giảm: bài 1. Mọi người đợi cùng một lúc: bài 2. Bộ nhớ vọt lên vì một request: bài 4, và snapshot cho thấy bên trong có gì.</Hint>
+<Hint title="Snapshot của một ứng dụng bị crash">Tạo thư mục `snapshots`, ở đây Git bỏ qua thư mục này. Rồi thêm `--heapsnapshot-near-heap-limit=1 --diagnostic-dir=snapshots` trước `dist/main.js`. Node.js ghi snapshot ngay trước khi crash. Nạp nó vào tab Memory, rồi bấm tên nó ở bên trái. "Retained size" lớn nhất nằm trên cùng. Đừng dừng ở `(string)`: dòng đó chứa cả mã nguồn của mọi package. Hãy tìm một dòng thuộc về ứng dụng, mở nó, bấm vào một object, rồi lần theo các retainer. Snapshot của `export` hơn 400 MB, nên hãy cho DevTools thời gian.</Hint>
+<Hint title="Profile của một ứng dụng vẫn đang chạy">Thêm `--inspect` trước `dist/main.js`, rồi mở ứng dụng qua `chrome://inspect`. Trong tab Performance, bấm ghi, chạy kịch bản `leaderboard`, rồi dừng. Kéo chuột qua khối màu vàng ở trên cùng. Sau đó mở "Bottom-up", và tìm các hàm của ứng dụng có self time lớn nhất.</Hint>
+<Hint title="Có cần lấy mọi dòng không?">Với leaderboard, hãy hỏi câu trả lời chứa gì, và ai tính nó tốt nhất. Với việc tải file, hãy hỏi cùng một lúc phải có bao nhiêu dòng trong bộ nhớ.</Hint>
+<Hint title="Controller trả về một stream">`Readable.from` tạo stream từ một generator đọc từng trang. Controller trả về `new StreamableFile(stream, { type: 'text/csv; charset=utf-8' })`.</Hint>
+
+Khi đã có bản sửa và postmortem của riêng mình, hãy so với [lời giải](/docs/nodejs/senior/project/solution).

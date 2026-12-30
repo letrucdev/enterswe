@@ -1,0 +1,94 @@
+---
+title: The solution explained
+seoTitle: "Node.js incident solved: evidence, fixes, postmortem"
+description: "The three faults of the auction release explained: the evidence from snapshots and profiles, the fixes in NestJS, and an example of a postmortem."
+icon: ClipboardCheck
+---
+
+Read this page after you have done [the project](/docs/nodejs/senior/project). Your fix may look different. What counts is that you have evidence for each cause, and that the acceptance test passes.
+
+## 1. Memory that only climbs
+
+**Evidence.** The scene `views` ends with `JavaScript heap out of memory`. In the snapshot that Node.js wrote just before the crash, strings use 219 of the 256 MB. They do not say whose they are, but a row below does: `{auctionId, userAgent, at}`, with about 25,000 objects that retain 206 MB. Click one of them: its retainers are an array called `views`, then `PopularAuctions`.
+
+**Cause.** `record` adds one object for each view, with the `User-Agent` text of the browser. `top` skips views that are older than an hour, so the answer is correct. But nothing ever removes them.
+
+**Fix.** The answer only needs numbers, so keep only numbers: one counter for each auction and minute. Minutes that are older than an hour are deleted when a new minute starts. A million views of one auction in one minute are now one number.
+
+Removing the old views from the array would also stop the endless growth. But a busy hour would still need much more memory than a quiet one, so R1 is not met.
+
+One limit of version 1.4 stays: every server counts only its own views, so three servers can give three different lists. One list for all servers needs a shared place, such as Redis.
+
+## 2. Everybody waits
+
+**Evidence.** The scene `leaderboard` prints `Longest wait of the others: 619 ms` on our machine. In the profile, one block of about half a second belongs to `leaderboard`. In "Bottom-up", two unnamed functions of `bid-report` have the largest self time of our code: the one inside `map`, and the one inside `filter`. DevTools shows the lines of the compiled file, `dist/bidding/bid-report.js`. In `src/bidding/bid-report.ts`, both lead to this line:
+
+```ts
+const own = bids.filter((bid) => bid.bidderNo === bidderNo);
+```
+
+**Cause.** For each of 1,000 bidders, the code walks through all bids. It is the quadratic growth of [lesson 2](/docs/nodejs/senior/cpu-profiling), with a `filter` inside a `map`.
+
+**Fix.** PostgreSQL groups the bids with `GROUP BY`, and only 1,000 lines come back. A `Map`, as in the exercise with the receipts, would repair the loop. But the application would still load 400,000 objects to answer with 1,000 lines.
+
+Why not a [worker thread](/docs/nodejs/senior/worker-threads)? The event loop would be free, but the work would still be done in the slow way, and all bids would have to be copied to the worker. Move work to a thread only when the work is necessary.
+
+## 3. One request takes everything
+
+**Evidence.** In the scene `export`, the memory is normal, and a few seconds later the application is gone. The snapshot has 800,000 `Date` objects, two for each of the 400,000 bids. So all bids are in memory at the same time.
+
+**Cause.** `find` loads every row, `map` makes a text of each one, and `join` makes one long text of all of them. This is needed again for every person who clicks.
+
+**Fix.** A generator reads 1,000 bids, hands over their lines, and continues only when the client has taken them. `StreamableFile` of NestJS sends the stream. Two details matter:
+
+- The next page starts after the last `id` (`MoreThan(lastId)`), not with `OFFSET`. With `OFFSET`, the database counts all earlier rows again for each page.
+- The checks for the auction and its seller run **before** the stream starts. After the first byte, it is too late for a 404.
+
+The CSV here has only numbers and dates, so joining them with commas is safe. As soon as a text is added, use `csv-stringify`, as in [lesson 4](/docs/nodejs/senior/streams).
+
+## Before and after
+
+| | Release 1.4 | Fix |
+|---|---|---|
+| 60,000 views, heap of 256 MB | Crash | Keeps running |
+| Longest wait during a leaderboard, 100,000 bids | 619 ms | 14 ms |
+| Blocked event loop, 400,000 bids | 2,621 ms | 16 ms |
+| Extra memory for one download that nobody reads | 411 MB | 8 MB |
+
+The last two rows come from the acceptance test. Your numbers will be different, but the distance between the two columns should be just as clear.
+
+<Solution title="View fix.patch">
+
+<include cwd lang="diff">projects/node-senior-auction-incident/solution/fix.patch</include>
+</Solution>
+
+## How the test sees these problems
+
+An ordinary test checks the answer, and all answers of version 1.4 were correct. The acceptance test `test/integration/release-1.4.test.ts` also checks the cost:
+
+| Fault | What the test measures |
+|---|---|
+| Views | The memory after a garbage collection, before and after 3,000 views. It may grow by 10 MB. |
+| Leaderboard | `monitorEventLoopDelay` of `node:perf_hooks`: the longest time that the event loop was blocked. It may be 100 ms. |
+| Download | The highest RSS of the process, `process.resourceUsage().maxRSS`, while nobody reads the answer. It may grow by 100 MB. |
+
+The download needs the **highest** RSS, because all bids are in memory only for a moment. When the answer starts, most of them can already be collected, and measuring the heap would miss them. The limits are far away from the values of the fix and from the values of the faults, so a slow machine does not change the result.
+
+Read more: [Node.js: perf_hooks.monitorEventLoopDelay()](https://nodejs.org/api/perf_hooks.html#perf_hooksmonitoreventloopdelayoptions) and [process.resourceUsage()](https://nodejs.org/api/process.html#processresourceusage)
+
+## The postmortem
+
+Some facts in this example are invented, such as the five minutes for going back to version 1.3. In a real incident, you ask the people who were there.
+
+<Solution title="View an example">
+
+<include cwd lang="md">projects/node-senior-auction-incident/solution/postmortem.md</include>
+</Solution>
+
+Compare yours with these questions:
+
+- Does it say why **nobody noticed** the faults before the release? "The code was wrong" is not enough.
+- Would each action have prevented this incident, or made it shorter?
+- Is there a name of a person in the causes? Then write what the system allowed instead.
+
+You have finished the Node.js track. If you want to go on, the [Senior level of Spring Boot](/docs/spring-boot/senior) covers architecture, operations and working with a team, for every language.

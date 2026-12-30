@@ -1,0 +1,191 @@
+---
+title: "Lesson 4: Streams and backpressure"
+seoTitle: "Node.js streams, pipeline and backpressure explained"
+description: "Send millions of rows from Node.js without filling the memory: async generators, backpressure, pipeline, errors, and a client that disconnects."
+icon: WavesHorizontal
+---
+
+An export of 2,000 orders works. The same code with 2 million orders stops the server. After this lesson, you can send any amount of data with the same small amount of memory, also when the client is slow or leaves in the middle.
+
+The examples are in `src/examples/streams` of the [exercise project](/downloads/node-senior-exercises.zip).
+
+## Theory
+
+### One piece at a time
+
+The usual way loads all rows into an array, makes one long text, and sends it. All of it is in memory at the same time, once for every person who clicks the button. A **stream** handles the data piece by piece: read a little, send it, forget it.
+
+In Node.js, the simplest source is a **generator**, a function with `function*`. `yield` hands over one value and pauses the function until somebody wants the next one:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/chunks.ts#chunks</include>
+
+`Readable.from` turns the generator into a **`Readable`**, a stream that you read from. `for await` reads it. `highWaterMark` is the number of values that the stream may keep ready.
+
+```text title="Output"
+brew latte
+serve latte
+brew mocha
+serve mocha
+brew black tea
+serve black tea
+```
+
+The second drink is brewed only after the first one was served. There is never more than one drink on the counter.
+
+An `async function*` may also use `await`, for example to read a table page by page. `readPage` returns two sales with an `id` after the given one, as in [keyset pagination](/docs/nodejs/junior/queries#keyset-pagination):
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/pages.ts#pages</include>
+
+```text title="Output, the first four lines"
+read after 0
+send 2 sales
+read after 2
+send 2 sales
+```
+
+The second page is read after the first one was sent. The result of such a function is an `AsyncIterable`, which means "something that `for await` can read".
+
+Read more: [Node.js: Consuming readable streams with async iterators](https://nodejs.org/api/stream.html#consuming-readable-streams-with-async-iterators), and [Readable.from()](https://nodejs.org/api/stream.html#streamreadablefromiterable-options)
+
+### Backpressure
+
+What happens when the receiver is slower than the source? A **`Writable`** is a stream that you write to, such as a file or the answer to a client. This guest needs 20 ms for each cup, and has room for two cups:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/backpressure.ts#slow-guest</include>
+
+`write` handles one cup and calls `done` when it is ready for the next one. The second parameter is the encoding of a text, which is not needed here. `objectMode` means that the stream carries any value, not only bytes. Now push 1,000 cups. `writableLength` is the number of values that wait:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/backpressure.ts#ignore</include>
+
+```text title="Output"
+1000 cups are waiting
+```
+
+`highWaterMark: 2` did not stop anything. It is a **warning line, not a wall**. Node.js puts everything in memory, and only tells you that there is too much: `write` returns `false`. The correct answer is to wait for the event `drain`, which means "there is room again". `patient` is a second guest with the same limit, and `most` remembers the largest number of waiting cups:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/backpressure.ts#respect</include>
+
+```text title="Output"
+never more than 2 waiting
+```
+
+This signal from a slow receiver back to the source is called **backpressure**.
+
+Read more: [Node.js: Backpressuring in Streams](https://nodejs.org/learn/modules/backpressuring-in-streams#how-does-backpressure-resolve-these-issues)
+
+### pipeline does the waiting
+
+You almost never write that loop yourself. `pipeline` connects a source, any number of steps and a destination, and takes care of backpressure between all of them. A step can be an async generator:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/pipeline.ts#pipeline</include>
+
+`screen` is a small `Writable` that prints what it gets.
+
+```text title="Output"
+LATTE
+MOCHA
+done
+```
+
+Import it from `node:stream/promises`, so that `await` waits until the last byte was handed over.
+
+Read more: [Node.js: stream.pipeline()](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-options)
+
+### When one part breaks
+
+The disk is full, or the customer closes the browser. The source must stop, or it keeps a database connection open for nobody:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/broken.ts#broken</include>
+
+`pipeline` also accepts the generator function itself, and calls it. `await Promise.resolve(...)` stands in for a query. `rows` would never end by itself, and `full` fails at the first row:
+
+```text title="Output"
+source closed
+Disk is full
+```
+
+`pipeline` closed the source, so its `finally` ran, and then the promise was rejected with the error. The older `source.pipe(destination)` does **not** do this: when the destination fails, the source stays open. Use `pipeline`.
+
+Read more: [Node.js: Backpressuring in Streams](https://nodejs.org/learn/modules/backpressuring-in-streams), which starts with this problem
+
+## How it works
+
+<Uml kind="sequence" title="A slow client slows down the database" caption="Nobody plans this. Each part only waits for the next one." code={`
+participant c "Slow client"
+participant g "gzip"
+participant s "CSV"
+participant r "Rows"
+r ->> s : row
+s ->> g : line
+g ->> c : bytes
+note c : buffer is full
+c --> g : wait
+g --> s : wait
+s --> r : wait, no new rows
+c --> g : drain
+g --> s : continue
+s --> r : next row
+`} />
+
+## Code explained
+
+The manager downloads all sales as a CSV file, a table as text with one line for each row and commas between the values. gzip makes it smaller:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/sales/sales-export.ts</include>
+
+- `sales` is an `AsyncIterable`, so the caller can pass a generator that reads the database page by page.
+- `stringify` of `csv-stringify` turns an object into a line. Do not build CSV with `join(',')` when the values are texts: a note such as `less ice, less sugar` has a comma in it.
+- `escape_formulas` protects the person who opens the file. A spreadsheet runs a cell that starts with `=` as a formula, and a customer can choose such a name.
+- `createGzip` compresses on the thread pool, not on the event loop.
+
+`server.ts` offers 2 million sales. Start it with `node src/sales/server.ts`, and download the file in another terminal:
+
+```bash
+curl http://localhost:3000 -o sales.csv.gz
+```
+
+In PowerShell, type `curl.exe`. The download can take half a minute.
+
+We measured 128 MB for the whole process at the end of the download, and the file has 2,000,001 lines. When we stopped `curl` in the middle, the server printed:
+
+```text title="Output"
+source closed, 130 MB in use
+Export stopped: Premature close
+```
+
+`Premature close` is the error of `pipeline` for a client that left. It is normal, so log it, but do not wake anybody up for it.
+
+Read more: [csv-stringify: escape_formulas](https://csv.js.org/stringify/options/escape_formulas/)
+
+<Advanced title="Streams in NestJS, and errors after the first byte">
+In a NestJS controller, return `new StreamableFile(stream)`. The adapter for Express sends it with backpressure, and destroys your stream when the client leaves.
+
+After the first byte is sent, the status is already 200, and you cannot change it to 500. When the source fails, the connection is cut, so the client sees a broken download instead of a file that only looks complete. So check everything that you can check **before** you start the stream: does the auction exist, may this person see it?
+
+Read more: [NestJS: Streaming files](https://docs.nestjs.com/http/file-upload#streaming-files), and [Client disconnection](https://docs.nestjs.com/http/streaming-responses#client-disconnection)
+</Advanced>
+
+## Practice
+
+<Exercise title="The export for the manager">
+In `src/sales/sales-export.ts`, keep the interface `Sale`, delete `exportSales` and write it again. `exportSales(sales, destination)` writes compressed (gzip) CSV:
+
+- The first line is `id,drink,amount`. Then there is one line for each sale, and every line ends with `\n`.
+- A comma in the name of a drink does not break the line. A name that starts with `=` gets a `'` in front, so that a spreadsheet does not run it.
+- When the destination takes nothing, the function stops reading sales.
+- When the destination closes early, the promise is rejected and the source is closed.
+
+```bash
+npx vitest run test/sales-export.test.ts
+```
+
+<Hint title="Hint 1">You do not need a loop. All four parts can be connected with one function of `node:stream/promises`.</Hint>
+<Hint title="Hint 2">`csv-stringify` has the options `header`, `columns` and `escape_formulas`.</Hint>
+<Solution>
+The solution is in "Code explained" above. This test uses a destination that never calls `done`, like a client whose connection is stuck:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/sales-export.test.ts#slow</include>
+
+`Till` counts how many sales were read. Some are read before the buffers are full, but far fewer than a tenth of them. If you collect the sales in an array first, the test fails, because all 200,000 are read.
+</Solution>
+</Exercise>

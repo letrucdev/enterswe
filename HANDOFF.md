@@ -258,6 +258,24 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
        - Người bán chỉ hủy được trước giờ mở. Đợi thêm 5 phút cho thông báo thanh toán tới trễ.
        - Người khác chỉ thấy số thứ tự của người trả giá. Theo dõi trực tiếp phải đăng nhập, xem bằng REST thì không cần.
        - Tin báo nằm trong ứng dụng, không gửi email. Tiền của người bán chỉ được ghi nhận, không chuyển.
+   - **Level Senior.** Chủ dự án đã chốt ngày 2026-12-31, làm trên branch `feat/node-senior`, viết và dịch xong cả level rồi mới duyệt:
+     - **Bài học**: 6 bài: bộ nhớ và leak; CPU profile; worker threads; streams và backpressure; bảo mật runtime và package npm; module NestJS dùng chung. Kiến trúc và vận hành liên kết sang Senior của Spring Boot.
+     - **Dự án "The release on Friday"**: xử lý sự cố trên bản 1.4 của `node-middle-auction-api`, có ba lỗi thật (giữ lại mọi lượt xem, chặn event loop, nạp hết lượt trả giá vào bộ nhớ). Người học tái hiện, đo, sửa, đo lại và viết postmortem.
+     - Ví dụ và lời giải bài học nằm ở `projects/node-senior-exercises` (45 test, không cần Docker). Đã thử phá năm chỗ trong lời giải: mỗi chỗ đều có test đỏ.
+     - Dự án nằm ở `projects/node-senior-auction-incident`: `release/release-1.4.patch` áp lên `node-middle-auction-api`, `solution/fix.patch` áp tiếp lên trên. **Sửa `node-middle-auction-api` thì phải thử lại hai patch này** (`git apply --check --ignore-whitespace`).
+     - **Kiểm chứng ngày 2026-12-31**, trên Windows với Node.js 26.13:
+       - Ba lỗi tái hiện được trên ứng dụng thật với heap 256 MB: `views` và `export` làm ứng dụng hết bộ nhớ, `leaderboard` làm người khác đợi 619 ms. Sau khi sửa: hai cảnh kia chạy hết, người khác đợi lâu nhất 14 ms.
+       - Bản 1.4 trượt ba trên bốn test nghiệm thu. Bản sửa đạt đủ 94 test của ứng dụng, lint, kiểm tra kiểu và build.
+       - Hai người đọc mới vào vai người học và một lượt review kỹ thuật. Mọi điểm tìm thấy đã sửa.
+       - Các bước Chrome DevTools đã được làm thử theo bài trong Chrome 159 (2026-12-31): snapshot của `views` và `export`, Comparison ở bài 1, file `.cpuprofile` ở bài 2, profile của `leaderboard`. Các chỗ bài viết khác với DevTools đã được sửa.
+     - Các điều đã đo và phải theo:
+       - `setExtras` của NestJS chỉ bỏ khỏi options những khóa có tên trong tham số đầu. Thiếu tên thì `strictObject` từ chối và ứng dụng không khởi động.
+       - Bản tải CSV chỉ giữ mọi lượt trả giá trong chốc lát, đo heap sau đó sẽ không thấy, nên test đo `process.resourceUsage().maxRSS`. Test này phải chạy đầu tiên vì `maxRSS` không bao giờ giảm.
+       - `v8.queryObjects` của Node.js 26 còn in `ExperimentalWarning`. Chỉ dùng trong test.
+       - Với Zod, `max` không có `abort: true` thì regex phía sau vẫn chạy: 1.969 ms so với 0,13 ms.
+       - npm 11.20 vẫn chạy install script của package phụ thuộc và chỉ cảnh báo, dù trang `npm-install-scripts` ghi là chặn. Muốn chặn phải đặt `strict-allow-scripts=true` (đã chạy thử).
+       - docs.nestjs.com trả về 200 cho cả địa chỉ không tồn tại, nên `lessons:check --links` không thấy link NestJS hỏng nếu link không có `#`.
+       - Icon `Waves` của Lucide đã đổi tên thành `WavesHorizontal`. Tên cũ làm menu mất icon mà build không báo gì.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 

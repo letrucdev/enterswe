@@ -1,0 +1,191 @@
+---
+title: "Bài 4: Stream và backpressure"
+seoTitle: "Stream, pipeline và backpressure trong Node.js"
+description: "Gửi hàng triệu dòng từ Node.js mà không đầy bộ nhớ: async generator, backpressure, pipeline, xử lý lỗi, và client ngắt kết nối giữa chừng."
+icon: WavesHorizontal
+---
+
+Export 2.000 đơn hàng thì chạy tốt. Cũng code đó, 2 triệu đơn làm server dừng hẳn. Học xong bài này, bạn gửi được lượng dữ liệu bất kỳ mà chỉ tốn một ít bộ nhớ không đổi, kể cả khi client chậm hay bỏ đi giữa chừng.
+
+Ví dụ nằm trong `src/examples/streams` của [bộ bài tập](/downloads/node-senior-exercises.zip).
+
+## Lý thuyết
+
+### Từng mẩu một
+
+Cách thông thường nạp mọi dòng vào một mảng, ghép thành một chuỗi dài, rồi gửi. Tất cả nằm trong bộ nhớ cùng lúc, mỗi người bấm nút lại thêm một bản. **Stream** xử lý dữ liệu từng mẩu: đọc một ít, gửi đi, quên nó.
+
+Trong Node.js, nguồn đơn giản nhất là **generator**, một hàm khai báo bằng `function*`. `yield` giao ra một giá trị và tạm dừng hàm cho tới khi có người cần giá trị tiếp theo:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/chunks.ts#chunks</include>
+
+`Readable.from` biến generator thành một **`Readable`**, tức stream để đọc ra. `for await` đọc nó. `highWaterMark` là số giá trị stream được phép giữ sẵn.
+
+```text title="Kết quả"
+brew latte
+serve latte
+brew mocha
+serve mocha
+brew black tea
+serve black tea
+```
+
+Món thứ hai chỉ được pha sau khi món đầu đã phục vụ. Trên quầy không bao giờ có quá một ly.
+
+`async function*` còn dùng được `await`, ví dụ để đọc một bảng theo từng trang. `readPage` trả về hai lượt bán có `id` sau id đưa vào, như trong [keyset pagination](/docs/nodejs/junior/queries#keyset-pagination):
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/pages.ts#pages</include>
+
+```text title="Kết quả, bốn dòng đầu"
+read after 0
+send 2 sales
+read after 2
+send 2 sales
+```
+
+Trang thứ hai được đọc sau khi trang đầu đã gửi. Kết quả của hàm kiểu này là `AsyncIterable`, nghĩa là "thứ mà `for await` đọc được".
+
+Đọc kỹ hơn: [Node.js: Consuming readable streams with async iterators](https://nodejs.org/api/stream.html#consuming-readable-streams-with-async-iterators), và [Readable.from()](https://nodejs.org/api/stream.html#streamreadablefromiterable-options)
+
+### Backpressure
+
+Bên nhận chậm hơn nguồn thì sao? **`Writable`** là stream để ghi vào, như một file hay câu trả lời cho client. Vị khách này cần 20 ms cho mỗi ly, và có chỗ cho hai ly:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/backpressure.ts#slow-guest</include>
+
+`write` xử lý một ly và gọi `done` khi sẵn sàng nhận ly tiếp. Tham số thứ hai là encoding của chuỗi, ở đây không cần. `objectMode` nghĩa là stream chở giá trị bất kỳ, không chỉ byte. Giờ đẩy vào 1.000 ly. `writableLength` là số giá trị đang đợi:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/backpressure.ts#ignore</include>
+
+```text title="Kết quả"
+1000 cups are waiting
+```
+
+`highWaterMark: 2` không chặn được gì. Nó là **vạch cảnh báo, không phải bức tường**. Node.js vẫn đưa tất cả vào bộ nhớ, và chỉ báo là đã quá nhiều: `write` trả về `false`. Cách đúng là đợi event `drain`, nghĩa là "lại có chỗ rồi". `patient` là vị khách thứ hai có cùng giới hạn, còn `most` nhớ số ly đợi nhiều nhất:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/backpressure.ts#respect</include>
+
+```text title="Kết quả"
+never more than 2 waiting
+```
+
+Tín hiệu từ bên nhận chậm ngược về nguồn như vậy gọi là **backpressure**.
+
+Đọc kỹ hơn: [Node.js: Backpressuring in Streams](https://nodejs.org/learn/modules/backpressuring-in-streams#how-does-backpressure-resolve-these-issues)
+
+### pipeline lo việc đợi
+
+Bạn gần như không bao giờ tự viết vòng lặp đó. `pipeline` nối một nguồn, số bước tùy ý và một đích, rồi lo backpressure giữa tất cả. Một bước có thể là async generator:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/pipeline.ts#pipeline</include>
+
+`screen` là một `Writable` nhỏ, nhận gì in nấy.
+
+```text title="Kết quả"
+LATTE
+MOCHA
+done
+```
+
+Import nó từ `node:stream/promises`, để `await` đợi tới khi byte cuối cùng được giao đi.
+
+Đọc kỹ hơn: [Node.js: stream.pipeline()](https://nodejs.org/api/stream.html#streampipelinesource-transforms-destination-options)
+
+### Khi một phần bị hỏng
+
+Đĩa đầy, hoặc khách đóng trình duyệt. Nguồn phải dừng, nếu không nó giữ một kết nối database mở cho không ai cả:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/streams/broken.ts#broken</include>
+
+`pipeline` cũng nhận chính hàm generator, rồi tự gọi nó. `await Promise.resolve(...)` đóng vai một query. `rows` không bao giờ tự hết, còn `full` hỏng ngay ở dòng đầu:
+
+```text title="Kết quả"
+source closed
+Disk is full
+```
+
+`pipeline` đã đóng nguồn, nên `finally` của nó chạy, rồi promise bị reject với lỗi. Cách cũ `source.pipe(destination)` **không** làm vậy: đích hỏng thì nguồn vẫn mở. Hãy dùng `pipeline`.
+
+Đọc kỹ hơn: [Node.js: Backpressuring in Streams](https://nodejs.org/learn/modules/backpressuring-in-streams), mở đầu bằng chính vấn đề này
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Client chậm làm database chậm theo" caption="Không ai sắp đặt việc này. Mỗi phần chỉ đợi phần kế tiếp." code={`
+participant c "Client chậm"
+participant g "gzip"
+participant s "CSV"
+participant r "Các dòng"
+r ->> s : dòng dữ liệu
+s ->> g : dòng CSV
+g ->> c : byte
+note c : buffer đầy
+c --> g : đợi
+g --> s : đợi
+s --> r : đợi, chưa lấy dòng mới
+c --> g : drain
+g --> s : tiếp tục
+s --> r : dòng tiếp theo
+`} />
+
+## Giải thích code
+
+Quản lý tải toàn bộ lượt bán dưới dạng file CSV, tức bảng viết bằng chữ, mỗi hàng một dòng, các giá trị cách nhau bằng dấu phẩy. gzip làm file nhỏ lại:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/sales/sales-export.ts</include>
+
+- `sales` là `AsyncIterable`, nên người gọi có thể đưa vào một generator đọc database theo từng trang.
+- `stringify` của `csv-stringify` đổi một object thành một dòng. Đừng tạo CSV bằng `join(',')` khi giá trị là chữ: ghi chú như `less ice, less sugar` (ít đá, ít đường) có dấu phẩy bên trong.
+- `escape_formulas` bảo vệ người mở file. Bảng tính chạy ô bắt đầu bằng `=` như một công thức, mà khách hàng có thể đặt cái tên như vậy.
+- `createGzip` nén trên thread pool, không phải trên event loop.
+
+`server.ts` phục vụ 2 triệu lượt bán. Khởi động bằng `node src/sales/server.ts`, rồi tải file ở terminal khác:
+
+```bash
+curl http://localhost:3000 -o sales.csv.gz
+```
+
+Trong PowerShell, gõ `curl.exe`. Tải có thể mất nửa phút.
+
+Chúng tôi đo được cả process dùng 128 MB lúc tải xong, và file có 2.000.001 dòng. Khi dừng `curl` giữa chừng, server in ra:
+
+```text title="Kết quả"
+source closed, 130 MB in use
+Export stopped: Premature close
+```
+
+`Premature close` là lỗi `pipeline` báo khi client đã bỏ đi. Chuyện này bình thường, nên hãy ghi log, nhưng đừng đánh thức ai vì nó.
+
+Đọc kỹ hơn: [csv-stringify: escape_formulas](https://csv.js.org/stringify/options/escape_formulas/)
+
+<Advanced title="Stream trong NestJS, và lỗi sau byte đầu tiên">
+Trong controller của NestJS, hãy return `new StreamableFile(stream)`. Adapter cho Express gửi nó có backpressure, và hủy stream của bạn khi client bỏ đi.
+
+Sau khi byte đầu tiên được gửi, status đã là 200, không đổi thành 500 được nữa. Khi nguồn hỏng, kết nối bị cắt, nên client thấy một lần tải bị lỗi thay vì một file chỉ trông có vẻ đầy đủ. Vì vậy hãy kiểm tra mọi thứ kiểm tra được **trước** khi bắt đầu stream: phiên đấu giá có tồn tại không, người này có được xem không?
+
+Đọc kỹ hơn: [NestJS: Streaming files](https://docs.nestjs.com/http/file-upload#streaming-files), và [Client disconnection](https://docs.nestjs.com/http/streaming-responses#client-disconnection)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="File export cho quản lý">
+Trong `src/sales/sales-export.ts`, giữ interface `Sale`, xóa `exportSales` rồi viết lại. `exportSales(sales, destination)` ghi CSV đã nén (gzip):
+
+- Dòng đầu là `id,drink,amount`. Sau đó mỗi lượt bán một dòng, và dòng nào cũng kết thúc bằng `\n`.
+- Dấu phẩy trong tên món không làm vỡ dòng. Tên bắt đầu bằng `=` được thêm `'` phía trước, để bảng tính không chạy nó.
+- Khi đích không nhận gì, hàm ngừng đọc lượt bán.
+- Khi đích đóng sớm, promise bị reject và nguồn được đóng.
+
+```bash
+npx vitest run test/sales-export.test.ts
+```
+
+<Hint title="Gợi ý 1">Bạn không cần vòng lặp. Cả bốn phần nối được bằng một hàm của `node:stream/promises`.</Hint>
+<Hint title="Gợi ý 2">`csv-stringify` có các option `header`, `columns` và `escape_formulas`.</Hint>
+<Solution>
+Lời giải nằm ở phần "Giải thích code" bên trên. Test này dùng một đích không bao giờ gọi `done`, giống client có kết nối bị kẹt:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/sales-export.test.ts#slow</include>
+
+`Till` đếm số lượt bán đã được đọc. Một số được đọc trước khi các buffer đầy, nhưng ít hơn nhiều so với một phần mười tổng số. Nếu bạn gom lượt bán vào mảng trước, test sẽ đỏ, vì cả 200.000 lượt đều bị đọc.
+</Solution>
+</Exercise>

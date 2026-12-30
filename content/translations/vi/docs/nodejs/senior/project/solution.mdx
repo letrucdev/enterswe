@@ -1,0 +1,94 @@
+---
+title: Giải thích lời giải
+seoTitle: "Lời giải sự cố Node.js: bằng chứng, bản sửa, postmortem"
+description: "Giải thích ba lỗi của bản phát hành đấu giá: bằng chứng từ snapshot và profile, cách sửa trong NestJS, và một postmortem mẫu."
+icon: ClipboardCheck
+---
+
+Đọc trang này sau khi đã làm [dự án](/docs/nodejs/senior/project). Bản sửa của bạn có thể khác. Điều quan trọng là bạn có bằng chứng cho từng nguyên nhân, và test nghiệm thu đạt.
+
+## 1. Bộ nhớ chỉ tăng
+
+**Bằng chứng.** Kịch bản `views` kết thúc với `JavaScript heap out of memory`. Trong snapshot mà Node.js ghi ngay trước khi crash, string chiếm 219 trong 256 MB. Chúng không cho biết là của ai, nhưng một dòng bên dưới thì có: `{auctionId, userAgent, at}`, khoảng 25.000 object đang giữ 206 MB. Bấm vào một object: retainer của nó là một array tên `views`, rồi `PopularAuctions`.
+
+**Nguyên nhân.** `record` thêm một object cho mỗi lượt xem, kèm chuỗi `User-Agent` của trình duyệt. `top` bỏ qua các lượt xem cũ hơn một giờ, nên câu trả lời vẫn đúng. Nhưng không có gì xóa chúng đi.
+
+**Cách sửa.** Câu trả lời chỉ cần con số, nên chỉ giữ con số: một bộ đếm cho mỗi phiên và mỗi phút. Các phút cũ hơn một giờ bị xóa khi một phút mới bắt đầu. Một triệu lượt xem một phiên trong một phút giờ chỉ là một số.
+
+Xóa các lượt xem cũ khỏi array cũng chặn được việc tăng mãi. Nhưng một giờ đông khách vẫn cần nhiều bộ nhớ hơn hẳn một giờ vắng, nên R1 không đạt.
+
+Phiên bản 1.4 còn một hạn chế vẫn giữ nguyên: mỗi server chỉ đếm lượt xem của riêng nó, nên ba server có thể đưa ra ba danh sách khác nhau. Một danh sách chung cho mọi server cần một chỗ dùng chung, như Redis.
+
+## 2. Mọi người phải đợi
+
+**Bằng chứng.** Trên máy chúng tôi, kịch bản `leaderboard` in `Longest wait of the others: 619 ms` (người khác đợi lâu nhất 619 ms). Trong profile, một khối dài khoảng nửa giây là của `leaderboard`. Trong "Bottom-up", hai hàm không tên của `bid-report` có self time lớn nhất trong code của ta: hàm trong `map` và hàm trong `filter`. DevTools hiện số dòng của file đã biên dịch, `dist/bidding/bid-report.js`. Trong `src/bidding/bid-report.ts`, cả hai dẫn tới dòng này:
+
+```ts
+const own = bids.filter((bid) => bid.bidderNo === bidderNo);
+```
+
+**Nguyên nhân.** Với mỗi người trong 1.000 người trả giá, code lại duyệt qua toàn bộ lượt trả giá. Đó là kiểu tăng theo bình phương ở [bài 2](/docs/nodejs/senior/cpu-profiling), với `filter` nằm trong `map`.
+
+**Cách sửa.** PostgreSQL gom nhóm các lượt trả giá bằng `GROUP BY`, và chỉ 1.000 dòng được trả về. `Map`, như trong bài tập về hóa đơn, sẽ sửa được vòng lặp. Nhưng ứng dụng vẫn phải nạp 400.000 object chỉ để trả lời 1.000 dòng.
+
+Sao không dùng [worker thread](/docs/nodejs/senior/worker-threads)? Event loop sẽ rảnh, nhưng công việc vẫn được làm theo cách chậm, và mọi lượt trả giá phải được copy sang worker. Chỉ chuyển việc sang thread khi việc đó thực sự cần làm.
+
+## 3. Một request lấy hết
+
+**Bằng chứng.** Trong kịch bản `export`, bộ nhớ bình thường, rồi vài giây sau ứng dụng chết. Snapshot có 800.000 object `Date`, hai cái cho mỗi lượt trong 400.000 lượt trả giá. Vậy là mọi lượt trả giá nằm trong bộ nhớ cùng một lúc.
+
+**Nguyên nhân.** `find` nạp mọi dòng, `map` biến mỗi dòng thành một đoạn text, và `join` ghép tất cả thành một chuỗi rất dài. Mỗi người bấm tải lại tốn chừng đó lần nữa.
+
+**Cách sửa.** Một generator đọc 1.000 lượt trả giá, giao các dòng của chúng, và chỉ đọc tiếp khi client đã nhận. `StreamableFile` của NestJS gửi stream đó đi. Có hai chi tiết quan trọng:
+
+- Trang sau bắt đầu từ `id` cuối cùng (`MoreThan(lastId)`), không dùng `OFFSET`. Với `OFFSET`, mỗi trang database lại đếm qua mọi dòng trước đó.
+- Việc kiểm tra phiên và người bán chạy **trước** khi stream bắt đầu. Sau byte đầu tiên thì đã quá muộn để trả 404.
+
+CSV ở đây chỉ có số và ngày, nên ghép bằng dấu phẩy là an toàn. Hễ thêm một trường text thì hãy dùng `csv-stringify`, như ở [bài 4](/docs/nodejs/senior/streams).
+
+## Trước và sau
+
+| | Bản 1.4 | Bản sửa |
+|---|---|---|
+| 60.000 lượt xem, heap 256 MB | Crash | Vẫn chạy |
+| Đợi lâu nhất khi dựng leaderboard, 100.000 lượt trả giá | 619 ms | 14 ms |
+| Event loop bị chặn, 400.000 lượt trả giá | 2.621 ms | 16 ms |
+| Bộ nhớ thêm cho một lượt tải không ai đọc | 411 MB | 8 MB |
+
+Hai dòng cuối lấy từ test nghiệm thu. Số của bạn sẽ khác, nhưng khoảng cách giữa hai cột phải rõ ràng như vậy.
+
+<Solution title="Xem fix.patch">
+
+<include cwd lang="diff">projects/node-senior-auction-incident/solution/fix.patch</include>
+</Solution>
+
+## Test nhìn ra các vấn đề này bằng cách nào
+
+Test thông thường kiểm tra câu trả lời, mà mọi câu trả lời của phiên bản 1.4 đều đúng. Test nghiệm thu `test/integration/release-1.4.test.ts` kiểm tra cả cái giá phải trả:
+
+| Lỗi | Test đo gì |
+|---|---|
+| Lượt xem | Bộ nhớ sau một lần garbage collection, trước và sau 3.000 lượt xem. Được tăng tối đa 10 MB. |
+| Leaderboard | `monitorEventLoopDelay` của `node:perf_hooks`: thời gian dài nhất event loop bị chặn. Được tối đa 100 ms. |
+| Tải file | RSS cao nhất của process, `process.resourceUsage().maxRSS`, trong lúc không ai đọc câu trả lời. Được tăng tối đa 100 MB. |
+
+Phần tải file cần RSS **cao nhất**, vì mọi lượt trả giá chỉ nằm trong bộ nhớ một lúc. Khi câu trả lời bắt đầu, phần lớn đã có thể được thu hồi, nên đo heap sẽ bỏ lỡ chúng. Các giới hạn cách xa cả số của bản sửa lẫn số của bản lỗi, nên máy chậm không làm đổi kết quả.
+
+Đọc kỹ hơn: [Node.js: perf_hooks.monitorEventLoopDelay()](https://nodejs.org/api/perf_hooks.html#perf_hooksmonitoreventloopdelayoptions) và [process.resourceUsage()](https://nodejs.org/api/process.html#processresourceusage)
+
+## Postmortem
+
+Một số chi tiết trong ví dụ này là giả định, như năm phút để quay về phiên bản 1.3. Với sự cố thật, bạn hỏi những người đã có mặt.
+
+<Solution title="Xem một ví dụ">
+
+<include cwd lang="md">projects/node-senior-auction-incident/solution/postmortem.md</include>
+</Solution>
+
+Hãy so bản của bạn bằng các câu hỏi này:
+
+- Nó có nói vì sao **không ai phát hiện** các lỗi trước khi phát hành không? "Code viết sai" là chưa đủ.
+- Mỗi hành động có ngăn được sự cố này, hoặc làm nó ngắn hơn không?
+- Phần nguyên nhân có tên người nào không? Nếu có, hãy viết hệ thống đã cho phép điều gì.
+
+Bạn đã học xong mảng Node.js. Muốn đi tiếp, [level Senior của Spring Boot](/docs/spring-boot/senior) nói về architecture, vận hành và làm việc cùng team, đúng cho mọi ngôn ngữ.
