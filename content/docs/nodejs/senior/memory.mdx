@@ -1,0 +1,203 @@
+---
+title: "Lesson 1: Memory and leaks"
+seoTitle: "Find a memory leak in Node.js with heap snapshots"
+description: "How V8 uses memory, how to read the garbage collector log, find a Node.js memory leak with two heap snapshots, and test that it stays fixed."
+icon: MemoryStick
+---
+
+An application runs well for two days, then it stops with `JavaScript heap out of memory`. After this lesson, you can say which kind of memory is growing, find the object that is never released, and write a test that keeps the leak away.
+
+The examples are in `src/examples/memory` of the [exercise project](/downloads/node-senior-exercises.zip). Run `npm ci` once in its root folder. Docker is not needed.
+
+## Theory
+
+### Heap, buffers and RSS
+
+**V8** is the engine inside Node.js that runs JavaScript. It keeps your objects, arrays and strings in the **heap**. The bytes of a `Buffer` are outside the heap. **RSS** (resident set size) is all the memory that the process holds, and it is the number that a container limits.
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/kinds.ts#kinds</include>
+
+`show` prints three numbers of `process.memoryUsage()` in megabytes. Run it with `node src/examples/memory/kinds.ts`:
+
+```text title="Output, last line left out"
+start { heap: 8, buffers: 3, rss: 60 }
+objects { heap: 47, buffers: 0, rss: 105 }
+buffer { heap: 47, buffers: 100, rss: 205 }
+```
+
+The numbers on your machine will be a little different. The 3 MB of buffers at the start belonged to Node.js itself. A million small objects made the heap grow. The photo of 100 MB did not change the heap at all, but it did change RSS. So look at all three numbers: when only `buffers` grows, a heap limit does not help you.
+
+Read more: [Node.js: Monitoring Memory Usage](https://nodejs.org/learn/diagnostics/memory/understanding-and-tuning-memory#monitoring-memory-usage)
+
+### The garbage collector
+
+You never delete an object yourself. The **garbage collector** (GC) removes every object that the program can no longer reach. This cafe makes 20,000 cups and keeps only 20 of them:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/pour.ts#pour</include>
+
+```bash
+node --trace-gc src/examples/memory/pour.ts
+```
+
+`--trace-gc` prints one line for each collection:
+
+```text title="One line of the output, shortened"
+48 ms: Scavenge 9.2 (10.7) -> 8.2 (10.7) MB, 0.01 / 0.00 ms
+```
+
+- `9.2 -> 8.2`: the heap used 9.2 MB before the collection and 8.2 MB after it. `(10.7)` is the size that V8 reserved.
+- `0.01` is the time in milliseconds. Your JavaScript waits during that time. You can ignore the number after the slash.
+- `Scavenge` cleans only the area for new objects. Most objects die young, so this is fast and happens often.
+- `Mark-Compact` cleans the whole heap, including the objects that survived, and takes longer. This small program does not need it, but `leak.ts` in the same folder does.
+
+Read more: [Node.js: Tracing garbage collection](https://nodejs.org/learn/diagnostics/memory/using-gc-traces#-trace-gc)
+
+### Events and listeners
+
+An `EventEmitter` sends events inside one program, like the socket of Socket.IO but without a network:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/events.ts#events</include>
+
+```text title="Output"
+latte is ready
+0 listeners
+```
+
+- `on` adds a function that is called for each event with this name. The function is called a **listener**.
+- `emit` calls all listeners with the value.
+- `off` removes a listener, so nobody hears about the mocha.
+
+As long as a listener is not removed, the emitter holds it, and everything that the function uses.
+
+Read more: [Node.js: Events](https://nodejs.org/api/events.html#events)
+
+### A leak is something you still hold
+
+A **memory leak** in JavaScript is not forgotten memory. It is an object that the program can still reach, although nobody needs it anymore. The most common place is a `Map` or an array that only grows:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/leak.ts#leak</include>
+
+`queryObjects` of `node:v8` runs a full collection, then finds the objects of a class that are still alive. With `format: 'count'`, it returns only their number:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/leak.ts#count</include>
+
+```text title="Output"
+1000 served, 1000 in memory
+2000 served, 2000 in memory
+3000 served, 3000 in memory
+```
+
+Every order was served long ago, but `lastOrders` still holds all of them. The number after a collection is what matters: a heap that grows and then falls back is healthy.
+
+Three things leak again and again in Node.js:
+
+| What holds the object | What to do |
+|---|---|
+| A cache or a list without a limit | Give it a maximum size |
+| A listener added with `on` and never removed | Call `off` when the owner is gone |
+| `setInterval(fn, 50)`, which calls `fn` every 50 ms without an end | Call `clearInterval` with the value that it returned |
+
+Node.js 26 prints an `ExperimentalWarning` for `queryObjects`. Use it in tests, not in the code of the application.
+
+Read more: [Node.js: v8.queryObjects()](https://nodejs.org/api/v8.html#v8queryobjectsctor-options)
+
+### A cache with a limit
+
+`lru-cache` is a `Map` with a maximum size. When it is full, it removes the entry that was not used for the longest time. **LRU** means "least recently used":
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/bounded.ts#bounded</include>
+
+```text title="Output"
+[ 3, 1 ]
+```
+
+Order 1 was read just before order 3 came in, so order 2 had to go. `keys()` starts with the entry that was used last.
+
+Read more: [lru-cache: README](https://github.com/isaacs/node-lru-cache)
+
+### Two heap snapshots
+
+In a real application, you do not know which class to count. A **heap snapshot** is a file with every object in the heap and who holds it. Take one, let the application work, take another one, and compare them:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/snapshots.ts#snapshots</include>
+
+Run the file, then open Chrome and go to `chrome://inspect`:
+
+1. Click "Open dedicated DevTools for Node", then the **Memory** tab.
+2. Click "Load profile" and choose `before.heapsnapshot`. Do the same with `after.heapsnapshot`.
+3. Click `after` in the list on the left, and change "Summary" to **Comparison**.
+4. Click **# Delta** twice to put the largest first. It is the number of new objects minus the number of removed ones. `Order` has +1000.
+5. Open the row `Order` with its arrow, and click one object. **Retainers** below shows who holds it: a `Map` called `lastOrders`.
+
+Writing a snapshot stops the application, and can need about twice the memory of the heap. It also contains every string in memory, including tokens and personal data. In production, take it from one server that gets no traffic, and treat the file as a secret.
+
+Read more: [Node.js: Using Heap Snapshot](https://nodejs.org/learn/diagnostics/memory/using-heap-snapshot#how-to-find-a-memory-leak-with-heap-snapshots), and [Chrome DevTools: Record heap snapshots](https://developer.chrome.com/docs/devtools/memory-problems/heap-snapshots) about the views
+
+## How it works
+
+This is why the collector cannot help `lastOrders`:
+
+<Uml kind="component" title="What the garbage collector can reach" caption="The collector starts at the roots and follows every reference. It removes only what it did not reach." code={`
+dir LR
+component root "Roots"
+| global variables, running functions
+component map "lastOrders : Map"
+component o1 "Order 1"
+component o2 "Order 2"
+component cup "Order of a finished function"
+| nobody points here: removed
+root -> map
+map -> o1
+map -> o2
+`} />
+
+## Code explained
+
+The displays on the tables show which drink is ready. This is the finished class. You will write it yourself in the exercise, so read it for the two decisions about memory:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/table-display/table-display.ts</include>
+
+- `open` returns a function that removes the listener. The caller does not need to know about `ready` or `onReady`, so it cannot forget one half.
+- `off` needs **the same function** that `on` got. `off('ready', () => ...)` with a new arrow function removes nothing, and gives no error.
+- The key of `labels` contains a note from the customer, so there is no end to the number of different keys. That is why it needs a limit.
+
+<Advanced title="The limit of the heap, and containers">
+V8 stops the process when the heap reaches a limit that depends on the memory of the machine. `node -p "v8.getHeapStatistics().heap_size_limit / 1048576"` prints it in megabytes. You can set it:
+
+```bash
+node --max-old-space-size=300 dist/main.js
+```
+
+In a container with 512 MB, leave room for buffers, threads and the code itself. If the heap may take everything, the system kills the process before V8 can tell you anything. With the limit, you get the message `JavaScript heap out of memory`, and `--heapsnapshot-near-heap-limit=1` even writes a snapshot just before that.
+
+A higher limit does not repair a leak. It only makes the time until the crash longer.
+
+Read more: [Node.js: --max-old-space-size](https://nodejs.org/learn/diagnostics/memory/understanding-and-tuning-memory#--max-old-space-size) and [--heapsnapshot-near-heap-limit](https://nodejs.org/api/cli.html#--heapsnapshot-near-heap-limitmax_count)
+</Advanced>
+
+## Practice
+
+<Exercise title="Displays that never close">
+Each table has a display that shows the drinks that are ready. When guests leave, the display closes. After a week, the server is out of memory.
+
+In `src/table-display/table-display.ts`, keep the imports, `OrderReady`, `Label` and `MAX_LABELS`. Delete the class `TableDisplays` and write it again:
+
+- `new TableDisplays(orders)` gets an `EventEmitter`. It sends the event `ready` with an `OrderReady`.
+- `open(table, show)` calls `show` with a `Label` for each drink of that table, and only that table. It returns a function that closes the display.
+- `label(drink)` returns the `Label` of a drink, with the text in capital letters. Asking twice for the same drink gives the same object, as long as its label is still in memory.
+- After a display closes, nothing of it stays behind. There are never more than 500 labels in memory.
+
+```bash
+npx vitest run test/table-display.test.ts
+```
+
+<Hint title="Hint 1">`orders.listenerCount('ready')` tells how many listeners there are. What should it be after everybody has left?</Hint>
+<Hint title="Hint 2">Keep the listener in a variable, so that `on` and `off` get the same function.</Hint>
+<Solution>
+The solution is the class in "Code explained" above. These are the tests about memory:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/table-display.test.ts#leaks</include>
+
+The first test opens and closes 1,000 displays, and one display stays open. It proves that closing one display does not close another one at the same table. The second test counts real objects with `queryObjects`, so it does not matter how you limit the cache.
+</Solution>
+</Exercise>

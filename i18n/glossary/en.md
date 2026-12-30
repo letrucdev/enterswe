@@ -117,6 +117,11 @@ not here, so that every project uses the same words.
 | Redis ngừng | Redis is down, Redis outage |
 | Ghi song song | Concurrent writes |
 | Mượn trả sách, Đặt lịch khám, Bán vé sự kiện, Nền tảng giao hàng, Đấu giá trực tuyến (project names) | Library lending, Clinic appointments, Event tickets, Delivery platform, Online auction |
+| Bản phát hành thứ sáu (project name) | The release on Friday |
+| Sự cố, triệu chứng, bằng chứng | Incident, symptom, evidence |
+| Tái hiện (lỗi, sự cố) | Repeat |
+| Quay về phiên bản trước | Go back to the earlier version |
+| Bảng xếp hạng (người trả giá) | Leaderboard |
 | Bài thực hành (part of a lesson) | Exercise (the section heading stays Practice) |
 | Tách service | Split an application into services |
 | Dữ liệu sai (400) | Invalid data |

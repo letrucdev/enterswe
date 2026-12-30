@@ -1,0 +1,172 @@
+---
+title: "Bài 2: CPU profiling"
+seoTitle: "CPU profiling Node.js: --cpu-prof và flame graph"
+description: "Ghi CPU profile của ứng dụng Node.js, đọc self time và total time trên flame graph, và sửa đúng hàm đang chặn event loop."
+icon: Flame
+---
+
+Load testing cho bạn biết event loop bị chặn, nhưng không cho biết **hàm nào** chặn. Học xong bài này, bạn ghi được CPU profile, đọc được nó, và chứng minh được cách sửa vẫn đúng khi dữ liệu nhiều hơn.
+
+Ví dụ nằm trong `src/examples/cpu` của [bộ bài tập](/downloads/node-senior-exercises.zip).
+
+## Lý thuyết
+
+### Profile là rất nhiều sample
+
+**CPU profiler** nhìn vào chương trình khoảng một nghìn lần mỗi giây và ghi lại hàm nào đang chạy, hàm nào đã gọi nó. Danh sách hàm đó là **call stack**. Hàm có mặt trong nửa số sample thì đã dùng khoảng nửa thời gian.
+
+Quán này mở cửa buổi sáng rất chậm:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/cpu/morning.ts#morning</include>
+
+`uniqueDrinks` bỏ tên trùng trong 8.000 món. `signMenu` tính một hash tốn kém. Bạn sẽ sửa hàm nào? Đừng đoán, hãy ghi lại:
+
+```bash
+node --cpu-prof --cpu-prof-dir=profiles src/examples/cpu/morning.ts
+```
+
+Chương trình kết thúc thì trong `profiles` có một file đuôi `.cpuprofile`.
+
+Đọc kỹ hơn: [Node.js: --cpu-prof](https://nodejs.org/api/cli.html#--cpu-prof)
+
+### Self time và total time
+
+Có hai cách tính thời gian của một hàm:
+
+- **Self time**: chỉ tính các sample mà chính hàm này đang chạy.
+- **Total time**: tính thêm các sample mà nó đang đợi một hàm nó đã gọi.
+
+`openCafe` có total time lớn, vì mọi thứ diễn ra bên trong nó. Self time của nó gần bằng không. **Self time cho biết công việc nằm ở đâu. Total time cho biết ai yêu cầu làm.**
+
+Bộ bài tập có một script nhỏ cộng self time. Đưa cho nó tên file của bạn:
+
+```bash
+node src/cpu-report/self-time.ts profiles/<your file>.cpuprofile
+```
+
+```text title="Kết quả, bỏ bớt hai dòng"
+   344 ms  uniqueDrinks
+    56 ms  pbkdf2Sync
+     9 ms  (idle)
+```
+
+Cái hash trông tốn kém chỉ mất 56 ms. Vòng lặp trông vô hại tốn gấp sáu lần. Số của bạn sẽ khác, nhưng thứ tự thì nên giống.
+
+Đọc kỹ hơn: [Chrome DevTools: The Bottom-up tab](https://developer.chrome.com/docs/devtools/performance/reference#bottom-up)
+
+### Flame graph
+
+**Flame graph** vẽ chính các sample đó thành hình. Mở `chrome://inspect` trong Chrome, bấm "Open dedicated DevTools for Node", vào tab **Performance**, bấm mũi tên hướng lên ("Load trace") và chọn file.
+
+- Mỗi thanh là một hàm. Các thanh **bên dưới** là những hàm nó gọi.
+- **Bề rộng** là thời gian. Màu sắc không nói gì về tốc độ.
+- Hãy tìm thanh rộng mà bên dưới không có gì. Nó có self time lớn.
+
+Một tháp cao và hẹp trông ghê gớm nhưng tốn rất ít. Hãy đọc bề rộng, đừng đọc độ sâu.
+
+Tab **Bottom-up** bên dưới hình liệt kê chính các hàm đó, self time lớn nhất đứng đầu, giống kết quả của script ở trên. Cạnh mỗi hàm là file và số dòng của nó.
+
+Đọc kỹ hơn: [Chrome DevTools: Read the flame chart](https://developer.chrome.com/docs/devtools/performance/reference#flame-chart)
+
+### Công việc tăng nhanh hơn dữ liệu
+
+Vì sao `uniqueDrinks` chậm thế? Với mỗi tên, `includes` lại duyệt danh sách. Số món gấp đôi thì số lần duyệt gấp đôi, mỗi lần lại dài gấp đôi: công việc **gấp bốn**. Đây gọi là tăng theo **bình phương** (quadratic).
+
+| Số món | `includes` trong vòng lặp | `new Set(names)` |
+|---|---|---|
+| 1.000 | tới 1 triệu bước | 1.000 bước |
+| 10.000 | tới 100 triệu bước | 10.000 bước |
+
+Vì vậy code kiểu này qua mọi test rồi hỏng trên production: test chỉ có mười dòng. Trong profile, hãy tìm `includes`, `indexOf`, `find` hay `filter` nằm trong vòng lặp. `Map` hay `Set` tìm một giá trị chỉ trong một bước.
+
+Đọc kỹ hơn: [Node.js: Blocking the Event Loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#dont-block-the-event-loop) về việc chi phí tăng theo đầu vào
+
+## Cơ chế hoạt động
+
+<Uml kind="activity" title="Từ ứng dụng chậm tới bản sửa" caption="Profile thứ hai là một phần công việc. Thiếu nó, bạn chỉ hy vọng là đã nhanh hơn." code={`
+dir TB
+start s
+action load "Tạo lại tình huống chậm"
+action prof "Ghi profile"
+action self "Tìm self time lớn nhất"
+action who "Xem ai gọi nó"
+action fix "Sửa một chỗ"
+decision d "Profile mới tốt hơn?"
+end e
+s -> load
+load -> prof
+prof -> self
+self -> who
+who -> fix
+fix -> d
+d -> e : có
+d -> load : không
+`} />
+
+## Giải thích code
+
+File `.cpuprofile` là JSON, nên vài dòng code là đọc được. `nodes` là các hàm kèm id. `samples` là danh sách id đang chạy, mỗi lần nhìn một id. `timeDeltas` là khoảng cách giữa hai lần nhìn, tính bằng micro giây:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/cpu-report/self-time.ts#self-time</include>
+
+- Hàm được gọi từ hai chỗ thì có hai node. `Map` dùng tên làm key, nên hai node được cộng lại.
+- Chia cho 1.000 để đổi micro giây ra mili giây.
+
+Mục `(idle)` trong kết quả là lúc Node.js không có việc gì. Nếu `(idle)` là dòng lớn nhất của một request chậm thì vấn đề không nằm ở CPU. Ứng dụng đang đợi database hoặc service khác. Hãy quay lại xem [trace](/docs/nodejs/middle/observability).
+
+<Advanced title="Profile ứng dụng đang chạy">
+`--cpu-prof` chỉ ghi file khi process kết thúc. Với server, hãy nối DevTools vào:
+
+```bash
+node --inspect dist/main.js
+```
+
+Trong `chrome://inspect`, bấm "inspect" dưới ứng dụng của bạn, mở tab **Performance**, bấm ghi, gửi request chậm, rồi dừng. DevTools có thể cần nửa phút để hiện kết quả. Sau đó kéo chuột qua khối màu vàng ở trên cùng để chỉ xem phần đó.
+
+Nếu chương trình khác đang dùng cổng 9229, hãy khởi động với `--inspect=9230`, và thêm `localhost:9230` ở "Configure..." trong `chrome://inspect`.
+
+Đừng bao giờ để máy khác truy cập được cổng inspector. Ai vào được cổng đó thì chạy được code bất kỳ trong process của bạn. Mặc định nó chỉ nghe trên `127.0.0.1`, hãy giữ nguyên, và dùng SSH tunnel khi làm với server.
+
+Đọc kỹ hơn: [Node.js: Debugging, Security implications](https://nodejs.org/learn/getting-started/debugging#security-implications)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Hóa đơn của một ngày đông khách">
+Cuối ngày, `toReceipts` gom mọi món đã bán thành hóa đơn. Ở quán nhỏ thì xong ngay. Quán ở nhà ga bán 30.000 món, và ở đó mọi thứ đứng hơn một giây. Đây là bản chậm:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/receipt/slow-receipts.ts#slow</include>
+
+1. Trong `src/receipt/end-of-day.ts`, thay dòng import bằng hai dòng này:
+
+   ```ts
+   import type { Line } from './receipts.ts';
+   import { toReceipts } from './slow-receipts.ts';
+   ```
+
+   Xóa thư mục `profiles` để khỏi mở nhầm file cũ. Ghi profile bằng `node --cpu-prof --cpu-prof-dir=profiles src/receipt/end-of-day.ts`, rồi tìm những dòng tốn nhất.
+2. Trong `src/receipt/receipts.ts`, giữ hai interface. Xóa phần thân của `toReceipts` và viết lại. Kết quả phải y như cũ: hóa đơn xếp theo thứ tự dòng đầu tiên của chúng, mỗi hóa đơn có các dòng và tổng tiền.
+3. Đổi import lại thành `import { type Line, toReceipts } from './receipts.ts';`, xóa `profiles` lần nữa, rồi ghi profile thứ hai.
+
+```bash
+npx vitest run test/receipts.test.ts
+```
+
+Một test đếm số lần bạn đọc `receiptId`. Số dòng gấp đôi thì bạn chỉ được đọc nhiều nhất gấp 2,5 lần.
+
+<Hint title="Gợi ý 1">Hai arrow function không có tên riêng trong profile. Bấm vào chúng trong DevTools để xem dòng code.</Hint>
+<Hint title="Gợi ý 2">Làm sao tìm hóa đơn của một dòng mà không phải lục? `Map` còn nhớ thứ tự các key được thêm vào.</Hint>
+<Solution>
+Gần như toàn bộ thời gian nằm trong hai hàm không tên: hàm trong `ids.map` và hàm trong `lines.filter`. Với mỗi hóa đơn, `filter` duyệt hết mọi dòng. Dòng đầu của hàm, dùng `indexOf`, cũng mắc lỗi y hệt.
+
+<include cwd lang="ts">projects/node-senior-exercises/src/receipt/receipts.ts</include>
+
+Trên máy chúng tôi, 30.000 dòng giảm từ khoảng 1.300 ms xuống 3 ms.
+
+Đo vài mili giây trong test không đáng tin, vì máy CI đang bận sẽ làm test đỏ vô cớ. Vì vậy test đầu đếm số lần đọc. Bản chậm cần số lần đọc gấp khoảng bốn khi số dòng gấp đôi:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/receipts.test.ts#reads</include>
+
+Test thứ hai đo thời gian, nhưng với một ngày rất lớn và giới hạn rộng rãi. Nó phát hiện được việc tìm trong một **bản sao** của danh sách id, thứ mà bộ đếm không thấy.
+</Solution>
+</Exercise>

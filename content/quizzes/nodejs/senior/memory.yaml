@@ -1,0 +1,52 @@
+questions:
+  - question: In a container with 512 MB, the heap stays at 40 MB all day, while `buffers` and RSS keep climbing. You set the heap limit to 300 MB. What happens?
+    options:
+      - text: Node.js stops when RSS reaches 300 MB
+        reason: RSS is all the memory of the process. This limit does not look at it.
+      - text: The container can still run out of memory
+        correct: true
+      - text: The buffers are cleaned at 300 MB
+        reason: No limit makes the collector remove bytes that the program still holds.
+    explanation: The bytes of a `Buffer` are outside the heap, so a heap limit does not count them. Compare heap, buffers and RSS before you choose a fix.
+  - question: Each served order is put into `const lastOrders = new Map()`. Nobody reads the old ones again. Why does the garbage collector keep them?
+    options:
+      - text: The program can still reach them
+        correct: true
+      - text: The heap is not full yet
+        reason: The collector also runs long before the heap is full. These orders survive every run.
+      - text: Nobody has started the collector
+        reason: The collector starts by itself. It has already run many times.
+      - text: Nobody has read them recently
+        reason: The collector does not know when an object was last used.
+    explanation: The collector starts at the roots and follows every reference. `lastOrders` is a root variable that points to each order, although nobody needs them anymore.
+  - question: You write down the heap of three applications directly after four full collections. Which one probably leaks?
+    options:
+      - text: 200, 198, 201, 199 MB
+        reason: The heap is large, but look at how it changes from one collection to the next.
+      - text: 90, 60, 75, 62 MB
+        reason: The heap goes up and down with the work. Compare the first number with the last one.
+      - text: 40, 55, 70, 85 MB
+        correct: true
+    explanation: What stays after a full collection is still held by the program. When this number rises every time, something is never released, even if it is still small.
+  - question: A display starts with `orders.on('ready', (d) => show(d))`. When it closes, it calls `orders.off('ready', (d) => show(d))`. What happens?
+    options:
+      - text: The listener is removed, because the code is the same
+        reason: JavaScript does not compare the text of two functions.
+      - text: '`off` throws an error'
+        reason: '`off` accepts any function, also one that it does not know.'
+      - text: All listeners of `ready` are removed
+        reason: '`off` looks for one function. It does not touch the others.'
+      - text: The listener stays, without an error
+        correct: true
+    explanation: The two arrow functions are different objects. Keep the listener in a variable, so that `on` and `off` get the same function.
+  - question: You want a heap snapshot of a server in production. Which statements are true?
+    options:
+      - text: The file contains only the objects that leak
+        reason: Node.js does not know which objects you still need, so it writes all of them.
+      - text: The server answers nobody while it writes the file
+        correct: true
+      - text: The file can contain tokens of your users
+        correct: true
+      - text: Writing it can need a lot of extra memory
+        correct: true
+    explanation: A snapshot has every object and every string of the heap. Take it from a server without traffic, treat the file as a secret, and compare two of them to find the leak.

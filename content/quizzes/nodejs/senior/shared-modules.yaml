@@ -1,0 +1,54 @@
+questions:
+  - question: '`ReceiptNumberModule` needs the code of the branch, and only `ConfigService` knows it. How do you import the module?'
+    options:
+      - text: '`forRoot({ branch: ConfigService })`'
+        reason: This passes in the class itself, not the text that it knows.
+      - text: '`forRootAsync` with `inject` and `useFactory`'
+        correct: true
+      - text: '`forRoot` with a `ConfigService` made with `new`'
+        reason: This is another object than the one that NestJS prepared for your application.
+    explanation: '`forRoot` needs the value while the file is being loaded. `useFactory` is called at startup, when the providers in `inject` are ready.'
+  - question: 'The constructor of an interceptor checks the options with a schema. Somebody sets `thresholdMs: 0`, which is not allowed. When do they find out?'
+    options:
+      - text: When the application starts
+        correct: true
+      - text: When the first request arrives
+        reason: A request does not call this constructor.
+      - text: When the code is compiled
+        reason: For TypeScript, 0 is a number like any other.
+      - text: When the first slow request ends
+        reason: The check is not in the code that measures a request.
+    explanation: NestJS creates the providers at startup, so a check in the constructor stops the application at once. A wrong option never reaches a customer.
+  - question: A shared package lists `@nestjs/core` in `dependencies`, and an application ends up with two copies of NestJS. What is the typical problem?
+    options:
+      - text: The application uses the newer copy for everything
+        reason: Each package loads the copy that is nearest to it.
+      - text: npm refuses to install two copies
+        reason: npm can install several versions of a package at the same time.
+      - text: Every request is handled twice
+        reason: Only one application runs. The second copy only brings more classes.
+      - text: NestJS does not find a provider that is there
+        correct: true
+    explanation: The two copies have different classes with the same name, such as `Reflector`. As a peer dependency, NestJS comes from the application, so there is only one.
+  - question: '`SlowRequestModule` contains an interceptor and its `SlowRequestReporter`. An application lists its own provider for `SlowRequestReporter` in `AppModule`. Which one does the interceptor use?'
+    options:
+      - text: The one of `AppModule`, because it is the main module
+        reason: Being the main module does not matter here.
+      - text: Both, one after the other
+        reason: The constructor has one parameter for it, so it gets one object.
+      - text: The one of `SlowRequestModule`
+        correct: true
+      - text: None, the application does not start
+        reason: Two modules may each have a provider for the same class.
+    explanation: An interceptor gets its providers from the module that contains it. That is why the module offers the option `reporter` to replace this part.
+  - question: Ten services use version 1.4.0 of your shared module. Which changes need version 2.0.0?
+    options:
+      - text: The option `thresholdMs` gets the name `limitMs`
+        correct: true
+      - text: A private function becomes faster
+        reason: No other team can import this function, so their code does not notice.
+      - text: '`index.ts` no longer exports a class'
+        correct: true
+      - text: There is a new option with a default value
+        reason: The existing calls still work without this option.
+    explanation: Everything that others can import or set is a promise. A change that breaks their code needs a new major version.

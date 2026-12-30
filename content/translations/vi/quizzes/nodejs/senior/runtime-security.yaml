@@ -1,0 +1,45 @@
+questions:
+  - question: File `.npmrc` của dự án có `strict-allow-scripts=true`. Một dependency mới có install script chưa ai xem xét. `npm ci` làm gì?
+    options:
+      - text: Chạy script và in cảnh báo
+        reason: npm 11.20 làm như vậy khi `.npmrc` không có dòng đó.
+      - text: Dừng với lỗi và không cài gì
+      - text: Cài package mà không chạy script
+        reason: Điều này xảy ra sau khi có người từ chối script. Ở đây chưa ai quyết định.
+    explanation: Dòng đó biến cảnh báo thành lỗi. Hãy cài một lần bằng `npm ci --ignore-scripts`, xem package đó, rồi dùng `npm install-scripts approve` hoặc `deny`. Quyết định được lưu trong `package.json`.
+  - question: 'Một hàm `merge` đệ quy chép `JSON.parse(''{"__proto__": {"isAdmin": true}}'')` vào setting. Sau đó code chạy `const guest = {}`. `guest.isAdmin` là gì?'
+    options:
+      - text: '`undefined`, vì `guest` rỗng'
+        reason: '`guest` không có key nào của riêng nó, nhưng JavaScript không dừng tìm ở đó.'
+      - text: '`false`, vì chưa ai gán'
+        reason: JavaScript không có giá trị mặc định `false` cho key bị thiếu.
+      - text: Lỗi, vì JSON không cho phép `__proto__`
+        reason: '`JSON.parse` nhận tên này như mọi key khác.'
+      - text: '`true`'
+    explanation: '`merge` đã ghi vào `Object.prototype`, nơi gần như mọi object kế thừa. Đây là prototype pollution: một request thay đổi mọi object trong process.'
+  - question: Setting dạng JSON do người lạ gửi tới được gộp vào setting hiện tại. Cách bảo vệ nào mạnh nhất?
+    options:
+      - text: Kiểm tra bằng schema liệt kê các key được phép
+      - text: Xóa mọi key có tên `__proto__`
+        reason: Còn một đường khác tới cùng object đó, qua `constructor.prototype`.
+      - text: Bọc phần gộp trong `try` và `catch`
+        reason: Cuộc tấn công không gây lỗi nào, nên không có gì để bắt.
+    explanation: Danh sách key được phép không cần biết kiểu tấn công nào. Với `z.strictObject`, key lạ là lỗi trước khi bắt đầu gộp.
+  - question: Một field dùng `z.string().max(100).regex(pattern)`, và `pattern` rất chậm với một số chuỗi dài. Có người gửi một chuỗi như vậy dài 5.000 ký tự. Điều gì có thể xảy ra?
+    options:
+      - text: Chuỗi bị cắt còn 100 ký tự
+        reason: '`max` kiểm tra chuỗi. Nó không sửa chuỗi.'
+      - text: Chỉ request này bị chậm
+        reason: Các khách khác cũng bị ảnh hưởng.
+      - text: Biểu thức vẫn chạy và chặn event loop
+      - text: Không gì cả, `max` đã từ chối chuỗi trước
+        reason: '`max` đúng là báo lỗi, nhưng trước khi bạn nhận được lỗi còn có chuyện khác xảy ra.'
+    explanation: 'Check phía sau vẫn có thể chạy sau khi `max` thất bại. Hãy viết `.max(100, { abort: true })` để chuỗi quá dài không bao giờ tới được biểu thức.'
+  - question: Bạn chạy chương trình bằng `node --permission --allow-fs-read=src/ src/app.ts`. Những câu nào đúng?
+    options:
+      - text: Đọc `package.json` bị lỗi
+      - text: Chương trình vẫn đọc được biến môi trường
+      - text: Code độc hại trong package đã bị nhốt an toàn
+        reason: Chính Node.js nói đây là dây an toàn cho code mà bạn tin cậy.
+      - text: Chương trình không khởi động được process khác
+    explanation: Với `--permission`, file, mạng, process khác và worker đều bị đóng cho tới khi bạn cho phép. Để chống code độc hại, vẫn cần container chạy bằng user ít quyền.

@@ -29,7 +29,7 @@ export const en: Messages = {
       git: { title: 'Git', summary: 'Fourteen lessons on Git, GitHub and GitLab: commit, branch, review, and how to get back what you lost.' },
       sql: { title: 'SQL', summary: 'Table design, indexes, transactions and how to read a query plan.' },
       'spring-boot': { title: 'Spring Boot', summary: 'Four levels, 44 lessons and four projects, from your first REST API to splitting an application into services.' },
-      nodejs: { title: 'Node.js', summary: 'Express to understand the core, NestJS for large applications. The Fresher, Junior and Middle levels are ready.' },
+      nodejs: { title: 'Node.js', summary: 'Express to understand the core, NestJS for large applications. Four levels, from the first API to a memory leak in production.' },
       web: { title: 'Web platform', summary: 'HTML, CSS, the DOM and how a browser builds a page.' },
       'ui-libraries': { title: 'UI libraries', summary: 'Tailwind CSS, component libraries, themes and accessibility.' },
       react: { title: 'React and Next.js', summary: 'Components, state, server components and Next.js applications.' },

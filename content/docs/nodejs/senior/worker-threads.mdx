@@ -1,0 +1,171 @@
+---
+title: "Lesson 3: Worker threads"
+seoTitle: "Node.js worker threads and a pool with Piscina"
+description: "Move heavy JavaScript off the event loop with worker_threads, know what a message costs, and use a Piscina pool with a queue limit and a timeout."
+icon: Cpu
+---
+
+Sometimes the work is already as fast as it can be, and it still takes half a second. After this lesson, you can run it on another thread, and you know how to stop it when there is too much of it.
+
+The examples are in `src/examples/workers` of the [exercise project](/downloads/node-senior-exercises.zip).
+
+## Theory
+
+### A second event loop
+
+A **worker** is a thread with its own event loop and its own heap. Heavy JavaScript in a worker does not stop the requests in the main thread. This file is the worker:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/roast.worker.ts#worker</include>
+
+- `workerData` is the value that the main thread gave when it started the worker.
+- `parentPort` is the connection to the main thread. `postMessage` sends a value through it. The `!` tells TypeScript that it is not `null`, because this file always runs in a worker.
+
+The main thread starts it and waits for one message:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/one-worker.ts#main</include>
+
+`new URL(name, import.meta.url)` is the address of a file next to this one. `once` waits for the next event `message` and returns its values as an array. Meanwhile, the timer shows that the main thread is free:
+
+```text title="Output"
+Serving other customers
+Serving other customers
+Serving other customers
+Serving other customers
+Roasted, heat 1885618076093
+```
+
+If you call `roast` directly in the main thread, the first four lines never appear. How many there are depends on your machine.
+
+Read more: [Node.js: new Worker()](https://nodejs.org/api/worker_threads.html#new-workerfilename-options)
+
+### When a worker does not help
+
+Workers are for JavaScript that **calculates**. They do not make waiting faster: a SQL query or an HTTP call already does not block the event loop. Try these first, in this order:
+
+1. Do less: a better algorithm ([lesson 2](/docs/nodejs/senior/cpu-profiling)), or let PostgreSQL do the calculation.
+2. Use the asynchronous function of Node.js, such as `pbkdf2` or `gzip`. It already runs on another thread.
+3. Use a job queue such as [BullMQ](/docs/nodejs/middle/bullmq), when nobody waits for the result.
+4. Use a worker, when somebody waits for the result and the work is JavaScript.
+
+Read more: [Node.js: Worker threads](https://nodejs.org/api/worker_threads.html#worker-threads)
+
+### Every message is a copy
+
+Two threads do not share objects. `postMessage` makes a copy, with the same rules as the function `structuredClone`:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/copies.ts#copies</include>
+
+```text title="Output"
+{ name: 'latte' } false
+```
+
+The data arrives, but the class does not: `copy.label()` would fail. So send plain objects. The copy is made on the main thread, which means that a very large message blocks the event loop again.
+
+An `ArrayBuffer` is a block of raw bytes, for example of an image. It can be **transferred** instead. It moves to the other side without a copy, and the sender loses it:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/copies.ts#transfer</include>
+
+```text title="Output"
+0 8
+```
+
+The old variable has 0 bytes now, and the moved buffer has all 8.
+
+Read more: [Node.js: port.postMessage()](https://nodejs.org/api/worker_threads.html#portpostmessagevalue-transferlist), and [Considerations when cloning objects](https://nodejs.org/api/worker_threads.html#considerations-when-cloning-objects-with-prototypes-classes-and-accessors) about classes
+
+### A pool
+
+Starting a worker takes time, and every worker needs its own memory. A **pool** starts a few workers once and gives them one task after another. Node.js recommends a pool, but does not contain one. **Piscina** is a library for it. A task is a function that the file exports as `default`:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/roast-task.ts#task</include>
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/pool.ts#pool</include>
+
+In `Piscina<number, number>`, the first type is what a task gets, and the second one is what it returns. `filename` is the file of the task, and `.href` turns its address into a text. `run` sends one task and returns a promise. The file also measures 100 small tasks, with the pool and with a new worker each time:
+
+```text title="Output"
+[ 21066, 59606, 109517 ] 2 threads
+pool: 0.05 ms per task
+new worker: 16.37 ms per task
+```
+
+Use at most as many threads as the machine has CPU cores for you. More threads only take turns on the same cores. `os.availableParallelism()` returns a good maximum.
+
+Read more: [Piscina: Constructor](https://github.com/piscinajs/piscina#constructor-new-piscinaoptions)
+
+### Too much work
+
+A pool of two threads that gets ten tasks per second and finishes four has a queue that grows forever. That is a memory leak, and every customer waits longer than the one before. Two settings protect you:
+
+- `maxQueue`: how many tasks may wait. The next one gets an error at once, and the API can answer 503.
+- `signal`: an `AbortSignal` that ends a task. `AbortSignal.timeout(5_000)` ends it after five seconds.
+
+You cannot interrupt JavaScript that is calculating. So when a running task is aborted, Piscina stops the whole thread and starts a new one.
+
+The two do not work together by themselves: Piscina 5.4 does not count tasks with a `signal` for `maxQueue`, so it accepts all of them. If you use both, compare `pool.queueSize` with the limit yourself before `run`.
+
+Read more: [Piscina: Backpressure](https://github.com/piscinajs/piscina#backpressure) about the queue, and [Cancelable Tasks](https://github.com/piscinajs/piscina#cancelable-tasks)
+
+## How it works
+
+Three tasks for one thread, with a queue for one:
+
+<Uml kind="sequence" title="A full pool" caption="Refusing the third task at once is better than letting everybody wait." code={`
+participant m "Main thread"
+control p "Pool"
+participant w "Worker"
+m ->> p : task 1
+p ->> w : task 1
+m ->> p : task 2
+note p : task 2 waits
+m ->> p : task 3
+p --> m : error, queue is full
+w --> p : result 1
+p --> m : result 1
+p ->> w : task 2
+`} />
+
+## Code explained
+
+Members of the cafe can download a statement with their points. This class hides the pool from the rest of the application:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/statement/statements.ts</include>
+
+- `minThreads` equals `maxThreads`, so the threads are ready before the first request.
+- `waiting` must be at least 1. With 0, `queueSize >= maxQueue` is always true, so every statement is refused.
+- `create` checks the queue itself, because every task has a `signal`. A full queue becomes a `TooBusyError`, so the caller can recognize it by its class.
+- `close` waits for the running tasks. In NestJS, call it in a method with the name `onApplicationShutdown` of your service. NestJS calls this method when the application stops, if `main.ts` has `enableShutdownHooks` ([Junior, lesson 11](/docs/nodejs/junior/observability)).
+- `task` exists for the tests. They replace the task by one that never ends.
+
+## Practice
+
+<Exercise title="Statements for the members">
+Write `Statements` and its task.
+
+In `src/statement/statement.task.ts`, keep `Visit` and `Statement`, and write the default function again. It gets `{ memberId, visits }` and returns a `Statement` for that member: the number of visits, and the points. **Each visit** gives one point for each full 10,000 VND: 45,000 gives 4 and 19,000 gives 1. A negative amount of this member throws an `Error` with the message `Amount must not be negative`.
+
+In `src/statement/statements.ts`, keep everything up to and including `TASK`, and write the class again:
+
+- `create` returns the statement, calculated in a worker. An error in the task reaches the caller, and the next statement still works.
+- When all threads are busy and `waiting` statements are waiting, `create` rejects with `TooBusyError`. `waiting` is at least 1.
+- A statement that takes longer than `timeoutMs`, including its time in the queue, rejects with an error with the name `AbortError`.
+- `close` waits for the work and stops the threads.
+
+```bash
+npx vitest run test/statements.test.ts
+```
+
+<Hint title="Hint 1">`pool.queueSize` is the number of waiting tasks, and `pool.options.maxQueue` is the limit.</Hint>
+<Hint title="Hint 2">`run` accepts a second argument with a `signal`.</Hint>
+<Solution>
+The class is in "Code explained" above. This is the task:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/statement/statement.task.ts</include>
+
+And these are the tests. `ENDLESS` is a task with a loop that never ends, and only stopping the thread can end it:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/statements.test.ts#tests</include>
+
+`visits` is copied for every statement. For a very long list, send only the visits of this member, or let the worker read them itself.
+</Solution>
+</Exercise>

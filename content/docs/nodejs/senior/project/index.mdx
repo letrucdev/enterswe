@@ -1,0 +1,133 @@
+---
+title: "Project: The release on Friday"
+seoTitle: "Node.js incident practice: leak, blocked loop, memory"
+description: "Handle a production incident in a NestJS application: repeat three faults, measure them with snapshots and profiles, fix them and write the postmortem."
+icon: Siren
+---
+
+You know the application: it is the [Online auction](/docs/nodejs/middle/project) from the Middle level. Somebody added three features, everything was green, and on Friday afternoon it went wrong. You were not there. Now you find out why.
+
+In the earlier projects, you got a specification and wrote code. Here you get code and complaints. The code is short, so you will be tempted to read it and guess. **Measure first.** In a real application with a thousand files, reading everything is not possible.
+
+## What happened
+
+Version 1.4 went to production on Friday at 15:00. It has three new features:
+
+- `GET /api/v1/auctions/popular`: the ten auctions with the most views in the last hour.
+- `GET /api/v1/auctions/{id}/leaderboard`: one line for each bidder, with the number of bids and the highest bid.
+- `GET /api/v1/my-auctions/{id}/bids.csv`: the seller downloads all bids of an auction.
+
+All tests passed. At 17:40 the team went back to version 1.3, and the application was stable again. These messages came in before that:
+
+| Time | From | Message |
+|---|---|---|
+| 15:50 | Monitoring | Server 2 restarted: `JavaScript heap out of memory`. Its memory had been climbing since 15:00. |
+| 16:20 | Monitoring | Server 1 restarted, same message. It happens faster when more people are looking at auctions. |
+| 16:35 | A bidder | "Every few minutes the price stands still, and then five bids arrive at once." |
+| 16:36 | Monitoring | At the same moments, **all** requests to that server are slow, also those that do almost nothing. |
+| 17:10 | A seller | "I downloaded the bids of my biggest auction. The download stopped. I tried two more times, and it stopped each time." |
+| 17:12 | Monitoring | Servers 1, 2 and 3 restarted within two minutes. Their memory was normal until a few seconds before. |
+
+Each server may use 256 MB for its heap. The biggest auction has 400,000 bids from 1,000 bidders.
+
+## What the fix must do
+
+The sellers want the three features back on Monday. The addresses and the answers stay the same.
+
+| Code | Requirement |
+|---|---|
+| R1 | The memory for popular auctions does not grow with the number of views. "The last hour" may be exact to the minute. |
+| R2 | While a leaderboard of 400,000 bids is made, no other request waits longer than 100 ms because of it. |
+| R3 | A download of 400,000 bids needs less than 100 MB of extra memory, also when the client takes nothing. |
+| R4 | Only the seller can download the bids: without a token the answer is 401, for another person it is 404. |
+
+## What you deliver
+
+1. The evidence for each fault: which object or function, and a number.
+2. The fix, with the acceptance test passing.
+3. The same measurement again, after the fix.
+4. A postmortem in `docs/postmortem.md`.
+
+This text is also in the download, as `incident.md`.
+
+## Preparation
+
+You need Node.js 26, Docker, Git and Chrome. Download two files:
+
+- [node-middle-auction-api.zip](/downloads/node-middle-auction-api.zip): version 1.3, the sample source of the Middle project.
+- [node-senior-auction-incident.zip](/downloads/node-senior-auction-incident.zip): version 1.4 as a patch, a template for the postmortem, and the solution. Do not open the `solution` folder yet.
+
+A **patch** is a file with changes to code, and `git apply` makes these changes. In the extracted `node-middle-auction-api` folder, with the right path to the second download:
+
+```bash
+git init
+git add .
+git commit -m "Version 1.3"
+git apply --ignore-whitespace ../node-senior-auction-incident/release/release-1.4.patch
+git add .
+git commit -m "Version 1.4"
+npm ci
+npm run build
+docker compose up -d --wait postgres redis kafka
+```
+
+`npm ci` warns about packages with install scripts. You can ignore that here. Stop the containers of earlier projects first, because ports 5437, 6379 and 9092 must be free. If another program uses port 8080, change `PORT` in `.env.incident`. This file only has settings for your own computer.
+
+The project uses the "Advanced" parts of lessons 1, 2 and 4. Read them now if you skipped them.
+
+## Repeat the incident
+
+`load/incident.mjs` creates a large auction and then does what the visitors did. It also plays the identity provider, so you do not need Keycloak. Use two terminals. Start the application in the first one, with the same limit as in production:
+
+```bash
+node --env-file=.env.incident --max-old-space-size=256 dist/main.js
+```
+
+It prints nothing when all is well. In the second terminal, run one of the three scenes:
+
+```bash
+node --env-file=.env.incident load/incident.mjs views
+```
+
+| Scene | What it does | What you see in version 1.4 |
+|---|---|---|
+| `views` | 60,000 views of one auction | The application is gone |
+| `leaderboard` | Opens one leaderboard, while somebody else reads the list of auctions | The other person waits for hundreds of milliseconds |
+| `export` | Starts five downloads and reads none of them | The application is gone |
+
+Start the application again before each scene. Each scene takes less than a minute. `leaderboard` uses 100,000 bids, and the acceptance test 400,000.
+
+## Steps
+
+| Step | What you do | Done when |
+|---|---|---|
+| 1. Repeat | Run the three scenes | You have seen each problem yourself |
+| 2. Assume | Write one sentence for each symptom: what do you think it is, and which measurement would prove you wrong? | Three sentences, before you open the new code |
+| 3. Measure | Use a tool from the lessons for each problem | You have a name (object or function) and a number. For memory, see the hint "A number for the memory" |
+| 4. Test | Run the acceptance test | Three of the four tests fail, for the reasons you found |
+| 5. Fix | One fault, one commit | The acceptance test passes |
+| 6. Measure again | `npm run build`, start the application again, then the same scenes with the same tools | You have a table with before and after |
+| 7. Write | Create the folder `docs` in the application, copy `postmortem-template.md` from the second download to `docs/postmortem.md`, and fill it in | Somebody who was not there understands it |
+
+The acceptance test starts its own database, so it needs Docker, but not the running application:
+
+```bash
+npx vitest run --project integration test/integration/release-1.4.test.ts
+```
+
+At the end, `npm run verify` runs every test of the application. This takes a few minutes.
+
+A **postmortem** is a report about an incident that helps to prevent the next one. It blames nobody: the question is "why did the system let this happen?", not "who did it?". Every action in it has an owner and a date.
+
+Read more: [Site Reliability Engineering: Google's Postmortem Philosophy](https://sre.google/sre-book/postmortem-culture/#googles-postmortem-philosophy)
+
+## Hints
+
+<Hint title="Which tool for which scene?">Look at the shape of the problem. Memory that climbs slowly and never falls: lesson 1. Everybody waits at the same time: lesson 2. Memory that jumps because of one request: lesson 4, and a snapshot shows what is inside.</Hint>
+<Hint title="A snapshot of an application that crashes">Create a folder `snapshots`, which Git ignores here. Then add `--heapsnapshot-near-heap-limit=1 --diagnostic-dir=snapshots` before `dist/main.js`. Node.js writes the snapshot just before the crash. Load it in the Memory tab, and click its name on the left. The largest "Retained size" is at the top. Do not stop at `(string)`: it also holds the source code of every package. Look for a row that belongs to the application, open it, click one object, and follow the retainers. For `export`, also compare the number of objects in each row, even of built-in classes, with the number of bids that the scene printed. The snapshot of `export` has more than 400 MB, so give DevTools some time.</Hint>
+<Hint title="A number for the memory">A snapshot is only written near the limit, and your fix should never get there. So use `--trace-gc` from lesson 1 for both measurements, steps 3 and 6: add it before `dist/main.js`, and read the number after `->`, the heap after a collection. In version 1.4, it climbed to about 250 MB on our machine, in `views` and in `export`, and then the application crashed. With the fix, it stayed below 75 MB in `views`. In `export`, no new lines appeared during the downloads: they needed so little memory that V8 had no reason to collect. In that case, write the last number before the downloads into your table, with "did not grow".</Hint>
+<Hint title="A profile of an application that keeps running">Add `--inspect` before `dist/main.js`, and open the application through `chrome://inspect`. In the Performance tab, press record, run the scene `leaderboard`, and stop. Drag across the yellow block at the top. Then open "Bottom-up", and look for the functions of the application with the largest self time.</Hint>
+<Hint title="Do you need all the rows?">For the leaderboard, ask what the answer contains, and who can calculate it best. For the download, ask how many rows have to be in memory at the same time.</Hint>
+<Hint title="A stream as the answer of a controller">`Readable.from` makes a stream from a generator that reads page by page. The controller returns `new StreamableFile(stream, { type: 'text/csv; charset=utf-8' })`.</Hint>
+
+When you have your own fix and your own postmortem, compare them with [the solution](/docs/nodejs/senior/project/solution).

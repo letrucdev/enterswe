@@ -1,0 +1,176 @@
+---
+title: "Lesson 5: Runtime and package security"
+seoTitle: "Node.js security: npm supply chain and prototype pollution"
+description: "Protect a Node.js application from its own packages and input: install scripts, lock files, prototype pollution, slow regular expressions, permissions."
+icon: ShieldCheck
+---
+
+Your code is a small part of what runs in production. The rest are hundreds of packages that you never read. After this lesson, you can reduce what a bad package can do, and you know two attacks that are typical for JavaScript.
+
+Threat models and security between services are the same in every language. They are in [System security](/docs/spring-boot/senior/system-security) of the Spring Boot track. This lesson covers only what is special about Node.js.
+
+The examples are in `src/examples/security` of the [exercise project](/downloads/node-senior-exercises.zip).
+
+## Theory
+
+### Packages that attack you
+
+An attacker takes over the account of a package author and publishes a new version with bad code. This is a **supply chain attack**: you are attacked through something that you use. There are three moments to protect.
+
+**When you install.** A package can have an **install script**, a program that runs during `npm install` with all your rights. npm 11.20, which we used for this lesson, still runs the scripts of your dependencies. It only prints a warning for each package that you have not reviewed. This line in the file `.npmrc` of the project turns the warning into an error, and nothing is installed:
+
+```ini title=".npmrc"
+strict-allow-scripts=true
+```
+
+The error names the packages. To decide about them, install once without running any script, then look at the list:
+
+```bash
+npm ci --ignore-scripts
+npm install-scripts ls
+npm install-scripts approve <package>
+npm install-scripts deny <package>
+npm ci
+```
+
+`approve` allows the script of a package, and `deny` installs the package without it. These commands only know installed packages, so the first line is necessary. The last line runs the scripts that you approved.
+
+The decision is saved in `allowScripts` in `package.json`, so the whole team shares it. An npm that does not know these commands is older. There, use `npm ci --ignore-scripts`, which runs no script at all.
+
+**When you update.** Most bad versions are found within a few days. A second line in `.npmrc` makes npm ignore versions that are less than three days old:
+
+```ini title=".npmrc"
+min-release-age=3
+```
+
+**When you build.** Use `npm ci`, never `npm install`, in CI and in the Dockerfile. It installs exactly what is in `package-lock.json`, and stops when the lock file and `package.json` do not match. Read the changes of the lock file in a review: a small change that adds twenty packages needs a reason.
+
+Read more: [npm: strict-allow-scripts](https://docs.npmjs.com/cli/v11/using-npm/config#strict-allow-scripts), [npm: min-release-age](https://docs.npmjs.com/cli/v11/using-npm/config#min-release-age), [Node.js: Supply chain attacks](https://nodejs.org/learn/getting-started/security-best-practices#supply-chain-attacks)
+
+### Known holes
+
+`npm audit` compares your packages with a list of known vulnerabilities. Not every line is a danger for you. Ask three questions: does the package run in production, does your code reach the broken function, and can a stranger control its input? `npm audit --omit=dev` leaves out the tools that never reach production.
+
+`npm audit signatures` checks something else: that the packages you downloaded are the ones that the registry signed.
+
+Read more: [npm: audit](https://docs.npmjs.com/cli/v11/commands/npm-audit#audit-signatures)
+
+### Prototype pollution
+
+In JavaScript, almost every object inherits from one shared object, `Object.prototype`. If an attacker can write to it, **every** object in the process changes. This function merges settings, and looks harmless:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/security/pollution.ts#merge</include>
+
+Now the settings come from a request:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/security/pollution.ts#attack</include>
+
+```text title="Output"
+true
+```
+
+`guest` has nothing to do with the request, and is an admin now. `JSON.parse` creates a normal key with the name `__proto__`. But `target['__proto__']` does not read a key: it returns the shared prototype of `target`, and `merge` writes into it. This is **prototype pollution**.
+
+- Do not merge data from outside into objects. **Validate it first** with a schema that lists the allowed keys. This is the strongest protection.
+- Use a `Map` when the keys come from users.
+
+Read more: [OWASP: Prototype Pollution Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html)
+
+### A regular expression that never ends
+
+This expression checks names that consist of words. `\w` is a letter, a digit or `_`, `\s` is a space, `?` means zero or one time, `+` one or more times, and `*` zero or more times. Here, a `+` is inside a `*`:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/security/slow-regex.ts#regex</include>
+
+```text title="Output"
+20 letters: 31 ms
+24 letters: 60 ms
+28 letters: 932 ms
+```
+
+The text ends with `!`, so it does not match. But before the engine gives up, it tries every way to split the letters into words. Each additional letter can double the number of ways. The first time also contains the start of the engine, so compare the last two. With 40 letters, the event loop stops for a very long time, and one request is enough. This is called **ReDoS**, a denial of service through a regular expression.
+
+- Limit the length **before** the expression runs. In Zod, `z.string().max(100).regex(...)` is not enough by itself, because a later check can still run after a failed one. Write `z.string().max(100, { abort: true }).regex(...)`.
+- Never put a repetition inside a repetition when both can match the same letters. `/^\w+( \w+)*$/` accepts words with one space between them, and there is only one way to split them. Unlike the first expression, it refuses an empty text and a space at the end.
+
+Read more: [OWASP: Regular expression Denial of Service](https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS), and [Node.js: Blocking the Event Loop: REDOS](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#blocking-the-event-loop-redos)
+
+### The permission model
+
+By default, a Node.js process may do everything that your user may do. With `--permission`, it may not use files, the network, other processes or workers until you allow it. It can still read environment variables, where secrets often are. This script reads `package.json`:
+
+```bash
+node --permission --allow-fs-read=src/ src/examples/security/read-menu.ts
+```
+
+```text title="Output, shortened"
+Error: Access to this API has been restricted. Use --allow-fs-read to manage permissions.
+  code: 'ERR_ACCESS_DENIED',
+  permission: 'FileSystemRead',
+```
+
+The script itself is in `src/`, so Node.js may load it, but it may not read a file outside. Add `--allow-fs-read=package.json`, and it prints `read package.json`. There are more switches, such as `--allow-fs-write`, `--allow-net` and `--allow-child-process`.
+
+Node.js calls this a **seat belt**. It helps when code that you trust makes a mistake. The documentation says clearly that it does **not** stop malicious code. For that, you still need a container with a user that has few rights.
+
+Read more: [Node.js: Permission Model](https://nodejs.org/api/permissions.html#permission-model)
+
+## How it works
+
+<Uml kind="sequence" title="How one request changes every object" caption="Without a schema, one request is enough to change every object. A schema before the merge stops the first arrow." code={`
+actor a "Attacker"
+control m "merge"
+entity p "Object.prototype"
+entity g "guest"
+a -> m : __proto__ with isAdmin true
+m -> p : isAdmin = true
+note p : shared by all objects
+g -> p : isAdmin?
+p --> g : true
+`} />
+
+## Code explained
+
+This is how the cafe changes the settings of its screens:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/settings/merge-settings.ts</include>
+
+- `z.strictObject` refuses keys that are not in the schema. The normal `z.object` removes them without a word, which is also safe here. But an error also shows a customer that `gretting` is a typing mistake.
+- `Theme.partial()` makes every key of the theme optional.
+- The result is a new object with keys that **you** wrote. No loop copies a key that came from outside.
+
+<Advanced title="Publishing your own package safely">
+If your company publishes packages to npm, the long-lived token in CI is what attackers want most. With **trusted publishing**, npm trusts one workflow of one repository, and the workflow gets a short-lived identity with OIDC. There is no token to steal. For a public package from a public repository, npm also publishes the **provenance**: the proof of which commit and which workflow built it.
+
+Run `npm pack --dry-run` before you publish. It lists every file in the package, and shows you the `.env` that should not be there. An allowlist in `files` of `package.json` is safer than a list of files to leave out.
+
+Read more: [npm: Trusted publishing](https://docs.npmjs.com/trusted-publishers)
+</Advanced>
+
+## Practice
+
+<Exercise title="Settings from strangers">
+Each branch can change the greeting and the theme of its screens by sending JSON. In `src/settings/merge-settings.ts`, keep the import, `Theme` and the interface `Settings`. Delete `SettingsChange` and `changeSettings`, and write them again.
+
+`changeSettings(current, json)` returns the new settings and does not change `current`:
+
+- Everything is optional: `greeting` (at most 100 characters), and `theme` with `color` (`light` or `dark`) and `fontSize` (a whole number from 10 to 40). What was not sent keeps its old value, also inside `theme`.
+- An unknown key, a wrong value, or something that is not an object throws an error.
+- No input can change `Object.prototype`.
+
+```bash
+npx vitest run test/settings.test.ts
+```
+
+Then look at a real project of yours. Run `npm ci --ignore-scripts` first, because `npm install-scripts ls` only sees installed packages. Run `npm audit --omit=dev` and `npm install-scripts ls`, and answer the three questions of "Known holes" for the first line of the result. If both lists are empty, there is nothing to do. If npm does not know `install-scripts`, your version is older.
+
+<Hint title="Hint 1">What does `{ ...current, ...change }` do with `theme` when only `color` was sent?</Hint>
+<Hint title="Hint 2">Validate first, and build the result from the validated object only.</Hint>
+<Solution>
+The solution is in "Code explained" above. The tests try three ways to reach the prototype:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/settings.test.ts#tests</include>
+
+The second one goes through `constructor.prototype`, which is the same shared object. A filter that only knows the word `__proto__` would miss it. A list of allowed keys does not have to know any attack.
+</Solution>
+</Exercise>

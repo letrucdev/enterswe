@@ -1,0 +1,52 @@
+questions:
+  - question: A generator reads a table of a million rows, page by page, and `Readable.from` turns it into a stream. A client takes one row after another. How many rows are in memory?
+    options:
+      - text: All of them, from the first moment
+        reason: That is what an array of all rows does. A generator pauses at every `yield`.
+      - text: More and more, all of them at the end
+        reason: A row that was sent is not kept.
+      - text: Only a few at any time
+        correct: true
+    explanation: The generator produces the next values only when somebody wants them, and the stream keeps only a small number ready. So the size of the table does not matter.
+  - question: 'A `Writable` in object mode has `highWaterMark: 2` and is slow. Your loop calls `write` 1,000 times and ignores what it returns. What happens?'
+    options:
+      - text: The loop pauses after two values
+        reason: '`write` returns at once. A normal loop does not wait for the stream.'
+      - text: All values wait in memory
+        correct: true
+      - text: The stream drops the values above the limit
+        reason: A stream does not lose values because it is slow.
+      - text: The third `write` throws an error
+        reason: Going above the mark is allowed.
+    explanation: '`highWaterMark` is a warning line, not a wall. Node.js accepts everything and only returns `false` to say that there is too much.'
+  - question: '`write(row)` returns `false`. What is the correct next step?'
+    options:
+      - text: Write the same row again
+        reason: The stream has already accepted this row, so it would be sent twice.
+      - text: Close the stream, because it failed
+        reason: '`false` is not an error. The stream still works.'
+      - text: Use a higher `highWaterMark`
+        reason: Then the signal comes later, and more data is in memory.
+      - text: Wait for `drain` before the next row
+        correct: true
+    explanation: '`drain` means that there is room again. This signal from a slow receiver back to the source is backpressure, and `pipeline` handles it for you.'
+  - question: An export uses `rows.pipe(file)`, where `rows` reads from the database. The disk is full, `file` fails, and your code logs the error. What happens to `rows`?
+    options:
+      - text: It stays open
+        correct: true
+      - text: It is closed, and its `finally` runs
+        reason: '`pipeline` would do this, but the code uses `pipe`.'
+      - text: It starts again from the first row
+        reason: Nothing in a stream repeats the work by itself.
+    explanation: The source can then hold a database connection for nobody. `pipeline` closes every part when one fails, and rejects its promise with the error.
+  - question: An export builds each CSV line with `join(',')`. Customers can type a note. Which notes cause a problem?
+    options:
+      - text: '`less ice, less sugar`'
+        correct: true
+      - text: '`no sugar`'
+        reason: This note has no character with a special meaning in CSV or in a spreadsheet.
+      - text: '`=1+1`'
+        correct: true
+      - text: '`2 cups`'
+        reason: A number at the start is only text here. Nothing runs it or splits it.
+    explanation: A comma in a value starts a new column, and a spreadsheet runs a cell that starts with `=` as a formula. `csv-stringify` handles the first, and its option `escape_formulas` the second.

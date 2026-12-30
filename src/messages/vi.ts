@@ -83,7 +83,7 @@ export const vi: Messages = {
       git: { title: 'Git', summary: 'Mười bốn bài về Git, GitHub và GitLab: commit, branch, review và cách lấy lại thứ đã mất.' },
       sql: { title: 'SQL', summary: 'Thiết kế bảng, index, transaction và đọc kế hoạch truy vấn.' },
       'spring-boot': { title: 'Spring Boot', summary: 'Bốn level, 44 bài học và bốn dự án, từ REST API đầu tiên tới tách service.' },
-      nodejs: { title: 'Node.js', summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn. Đã có level Fresher, Junior và Middle.' },
+      nodejs: { title: 'Node.js', summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn. Bốn level, từ API đầu tiên tới memory leak trên production.' },
       web: { title: 'Nền web', summary: 'HTML, CSS, DOM và cách trình duyệt dựng trang.' },
       'ui-libraries': { title: 'Thư viện UI', summary: 'Tailwind CSS, thư viện component, theme và khả năng truy cập.' },
       react: { title: 'React và Next.js', summary: 'Component, state, server component và ứng dụng Next.js.' },
