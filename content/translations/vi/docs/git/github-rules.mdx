@@ -1,0 +1,224 @@
+---
+title: "Bài 7: Rule trên GitHub"
+seoTitle: "GitHub ruleset, CODEOWNERS, template và role"
+description: "Bảo vệ main trên GitHub bằng ruleset, đọc lỗi khi push bị chặn, chọn người review bằng CODEOWNERS, thêm template, label và role."
+icon: ShieldCheck
+---
+
+Học xong bài này, bạn chặn được push bỏ qua review, để GitHub nhờ đúng người, và tạo template cho issue, pull request.
+
+## Lý thuyết
+
+### Vì sao main cần được bảo vệ
+
+Nhóm thống nhất: mọi thay đổi đều qua pull request. Tối thứ Sáu, Binh vội, push bị từ chối, nên thêm `--force`:
+
+<include cwd lang="bash">projects/git-exercises/examples/github-rules/force-push.sh</include>
+
+```text title="Kết quả của lệnh force push"
+$ git -C binh push --force
+To WORK/example-github-rules-force-push/server.git
+ + 9fdc0c8...894a728 main -> main (forced update)
+$ git -C server.git log --oneline main
+894a728 Raise the price
+d906de7 Add the menu
+```
+
+- `git -C binh ...` chạy Git trong thư mục `binh`. Một script đóng vai hai người, `binh` và `duc`, còn `server.git` là server.
+- `--force` bảo server thay `main` bằng `main` của Binh, bất kể trong đó có gì.
+
+"Add peach tea", commit của Duc, không còn trong `main`. Không ai thấy cảnh báo. Lời thống nhất không chặn được sai sót, nên server phải từ chối. Git server làm được:
+
+<include cwd lang="bash">projects/git-exercises/examples/github-rules/block-force-push.sh#rule</include>
+
+```text title="Kết quả, rút gọn"
+remote: error: denying non-fast-forward refs/heads/main (you should pull first)
+ ! [remote rejected] main -> main (non-fast-forward)
+$ git -C server.git log --oneline main
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+```
+
+`receive.denyNonFastForwards` là thiết lập của server: từ chối mọi push làm mất commit. Commit của Duc còn nguyên. GitHub không cho chỉnh thiết lập đó, bạn dùng ruleset.
+
+Đọc kỹ hơn: [Git: receive.denyNonFastForwards](https://git-scm.com/docs/git-config#Documentation/git-config.txt-receivedenyNonFastForwards)
+
+### Tạo ruleset
+
+**Ruleset** là danh sách rule có tên, áp cho branch hoặc tag. Trên trang repository:
+
+1. Mở **Settings**. Ở thanh bên trái, bấm **Rulesets**. Trong menu vừa mở, bấm **Rulesets** lần nữa.
+2. Bấm **New ruleset**, rồi **New branch ruleset**. Đặt tên `protect-main`.
+3. Đổi enforcement status từ **Disabled** sang **Active**. Quên thì rule không có tác dụng.
+4. Ở "Target branches", chọn **Add a target** và thêm default branch. Thiếu target thì ruleset không áp cho branch nào.
+5. Chọn rule, rồi bấm **Create**.
+
+| Rule | Ngăn điều gì |
+|---|---|
+| Restrict deletions | Ai đó xóa `main` |
+| Block force pushes | Push làm mất commit, như ở trên |
+| Require a pull request before merging | Push thẳng vào `main` |
+| Require status checks to pass | Merge khi test đang fail |
+
+Hai rule đầu được chọn sẵn. Trong rule thứ ba, đặt số **required approvals**. Làm một mình thì đặt **0**: không tự approve được, nên để 1 thì không bao giờ merge được.
+
+**Status check** là kết quả như "test đã pass" mà một chương trình báo cho một commit. Cần chương trình đó trước, ví dụ GitHub Actions ([bài này](/docs/spring-boot/junior/docker-ci)). Nếu bắt buộc một check không bao giờ báo kết quả, mọi merge bị chặn.
+
+**Gói nào?** Với GitHub Free, ruleset và code owner chỉ chạy trên repository **public**. Private cần GitHub Pro, Team hoặc Enterprise Cloud.
+
+Đọc kỹ hơn: [GitHub: Creating a branch or tag ruleset](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#creating-a-branch-or-tag-ruleset), [Available rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-a-pull-request-before-merging) và, về các gói, [About rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets)
+
+### Push bị chặn in ra gì
+
+Với ruleset này, commit trên `main` rồi `git push` báo:
+
+```text title="Kết quả của git push, từ một repository GitHub thật, rút gọn"
+remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote: - Changes must be made through a pull request.
+ ! [remote rejected] main -> main (push declined due to repository rule violations)
+```
+
+Mỗi dòng bắt đầu bằng `-` nêu một rule bị vi phạm, ở đây: phải qua pull request. Force push còn in `- Cannot force-push to this branch`. Pull không giúp gì. Commit không sai, chỉ nằm nhầm branch. Chuyển sang branch riêng rồi push:
+
+```bash
+git switch -c add-matcha
+git push -u origin add-matcha
+```
+
+Rồi mở pull request. `main` trên máy vẫn còn commit đó. [Bài 10](/docs/git/undo#commit-nhầm-branch) chỉ cách gỡ.
+
+Pull request vi phạm rule thì không merge được. Khung nút merge cuối trang cho biết còn thiếu gì. `gh pr merge` in `the base branch policy prohibits the merge` (chính sách của base branch cấm merge).
+
+Đọc kỹ hơn: [GitHub: Troubleshooting rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/troubleshooting-rules#troubleshooting-rulesets)
+
+### Ai được bỏ qua rule
+
+Mặc định không ai được, kể cả chủ repository. Trong "Bypass list", bạn thêm được role, ví dụ repository admin. Khi đó họ push được, và Git in `Bypassed rule violations for refs/heads/main` (đã bỏ qua vi phạm).
+
+Nên để trống danh sách này. Phòng khi khẩn cấp, thêm admin với **For pull requests only**: họ merge không cần approval, nhưng thay đổi vẫn có trang cho mọi người xem. Chủ repository sửa được cả ruleset, nên rule chống sai sót, không chống chủ.
+
+Đọc kỹ hơn: [GitHub: Granting bypass permissions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository#granting-bypass-permissions-for-your-branch-or-tag-ruleset)
+
+### CODEOWNERS: ai review phần nào
+
+Binh nắm giá, Duc nắm phần còn lại. Chẳng ai muốn tự chọn người review mỗi lần. File `.github/CODEOWNERS` cho GitHub biết cần nhờ ai:
+
+<include cwd lang="text">projects/git-exercises/examples/github-rules/files/CODEOWNERS</include>
+
+- Mỗi dòng có một pattern, như trong [`.gitignore`](/docs/git/history), rồi một hoặc nhiều owner với `@`.
+- `*` khớp mọi file. Dòng khớp **cuối cùng** quyết định, nên dòng chung đứng đầu. Nếu `*` ở cuối, Duc là owner của mọi file.
+- Trong `/.github/`, dấu `/` đầu là "ở gốc repository", dấu `/` cuối là "thư mục này và mọi thứ bên trong". `/.github/*` bỏ sót file trong thư mục con.
+- `.github` là thư mục chứa quy tắc này. Nếu nó không có owner, ai cũng tự đổi được owner.
+
+Khi pull request sửa file, GitHub tự nhờ owner của file review. Với draft, GitHub đợi đến khi sẵn sàng. Muốn bắt buộc review này, chọn thêm **Require review from Code Owners** trong ruleset. Owner cần quyền write. GitHub bỏ qua tên không tồn tại hoặc không có quyền, đánh dấu lỗi khi mở file trên website.
+
+Đọc kỹ hơn: [GitHub: CODEOWNERS syntax](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners#codeowners-syntax)
+
+### Template và label
+
+Người review hay hỏi lại: vì sao sửa, đã kiểm tra thế nào? **Template** đặt sẵn câu hỏi vào description của mọi pull request mới. Đó là `.github/pull_request_template.md`:
+
+<include cwd lang="md">projects/git-exercises/examples/github-rules/files/pull_request_template.md</include>
+
+`- [ ]` thành ô đánh dấu. Người viết điền số issue sau `Closes #`.
+
+Issue template làm điều tương tự cho issue. Mỗi file trong `.github/ISSUE_TEMPLATE` là một lựa chọn khi tạo issue:
+
+<include cwd lang="md">projects/git-exercises/examples/github-rules/files/wrong-price.md</include>
+
+Các dòng giữa `---` là thiết lập: `name` và `about` hiện trong danh sách, GitHub cần cả hai. `labels` gắn **label**, một từ có màu để lọc. Repository mới nào cũng có label như `bug` và `question`.
+
+Template chỉ chạy khi đã nằm trên default branch.
+
+Đọc kỹ hơn: [GitHub: About issue and pull request templates](https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests/about-issue-and-pull-request-templates) và [About default labels](https://docs.github.com/en/issues/using-labels-and-milestones-to-track-work/managing-labels#about-default-labels)
+
+### Role
+
+Repository cá nhân có hai cấp: chủ và **collaborator**, người được push. Trong **organization**, tài khoản chung của nhóm, chọn role cho từng người:
+
+| Role | Dành cho người |
+|---|---|
+| Read | Đọc và thảo luận |
+| Triage | Phân loại issue, pull request, không push |
+| Write | Push branch và merge |
+| Maintain | Quản lý repository, không xóa được |
+| Admin | Làm được mọi thứ, kể cả ruleset và xóa repository |
+
+Cho role thấp nhất đủ dùng: tài khoản bị đánh cắp ít gây hại hơn.
+
+Đọc kỹ hơn: [GitHub: Repository roles for organizations](https://docs.github.com/en/organizations/managing-user-access-to-your-organizations-repositories/managing-repository-roles/repository-roles-for-an-organization#repository-roles-for-organizations)
+
+## Cơ chế hoạt động
+
+<Uml kind="flow" title="GitHub kiểm tra gì" caption="Rule được kiểm tra trên server, nên áp dụng cho mọi người và mọi công cụ." code={`
+dir TB
+start s "Một thay đổi cho main"
+decision direct "Push thẳng?"
+decision rules "Đủ approval và check?"
+action reject "GH013: push bị từ chối"
+action wait "Merge vẫn bị chặn"
+action merge "Merge vào main"
+s -> direct
+direct -> reject : có
+direct -> rules : không, qua pull request
+rules -> wait : không
+rules -> merge : có
+`} />
+
+Push thẳng chỉ thành công với người trong bypass list.
+
+## Giải thích code
+
+GitHub đọc `CODEOWNERS` từ trên xuống. Với ví dụ trên:
+
+| File trong pull request | Dòng khớp | Ai được hỏi |
+|---|---|---|
+| `hours.txt` | `*` | Duc |
+| `menu.txt` | `*`, rồi `menu.txt` | Binh |
+| `.github/CODEOWNERS` | `*`, rồi `/.github/` | Binh |
+
+Dòng khớp cuối cùng thắng, không phải dòng cụ thể nhất. Nếu `*` ở cuối, Duc thắng mọi hàng, không ai hỏi Binh về giá.
+
+## Thực hành
+
+<Exercise title="Khởi động: khóa main của bạn">
+Dùng repository public `cafe-menu` ở [bài 6](/docs/git/pull-requests#thực-hành).
+
+1. Tạo ruleset `protect-main` như trên: bắt buộc pull request, 0 approval, không bắt buộc status check.
+2. Commit dòng `Matcha latte 49000` trên `main` rồi `git push`. Rule nào chặn bạn?
+3. Đưa thay đổi vào `main` đúng cách.
+
+<Solution>
+2. `Changes must be made through a pull request` (phải đi qua pull request). Nếu push thành công, xem lại enforcement status và target của ruleset.
+3. `git switch -c add-matcha`, rồi `git push -u origin add-matcha`, mở pull request và chọn **Squash and merge**. `main` trên máy bạn có commit trực tiếp, còn server có commit đã squash, nên cần làm cho hai bên giống nhau: `git switch main`, `git fetch`, `git reset --hard origin/main`. Lệnh cuối bỏ những gì chỉ `main` của bạn có. [Bài 10](/docs/git/undo) giải thích lệnh này.
+</Solution>
+</Exercise>
+
+<Exercise title="File cho cả nhóm">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh team-rules
+cd work/team-rules
+```
+
+Tạo branch `team-files`, thêm các file sau vào đó. Không commit trên `main`.
+
+1. `.github/CODEOWNERS`: Duc (`@duc-cafe`) là owner của mọi file, nhưng `menu.txt` và toàn bộ `.github` là của Binh (`@binh-cafe`), toàn bộ thư mục `recipes` là của Lan (`@lan-cafe`).
+2. `.github/pull_request_template.md` có heading bắt đầu bằng `## What` và chữ `Closes #`.
+3. `.github/ISSUE_TEMPLATE/wrong-price.md` có name, about và label `bug`.
+
+Commit, rồi kiểm tra:
+
+```bash
+cd ../..
+bash check.sh team-rules
+```
+
+<Hint title="Gợi ý 1">`mkdir -p .github/ISSUE_TEMPLATE` tạo cả hai thư mục. Tên bắt đầu bằng dấu chấm là tên ẩn: `ls -a` hiện nó.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/team-rules/solution.sh</include>
+
+Ba dòng cuối trong `CODEOWNERS` xếp thứ tự nào cũng đúng, vì chúng khớp các file khác nhau. Dòng có `*` phải đứng đầu.
+</Solution>
+</Exercise>

@@ -1,0 +1,258 @@
+---
+title: "Bài 6: Pull request trên GitHub"
+seoTitle: "GitHub pull request: mở, review, cập nhật và merge"
+description: "Mở pull request trên GitHub, review, trả lời review, cập nhật branch bị conflict, chọn nút merge và dọn dẹp sau khi merge xong."
+icon: GitPullRequest
+---
+
+Học xong bài này, bạn biết đề xuất thay đổi trên GitHub, nhờ review, sửa, merge và dọn dẹp.
+
+## Lý thuyết
+
+### Vì sao cần pull request
+
+Binh tăng giá và gõ 23000 thay vì 32000. Nếu Binh tự merge vào `main`, quán mất tiền đến khi có người phát hiện. Nhóm muốn người thứ hai xem **trước** khi merge.
+
+**Pull request** ("PR") là trang GitHub để đề nghị: "Hãy merge branch của tôi vào `main`." Mọi người xem và bàn thay đổi ở đó. Trước hết, push branch:
+
+<include cwd lang="bash">projects/git-exercises/examples/pull-requests/push-branch.sh</include>
+
+```text title="Kết quả, từ git log"
+$ git log --oneline main..raise-price
+018efba Raise the price of milk coffee
+$ git diff main...raise-price
+diff --git a/menu.txt b/menu.txt
+index 553069c..eb6d1d6 100644
+--- a/menu.txt
++++ b/menu.txt
+@@ -1 +1 @@
+-Milk coffee 29000
++Milk coffee 23000
+```
+
+- `server.git` đóng vai GitHub như ở [bài 5](/docs/git/remotes), nên không cần tài khoản.
+- `git push -u origin raise-price` gửi branch đi. Chưa push thì GitHub không biết branch này, không mở được pull request.
+- `main..raise-price` với hai chấm liệt kê commit `main` chưa có. Với ba chấm, `git diff` hiện thay đổi của branch từ khi tách khỏi `main`.
+
+Pull request hiện đúng hai kết quả này. Đọc trước khi mở để tự tìm lỗi gõ.
+
+Đọc kỹ hơn: [GitHub: Working with pull requests](https://docs.github.com/en/pull-requests/reference/pull-requests#working-with-pull-requests)
+
+### Mở pull request trên GitHub
+
+Tạo repository trên GitHub trước:
+
+1. Góc trên bên phải, chọn **+**, rồi **New repository**. Đặt tên và chọn **Public**. Tài khoản miễn phí cần Public để dùng rule ở [bài 7](/docs/git/github-rules).
+2. Đừng thêm README, vì thư mục đã có commit, rồi bấm **Create repository**.
+3. Trong thư mục, chạy `git remote add origin <address>`, địa chỉ lấy ở mục **SSH** (bắt đầu bằng `git@github.com:`), rồi `git push -u origin main`.
+
+Push một branch xong, GitHub in liên kết ra terminal:
+
+```text title="Kết quả của git push -u origin raise-price trên GitHub, rút gọn"
+remote: Create a pull request for 'raise-price' on GitHub by visiting:
+remote:      https://github.com/<your-account>/cafe-menu/pull/new/raise-price
+```
+
+Mở nó hoặc bấm **Compare & pull request** trên trang repository. Rồi:
+
+1. **base** là branch nhận thay đổi, ở đây `main`. **compare** là branch của bạn. Chọn ngược thì merge sai chiều.
+2. Title nói thay đổi gì, description nói vì sao. Diff cho thấy *cái gì*, nhưng không cho biết *vì sao*.
+3. Bấm **Create Pull Request**.
+
+Nếu thay đổi giải quyết một **issue** (trang nêu vấn đề hay mong muốn), viết `Closes #1` trong description. Khi merge vào default branch (thường là `main`), GitHub đóng issue 1. Issue và pull request dùng chung dãy số.
+
+Việc chưa xong thì mở pull request **draft** (bản nháp): chọn **Create Draft Pull Request** trong menu của nút. Người khác đọc được, chỉ merge được sau khi bạn bấm **Ready for review**.
+
+Đọc kỹ hơn: [GitHub: Creating the pull request](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request#creating-the-pull-request), [Linking with a keyword](https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/linking-a-pull-request-to-an-issue#linking-a-pull-request-to-an-issue-using-a-keyword) và [Draft pull requests](https://docs.github.com/en/pull-requests/reference/pull-requests#draft-pull-requests)
+
+### Review, và trả lời review
+
+Duc mở tab **Files changed**, trỏ vào dòng 23000, bấm biểu tượng màu xanh, viết "32000, not 23000" rồi bấm **Start a review**. Lúc này chỉ Duc thấy comment. Sau đó Duc bấm **Review changes**, chọn một mục dưới đây, rồi **Submit review** để Binh thấy:
+
+| Lựa chọn | Khi nào |
+|---|---|
+| Comment | Có câu hỏi hoặc nhận xét, chưa quyết định |
+| Approve | Đồng ý merge nguyên như vậy |
+| Request changes | Phải sửa gì đó trước |
+
+Bạn không tự approve được, nhưng tự comment được.
+
+Binh **không** mở pull request thứ hai để sửa. Pull request đi theo branch, nên chỉ cần thêm commit vào branch đó:
+
+```bash
+git commit -a -m "Fix the price: 32000, not 23000"
+git push
+```
+
+Trang hiện commit mới và diff đã sửa.
+
+Đọc kỹ hơn: [GitHub: Submitting your review](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/reviewing-proposed-changes-in-a-pull-request#submitting-your-review)
+
+### Khi main đã có thay đổi mới
+
+Trong lúc chờ, thay đổi khác đã merge. Hai trường hợp:
+
+- **Branch của bạn thiếu commit mới, không conflict.** Bấm **Update branch**. GitHub merge `main` vào branch đó. Commit này chỉ có trên GitHub: `git pull` trước khi commit tiếp, nếu không push sẽ bị từ chối với `(fetch first)`.
+- **Có conflict.** GitHub khóa nút merge. Conflict nhỏ thì bấm **Resolve conflicts**, sửa nội dung, rồi **Mark as resolved** và **Commit merge**. Còn lại thì merge trên máy bạn:
+
+```bash
+git fetch origin
+git merge origin/main
+```
+
+Sửa file, rồi `git add`, `git commit`, `git push` như ở [bài 4](/docs/git/conflicts). Chú ý chiều: merge `main` vào **branch của bạn**, nên `main` không đổi trước khi review xong.
+
+Đọc kỹ hơn: [GitHub: Updating your pull request branch](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/keeping-your-pull-request-in-sync-with-the-base-branch#updating-your-pull-request-branch) và [Resolving a merge conflict on GitHub](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/resolving-a-merge-conflict-on-github)
+
+### Ba cách merge
+
+Mũi tên cạnh nút merge có ba cách. File giống nhau, chỉ lịch sử `main` khác nhau:
+
+| Nút | `main` nhận được | Chọn khi |
+|---|---|---|
+| Merge pull request (Create a merge commit) | Mọi commit và một merge commit | Từng commit đều có ích riêng |
+| Squash and merge | Một commit mới chứa toàn bộ thay đổi | Branch có commit vặt như "Fix the price" |
+| Rebase and merge | Bản chép các commit, thành một đường thẳng | Commit gọn gàng, nhóm không muốn merge commit |
+
+Chọn bằng mũi tên, bấm nút, rồi xác nhận, ví dụ **Confirm squash and merge**.
+
+**Khi chưa chắc, chọn squash.** Mỗi pull request thành một commit trên `main`, kèm số, lỗi gõ của Binh không vào lịch sử. `main` sau khi squash:
+
+```text title="Kết quả của git log --oneline, từ một repository GitHub thật"
+1bef8c3 Raise the price of milk coffee (#2)
+f641a59 Add the menu
+```
+
+Đọc kỹ hơn: [GitHub: Pull request merges](https://docs.github.com/en/pull-requests/reference/pull-request-merges)
+
+### Dọn dẹp
+
+Merge xong, bấm **Delete branch**. Máy bạn chưa biết gì:
+
+<include cwd lang="bash">projects/git-exercises/examples/pull-requests/after-merge.sh#cleanup</include>
+
+```text title="Kết quả, rút gọn"
+$ git pull --prune
+ - [deleted]         (none)     -> origin/raise-price
+   d906de7..1a6ba69  main       -> origin/main
+$ git branch -d raise-price
+error: the branch 'raise-price' is not fully merged
+hint: If you are sure you want to delete it, run 'git branch -D raise-price'
+$ git branch -D raise-price
+Deleted branch raise-price (was 6ca8839).
+```
+
+- `git pull` đưa thay đổi đã merge vào `main` của bạn. Thiếu nó, branch tiếp theo bắt đầu từ bản cũ.
+- `--prune` xóa `origin/raise-price`, vì branch đó không còn trên server.
+- `-d` từ chối (`not fully merged`: chưa merge hết), vì squash tạo một commit **mới**: Git không tìm thấy commit cũ trong `main`. Kiểm tra trang đã ghi "Merged", rồi mới dùng `-D`.
+
+Thay đổi sau thì tạo branch mới từ `main`, không dùng branch cũ.
+
+Đọc kỹ hơn: [GitHub: Deleting a branch used for a pull request](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-branches-in-your-repository/deleting-and-restoring-branches-in-a-pull-request#deleting-a-branch-used-for-a-pull-request) và [Git: git fetch --prune](https://git-scm.com/docs/git-fetch#Documentation/git-fetch.txt---prune)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Vòng đời của một pull request" caption="Pull request gắn với branch: mỗi lần push lên branch đều làm nó thay đổi." code={`
+actor binh "Binh"
+participant github "GitHub"
+actor duc "Duc"
+binh ->> github : push raise-price
+binh ->> github : mở pull request
+duc ->> github : Request changes
+binh ->> github : push bản sửa lên raise-price
+duc ->> github : Approve
+binh ->> github : Squash and merge
+github ->> github : một commit mới trên main
+binh ->> github : Delete branch
+binh -> github : git pull --prune
+github --> binh : main mới
+`} />
+
+## Giải thích code
+
+Bài tập bên dưới có hai thứ chặn pull request, sinh ra như sau:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/answer-review/setup.sh#pull-request</include>
+
+- Branch của bạn thêm trà đào với giá sai, và đã push. Nhờ `git push -u` đầu tiên mới mở được pull request.
+- Duc thêm trà vải vào cùng chỗ. Pull request đó được merge trước nên không conflict. Người merge sau luôn phải xử lý.
+
+Sửa cả hai lỗi trong `summer-menu`, bằng một, hai commit và một lần push.
+
+<Advanced title="Làm tương tự bằng lệnh gh, và pull request từ fork">
+[GitHub CLI](https://cli.github.com) là lệnh `gh`. Đăng nhập một lần bằng `gh auth login`. Rồi, trong repository của bạn:
+
+| Lệnh | Tương đương |
+|---|---|
+| `gh pr create --title "..." --body "Closes #1"` | Create Pull Request. Thêm `--draft` để tạo bản nháp |
+| `gh pr diff` | Tab Files changed |
+| `gh pr review --comment --body "..."` | Review kèm comment. Còn có `--approve`, `--request-changes` |
+| `gh pr update-branch` | Update branch |
+| `gh pr merge --squash --delete-branch` | Squash and merge, Delete branch, và dọn dẹp trên máy bạn |
+
+`Can not approve your own pull request` nghĩa là người khác phải approve. `a pull request for branch "raise-price" into branch "main" already exists` nghĩa là PR đã có, chỉ cần push. `Pull Request is still a draft` nghĩa là pull request còn là bản nháp, cần chạy `gh pr ready` trước. `the merge commit cannot be cleanly created` nghĩa là có conflict.
+
+**Fork.** Bạn không được push vào dự án của người lạ. Bấm **Fork** trên trang của dự án: bạn có một bản sao của riêng mình trên GitHub. Push branch lên bản sao rồi mở pull request từ đó sang bản gốc. Nhóm dùng chung một repository thì không cần fork.
+
+Đọc kỹ hơn: [GitHub: Forks](https://docs.github.com/en/pull-requests/reference/forks#what-makes-forks-distinct-from-branches) và [Creating a pull request from a fork](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request-from-a-fork)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: pull request đầu tiên">
+Cần tài khoản GitHub và SSH key ở [bài 5](/docs/git/remotes#tạo-ssh-key). Trong thư mục mới, tạo repository có một commit: file `menu.txt` với dòng `Milk coffee 29000`. Rồi:
+
+1. Tạo repository public `cafe-menu` trên GitHub và push `main` lên.
+2. Ở tab **Issues**, tạo issue có title "Milk coffee is sold too cheaply" (cà phê sữa bán quá rẻ).
+3. Trên branch `raise-price`, ghi giá sai 23000, commit, push, mở pull request có `Closes #1` trong description.
+4. Comment vào dòng sai. Sửa thành 32000 bằng commit thứ hai trong cùng pull request.
+5. Squash and merge, xóa branch, dọn dẹp trên máy bạn.
+
+Issue ra sao, và `main` có mấy commit?
+
+<Solution>
+Các lệnh trên máy bạn:
+
+```bash
+git switch -c raise-price           # sửa menu.txt, rồi
+git commit -a -m "Raise the price of milk coffee"
+git push -u origin raise-price      # mở pull request, sửa menu.txt, rồi
+git commit -a -m "Fix the price: 32000, not 23000"
+git push                            # merge và xóa branch trên GitHub, rồi
+git switch main
+git pull --prune
+git branch -D raise-price
+```
+
+Issue được đóng, nhờ `Closes #1`. `main` có hai commit: squash gộp hai commit của bạn thành một.
+</Solution>
+</Exercise>
+
+<Exercise title="Trả lời review">
+Bạn không tự review được, nên `server.git` đóng vai GitHub, và Duc đã review xong. Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh answer-review
+cd work/answer-review/cafe
+```
+
+Bạn đang ở `summer-menu`, branch của pull request, đã push. Có hai thứ chặn merge:
+
+- Duc viết: "Peach tea costs 39000, not 93000." (trà đào giá 39000, không phải 93000).
+- Branch bị conflict với `main`, nơi đã có trà vải. Quán bán cả hai loại trà, trà đào trước.
+
+Cập nhật pull request: sửa cả hai trong `summer-menu` và push. Không sửa `main`, không push branch khác, không force push. Rồi kiểm tra:
+
+```bash
+cd ../../..
+bash check.sh answer-review
+```
+
+<Hint title="Gợi ý 1">Sửa giá và commit trước. Git từ chối merge nếu lệnh này ghi đè lên thay đổi bạn chưa commit.</Hint>
+<Hint title="Gợi ý 2">`main` trên máy bạn đã cũ. Chạy `git fetch origin`, rồi merge `origin/main`.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/answer-review/solution.sh</include>
+
+`printf` đóng vai editor. `|| true` để script chạy tiếp sau khi merge dừng ở conflict, bạn không cần gõ phần này.
+</Solution>
+</Exercise>
