@@ -1,0 +1,321 @@
+---
+title: "Lesson 10: Undo"
+seoTitle: "Undo in Git: restore, amend, reset, revert and reflog"
+description: "Undo in Git by situation: a bad edit, a wrong git add, a wrong commit, a commit on the wrong branch, a pushed commit, and a commit that seems lost."
+icon: Undo2
+---
+
+After this lesson, you can choose the right way to undo a mistake, and get back a commit or a branch that seems lost.
+
+One rule explains most of this page: **Git can almost always bring back what you committed, and almost never what you did not commit.** The dangerous commands here are `git restore <file>` and `git reset --hard`.
+
+In a hurry? Go to [Which command](#which-command).
+
+## Theory
+
+### An edit that you have not added
+
+You changed a file, the change is wrong, and you have not run `git add`:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/restore.sh</include>
+
+```text title="Output, from the first status"
+$ git status --short
+ M menu.txt
+$ git restore menu.txt
+$ cat menu.txt
+Milk coffee 29000
+$ git status --short
+```
+
+`git restore menu.txt` replaces the file in your folder with the version in the staging area. You added nothing since the last commit, so here that is the committed version. The last `git status` prints nothing, because nothing is changed.
+
+**This destroys the edit for good.** Git never had a copy of it, and does not ask you first. Read `git diff menu.txt` before you run it.
+
+Read more: [Pro Git: Unmodifying a Modified File with git restore](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_unmodifying_a_modified_file_with_git_restore)
+
+### A file that should not be in the next commit
+
+`git add .` put your private notes on the list too:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/unstage.sh</include>
+
+```text title="Output, from the first status"
+$ git status --short
+M  menu.txt
+A  notes.txt
+$ git restore --staged notes.txt
+$ git status --short
+M  menu.txt
+?? notes.txt
+```
+
+`--staged` changes only the list. `notes.txt` stays in your folder, so this is safe. Without `--staged`, the same command changes the file in your folder instead.
+
+Read more: [Pro Git: Unstaging a Staged File with git restore](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_unstaging_a_staged_file_with_git_restore)
+
+### The last commit has a mistake
+
+The message has a typing mistake, and `hours.txt` is missing. `commit -a` adds only files that Git already knows, and this file is new:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/amend.sh</include>
+
+```text title="Output, from the amend"
+$ git commit --amend -m "Add peach tea and the hours"
+[main d15f840] Add peach tea and the hours
+ Date: Mon Jan 5 08:00:00 2026 +0700
+ 2 files changed, 2 insertions(+)
+ create mode 100644 hours.txt
+$ git log --oneline
+d15f840 Add peach tea and the hours
+d906de7 Add the menu
+```
+
+- `--amend` replaces the last commit with a new one: the old content, plus what is on the list now.
+- `-m` gives the new message. Use `--no-edit` instead to keep the old message.
+
+The id changed from `1d5cd71` to `d15f840`, because it is a different commit. So amend only a commit that you have not pushed.
+
+Read more: [Pro Git: Undoing Things](https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things#_undoing)
+
+### A commit that nobody else has
+
+You committed, but did not push. `git reset` moves your branch back to an earlier commit. `HEAD~1` means "one commit before the current one", `HEAD~2` two commits before. An option decides what happens to the changes. The example makes the same commit three times and removes it in three ways:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/reset.sh</include>
+
+```text title="Output, from the first reset"
+$ git reset --soft HEAD~1
+$ git status --short
+M  menu.txt
+$ git commit -q -m "Add peach tea"
+$ git reset HEAD~1
+Unstaged changes after reset:
+M	menu.txt
+$ git status --short
+ M menu.txt
+$ git commit -q -a -m "Add peach tea"
+$ git reset --hard HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git status --short
+$ cat menu.txt
+Milk coffee 29000
+```
+
+| Command | Commit | Staging area | Your folder | Use it to |
+|---|---|---|---|---|
+| `git reset --soft HEAD~1` | removed | keeps the change | keeps the change | commit again in another way |
+| `git reset HEAD~1` (`--mixed`) | removed | emptied | keeps the change | choose the files again |
+| `git reset --hard HEAD~1` | removed | emptied | **change removed** | throw the work away |
+
+**`--hard` also destroys every uncommitted change in files that Git knows**, not only the change of that commit. Run `git status` first.
+
+If there is only one commit, there is nothing before it, and Git prints `fatal: ambiguous argument 'HEAD~1': unknown revision or path not in the working tree.`
+
+Read more: [Pro Git: The Role of Reset](https://git-scm.com/book/en/v2/Git-Tools-Reset-Demystified#_the_role_of_reset)
+
+### A commit on the wrong branch
+
+You forgot to create a branch and committed on `main`. You have not pushed:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/wrong-branch.sh</include>
+
+```text title="Output, from the reset"
+$ git reset --hard HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git switch peach-tea
+Switched to branch 'peach-tea'
+$ git log --oneline --graph --all
+* 9fdc0c8 Add peach tea
+* d906de7 Add the menu
+```
+
+1. `git branch peach-tea` gives the commit a second name, without leaving `main`. Do this **first**: it keeps the commit easy to find.
+2. `git reset --hard HEAD~1` moves only `main` back. For two wrong commits, write `HEAD~2`.
+3. `git switch peach-tea` brings you to the work.
+
+If you have not committed yet, `git switch -c peach-tea` is enough: your changes come with you. If the right branch exists already, copy the commit with [cherry-pick](/docs/git/rewrite-history#copy-one-commit-with-cherry-pick).
+
+Read more: [Git: git reset, Examples](https://git-scm.com/docs/git-reset#_examples), "Undo a commit, making it a topic branch"
+
+### A commit that others already have
+
+The commit is on the server. If you remove it with `reset`, the next push fails:
+
+```text title="Output of undo/reset-after-push, shortened"
+$ git reset --hard HEAD~1
+HEAD is now at d906de7 Add the menu
+$ git push
+ ! [rejected]        main -> main (non-fast-forward)
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart.
+```
+
+The server still has the commit, and so does everybody who pulled. Do not force the push: the commit comes back with the next person who has it. Run `git pull` to return to the state of the server, then add a **new** commit that does the opposite:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/revert.sh</include>
+
+```text title="Output, from the revert"
+$ git revert --no-edit HEAD~1
+[main fffa25d] Revert "Open all night"
+ Date: Mon Jan 5 08:00:00 2026 +0700
+ 1 file changed, 1 deletion(-)
+ delete mode 100644 hours.txt
+$ git log --oneline
+fffa25d Revert "Open all night"
+0664dcf Add peach tea
+1a8e2ce Open all night
+d906de7 Add the menu
+$ ls
+menu.txt
+```
+
+`git revert` takes the commit to undo, by name or by id. Here it is the one before the last, and peach tea stays. `--no-edit` accepts the message that Git writes. Without it, an editor opens. Nothing disappears from the history, so a normal push works.
+
+<Advanced title="Revert a merge, or a revert with a conflict">
+A merge commit has two parents, so Git asks which side to keep: `error: commit 21d3f43... is a merge but no -m option was given.` Use `git revert -m 1 <id>`, where 1 is the branch that you merged into. To merge that branch again later, you must first revert the revert. Read [Pro Git: Reverse the commit](https://git-scm.com/book/en/v2/Git-Tools-Advanced-Merging#_reverse_commit).
+
+If a later commit changed the same lines, you see `error: could not revert`. Fix the file as in [lesson 4](/docs/git/conflicts), run `git add`, then `git revert --continue`. `git revert --abort` cancels.
+</Advanced>
+
+Read more: [Git: git revert, Description](https://git-scm.com/docs/git-revert#_description)
+
+### A commit that seems lost
+
+You removed one commit too many. `git log` no longer shows them, but Git keeps a diary of every place where `HEAD` was, the **reflog**:
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/reflog.sh</include>
+
+```text title="Output, from the reflog"
+$ git reflog
+d906de7 HEAD@{0}: reset: moving to HEAD~2
+0e210b3 HEAD@{1}: commit: Add lychee tea
+9fdc0c8 HEAD@{2}: commit: Add peach tea
+d906de7 HEAD@{3}: commit (initial): Add the menu
+$ git reset --hard HEAD@{1}
+HEAD is now at 0e210b3 Add lychee tea
+$ git log --oneline
+0e210b3 Add lychee tea
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+```
+
+The newest line is first. `HEAD@{1}` means "where I was one step ago", so here it is the state before the wrong reset. You can also use the id, `0e210b3`.
+
+The reflog exists only on your machine. A new clone does not have the old one. Git keeps a lost commit there for 30 days by default, so do not wait.
+
+Read more: [Pro Git: Data Recovery](https://git-scm.com/book/en/v2/Git-Internals-Maintenance-and-Data-Recovery#_data_recovery) and [Git: gc.reflogExpireUnreachable](https://git-scm.com/docs/git-gc#Documentation/git-gc.txt-gcreflogExpireUnreachable)
+
+### Which command
+
+| Situation | Command | Destroys uncommitted work? |
+|---|---|---|
+| Wrong edit, not added | `git restore <file>` | **Yes, in that file** |
+| Wrong file on the list | `git restore --staged <file>` | No |
+| Last commit is wrong, not pushed | `git commit --amend` | No |
+| Remove a commit, keep the change, not pushed | `git reset HEAD~1` | No |
+| Remove a commit and its change, not pushed | `git reset --hard HEAD~1` | **Yes, everywhere** |
+| The commit is pushed | `git revert <id>` | No |
+| A commit or branch is gone | `git reflog` | No |
+
+Read more: [Git: Reset, restore and revert](https://git-scm.com/docs/git#_reset_restore_and_revert)
+
+## How it works
+
+A branch is only a name that points to a commit. `reset` moves the name. It does not delete the commit:
+
+<Uml kind="sequence" title="A wrong reset and its rescue" caption="The commits stay in .git the whole time. The reflog tells you their ids." code={`
+actor you "You"
+entity main "Branch main"
+entity log "Reflog"
+db commits "Commits in .git"
+you -> main : git reset --hard HEAD~2
+main ->> main : now points to d906de7
+main -> log : write down the move
+note commits : 9fdc0c8 and 0e210b3 are still here
+you -> log : git reflog
+log --> you : HEAD@{1} is 0e210b3
+you -> main : git reset --hard HEAD@{1}
+main ->> main : points to 0e210b3 again
+`} />
+
+A change that was never committed has no id and no line in the reflog. That is why `--hard` destroys it.
+
+## Code explained
+
+A deleted branch is the same problem: the name is gone, the commits are not.
+
+<include cwd lang="bash">projects/git-exercises/examples/undo/deleted-branch.sh</include>
+
+```text title="Output, from the first delete, shortened"
+$ git branch -d peach-tea
+error: the branch 'peach-tea' is not fully merged
+$ git branch -D peach-tea
+Deleted branch peach-tea (was 9fdc0c8).
+$ git reflog
+d906de7 HEAD@{0}: checkout: moving from peach-tea to main
+9fdc0c8 HEAD@{1}: commit: Add peach tea
+d906de7 HEAD@{2}: checkout: moving from main to peach-tea
+d906de7 HEAD@{3}: commit (initial): Add the menu
+$ git branch peach-tea HEAD@{1}
+$ git log --oneline peach-tea
+9fdc0c8 Add peach tea
+d906de7 Add the menu
+```
+
+- `-d` refuses, because `main`, the branch you are on, does not have this commit. `-D` deletes without this check.
+- Git prints the id when it deletes. If you still see that line, `git branch peach-tea 9fdc0c8` is enough.
+- Otherwise, look in the reflog for the **last commit** made on the branch. The branch needs only that one, because each commit knows the one before it.
+- `git branch <name> <commit>` creates the name again. Use `branch` here, not `reset`, which would move `main`.
+
+Read more: [Git: git branch, Options](https://git-scm.com/docs/git-branch#_options)
+
+## Practice
+
+<Exercise title="Warm-up: remove a commit and bring it back">
+In an empty folder, create a repository and commit `menu.txt` with the line `Milk coffee 29000`. Then:
+
+1. Add the line `Peach tea 39000` and commit it with the message `Add peech tea`. Correct the message.
+2. Remove this commit, but keep the change on the list. Check with `git status --short`, then commit again.
+3. Remove the commit and the change. Then bring both back.
+
+<Solution>
+1. `git commit --amend -m "Add peach tea"`.
+2. `git reset --soft HEAD~1`. The status is `M  menu.txt`. Then `git commit -m "Add peach tea"`.
+3. `git reset --hard HEAD~1`, then `git reset --hard HEAD@{1}`. `cat menu.txt` shows peach tea again.
+</Solution>
+</Exercise>
+
+<Exercise title="Rescue the lost work">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh lost-work
+cd work/lost-work
+```
+
+Somebody ran a wrong `git reset --hard` on `main`, and deleted the branch `lunch-menu` with `-D`. Get the commits back, without typing the lines again:
+
+1. The last two commits of `main` were `Add salt coffee` and `Add egg coffee`.
+2. The last commit of `lunch-menu` was `Add noodle soup`.
+
+Then check:
+
+```bash
+cd ../..
+bash check.sh lost-work
+```
+
+<Hint title="Hint 1">Both answers are in `git reflog`. Find the line of each last commit, and copy its id.</Hint>
+<Hint title="Hint 2">`main` exists, so move it. `lunch-menu` does not exist, so create it.</Hint>
+<Solution>
+In the reflog, find the ids on the lines `commit: Add egg coffee` and `commit: Add noodle soup`. Then, on `main`:
+
+```bash
+git reset --hard <id of Add egg coffee>
+git branch lunch-menu <id of Add noodle soup>
+```
+
+Use ids and not `HEAD@{1}` when you repair two things: every `reset` adds a line to the reflog, and the numbers move.
+</Solution>
+</Exercise>

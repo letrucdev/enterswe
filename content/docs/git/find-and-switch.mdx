@@ -1,0 +1,309 @@
+---
+title: "Lesson 12: Stash, bisect, blame and worktree"
+seoTitle: "Git stash, worktree, blame, log -S and bisect"
+description: "Leave half-done work with git stash or a worktree, find who changed a line and why, and find the commit that broke something with git bisect."
+icon: SearchCode
+---
+
+After this lesson, you can switch to another task in the middle of your work, find out who changed a line and why, and find the commit that broke something.
+
+## Theory
+
+### Put half-done work aside
+
+You are adding a tea to the menu when somebody finds a wrong price. The fix belongs on another branch, but your change is not ready for a commit. If you just switch, Git may refuse:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/stash.sh</include>
+
+```text title="Output, from the first switch, shortened"
+$ git switch fix-price
+error: Your local changes to the following files would be overwritten by checkout:
+	menu.txt
+Please commit your changes or stash them before you switch branches.
+Aborting
+$ git stash push -m "Lychee tea, half done"
+Saved working directory and index state On main: Lychee tea, half done
+$ git switch fix-price
+Switched to branch 'fix-price'
+$ git switch -q main
+$ git stash list
+stash@{0}: On main: Lychee tea, half done
+$ git stash pop
+On branch main
+Changes not staged for commit:
+	modified:   menu.txt
+
+Dropped refs/stash@{0} (a3bd3575c06b3667f798c93ef1e0d0b7f14996d8)
+```
+
+Git refuses because `menu.txt` is different on the two branches, and your edit would be lost. The **stash** is a place for changes that are not committed:
+
+- `git stash push` saves your changes there and makes the folder clean, as after the last commit.
+- `-m` gives a message. Without it, the list only shows the last commit, and next week you do not know what is inside.
+- `git stash list` shows what is saved. `stash@{0}` is the newest.
+- `git stash pop` puts the newest changes back into your folder and removes them from the list.
+
+Go back to the right branch before `pop`: it works on the branch where you are.
+
+Read more: [Pro Git: Stashing Your Work](https://git-scm.com/book/en/v2/Git-Tools-Stashing-and-Cleaning#_stashing_your_work)
+
+### New files need -u
+
+By default, the stash takes only files that Git already knows:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/stash-untracked.sh</include>
+
+```text title="Output, from the first stash"
+$ git stash push -q -m "Without -u"
+$ git status --short
+?? hours.txt
+$ git stash pop -q
+$ git stash push -q -u -m "With -u"
+$ git status --short
+$ git stash list
+stash@{0}: On main: With -u
+```
+
+Without `-u`, the new file `hours.txt` stays in the folder and follows you to the other branch, where you can commit it by mistake. `-u` means "untracked files too".
+
+Read more: [Git: git stash --include-untracked](https://git-scm.com/docs/git-stash#Documentation/git-stash.txt---include-untracked)
+
+### A conflict on pop
+
+While your change was in the stash, the same line changed on the branch:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/stash-conflict.sh</include>
+
+```text title="Output, from the pop, shortened"
+$ git stash pop
+CONFLICT (content): Merge conflict in menu.txt
+The stash entry is kept in case you need it again.
+$ cat menu.txt
+<<<<<<< Updated upstream
+Milk coffee 25000
+=======
+Milk coffee 32000
+>>>>>>> Stashed changes
+$ echo "Milk coffee 32000" > menu.txt
+$ git restore --staged menu.txt
+$ git stash list
+stash@{0}: On main: Raise the price
+$ git stash drop
+Dropped refs/stash@{0} (c500fe980aa66e90081f2398562531c15f9c3aa6)
+$ git status --short
+ M menu.txt
+```
+
+1. Edit the file, as in [lesson 4](/docs/git/conflicts). "Updated upstream" is the branch, "Stashed changes" is your work.
+2. `git restore --staged` ends the conflict and leaves the change uncommitted. `git add` ends it too, and puts the file on the list.
+3. After a conflict, `pop` does **not** remove the entry. When the file is right, delete the entry with `git stash drop`. Otherwise you find it again in a month.
+
+A stash is easy to forget and exists only on your machine. For more than a few hours, make a commit on a branch instead.
+
+Read more: [Git: git stash pop](https://git-scm.com/docs/git-stash#Documentation/git-stash.txt-pop--index-q--quietstash)
+
+### Two folders with a worktree
+
+If your half-done work has many files, or a program is running in the folder, do not touch it. A **worktree** is a second folder of the same repository, on another branch:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/worktree.sh</include>
+
+```text title="Output, from the worktree, shortened"
+$ git worktree add -b fix-price ../cafe-fix main
+Preparing worktree (new branch 'fix-price')
+HEAD is now at af6d122 Add the menu
+...
+$ git worktree list
+.../cafe     af6d122 [main]
+.../cafe-fix 8611b88 [fix-price]
+$ git status --short
+ M menu.txt
+$ git switch fix-price
+fatal: 'fix-price' is already used by worktree at '.../cafe-fix'
+$ git worktree remove ../cafe-fix
+$ git log --oneline --all
+8611b88 Fix the price of milk coffee
+af6d122 Add the menu
+```
+
+- `-b fix-price ../cafe-fix main` means: a new branch `fix-price`, in the new folder `../cafe-fix`, starting at `main`. The folder is **next to** the repository, so that Git does not see it as new files.
+- Both folders share the commits. The fix is in the history although the folder is gone.
+- One branch can be open in only one folder. That is the reason for the `fatal` line.
+- Delete the folder with `git worktree remove`. It refuses if there is uncommitted work inside.
+
+A new worktree contains only committed files. Install the packages of your project there again.
+
+Read more: [Git: git worktree, Description](https://git-scm.com/docs/git-worktree#_description)
+
+### Who changed this line, and why
+
+Milk coffee costs 32000 and you do not know why. Ask the history before you change it:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/blame.sh</include>
+
+```text title="Output, from the blame, shortened"
+$ git blame menu.txt
+d8b277c (Duc  2026-01-05 08:00:00 +0700 1) Milk coffee 32000
+a4bf2b8 (Binh 2026-01-05 08:00:00 +0700 2) Lychee tea 42000
+$ git show -s HEAD~1
+commit d8b277c0a5f3813427668c0b7fdc33b560bce0a3
+Author: Duc <duc@cafe.example>
+
+    Raise the price: milk costs more since January
+$ git log --oneline -S "Peach tea" -- menu.txt
+a4bf2b8 Update the menu
+42e5f54 Add the menu
+$ git log --oneline -L 1,1:menu.txt
+d8b277c Raise the price: milk costs more since January
+...
+-Milk coffee 29000
++Milk coffee 32000
+```
+
+| Question | Command |
+|---|---|
+| Who changed each line last? | `git blame menu.txt`: commit, person, date and line number |
+| Why? | `git show <id>` prints the message and the change. `-s` hides the change |
+| When did a text appear or disappear? | `git log -S "Peach tea"`: commits where the number of times it occurs changed |
+| How did this line change over time? | `git log -L 1,1:menu.txt`: from line 1 to line 1 of the file |
+
+`blame` cannot show a deleted line. That is what `-S` is for: it found the commit that removed peach tea, although its message says only "Update the menu". In spite of its name, use `blame` to find the reason, not a guilty person.
+
+Read more: [Pro Git: File Annotation](https://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git#_file_annotation) and [Log Searching](https://git-scm.com/book/en/v2/Git-Tools-Searching#_git_log_searching)
+
+### Which commit broke it
+
+The menu was right in the first commit and shows 2900 now. Reading every commit takes too long. `git bisect` takes you to a commit in the middle, you say if it is good or bad, and half of the commits are out:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/bisect.sh</include>
+
+```text title="Output, from the start, shortened"
+$ git bisect start
+$ git bisect bad
+$ git bisect good HEAD~8
+Bisecting: 3 revisions left to test after this (roughly 2 steps)
+[5cdf2130c068582b46954b36206c55bb15e40598] Diary, day 4
+$ cat menu.txt
+Milk coffee 29000
+$ git bisect good
+[42a6cc2bcf0a7823ef33033a406c58b32f0d4403] Diary, day 5
+$ cat menu.txt
+Milk coffee 2900
+$ git bisect bad
+[74041063867a46637620f4dfc45da6f6b294c037] Tidy the menu
+$ cat menu.txt
+Milk coffee 2900
+$ git bisect bad
+74041063867a46637620f4dfc45da6f6b294c037 is the first 'bad' commit
+$ git bisect reset
+Switched to branch 'main'
+```
+
+The two lines with `for` only create commits, so that there is something to search.
+
+1. `git bisect start`, then `bad` for the commit you are on, and `good` with a commit that worked.
+2. Git changes the files in your folder to a commit in the middle. Test it, then answer `git bisect good` or `git bisect bad`. Repeat until Git names the first bad commit.
+3. **`git bisect reset`** brings you back to your branch. If you forget it, you stay on an old commit.
+
+Commit or stash your work before you start, because Git changes your files at each step.
+
+Read more: [Pro Git: Binary Search](https://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git#_binary_search)
+
+## How it works
+
+Each answer removes half of the commits, so 1000 commits need about 10 tests:
+
+<Uml kind="flow" title="How git bisect finds the commit" caption="This works when everything before the wrong commit is good and everything after it is bad." code={`
+dir TB
+start s "One good and one bad commit"
+decision left "Commits left between them?"
+action middle "Go to the commit in the middle"
+decision test "Does it work?"
+action good "It is the new good commit"
+action bad "It is the new bad commit"
+end e "The bad commit is the first bad one"
+s -> left
+left -> middle : yes
+middle -> test
+test -> good : yes
+test -> bad : no
+good -> left
+bad -> left
+left -> e : no
+`} />
+
+## Code explained
+
+If a command can do the test, Git can do all the steps alone:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/bisect-run.sh</include>
+
+```text title="Output, from the start, shortened"
+$ git bisect start HEAD HEAD~8
+$ git bisect run grep "Milk coffee 29000" menu.txt
+running 'grep' 'Milk coffee 29000' 'menu.txt'
+Milk coffee 29000
+running 'grep' 'Milk coffee 29000' 'menu.txt'
+running 'grep' 'Milk coffee 29000' 'menu.txt'
+74041063867a46637620f4dfc45da6f6b294c037 is the first 'bad' commit
+$ git bisect reset
+Switched to branch 'main'
+```
+
+- `git bisect start HEAD HEAD~8` gives the **bad commit first**, then the good one. In the wrong order, Git asks `Maybe you mistook 'good' and 'bad' revs?`
+- `git bisect run` runs the command after it at each step. Every command ends with a number, the **exit code**: 0 means success, which is "good". 1 to 127 mean "bad", except 125, which means "cannot test this commit, skip it".
+- `grep` searches for a text and ends with 0 when it finds it, and with 1 when it does not. In your project, use a test, such as `npm test` or `mvn test`.
+
+If the test script does not exist in the old commits, it fails there for the wrong reason, and Git stops with `error: bogus exit code 127 for 'good' revision`. Then keep a copy of the script outside the repository and run that copy.
+
+Read more: [Git: git bisect, Bisect run](https://git-scm.com/docs/git-bisect#_bisect_run)
+
+## Practice
+
+<Exercise title="Warm-up: switch in the middle of work">
+In an empty folder, create a repository and commit a `menu.txt`. Add a line to `menu.txt` and create a new file `hours.txt`, without a commit.
+
+1. Put both changes aside with one command and a message. `git status --short` must print nothing.
+2. Create and commit a file `notes.txt`, then bring your changes back.
+3. Which commit created `notes.txt`? Find out with `git log -S` and a word from the file.
+
+<Solution>
+1. `git stash push -u -m "New drink and hours"`. Without `-u`, the status shows `?? hours.txt`.
+2. `git add notes.txt`, `git commit -m "Add notes"`, then `git stash pop`.
+3. `git log --oneline -S "<your word>"` prints the commit `Add notes`.
+</Solution>
+</Exercise>
+
+<Exercise title="Find the commit that broke the bill">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh breaking-commit
+cd work/breaking-commit
+```
+
+`bash bill.sh 5` prints the price of 5 cups of milk coffee. From 5 cups, there is 10 percent off, so 130500 is right. Now it prints 145000. It was right at the tag `v1.0`, and there are 28 commits since then. `bash check-bill.sh` succeeds when the price is right.
+
+1. Find the commit that broke it, with `git bisect`.
+2. Finish the bisect, so that you are on `main` again.
+3. Undo that commit with `git revert`. Keep the message that Git writes, and all the old commits.
+
+Then check:
+
+```bash
+cd ../..
+bash check.sh breaking-commit
+```
+
+<Hint title="Hint 1">A tag works wherever Git wants a commit: `git bisect start HEAD v1.0`.</Hint>
+<Hint title="Hint 2">Copy the id of the first bad commit before you reset. You need it for the revert.</Hint>
+<Solution>
+```bash
+git bisect start HEAD v1.0
+git bisect run bash check-bill.sh
+git bisect reset
+```
+
+After 5 tests, Git names `Make the bill easier to read`. `git show <id>` shows why: `-ge` (5 or more) became `-gt` (more than 5). Then run `git revert --no-edit <id>`. Why not `reset`? It would also remove the 10 good commits that came later.
+</Solution>
+</Exercise>

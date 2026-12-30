@@ -1,0 +1,296 @@
+---
+title: "Lesson 11: Rebase, squash and cherry-pick"
+seoTitle: "Git rebase, squash, cherry-pick and force-with-lease"
+description: "Rebase a branch on main, squash messy commits before a review, push safely with --force-with-lease, and copy one fix with git cherry-pick."
+icon: GitGraph
+---
+
+After this lesson, you can clean up your own branch before a review, push it safely, and copy one fix to another branch.
+
+## Theory
+
+### Put your branch on top of main
+
+You started a branch, and meanwhile `main` received a commit. You want your branch to contain it. `git merge main` works, but adds a merge commit each time you do it. A **rebase** makes your commits again on top of the newest `main` instead:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/rebase.sh</include>
+
+```text title="Output, from the first graph"
+$ git log --oneline --graph --all
+* 9fdc0c8 Add peach tea
+| * 3a23f78 Add the opening hours
+|/  
+* d906de7 Add the menu
+$ git rebase main
+Successfully rebased and updated refs/heads/opening-hours.
+$ git log --oneline --graph --all
+* 924ba6f Add the opening hours
+* 9fdc0c8 Add peach tea
+* d906de7 Add the menu
+```
+
+- Run it **on your own branch**, and name the branch to stand on: `git rebase main`. On `main` with the names the other way round, you would rewrite `main`, which everybody shares.
+- The history is now one straight line, so a reviewer sees only your work.
+- The id changed from `3a23f78` to `924ba6f`. It is a new commit with the same change.
+
+Commit your work first. Otherwise Git stops with `error: cannot rebase: You have unstaged changes.`
+
+Read more: [Pro Git: The Basic Rebase](https://git-scm.com/book/en/v2/Git-Branching-Rebasing#_the_basic_rebase)
+
+### Only rewrite commits that are yours alone
+
+Rebase, squash and `commit --amend` all replace commits with new ones. If Duc has built on your old commits, there are now two versions of the same work, and Duc has to repair their branch.
+
+So the rule is: rewrite only commits that nobody else works on. Your own branch before the review is fine, also when it is on the server. Never rewrite `main` or a branch that you share.
+
+Did a rebase go wrong? The old commits are still in the reflog, as in [lesson 10](/docs/git/undo#a-commit-that-seems-lost).
+
+Read more: [Pro Git: The Perils of Rebasing](https://git-scm.com/book/en/v2/Git-Branching-Rebasing#_rebase_peril)
+
+### Push a rewritten branch
+
+Your branch was already on the server when you rewrote it. A normal push would remove the old commit there, so Git refuses:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/force-with-lease.sh</include>
+
+```text title="Output, from the first push, shortened"
+$ git push
+ ! [rejected]        peach-tea -> peach-tea (non-fast-forward)
+hint: Updates were rejected because the tip of your current branch is behind
+hint: its remote counterpart. If you want to integrate the remote changes,
+hint: use 'git pull' before pushing again.
+$ git push --force-with-lease
+ + ac1e624...9fdc0c8 peach-tea -> peach-tea (forced update)
+```
+
+Do not follow the hint here: `git pull` would bring the old commit back next to the new one.
+
+- `--force` replaces the branch on the server, whatever is there. If Duc pushed a commit one minute ago, it disappears from the branch.
+- `--force-with-lease` first checks that the server still has what you saw last. If not, it refuses.
+
+So always use `--force-with-lease`, and only on your own branch.
+
+Read more: [Git: git push --force-with-lease](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-lease)
+
+### A conflict during a rebase
+
+Your branch and `main` changed the same line:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/rebase-conflict.sh</include>
+
+```text title="Output, from the rebase, shortened"
+$ git rebase main
+CONFLICT (content): Merge conflict in menu.txt
+error: could not apply 6ca8839... Raise the price of milk coffee
+$ cat menu.txt
+<<<<<<< HEAD
+Milk coffee 25000
+=======
+Milk coffee 32000
+>>>>>>> 6ca8839 (Raise the price of milk coffee)
+$ echo "Milk coffee 32000" > menu.txt
+$ git add menu.txt
+$ git rebase --continue
+Successfully rebased and updated refs/heads/raise-price.
+```
+
+1. Edit the file, as in [lesson 4](/docs/git/conflicts).
+2. `git add` marks it as solved.
+3. `git rebase --continue`, and **not** `git commit`, goes on with the next commit. An editor opens with the message: save and close it. The same file can stop again at a later commit.
+
+`git rebase --abort` cancels everything and returns to the state before the rebase.
+
+**The two sides are swapped.** In a merge, `HEAD` is your work. In a rebase, Git stands on `main` and adds your commits to it. So `HEAD`, "ours" and "Current Change" in VS Code are `main`, and "theirs" and "Incoming Change" are **your** commit. If you forget this, you throw away your own work.
+
+Read more: [Git: git rebase --merge](https://git-scm.com/docs/git-rebase#Documentation/git-rebase.txt---merge), on the swapped sides
+
+### Clean up commits before a review
+
+Your branch has the commits `lunch`, `wip` ("work in progress") and `fix typo`. The reviewer needs one commit with a clear message. An **interactive** rebase, `-i`, lets you decide what happens to each commit:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/squash.sh</include>
+
+```text title="Output, from the first rebase, shortened"
+$ GIT_SEQUENCE_EDITOR=cat git rebase -q -i main
+pick 1ecd39b # lunch
+pick 698627c # wip
+pick 0cf7f0c # fix typo
+...
+$ git log --oneline --stat main..lunch-menu
+8f6464a Add the lunch menu
+ lunch.txt | 2 ++
+ 1 file changed, 2 insertions(+)
+```
+
+The two variables with `EDITOR` exist only so that the example runs without you: `cat` prints the list, and `sed` edits it. Do not type the two `export` lines yourself: they stay active until you close the terminal. In your work, you type only `git rebase -i main`:
+
+1. An editor opens with the list, the **oldest commit first**. Change the first word of the lines, then save and close:
+
+   ```text
+   reword 1ecd39b # lunch
+   fixup 698627c # wip
+   fixup 0cf7f0c # fix typo
+   ```
+
+2. For `reword`, a second editor opens. Write the new message, save and close.
+
+| Word | What Git does |
+|---|---|
+| `pick` | Keeps the commit |
+| `reword` | Keeps the commit, and asks for a new message |
+| `squash` | Joins it with the line above, and asks for a message made from both |
+| `fixup` | Joins it with the line above, and drops its message |
+
+You can also move a line to change the order. **If you delete a line, you delete that commit.** `main..lunch-menu` means the commits that are on `lunch-menu` and not on `main`.
+
+If Vim opens, press `i` to type, then `Esc`, and type `:wq` to save and close. To use VS Code instead, run `git config --global core.editor "code --wait"` once.
+
+Read more: [Pro Git: Squashing Commits](https://git-scm.com/book/en/v2/Git-Tools-Rewriting-History#_squashing) and [Your Editor](https://git-scm.com/book/en/v2/Getting-Started-First-Time-Git-Setup#_editor)
+
+### Copy one commit with cherry-pick
+
+The cafe uses version 1.0, and its price is wrong. The fix is on `main`, next to a tea menu that is not ready. A merge would bring both. `git cherry-pick` copies one commit:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/cherry-pick.sh</include>
+
+```text title="Output, from the cherry-pick, shortened"
+$ git cherry-pick -x main
+[release-1.0 5737d76] Fix the price of milk coffee
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+$ git log -2 --format="%h %B"
+5737d76 Fix the price of milk coffee
+
+(cherry picked from commit a8c0db0194aa0f10c316f13883579ea1cec5faf2)
+
+af6d122 Add the menu
+
+$ ls
+menu.txt
+```
+
+- Go to the branch that **receives** the fix first. Then name the commit, usually by its id. `main` here means the last commit of `main`.
+- `-x` writes the original id into the message, so that people can see where the copy came from.
+- `ls` shows no `tea.txt`: only the fix was copied.
+
+After a conflict, use `git cherry-pick --continue` or `--abort`, as in a rebase.
+
+Read more: [Git: git cherry-pick, Description](https://git-scm.com/docs/git-cherry-pick#_description) and [-x](https://git-scm.com/docs/git-cherry-pick#Documentation/git-cherry-pick.txt--x)
+
+### Pull without a merge commit
+
+You and Duc both have a new commit on the same branch. A plain `git pull` asks you to choose first:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/pull-rebase.sh</include>
+
+```text title="Output, from the pull, shortened"
+$ git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+fatal: Need to specify how to reconcile divergent branches.
+$ git pull --rebase
+Successfully rebased and updated refs/heads/main.
+$ git log --oneline --graph
+* 9e3030a Add peach tea
+* 3a23f78 Add the opening hours
+* d906de7 Add the menu
+```
+
+`--rebase` puts your unpushed commit on top of the one from Duc. This is safe on a shared branch, because only commits that you have not pushed are rewritten. `git config --global pull.rebase true` makes it the default.
+
+Read more: [Git: git pull --rebase](https://git-scm.com/docs/git-pull#Documentation/git-pull.txt---rebasetruemergesfalseinteractive)
+
+## How it works
+
+A rebase does not move commits. It copies them one by one, then moves the name of the branch:
+
+<Uml kind="flow" title="git rebase main, step by step" caption="A branch with five commits can stop up to five times, once for each copy." code={`
+dir TB
+start s "git rebase main"
+action stand "Stand on the last commit of main"
+decision more "A commit of the branch left?"
+action copy "Apply its change as a new commit"
+decision conflict "Conflict?"
+action fix "You: edit, git add, rebase --continue"
+action name "Move the branch name to the last copy"
+end e "Done"
+s -> stand
+stand -> more
+more -> copy : yes
+copy -> conflict
+conflict -> fix : yes
+conflict -> more : no
+fix -> more
+more -> name : no
+name -> e
+`} />
+
+## Code explained
+
+What does `--force-with-lease` do when Duc really pushed something? Here Binh and Duc have their own copy of the repository, in two folders:
+
+<include cwd lang="bash">projects/git-exercises/examples/rewrite-history/lease-refused.sh</include>
+
+```text title="Output, from the last push, shortened"
+$ git push --force-with-lease
+ ! [rejected]        peach-tea -> peach-tea (stale info)
+```
+
+`stale info` means that your picture of the server is old. With `--force`, "Add lychee tea" would be gone from the server. Keep it like this:
+
+1. `git fetch`, then `git log HEAD..origin/peach-tea` shows the commits that you do not have.
+2. `git cherry-pick <id>` copies the one from Duc onto your branch.
+3. `git push --force-with-lease` now succeeds. Tell Duc that the branch was rewritten.
+
+Do not run `git fetch` and push again without looking. After the fetch, your picture is new, so the check passes and the commit from Duc is overwritten. Some editors run `git fetch` by themselves, so look at the log also when nothing was refused.
+
+Read more: [Git: git push, a general note on safety](https://git-scm.com/docs/git-push#Documentation/git-push.txt---force-with-lease)
+
+## Practice
+
+<Exercise title="Warm-up: two commits become one">
+In an empty folder, create a repository and commit a `menu.txt`. Create the branch `tea` and make two commits on it: `Add peach tea`, then `wip`, each with one more line in `menu.txt`.
+
+1. Join the two commits with an interactive rebase and keep the first message.
+2. Check with `git log --oneline`. Which ids changed?
+
+<Solution>
+1. `git rebase -i main`. Leave `pick` on the first line, write `fixup` on the second, save and close.
+2. There are two commits: the one of `main`, with the same id, and `Add peach tea` with a new id. Its content changed, so it is a new commit.
+</Solution>
+</Exercise>
+
+<Exercise title="Clean up a branch before the review">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh messy-branch
+cd work/messy-branch/cafe
+```
+
+You are on `lunch-menu`, which is already on the server. Nobody else works on it. `git log --oneline` shows `wip`, `hours` and `fix typo`.
+
+1. Put the branch on top of the newest `main` of the server. Duc has pushed a commit there.
+2. Leave exactly two commits: first `Add the lunch menu` with `lunch.txt`, then `Add the lunch hours` with `hours.txt`. The content of the files does not change.
+3. Push the branch.
+
+Then check:
+
+```bash
+cd ../../..
+bash check.sh messy-branch
+```
+
+<Hint title="Hint 1">Your own `main` is old. Run `git fetch`, then use `origin/main`.</Hint>
+<Hint title="Hint 2">`fix typo` changes `lunch.txt`, but stands below `hours`. Move its line.</Hint>
+<Solution>
+Run `git fetch`, then `git rebase -i origin/main`. Change the list to this, with your own ids:
+
+```text
+pick 1111111 # Add the lunch menu
+fixup 2222222 # wip
+fixup 4444444 # fix typo
+reword 3333333 # hours
+```
+
+Write `Add the lunch hours` when the second editor opens. Then run `git push --force-with-lease`.
+</Solution>
+</Exercise>
