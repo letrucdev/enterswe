@@ -26,7 +26,7 @@ export const en: Messages = {
       javascript: { title: 'JavaScript and TypeScript', summary: 'Six lessons to review the language of Node.js and frontend.' },
       linux: { title: 'Linux', summary: 'The command line, processes, permissions, systemd and how to find errors on a server.' },
       network: { title: 'Network', summary: 'DNS, TCP, TLS, HTTP and how to trace a broken connection.' },
-      git: { title: 'Git', summary: 'Commit, branch, rebase, review and how to get back what you lost.' },
+      git: { title: 'Git', summary: 'Fourteen lessons on Git, GitHub and GitLab: commit, branch, review, and how to get back what you lost.' },
       sql: { title: 'SQL', summary: 'Table design, indexes, transactions and how to read a query plan.' },
       'spring-boot': { title: 'Spring Boot', summary: 'Four levels, 44 lessons and four projects, from your first REST API to splitting an application into services.' },
       nodejs: { title: 'Node.js', summary: 'Express to understand the core, NestJS for large applications. The Fresher, Junior and Middle levels are ready.' },

@@ -80,7 +80,7 @@ export const vi: Messages = {
       javascript: { title: 'JavaScript và TypeScript', summary: 'Sáu bài ôn lại ngôn ngữ dùng cho Node.js và frontend.' },
       linux: { title: 'Linux', summary: 'Dòng lệnh, tiến trình, quyền, systemd và cách tìm lỗi trên server.' },
       network: { title: 'Network', summary: 'DNS, TCP, TLS, HTTP và cách lần theo một kết nối hỏng.' },
-      git: { title: 'Git', summary: 'Commit, branch, rebase, review và cách lấy lại thứ đã mất.' },
+      git: { title: 'Git', summary: 'Mười bốn bài về Git, GitHub và GitLab: commit, branch, review và cách lấy lại thứ đã mất.' },
       sql: { title: 'SQL', summary: 'Thiết kế bảng, index, transaction và đọc kế hoạch truy vấn.' },
       'spring-boot': { title: 'Spring Boot', summary: 'Bốn level, 44 bài học và bốn dự án, từ REST API đầu tiên tới tách service.' },
       nodejs: { title: 'Node.js', summary: 'Express để hiểu phần lõi, NestJS cho ứng dụng lớn. Đã có level Fresher, Junior và Middle.' },
