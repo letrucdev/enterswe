@@ -42,7 +42,7 @@ test_journey() {
   mkdir -p .github/workflows
   cp "$ROOT/examples/first-workflow/pull-request.yml" .github/workflows/test.yml
   sed -i 's/29000/25000/' src/bill.js && sed -i 's/29000/25000/; s/130500/112500/' test/bill.test.js && save "Lesson 1"
-  for name in broken-first-workflow faster-checks broken-title broken-secrets remove-copies broken-deploy broken-gitlab gitlab-release practice-day practice-repair; do
+  for name in broken-first-workflow faster-checks broken-title broken-secrets remove-copies broken-deploy broken-gitlab gitlab-release broken-server-job broken-one-time-runner broken-gitlab-runner practice-day practice-repair; do
     case "$name" in
       broken-secrets) cp "$ROOT/examples/secrets-and-environments/send-menu.yml" .github/workflows/; save "Lesson 3" ;;
       remove-copies) cp -R "$ROOT/examples/reuse-workflows/actions" .github/; cp "$ROOT"/examples/reuse-workflows/*.yml .github/workflows/; save "Lesson 4" ;;
