@@ -1,0 +1,257 @@
+---
+title: "Bài 1: Workflow đầu tiên"
+seoTitle: "GitHub Actions cho người mới: viết workflow đầu tiên"
+description: "Test code ở mỗi lần push với GitHub Actions: viết file workflow, đọc lượt chạy màu đỏ, sửa lỗi, và chặn merge khi test chưa đạt."
+icon: Play
+---
+
+Sau bài này, bạn để GitHub tự chạy test ở mỗi lần push, tìm ra vì sao một lượt chạy bị lỗi, và chặn merge khi test còn đỏ.
+
+## Lý thuyết
+
+### CI giải quyết vấn đề gì
+
+Duc sửa một giá tiền rồi quên chạy test. Binh pull về, và giờ ứng dụng hỏng ở cả hai máy.
+
+**CI** (continuous integration) giao việc này cho máy: mỗi khi có người push, một server lấy code về và chạy test. Trên GitHub, dịch vụ này là **GitHub Actions**. Việc cần làm được viết trong một file gọi là **workflow**.
+
+Đọc kỹ hơn: [GitHub: Understanding GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions#overview)
+
+### Viết workflow
+
+Vào thư mục repository của bạn, `work/cafe` ([chuẩn bị ở đây](/docs/ci-cd#repository-dùng-cho-cả-mảng-này) nếu bạn chưa có). Tạo một branch rồi chép workflow đầu tiên vào:
+
+```bash
+git switch -c first-workflow
+mkdir -p .github/workflows
+cp ../../examples/first-workflow/test.yml .github/workflows/test.yml
+```
+
+GitHub chỉ tìm trong thư mục `.github/workflows`. Ở thư mục khác, file không có tác dụng gì mà cũng không báo lỗi. Đây là file đó:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/first-workflow/test.yml</include>
+
+- `name` là tên bạn thấy trên GitHub.
+- `on` cho biết **event** nào khởi động workflow. Event là một việc xảy ra trong repository, ở đây là push.
+- `jobs` liệt kê các việc cần làm. **Job** là một danh sách step chạy trên cùng một máy. `test` là tên do bạn đặt.
+- `runs-on` chọn máy, gọi là **runner**. `ubuntu-latest` là một máy Linux mới của GitHub, bị xóa sau khi job chạy xong.
+- `steps` chạy từ trên xuống dưới. Một step lỗi thì các step sau bị bỏ qua.
+- `uses` chạy một **action**, tức một chương trình viết sẵn trong repository khác. `actions/checkout` lấy code của bạn, `actions/setup-node` cài Node.js. `@v7` là phiên bản của action.
+- `with` truyền thiết lập cho action, ở đây là phiên bản Node.js.
+- `run` gõ một lệnh vào terminal của máy đó. `npm ci` cài đúng các phiên bản thư viện ghi trong `package-lock.json`, nên máy test với cùng phiên bản như bạn.
+
+Giờ hãy đưa file lên GitHub:
+
+```bash
+git add .github
+git commit -m "Test on every push"
+git push -u origin first-workflow
+```
+
+Trên trang repository, bấm tab **Actions**, rồi lượt chạy "Test on every push", rồi job **test**. Mở **Run npm test**:
+
+```text title="Log của step Run npm test, rút gọn"
+> cafe@1.0.0 test
+> node --test
+
+✔ a drink that is not on the menu is an error (0.389018ms)
+✔ the health page says ok (86.708082ms)
+✔ an unknown page is 404 (3.807769ms)
+ℹ tests 5
+ℹ pass 5
+ℹ fail 0
+```
+
+Cạnh commit của bạn giờ có dấu tích xanh.
+
+Đọc kỹ hơn: [GitHub: Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows)
+
+### YAML vừa đủ dùng
+
+File này viết bằng **YAML**, một định dạng dành cho thiết lập. Bạn chỉ cần ba quy tắc:
+
+- `key: value` là một thiết lập. Bắt buộc có dấu cách sau `:`.
+- Dấu cách ở đầu dòng cho biết cái gì thuộc về cái gì. `runs-on` lùi sang phải hơn `test`, nên thuộc về `test`. Các dòng cùng nhóm bắt đầu ở cùng một cột. Mỗi cấp dùng hai dấu cách, không dùng tab.
+- `-` mở đầu một phần tử của danh sách. `steps` là danh sách, nên mỗi step có dấu `-` riêng.
+
+Thụt dòng sai là lỗi hay gặp nhất. Ở đây `node-version` cùng cột với `with`, nên không còn thuộc về nó:
+
+```yaml
+        with:
+        node-version: 26
+```
+
+Không job nào bắt đầu. Lượt chạy đỏ ngay, kèm thông báo:
+
+```text title="Trang của lượt chạy"
+Invalid workflow file: .github/workflows/test.yml#L1
+(Line: 9, Col: 14): Unexpected value '', (Line: 10, Col: 9): Unexpected value 'node-version'
+```
+
+"Unexpected value" nghĩa là GitHub không biết key này ở vị trí này. Một thông báo khác cũng hay gặp là `You have an error in your yaml syntax on line 5` (sai cú pháp YAML ở dòng 5). Số dòng thường nhỏ hơn thực tế, nên hãy đọc cả các dòng sau.
+
+<Advanced title="Hai ví dụ về thông báo yaml syntax">
+- Có tab ở dòng 5: thông báo nêu dòng 5.
+- Thiếu một dấu cách trước `steps:` ở dòng 6: thông báo nêu dòng 3.
+
+Đọc kỹ hơn: [GitHub: Workflow syntax, steps](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idsteps)
+</Advanced>
+
+### Đọc một lượt chạy màu đỏ
+
+Lượt chạy đỏ khi một lệnh bị lỗi. Khi kết thúc, mọi chương trình đều trả về một con số, gọi là **exit code**: 0 là thành công, mọi số khác là lỗi. GitHub không hiểu test của bạn, nó chỉ đọc con số này.
+
+Nếu không có step `actions/checkout` thì sao? Máy lúc đầu trống trơn:
+
+```text title="Log của step Run npm ci, rút gọn"
+npm error code EUSAGE
+npm error
+npm error The `npm ci` command can only install with an existing package-lock.json or
+npm error npm-shrinkwrap.json with lockfileVersion >= 1. Run an install with npm@5 or
+npm error later to generate a package-lock.json file, then try again.
+Error: Process completed with exit code 1.
+```
+
+File `package-lock.json` có trong repository, nhưng chưa ai đưa nó lên máy. Vì vậy hầu hết job mở đầu bằng `actions/checkout`.
+
+Để tìm lỗi như vậy, bấm tab **Actions**, rồi lượt chạy và job màu đỏ. GitHub tự mở step bị lỗi. Hãy đọc ngược lên từ dòng `Process completed with exit code 1`: lý do nằm phía trên. Sau đó sửa file hoặc code trên máy của bạn, commit và push để có lượt chạy mới.
+
+Đọc kỹ hơn: [GitHub: Viewing logs to diagnose failures](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#viewing-logs-to-diagnose-failures)
+
+<Advanced title="Khi lỗi không phải do code của bạn">
+Đôi khi lượt chạy lỗi chỉ vì không may, ví dụ mạng bị ngắt. Khi đó bấm **Re-run jobs**, rồi **Re-run failed jobs**. Cách này test lại đúng commit cũ, nên không có tác dụng khi bạn vừa sửa file: lúc đó hãy push.
+
+Các dòng nằm trước và sau những step của bạn trong log, như **Set up job** và **Complete job**, là của GitHub.
+
+Đọc kỹ hơn: [GitHub: Re-running failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs#re-running-failed-jobs-in-a-workflow)
+</Advanced>
+
+<Advanced title="Vì sao dùng npm ci mà không dùng npm install">
+`package-lock.json` ghi phiên bản chính xác của từng thư viện. `npm install` có thể sửa file này, nên máy có thể test với phiên bản khác của bạn. `npm ci` không bao giờ sửa nó. Khi có người sửa `package.json` bằng tay mà quên lock file, `npm ci` dừng lại:
+
+```text title="Log của step Run npm ci, rút gọn"
+npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+npm error
+npm error Missing: prettier@3.10.3 from lock file
+```
+
+Hãy chạy `npm install` trên máy của bạn, rồi commit cả `package-lock.json`.
+
+Đọc kỹ hơn: [npm: npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci#description)
+</Advanced>
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Từ lần push đến dấu tích xanh" caption="Runner không biết gì về repository của bạn cho tới khi actions/checkout lấy code về." code={`
+actor you "Bạn"
+participant github "GitHub"
+participant runner "Runner"
+you -> github : git push
+github ->> github : đọc .github/workflows/test.yml
+github -> runner : bắt đầu job test
+runner -> github : actions/checkout lấy code
+runner ->> runner : npm ci, npm test
+runner --> github : exit code 0
+github --> you : dấu tích xanh
+`} />
+
+## Giải thích code
+
+`on: push` có một lỗ hổng: nó chỉ test riêng branch của bạn, không kèm những gì người khác đã merge vào `main` từ lúc đó. Các team dùng phiên bản này:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/first-workflow/pull-request.yml</include>
+
+- `pull_request` khởi động workflow khi có pull request được mở, và sau mỗi lần push mới vào đó. Nó test branch của bạn khi đã merge với branch đích.
+- `push` với `branches: [main]` test `main` sau mỗi lần merge. Không có bộ lọc này, mỗi lần push vào một pull request đang mở sẽ tạo hai lượt chạy. `[main]` là danh sách có một phần tử, viết trên một dòng.
+- `workflow_dispatch` thêm một nút để khởi động workflow mà không cần push.
+- `name` trong job hoặc step là tên hiện trong log, thay cho lệnh gốc.
+
+Chép đè nó lên file đầu tiên, rồi mở pull request cho branch của bạn:
+
+```bash
+cp ../../examples/first-workflow/pull-request.yml .github/workflows/test.yml
+git add .github
+git commit -m "Test pull requests"
+git push
+```
+
+Ở cuối trang pull request có check **Unit tests**. Khi nó xanh, hãy merge.
+
+Đọc kỹ hơn: [GitHub: pull_request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
+
+<Advanced title="Khởi động workflow bằng tay">
+Sau khi merge, bấm **Actions**, rồi workflow **Test** ở bên trái. Bấm **Run workflow**, chọn branch, rồi bấm **Run workflow** lần nữa. Trước khi merge chưa có nút này: GitHub chỉ hiện nó khi file đã nằm trên default branch, tức `main`.
+
+Trong file, dấu `:` không có gì theo sau ở `workflow_dispatch` nghĩa là "không có thiết lập nào thêm".
+
+Đọc kỹ hơn: [GitHub: Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow#running-a-workflow)
+</Advanced>
+
+### Chặn merge khi test chưa đạt
+
+Check màu đỏ chỉ là lời cảnh báo: bạn vẫn merge được. Muốn biến nó thành quy định, hãy tạo một ruleset cho `main` như ở [bài 7 của mảng Git](/docs/git/github-rules#tạo-ruleset). Trong ruleset đó:
+
+1. Chọn **Require a pull request before merging**, với 0 approval.
+2. Chọn **Require status checks to pass**.
+3. Ở "Additional settings", nhập `Unit tests`, rồi bấm dấu cộng để thêm.
+
+Khi check còn thiếu hoặc còn đỏ, merge bị chặn.
+
+<Advanced title="Khi bạn đổi tên job">
+`Unit tests` là `name` của job. Job không có `name` thì dùng key của nó, ví dụ `test`. Nếu sau này bạn đổi tên job, hãy sửa cả ruleset: nếu không, GitHub sẽ chờ một check không bao giờ tới.
+</Advanced>
+
+Đọc kỹ hơn: [GitHub: Require status checks to pass before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging)
+
+## Thực hành
+
+<Exercise title="Khởi động: làm cho đỏ, rồi cho xanh">
+Trong `work/cafe`, khi workflow của bạn đã được merge:
+
+1. Chạy `git switch main`, `git pull`, rồi `git switch -c cheaper-coffee`.
+2. Trong `src/bill.js`, đổi giá của `Milk coffee` thành `25000`. Commit, chạy `git push -u origin cheaper-coffee`, rồi mở pull request.
+3. Tìm trong log tên của test bị lỗi và hai con số.
+4. Giá mới là đúng, vậy test đã cũ. Sửa `test/bill.test.js`, commit, push, rồi chờ check xanh.
+5. Đóng pull request mà không merge, rồi chạy `git switch main`. Các bài sau dùng giá cũ.
+
+<Solution>
+3. Bấm vào check **Unit tests** trong pull request. Step "Run the tests" cho thấy hai test bị lỗi. Test đầu tiên là `one cup costs the price on the menu` (một ly có giá đúng như trong menu), kèm `25000 !== 29000`: trước là kết quả của code, sau là con số trong test.
+4. Viết `25000` trong test đầu tiên, và `112500` trong test thứ hai (năm ly, giảm mười phần trăm). Sau đó chạy `git commit -am "Update the price in the tests"` và `git push`. Lần push này tự tạo lượt chạy mới.
+</Solution>
+</Exercise>
+
+<Exercise title="Sửa một workflow bị hỏng">
+Một đồng nghiệp viết vội một workflow. Trong thư mục chứa `start.sh`, chạy:
+
+```bash
+bash start.sh broken-first-workflow
+cd work/cafe
+git push -u origin broken-first-workflow
+```
+
+Mở pull request cho branch mới này. Khi file còn sai cú pháp, pull request không hiện check nào, nên hãy tìm lượt chạy màu đỏ trong tab **Actions**. Sửa một lỗi, commit, push, rồi đọc lỗi tiếp theo, cho đến khi:
+
+1. Workflow hợp lệ, và chạy ở mỗi lần push vào `main` và ở mọi pull request.
+2. Nó lấy code, cài Node.js 26, cài thư viện và chạy test, theo đúng thứ tự này.
+3. Mọi test đều đạt. Không được sửa test.
+
+Kiểm tra các file của bạn trong thư mục chứa `start.sh`:
+
+```bash
+bash check.sh broken-first-workflow
+```
+
+Check `test` của pull request cũng phải xanh. Nếu có ruleset, `Unit tests` vẫn cứ chờ, vì job ở đây mang tên khác. Không sao: đóng pull request mà không merge, rồi chạy `git switch main`.
+
+<Hint title="Gợi ý 1">Có năm lỗi: bốn lỗi trong workflow và một lỗi trong `src`. Một step bắt đầu bằng `-`, các key còn lại của nó nằm cùng cột với key đầu tiên.</Hint>
+<Hint title="Gợi ý 2">Có một lỗi không gây ra thông báo nào. Hãy so tên branch dưới `push` với tên default branch của bạn.</Hint>
+<Solution>
+1. `with:` nằm lệch sang trái hai dấu cách: `You have an error in your yaml syntax`.
+2. Thiếu `actions/checkout`, nên `npm ci` không tìm thấy lock file.
+3. `npm run tests` không tồn tại: `Missing script: "tests"`. Lệnh đúng là `npm test`.
+4. Lượt chạy đỏ cuối cùng không phải lỗi của workflow. Trong `src/bill.js`, giảm giá bắt đầu khi có hơn năm ly thay vì từ năm ly. Test đã tìm ra một lỗi thật: đổi `>` thành `>=`.
+5. `branches: [master]` chờ một branch mà bạn không có. Sau khi merge, sẽ không có gì chạy.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-first-workflow/solution/.github/workflows/test.yml</include>
+</Solution>
+</Exercise>

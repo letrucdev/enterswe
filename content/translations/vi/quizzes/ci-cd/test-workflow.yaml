@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một workflow có job `lint`, job `test`, và job thứ ba `ready` với `needs: [lint, test]`. Linter tìm thấy một lỗi, còn mọi test đều đạt. Bạn thấy gì?'
+    options:
+      - text: '`lint` đỏ, `test` và `ready` bị bỏ qua'
+        reason: '`test` không có `needs`, nên nó không chờ job nào khác.'
+      - text: '`lint` đỏ, `test` và `ready` xanh'
+        reason: '`needs` có hai tên thì đòi cả hai job, không phải chỉ một trong hai.'
+      - text: '`lint` đỏ, `test` xanh, `ready` bị bỏ qua'
+      - text: Cả ba đều đỏ, vì chúng nằm trong cùng một workflow
+        reason: Job chỉ đỏ khi một step của chính nó bị lỗi.
+    explanation: '`lint` và `test` bắt đầu cùng lúc trên hai máy, nên mỗi job cho kết quả riêng. `ready` chỉ bắt đầu khi cả hai đã đạt.'
+  - question: 'Workflow dùng `cache: npm` trong `actions/setup-node`. Bạn thêm một thư viện, rồi commit `package.json` và `package-lock.json`. Điều gì xảy ra ở lượt chạy sau?'
+    options:
+      - text: Job tải các thư viện và lưu một bản sao mới
+      - text: Job dùng bản sao cũ, và thiếu thư viện mới
+        reason: Tên của bản sao đã lưu phụ thuộc vào một file mà bạn vừa thay đổi.
+      - text: Job lỗi cho tới khi bạn tự xóa cache cũ
+        reason: Cache không khớp không phải là lỗi. Không có nó, job cũng phải chạy được.
+      - text: GitHub thêm thư viện mới vào bản sao đang có
+        reason: GitHub không sửa bản sao đã lưu. Nó chỉ tìm bản sao theo tên.
+    explanation: Cache key có chứa một mã tính từ `package-lock.json`. File đã thay đổi nên key là key mới, và GitHub chưa có bản sao nào mang tên này.
+  - question: 'Matrix có `node: [24, 26]`, và file không ghi `fail-fast`. `test (24)` lỗi trong khi `test (26)` còn đang chạy. Điều gì xảy ra với `test (26)`?'
+    options:
+      - text: Nó chạy đến hết, vì mỗi job có máy riêng
+        reason: Máy riêng không quyết định việc này. GitHub điều khiển chung mọi job của một matrix.
+      - text: Nó chạy lại với Node.js 24
+        reason: Matrix chạy mỗi giá trị một lần. Nó không đổi giá trị cho nhau.
+      - text: Nó thành xanh, vì chỉ phiên bản cũ có vấn đề
+        reason: GitHub không biết vì sao job đầu bị lỗi, và nó không đoán kết quả.
+      - text: GitHub hủy nó
+    explanation: 'Mặc định của `fail-fast` là `true`: lỗi đầu tiên hủy các job còn lại của matrix. Hãy viết `fail-fast: false` khi bạn muốn biết kết quả của từng phiên bản.'
+  - question: 'Step `npm test` ghi file `report.xml`. Step tiếp theo upload file bằng `actions/upload-artifact` và không có `if`. Một test bị lỗi. Bạn tìm thấy báo cáo ở đâu?'
+    options:
+      - text: Ở mục **Artifacts** trên trang của lượt chạy
+        reason: Mục này chỉ có những file đã được một step upload trong lượt chạy này.
+      - text: Không ở đâu cả, vì GitHub bỏ qua step upload
+      - text: Trong repository của bạn, cạnh `package.json`
+        reason: Máy của job chỉ có một bản sao của repository. File mới ở đó không tự quay về.
+      - text: Trên máy đó, để lượt chạy sau upload
+        reason: Máy bị xóa sau khi job chạy xong, và lượt chạy sau có máy mới.
+    explanation: 'Sau khi có lỗi, bình thường GitHub bỏ qua các step tiếp theo. Với `if: ${{ !cancelled() }}`, step upload vẫn chạy khi có test lỗi, đúng lúc bạn cần báo cáo.'
+  - question: 'Một workflow test có group `concurrency` gồm tên workflow và `github.ref`, cùng với `cancel-in-progress: true`. Những câu nào đúng?'
+    options:
+      - text: Lần push thứ hai của bạn vào một branch dừng lượt chạy của lần push đầu
+      - text: Lần push của bạn dừng lượt chạy của đồng nghiệp trên branch khác
+        reason: '`github.ref` khác nhau ở mỗi branch, nên hai lượt chạy không cùng group.'
+      - text: Thiết lập này cũng là lựa chọn tốt cho việc deploy
+        reason: Một lần deploy dừng giữa chừng có thể để lại một server bị hỏng.
+      - text: Không có `cancel-in-progress`, lượt chạy mới chờ lượt cũ
+    explanation: Trong một group, mỗi lúc chỉ một lượt được chạy. `cancel-in-progress` quyết định lượt cũ bị dừng hay được chạy nốt.
