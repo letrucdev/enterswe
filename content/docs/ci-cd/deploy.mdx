@@ -79,7 +79,7 @@ docker save cafe:v1 | ssh -F ../server/config cafe-server docker load
 
 - `start` stops and removes the old container, then starts the image that you name. `$1` is the first value after `start`, the name of the image.
 - `--publish 80:8080` connects port 80 of the server to port 8080 of the app.
-- `healthy` asks the page `/health` up to ten times. Without `--fail`, an error page would also count as success.
+- `healthy` asks the page `/health` up to ten times with `curl`, a program that opens a web address in the terminal. Without `--fail`, an error page would also count as success.
 
 <Advanced title="The other options of the function start">
 - `> /dev/null` hides the output. `|| true` means "go on, also when there is no old container".
@@ -120,7 +120,7 @@ A **registry** is a store for images. GitHub has one, `ghcr.io`. This job of `de
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy.yml#image</include>
 
-- `packages: write` lets the `GITHUB_TOKEN` of this job push an image.
+- `packages: write` lets the `GITHUB_TOKEN` of this job push an image, so `actions/checkout` is pinned to a commit.
 - `$GITHUB_SHA` is the commit id, used as the tag.
 
 <Advanced title="More on this job">
@@ -161,6 +161,17 @@ A deployment and a rollback do the same with another version, so the steps are i
 - **Prepare SSH** writes the key of the job, and `known_hosts`, the list of servers that you trust.
 - **Let the server read the image** logs in on the server, because the image of a private repository needs a login. From our public repository, everybody could download the image, so never put a password in it.
 - **Deploy** is the command that you typed by hand.
+
+After each push to `main`, the last job of `deploy.yml` calls this workflow with the new commit id.
+
+<Advanced title="How deploy.yml passes the key">
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy.yml#deploy</include>
+
+- `packages: read` lets the token of this job download the image.
+- `secrets` must name `SSH_KEY`, although the key is only in the environment `production`. The value comes from there, because the job in `deploy-version.yml` has `environment: production`.
+
+Read more: [GitHub: Using inputs and secrets in a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
+</Advanced>
 
 <Advanced title="The SSH key of the job, and known_hosts">
 The job needs an SSH key for the server. Do not use your own, which opens everything that you can open. Make a new one, and store it as a secret of the environment `production` ([lesson 3](/docs/ci-cd/secrets-and-environments)).
@@ -242,7 +253,7 @@ You need a Linux server with [Docker](https://docs.docker.com/engine/install/) a
 
 4. On GitHub, create the environment `production` as in [lesson 3](/docs/ci-cd/secrets-and-environments#environments-a-person-says-yes), with a required reviewer, and with `main` as the only deployment branch. Do this **before** you add the key: who may use Docker can become administrator of the server, so this key is like its password.
 5. In this environment, add the secret `SSH_KEY` (the whole file `cafe_deploy`), and the variables `SERVER_HOST` (the address) and `KNOWN_HOSTS` (the line from step 3). Then delete `cafe_deploy` from your machine. You can make a new key at any time.
-6. In `work/cafe`, on the branch `deploy`, copy all three files: `cp ../../examples/deploy/workflows/*.yml .github/workflows/`. Commit, push, open a pull request and merge it. Approve the deployment in the tab **Actions**.
+6. In `work/cafe`, on the branch `deploy`, copy all three files: `cp ../../examples/deploy/workflows/*.yml .github/workflows/`. Then run `git add Dockerfile deploy .github`, commit, push, open a pull request and merge it. Approve the deployment in the tab **Actions**.
 
 Read more: [Docker: Manage Docker as a non-root user](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user)
 </Advanced>
@@ -250,6 +261,7 @@ Read more: [Docker: Manage Docker as a non-root user](https://docs.docker.com/en
 <Advanced title="Error messages and their fixes">
 | Message | Cause and fix |
 |---|---|
+| `run.sh` stops, because port 8088 is already in use | Start it with `SITE_PORT=8089 bash ../../examples/deploy/practice-server/run.sh`, and use 8089 in the addresses of this lesson |
 | `Host key verification failed.` | The server is not in `KNOWN_HOSTS`, or its key changed. Print the line on the server again and compare |
 | `Permission denied (publickey).` | The public key is not in `authorized_keys` of the user `deploy`, or `SSH_KEY` is not the matching private key |
 | `repository name must be lowercase` | The image name has a capital letter. Use `${GITHUB_REPOSITORY,,}` |
@@ -322,4 +334,4 @@ In the workflow, remove `| tee deploy.log`, because GitHub keeps the log anyway.
 </Solution>
 </Exercise>
 
-Do not merge this branch. At the end, run `git switch main`, and remove the practice server with `docker rm --force --volumes practice-server`.
+Do not merge this branch. At the end, commit your repair, run `git switch main`, and remove the practice server with `docker rm --force --volumes practice-server`.
