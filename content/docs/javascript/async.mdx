@@ -41,7 +41,7 @@ Iced black coffee is ready
 Out of lychee
 ```
 
-`brew` returns at once a Promise that is still waiting. `then` registers a callback for the value, and `catch` one for the error.
+`brew` returns at once a Promise that is still waiting. `then` registers a callback for the value, and `catch` one for the error. `console.log(promise)` cannot show the message, because the drink is not ready yet. If you leave out `catch` on the last line, nothing handles the error, and Node.js stops the whole program.
 
 Read more: [MDN: Promise](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise#description), and about `new Promise`: [Promise() constructor](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/Promise#parameters)
 
@@ -58,7 +58,7 @@ White coffee is ready
 Finished serving
 ```
 
-`await` only pauses `serve`. The caller receives a Promise and keeps running, so the line "The counter still takes customers" is printed before the brewing is done.
+`await` only pauses `serve`. The caller receives a Promise and keeps running, so the line "The counter still takes customers" is printed before the brewing is done. The last line needs `await result` for the same reason: `console.log(result)` would print `Promise { <pending> }`.
 
 Read more: [MDN: Control flow effects of await](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#control_flow_effects_of_await), and about the Promise that `async` returns: [async function](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/async_function#description)
 
@@ -73,7 +73,7 @@ Sorry: Out of lychee
 Clean the counter
 ```
 
-Wherever the code in `try` fails, it jumps from there to `catch`, and `error` is what was thrown. `finally` runs whether there was an error or not. If you cannot handle the error, write `throw error;` to pass it on to the caller.
+Wherever the code in `try` fails, it jumps from there to `catch`, and `error` is what was thrown. `finally` runs whether there was an error or not. A line after the whole `try/catch` is skipped when `catch` throws an error again, but `finally` still runs. If you cannot handle the error, write `throw error;` to pass it on to the caller.
 
 Read more: [MDN: Handling rejected promises](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/await#handling_rejected_promises) and [finally](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Statements/try...catch#the_finally_block)
 
@@ -91,7 +91,7 @@ done Peach tea
 [ 'Peach tea', 'Iced black coffee' ]
 ```
 
-`sleep(ms)` returns a Promise that is done after `ms` milliseconds. It is the built-in Promise version of `setTimeout` in Node.js, renamed with `as sleep` in the import. Both jobs start at once, so the total time is close to the time of the longest job. The results keep the order of the input array, whichever job finishes first. If one Promise fails, `Promise.all` fails at once, but the other jobs keep running.
+`sleep(ms)` returns a Promise that is done after `ms` milliseconds. It is the built-in Promise version of `setTimeout` in Node.js, renamed with `as sleep` in the import. Both jobs start at once, so the total time is close to the time of the longest job. The results keep the order of the input array, whichever job finishes first. If one Promise fails, `Promise.all` fails at once, but the other jobs keep running. If you write `await make(...)` twice, one line after the other, the coffee starts only when the tea is done, and you wait 120 ms instead of 100.
 
 Read more: [MDN: Promise.all](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#description) and [fail-fast](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise/all#promise.all_fail-fast_behavior)
 
@@ -134,7 +134,7 @@ Reading the menu from a file is real waiting:
 
 <include cwd lang="js">projects/javascript-exercises/src/cafe/load-menu.js</include>
 
-- `readFile` from `node:fs/promises`, the built-in library for reading and writing files, returns a Promise. `'utf8'` makes it return a string.
+- `readFile` from `node:fs/promises`, the built-in library for reading and writing files, returns a Promise. `'utf8'` makes it return a string. Without it, you get a `Buffer`, which holds the raw bytes of the file.
 - `JSON.parse` turns the string into an array.
 - `ENOENT` is the error code for "no such file". In this case the menu counts as empty.
 - Other errors, such as a file with invalid JSON, are thrown again with `throw`. If you hide them, you do not know that the data is broken.
@@ -145,7 +145,7 @@ Run `node src/cafe/print-menu.js`. This file calls `loadMenu` and then prints th
 [ 'Iced black coffee', 'Peach tea' ]
 ```
 
-`print-menu.js` gives `loadMenu` the address `new URL('menu.json', import.meta.url)`. `import.meta.url` is the address of the file that is running, so `menu.json` is looked for next to that file, wherever you open the terminal.
+`print-menu.js` gives `loadMenu` the address `new URL('menu.json', import.meta.url)`. `import.meta.url` is the address of the file that is running, so `menu.json` is looked for next to that file, wherever you open the terminal. With only `'menu.json'`, Node.js looks in the folder where the terminal is open. From the project folder, the program would then print `[]`, because a missing file counts as an empty menu.
 
 Read more: [Node.js: import.meta.url](https://nodejs.org/api/esm.html#importmetaurl)
 

@@ -20,7 +20,7 @@ Peach tea { name: 'Peach tea', price: 39000, size: 'L' }
 An 3 Chi
 ```
 
-Assigning to a property that does not exist yet adds it. `drink[key]` reads the property whose name is in a variable. `push` adds to the end, and `at(-1)` gets the last element.
+Assigning to a property that does not exist yet adds it. `drink[key]` reads the property whose name is in a variable. `drink.key` would look for a property that is really called `key`, and give `undefined`. `push` adds to the end, and `at(-1)` gets the last element.
 
 Read more: [MDN: Accessing properties](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Working_with_objects#accessing_properties) and [Array methods](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Indexed_collections#array_methods)
 
@@ -52,7 +52,7 @@ Read more: [MDN: Comparing objects](https://developer.mozilla.org/en-US/docs/Web
 2 3
 ```
 
-`price` is now separate, but both objects still share the `toppings` array, so adding a topping to the copy changes the original too. `structuredClone` copies all levels (it cannot copy functions). For an array, write `[...list]`.
+`price` is now separate, but both objects still share the `toppings` array, so adding a topping to the copy changes the original too. `structuredClone` copies all levels (it cannot copy functions). For an array, write `[...list]`. The order inside `{ }` matters: `{ price: 32000, ...drink }` would keep the old price, because the spread comes later.
 
 Read more: [MDN: Spread in object literals](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Spread_syntax#spread_in_object_literals) and [structuredClone](https://developer.mozilla.org/en-US/docs/Web/API/Window/structuredClone)
 
@@ -68,7 +68,7 @@ An Chi
 Table 4: Iced black coffee
 ```
 
-From an object you take parts by name, `quantity = 1` is the default when the property is missing, and `...rest` collects what is left. From an array you take parts by position, and an empty place between two commas skips an element. `({ drink, table })` does this directly in the parameter.
+From an object you take parts by name, `quantity = 1` is the default when the property is missing, and `...rest` collects what is left. From an array you take parts by position, and an empty place between two commas skips an element. Without that empty place, `third` would be `Binh`. `({ drink, table })` does this directly in the parameter.
 
 Read more: [MDN: Object destructuring](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring#object_destructuring) and [Array destructuring](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring#array_destructuring)
 
@@ -85,7 +85,9 @@ Peach tea
 undefined
 ```
 
-`map` creates a new array from the results of the callback. `filter` keeps the elements for which the callback returns a truthy value. `find` returns the first element that matches, or `undefined` if none does.
+`map` creates a new array from the results of the callback. `filter` keeps the elements for which the callback returns a truthy value. `find` returns the first element that matches, or `undefined` if none does. So reading `.name` directly after `find` is safe only when you know that a drink matches. Otherwise the program stops with a `TypeError`, and you need `?.name`.
+
+Write the callback of `map` without `{ }`, or with `return`. With `(drink) => { drink.name }`, every element of the new array is `undefined`.
 
 Read more: [MDN: map](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map), [filter](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/filter) and [find](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/find)
 
@@ -101,7 +103,7 @@ Read more: [MDN: map](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Re
 [ 'Émile', 'Zoe' ]
 ```
 
-- `reduce` combines an array into one value. The callback receives the total so far and the next element, and `0` is the starting value.
+- `reduce` combines an array into one value. The callback receives the total so far and the next element, and `0` is the starting value. Always pass it: without a starting value, an empty array stops the program with `Reduce of empty array with no initial value`.
 - `toSorted` returns a sorted copy, and two equal elements stay in the order they had before. `sort` does the same but changes the original array.
 - Without a callback, everything is compared as **strings**, so `9000` comes after `35000`. For numbers, pass `(a, b) => a - b`: a negative result means that `a` comes first.
 - Compare words with accents using `localeCompare`. Otherwise `É` comes after `Z`, and `Émile` is placed after `Zoe`.
@@ -120,7 +122,7 @@ Map(2) { 'Iced black coffee' => 2, 'Peach tea' => 1 }
 2 true
 ```
 
-`new Map()` creates an empty Map, and `get` and `set` read and write. `for...of` runs once for each element. `[...sold]` turns a Map into an array of `[key, value]` pairs, and `[...guests]` turns a Set into an array.
+`new Map()` creates an empty Map, and `get` and `set` read and write. `for...of` runs once for each element. `?? 0` is needed for the first cup of each drink: `get` gives `undefined` then, and `undefined + 1` is `NaN`. `[...sold]` turns a Map into an array of `[key, value]` pairs, and `[...guests]` turns a Set into an array.
 
 Read more: [MDN: Map object](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Keyed_collections#map_object) and [Set object](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Keyed_collections#set_object)
 
@@ -135,7 +137,7 @@ To send an object over the network or write it to a file, you have to turn it in
 string string
 ```
 
-Not everything is the same after you turn it into JSON and read it back: a property with `undefined` disappears, a date (`Date`) comes back as a string, and a `Set` or a `Map` becomes `{}`.
+Not everything is the same after you turn it into JSON and read it back: a property with `undefined` disappears, a date (`Date`) comes back as a string, and a `Set` or a `Map` becomes `{}`. To use the date again, write `new Date(back.paidAt)`.
 
 Read more: [MDN: JSON.stringify](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify#description)
 
@@ -157,8 +159,8 @@ Change prices on the menu without changing the old menu:
 <include cwd lang="js">projects/javascript-exercises/src/cafe/menu-changes.js</include>
 
 1. `raisePrice` uses `map` to create a new array. `condition ? a : b` gives `a` when the condition is true, otherwise `b`.
-2. The drink with the right name is replaced by a spread copy with the new price. For the other drinks, the old objects are kept.
-3. `cheapestNames` sorts by price, `slice(0, count)` takes the first `count` elements, then `map` takes the names.
+2. The drink with the right name is replaced by a spread copy with the new price. For the other drinks, the old objects are kept. With `drink.price += extra` instead of the copy, the old menu would change too.
+3. `cheapestNames` sorts by price, `slice(0, count)` takes the first `count` elements, then `map` takes the names. With `sort` instead of `toSorted`, asking for the cheapest drinks would change the order of the whole menu.
 
 ## Practice
 

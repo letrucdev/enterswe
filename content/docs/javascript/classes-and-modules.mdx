@@ -20,7 +20,7 @@ Peach tea: 35000 VND
 true function 0
 ```
 
-`new Drink(...)` creates an object and then runs the `constructor`. Inside it, `this` is the object that is being created. `label` is a **method**: a function shared by all objects of the class. `instanceof` tells you whether an object was created from this class. Underneath, a class is still a function. A method with `static` in front, such as `free`, belongs to the class and not to each object, so you call it with the class name: `Drink.free(...)`.
+`new Drink(...)` creates an object and then runs the `constructor`. Inside it, `this` is the object that is being created. Without `this.`, `price = price` only assigns the parameter to itself, and `label()` prints `undefined VND`. Without `new`, the program stops with `Class constructor Drink cannot be invoked without 'new'`. `label` is a **method**: a function shared by all objects of the class. `instanceof` tells you whether an object was created from this class. Underneath, a class is still a function. A method with `static` in front, such as `free`, belongs to the class and not to each object, so you call it with the class name: `Drink.free(...)`.
 
 Read more: [MDN: Declaring a class](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#declaring_a_class) and [Static properties](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#static_properties)
 
@@ -35,6 +35,8 @@ Code outside should not be able to change the balance of a wallet as it likes. A
 ```
 
 `Object.keys` lists the ordinary properties and does not see `#balance`. Writing `wallet.#balance` outside the class is a `SyntaxError`. `get balance()` is a **getter**: you read it like a property, but it runs a function. `throw new Error(...)` stops the function and reports an error.
+
+With an ordinary field `balance`, any code could write `wallet.balance = -1` and skip the check in `deposit`. Here this line stops with a `TypeError`, because `balance` has only a getter.
 
 Read more: [MDN: Private fields](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Classes/Private_elements#private_fields) and [Accessor fields](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#accessor_fields)
 
@@ -65,7 +67,7 @@ Read more: [MDN: this in function context](https://developer.mozilla.org/en-US/d
 54000
 ```
 
-`super(price)` runs the constructor of the parent, and you must call it before you use `this`. `super.total(cups)` calls the parent's version of the method: 50,000 plus 4,000 for the cups.
+`super(price)` runs the constructor of the parent, and you must call it before you use `this`. `super.total(cups)` calls the parent's version of the method: 50,000 plus 4,000 for the cups. Without `super(price)`, creating the object stops with a `ReferenceError`. With `this.total(cups)` instead of `super.total(cups)`, the method calls itself again and again, until the program stops with `Maximum call stack size exceeded`.
 
 Read more: [MDN: Extends and inheritance](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_classes#extends_and_inheritance)
 
@@ -83,7 +85,12 @@ Run `node src/examples/04-classes-and-modules/main.js`:
 Breeze Cafe 1 25000
 ```
 
-`export` in front of a declaration makes a **named export**, which you import inside `{ }` with the exact name. `export default` is the main value of the file, at most one per file. You import it without `{ }` and can give it any name. The path of your own file starts with `./` or `../`, and includes the file extension, such as `.js`.
+`export` in front of a declaration makes a **named export**, which you import inside `{ }` with the exact name. `export default` is the main value of the file, at most one per file. You import it without `{ }` and can give it any name. The path of your own file starts with `./` or `../`, and includes the file extension, such as `.js`. Two mistakes are common:
+
+- `import { shopName } from './menu.js'` looks for a named export, and Node.js reports `does not provide an export named 'shopName'`.
+- Without `./`, Node.js looks for an installed library and reports `Cannot find package 'menu.js'`.
+
+In `priceOf`, `?.price` gives `undefined` for a drink that is not on the menu, instead of an error.
 
 Read more: [MDN: Named exports](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules#named_exports) and [Default exports](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Modules#default_exports_and_imports), and about file extensions: [Node.js: Mandatory file extensions](https://nodejs.org/api/esm.html#mandatory-file-extensions)
 
@@ -120,8 +127,8 @@ The cup stock of the cafe, written as two classes in one module:
 
 <include cwd lang="js">projects/javascript-exercises/src/cafe/stock.js</include>
 
-- `OutOfStockError extends Error`: an error type of its own. `super(...)` sets the `message`. The next two lines set `name` and `drink`, so that other code knows which error it is and for which drink.
-- `#cups` is a private `Map`. Code outside can change it only through `add` and `take`.
+- `OutOfStockError extends Error`: an error type of its own. `super(...)` sets the `message`. The next two lines set `name` and `drink`, so that other code knows which error it is and for which drink. With an ordinary `Error`, that code would have to compare the text of the message, and it would break when somebody changes the text.
+- `#cups` is a private `Map`. Code outside can change it only through `add` and `take`. `?? 0` in `left` is for a drink that was never added.
 - `take` checks first, so selling never brings the number of cups below 0. `add` does not check `count` yet, so passing a negative number still makes the stock wrong.
 - A method calls another method through `this`: `this.left(drink)`.
 
