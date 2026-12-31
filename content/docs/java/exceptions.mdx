@@ -48,7 +48,7 @@ Not a number: two
 Order closed
 ```
 
-`catch (NumberFormatException exception)` catches only that type and its child classes. When an error happens, the remaining lines in `try` are skipped. `finally` runs in both cases. Only catch errors that you can handle, and do not leave a `catch` block empty: the error would disappear and nobody would know about it.
+`catch (NumberFormatException exception)` catches only that type and its child classes. Do not write `catch (Exception exception)` to be safe: it would also catch the mistakes in your own code, and print `Not a number` for them. When an error happens, the remaining lines in `try` are skipped. `finally` runs in both cases. A line after the whole `try` also runs in both cases here, but not when an exception of another type leaves the method. `finally` runs even then. Only catch errors that you can handle, and do not leave a `catch` block empty: the error would disappear and nobody would know about it.
 
 Read more: [dev.java: The Catch Blocks](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#catch-block) and [The Finally Block](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#finally)
 
@@ -62,7 +62,7 @@ An order for 0 cups is not an error for Java, but it breaks a business rule. You
 Cups must be at least 1: 0
 ```
 
-`new IllegalArgumentException(...)` creates an error that means "a parameter is not valid", and `throw` throws it. `getMessage` returns the message. The message should contain the wrong value, so that whoever reads the log understands at once.
+`new IllegalArgumentException(...)` creates an error that means "a parameter is not valid", and `throw` throws it. `getMessage` returns the message. The message should contain the wrong value, so that whoever reads the log understands at once. Without this check, `total` would return 0, and the cafe would accept an order for nothing.
 
 Read more: [dev.java: The Throw Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#throw-statement)
 
@@ -95,7 +95,7 @@ Read more: [dev.java: The Three Kinds of Exceptions](https://dev.java/learn/lang
 Sold out: latte
 ```
 
-`extends RuntimeException` makes the new exception unchecked. `super(...)` passes the message to the parent class, which keeps it. The class name should end with `Exception`.
+`extends RuntimeException` makes the new exception unchecked. `super(...)` passes the message to the parent class, which keeps it. Without it, `getMessage` returns `null`. The class name should end with `Exception`.
 
 Read more: [dev.java: Creating Exception Classes](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#creating-exceptions)
 
@@ -112,7 +112,7 @@ Machine off
 Out of water
 ```
 
-`Machine` implements `AutoCloseable`, an interface with the method `close`. The machine is turned off **before** `catch` runs. You do not need to write `finally`. `IllegalStateException` means "wrong state".
+`Machine` implements `AutoCloseable`, an interface with the method `close`. The machine is turned off **before** `catch` runs. You do not need to write `finally`. If you create the machine inside the block instead of in the parentheses, nobody calls `close`, and `Machine off` is missing from the output. `IllegalStateException` means "wrong state".
 
 Read more: [dev.java: The Try-with-resources Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#try-with-resources)
 
@@ -140,10 +140,10 @@ Count the drinks in a menu file and skip the empty lines:
 
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/SafeMenuLoader.java#loader</include>
 
-- `BufferedReader` reads one line at a time with `readLine`, and returns `null` at the end of the file. `isBlank` returns `true` when a string is empty or contains only spaces.
+- `BufferedReader` reads one line at a time with `readLine`, and returns `null` at the end of the file. The second `readLine`, at the end of the loop, moves to the next line. Without it, the loop never ends. `isBlank` returns `true` when a string is empty or contains only spaces.
 - `try (...)` closes the file by itself.
 - `IOException` is checked. The method wraps it in `UncheckedIOException`, a built-in unchecked version, so that the caller is not forced to use `throws`.
-- The second parameter, `exception`, is the **cause**: the stack trace gets an extra `Caused by` part that shows the original error. Do not leave the cause out.
+- The second parameter, `exception`, is the **cause**: the stack trace gets an extra `Caused by` part that shows the original error. Do not leave the cause out. Without it, you only see that the menu could not be read, not why.
 
 For a file with three lines, `latte`, an empty line and `tea`, the method returns 2. If there is no file, it throws `UncheckedIOException`.
 
