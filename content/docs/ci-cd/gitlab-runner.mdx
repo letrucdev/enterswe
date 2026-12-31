@@ -38,8 +38,6 @@ sudo apt install gitlab-runner
 gitlab-runner: Service is running
 ```
 
-A **service** is a program that Linux starts by itself, also after a restart.
-
 Read more: [GitLab: Install GitLab Runner](https://docs.gitlab.com/runner/install/linux-repository/#install-gitlab-runner)
 
 ### Register it
@@ -69,7 +67,7 @@ Read more: [GitLab: Register with a runner authentication token](https://docs.gi
 
 ### Why Docker and not shell
 
-The **executor** decides where the commands of a job run. `shell` runs them directly on the server, where one project can read the code of another. With `docker`, each job gets a new container and sees only its own project.
+The **executor** decides where the commands of a job run. `shell` runs them directly on the server, where one project can read the code of another. With `docker`, each job gets a new container and sees only its own project. It still reaches the network of the server, so use a server that cannot reach your databases.
 
 <Advanced title="See it on a runner with shell">
 We ran this job on a runner with the executor `shell`. The folder in the log holds the code of every project that used the runner:
@@ -108,7 +106,7 @@ The log of the job now names your server:
 Running on runner-q7lzy47pm-project-5-concurrent-0 via runner-1...
 ```
 
-`runner-1` is the name of our server. Tags are compared letter by letter.
+Tags are compared letter by letter.
 
 Read more: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags)
 
@@ -118,7 +116,7 @@ Without limits, one broken test can take all the memory of the server. **On the 
 
 <include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#limits</include>
 
-- `concurrent` is already there: change its number. It counts the jobs at the same time on the whole server.
+- `concurrent` is already there: change its number. It counts the jobs at the same time on the whole server. Two jobs with one service each can use 4 GB. If your server has less, write `1`.
 - Write the lines from `memory` on under the existing `[runners.docker]`. Leave all others as they are.
 
 | Line | Meaning |
@@ -136,7 +134,7 @@ sudo gitlab-runner lint
 Configuration file is valid.
 ```
 
-Otherwise, the message names the wrong line, and the old settings stay. The runner reads a valid file by itself. A job that needs more memory is now stopped:
+Otherwise, the message names the mistake. Repair it before you go on: a line with a misspelled name does nothing. The runner reads a valid file by itself. A job that needs more memory is now stopped:
 
 ```text title="Log of a job that fills the memory, shortened"
 Killed
@@ -170,7 +168,7 @@ Read more: [GitLab: Manage runners](https://docs.gitlab.com/ci/runners/runners_s
 
 ### Build images without opening the server
 
-`docker build` fails on this runner, because the container of the job has no Docker inside. Do not set `privileged = true`, and do not add `docker.sock` to `volumes`, although many websites say so. A **privileged** container can open the disks of the server, and `docker.sock` lets a job start one.
+`docker build` fails on this runner, because the container of the job has no Docker inside. Do not set `privileged = true`, and do not add `docker.sock` to `volumes`. A **privileged** container can open the disks of the server, and `docker.sock` lets a job start one.
 
 So make a second runner only for images, best on a server of its own. Create it with the tag `image`, and make it **protected**. **On the server**, register it with the name `image-builder` and the image `docker:29-cli`, change its part of `config.toml`, and check the file:
 
@@ -232,9 +230,9 @@ Old images and caches fill the disk. **cron** starts commands at fixed times. **
 echo '0 4 * * 0 root docker system prune --all --force && /usr/share/gitlab-runner/clear-docker-cache' | sudo tee /etc/cron.d/runner-cleanup
 ```
 
-- `0 4 * * 0` means minute 0, hour 4, any day, any month, on Sunday. `root`, the administrator, runs the command.
+- `0 4 * * 0` means minute 0, hour 4, any day, any month, on Sunday. `root` runs the command.
 - `docker system prune` deletes stopped containers and unused images, also those of other programs. `--force` does not ask first.
-- `clear-docker-cache` comes with the runner, and deletes the old code and caches. Neither command stops a running job.
+- `clear-docker-cache` comes with the runner, and deletes the old code and caches. Choose an hour when no job runs.
 
 Read more: [GitLab: Clear the Docker cache](https://docs.gitlab.com/runner/executors/docker/#clear-the-docker-cache) and [Docker: docker system prune](https://docs.docker.com/reference/cli/docker/system/prune/#description)
 
@@ -252,7 +250,7 @@ These commands run on the server:
 
 Keep the runner on the same version as GitLab, for example both 19.7. `unregister` changes only the server. On the website, the runner stays until you click **Delete runner**.
 
-**To remove everything**, delete the runners on the website, then on the server:
+**To remove everything**, run this on the server, then delete the runners on the website:
 
 ```bash
 sudo gitlab-runner unregister --all-runners
@@ -270,6 +268,7 @@ Read more: [GitLab: Upgrade GitLab Runner](https://docs.gitlab.com/runner/instal
 | `The job was stuck in pending state with no matching runners available` | The same reason. The job waited for more than an hour, so GitLab stopped it. Repair the reason, then click **Retry** |
 | `lint`: `Key 'concurrent' has already been defined` | The line stands twice in `config.toml`. Delete one |
 | `lint`: `unknown key`, then the name | The name is misspelled, or the line stands under the wrong heading |
+| `lint`: `at '/runners/1/token': minLength` | You pasted a second `[[runners]]`. Delete it, and write the lines into the existing part |
 | `lint`: `strings cannot contain newlines` | A quotation mark is missing in the line that the message names |
 | `failed to connect to the docker API at tcp://docker:2375` in the log of a job | The job runs `docker`, but has no service `docker:29-dind` |
 | Status **Offline** on the website | No contact for more than 2 hours. Run `sudo systemctl status gitlab-runner`, then `sudo gitlab-runner verify` |
@@ -289,7 +288,7 @@ Read more: [GitLab: Runner statuses](https://docs.gitlab.com/ci/runners/runners_
 <Exercise title="Warm-up: find the reason why it waits">
 1. Pause the runner `linux-docker` on the website. On your computer, run `git commit --allow-empty -m "Try again"` and `git push gitlab linux-runner`. What does the page of the job say?
 2. Click **Resume accepting jobs**. What happens?
-3. On the server, stop Docker with `sudo systemctl stop docker.socket docker`, and push again. What is different? Start Docker with `sudo systemctl start docker`, and click **Retry** in the job.
+3. On the server, stop Docker with `sudo systemctl stop docker.socket docker`, and repeat both Git commands of step 1. What is different? Start Docker with `sudo systemctl start docker`, and click **Retry** in the job.
 
 <Solution>
 1. The job waits, with `This job is stuck because no runner can pick it up` and the tag `linux`.
@@ -308,9 +307,12 @@ scp ../../examples/gitlab-runner/check-runner.py <you>@<server>:
 ssh -t <you>@<server> sudo python3 check-runner.py
 ```
 
-**Then the pipeline.** Duc wrote one for your runners, but its jobs only wait. Commit your work, then in the folder of `start.sh`:
+**Then the pipeline.** Duc wrote one for your runners, but its jobs only wait. Commit your work. Then get the newest `main` of GitLab, otherwise your branch has a conflict in `.gitlab-ci.yml`:
 
 ```bash
+git switch main
+git pull gitlab main
+cd ../..
 bash start.sh broken-gitlab-runner
 ```
 
