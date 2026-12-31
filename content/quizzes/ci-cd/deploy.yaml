@@ -1,0 +1,56 @@
+questions:
+  - question: 'A team builds every version as `cafe:latest`. Today the new version is broken, and they want the one of yesterday back. What is the problem?'
+    options:
+      - text: Docker does not start an image with the tag `latest` a second time
+        reason: Docker starts an image with this tag as often as you want.
+      - text: '`latest` always names the last version that was healthy'
+        reason: Docker does not know whether an app is healthy when it sets a tag.
+      - text: The older version has no name any more
+        correct: true
+      - text: The image contains only the files that changed since yesterday
+        reason: An image is a package with the app and everything that it needs.
+    explanation: '`latest` moves with each build, so it now names the broken version. With the commit id as the tag, every version keeps its own name, and you can go back to exactly the image that ran before.'
+  - question: 'The version `v1` runs on the server. You run `deploy.sh` with `cafe:v3`, an image that does not exist anywhere. What happens to the site?'
+    options:
+      - text: It still runs with `v1`
+        correct: true
+      - text: It is down, because the script stops the old container first
+        reason: Look at the order in the script. Stopping the old container is not its first step.
+      - text: It is down for ten attempts, then `v1` starts again
+        reason: The attempts belong to a new container that has started. Here there is none.
+      - text: It shows an error page of Docker
+        reason: Docker does not answer the visitors of the site. Only a container does.
+    explanation: The script gets the image before it touches the old container. When that fails, it stops at once.
+  - question: 'The new version starts, but `/health` does not answer in ten attempts. The version before it was healthy. What do you find after the run of `deploy.sh`?'
+    options:
+      - text: The site shows the version before
+        correct: true
+      - text: The run is green, because the site works
+        reason: A green run would say that the new version is on the server.
+      - text: The site is down until a person starts `Roll back`
+        reason: This workflow is for going back by hand. The script has its own way for this case.
+      - text: The run is red
+        correct: true
+    explanation: The script starts the previous version again and then ends with `exit 1`. The visitors have a site, and the team sees that the new version did not arrive.
+  - question: 'Somebody removes `--fail` from the `curl` command in `healthy`. The next version starts, but answers `/health` with an error page. What does the script do?'
+    options:
+      - text: It tries ten times and then goes back to the previous version
+        reason: The script goes back only when the function `healthy` fails.
+      - text: It prints `Deployed`, and the broken version stays
+        correct: true
+      - text: It stops before it starts the new container
+        reason: The question to `/health` comes after the start, not before it.
+      - text: It waits until the page shows no error
+        reason: The function `healthy` has a limit, and it does not read the text of the page.
+    explanation: Without `--fail`, an error page counts as success for `curl`. So `healthy` succeeds at the first answer, and the script ends with `exit 0`.
+  - question: 'A version shows wrong prices, but `/health` answers. You go back with `rollback.yml`, and the prices are right again. An hour later, a colleague merges a change of another file into `main`. You did nothing else. What happens?'
+    options:
+      - text: GitHub refuses the merge until you deploy again
+        reason: A rollback puts another image on the server. It changes no rule for merging.
+      - text: Only the change of the colleague reaches the server, the prices stay right
+        reason: An image is made from all files of a commit, not only from the changed ones.
+      - text: The server stays at the older version until you run `rollback.yml` again
+        reason: '`rollback.yml` deploys one version, once. It does not hold the server there.'
+      - text: The wrong prices are on the site again
+        correct: true
+    explanation: The rollback changed only the server. The mistake is still in `main`, so the next push deploys it again. Revert the commit too.

@@ -1,0 +1,50 @@
+questions:
+  - question: 'Ba job mở đầu bằng cùng ba step. Sau đó mỗi job chạy những lệnh riêng. Bạn muốn chỉ viết ba step này một lần. Cách nào phù hợp?'
+    options:
+      - text: Một reusable workflow, mỗi job gọi nó ở step đầu tiên
+        reason: Step không gọi được reusable workflow. Job mới gọi được, và job đó không còn step nào của riêng mình.
+      - text: Một job chứa ba step, các job khác ghi tên nó trong `needs`
+        reason: Mỗi job chạy trên một máy riêng. Những gì job này cài không có ở job sau.
+      - text: Một composite action, mỗi job dùng nó như một step
+      - text: Một output đưa ba step sang các job khác
+        reason: Output là một đoạn chữ ngắn. Nó chuyển một giá trị, không chuyển step.
+    explanation: Composite action gom nhiều step dưới một tên. Job dùng nó như một step, trước và sau nó vẫn có thể có step của riêng job.
+  - question: 'Step đầu tiên của job là `uses: ./.github/actions/setup-cafe`. Step thứ hai là `uses: actions/checkout@v7`. Thư mục của action có trong repository của bạn. Điều gì xảy ra?'
+    options:
+      - text: Step đầu tiên lỗi, vì trên máy chưa có thư mục đó
+      - text: Cả hai step đều chạy được, vì GitHub đọc repository trước khi job bắt đầu
+        reason: GitHub đọc file workflow. Nó không đưa các file khác lên máy của job.
+      - text: Step đầu tiên lỗi, vì đường dẫn phải kết thúc bằng `action.yml`
+        reason: '`uses` ghi thư mục của action, không ghi file nằm trong đó.'
+      - text: GitHub thấy đường dẫn `./` nên checkout trước
+        reason: Các step chạy theo thứ tự trong file. GitHub không đổi thứ tự đó.
+    explanation: Máy của job lúc đầu trống trơn. Chỉ `actions/checkout` mới mang file của bạn tới, trong đó có thư mục action của bạn.
+  - question: 'Secret có tên `HANOI_TOKEN`. Job gọi `send-to-kitchen.yml` lại truyền `kitchen-token: ${{ secrets.HANOI_TOKN }}`. Trong workflow được gọi, secret này có `required: true`. Điều gì xảy ra?'
+    options:
+      - text: Lượt chạy không bắt đầu, vì thiếu một secret bắt buộc
+        reason: Nơi gọi vẫn có truyền `kitchen-token`. GitHub không xem giá trị của nó.
+      - text: GitHub báo secret `HANOI_TOKN` không tồn tại
+        reason: GitHub không báo gì khi tên secret bị sai.
+      - text: GitHub tìm thấy tên gần giống là `HANOI_TOKEN` và dùng giá trị của nó
+        reason: GitHub không bao giờ đoán tên. Thiếu một chữ cái đã là tên khác.
+      - text: Workflow được gọi vẫn chạy và nhận chuỗi rỗng
+    explanation: Với tên không tồn tại, GitHub truyền chuỗi rỗng, và `required` không phát hiện ra. Vì vậy chính script nên dừng lại khi token rỗng.
+  - question: 'Job `report` in ra `Hanoi has the menu since $SENT_AT UTC`. `SENT_AT` là `${{ needs.hanoi.outputs.time }}`, nhưng có người đã xóa dòng `needs: hanoi`. Bạn thấy gì?'
+    options:
+      - text: Job chờ `hanoi` chạy xong rồi in ra giờ
+        reason: Việc đọc output không làm job phải chờ.
+      - text: Dòng chữ không có giờ, và không có lỗi nào
+      - text: Job đỏ, vì không biết output đó là gì
+        reason: GitHub không coi một output không tồn tại là lỗi.
+      - text: Giờ của lượt chạy trước đó
+        reason: Output thuộc về một lượt chạy. GitHub không lấy nó từ lượt chạy cũ.
+    explanation: '`needs` vừa xếp thứ tự, vừa cho phép đọc output. Thiếu nó thì giá trị rỗng, nên log ghi `since  UTC` mà job vẫn xanh.'
+  - question: 'Bạn muốn thêm action của một tác giả bạn không biết vào job có `KITCHEN_TOKEN`. Những câu nào đúng?'
+    options:
+      - text: Action chỉ đọc được những giá trị bạn truyền bằng `with`
+        reason: '`with` đặt giá trị cho input. Nó không phải bức tường bao quanh action.'
+      - text: Action đọc được token của job này
+      - text: Action không thấy code của bạn, vì nó đến từ repository khác
+        reason: Action đến từ đâu không quan trọng. Nó chạy trên máy của job bạn.
+      - text: Một lệnh trong `run` sẽ dễ kiểm tra hơn
+    explanation: Action là một chương trình chạy trong job của bạn, nên nó đọc được code và mọi secret của job đó. Trước hết hãy hỏi có cần nó không, rồi ghim nó vào một commit SHA đầy đủ và cho job ít quyền thôi.

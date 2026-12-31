@@ -1,0 +1,264 @@
+---
+title: "Bài 4: Dùng lại workflow và action"
+seoTitle: "GitHub Actions: composite action và reusable workflow"
+description: "Thôi chép step giữa các workflow: viết composite action và reusable workflow, truyền input, secret, output, và chọn action an toàn."
+icon: Copy
+---
+
+Sau bài này, bạn viết được một nhóm step hoặc cả job chỉ một lần rồi dùng trong nhiều workflow, và biết cách đánh giá action của người khác có an toàn không.
+
+## Lý thuyết
+
+### Cùng các step trong năm file
+
+Job nào của quán cũng mở đầu bằng những step giống nhau: lấy code, cài Node.js, chạy `npm ci`. Bình thêm cache cho npm vào một file và quên bốn file còn lại.
+
+GitHub Actions có hai cách để chỉ phải viết một lần:
+
+- **Composite action**: nhiều step mang chung một tên. Job dùng chúng như một step.
+- **Reusable workflow**: một workflow có sẵn các job hoàn chỉnh, để workflow khác gọi.
+
+### Composite action cho các step giống nhau
+
+Các step nằm trong một file tên `action.yml`, ở một thư mục riêng, ở đây là `.github/actions/setup-cafe/action.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/actions/setup-cafe/action.yml</include>
+
+- `inputs` là những giá trị job có thể truyền vào, ở đây là `node-version`. Job không truyền gì thì nhận giá trị `default`, 26. `${{ inputs.node-version }}` đọc giá trị đó.
+- `using: composite` cho biết action này là một danh sách step.
+- `shell: bash` nêu tên chương trình chạy lệnh. Trong workflow, GitHub chọn giúp bạn. Trong action, mỗi step `run` phải tự ghi.
+
+Workflow `.github/workflows/checks.yml` dùng action này hai lần:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/checks.yml</include>
+
+- `uses: ./.github/actions/setup-cafe` là đường dẫn của thư mục, không phải của file. `./` nghĩa là "ở thư mục gốc của repository".
+- `with` truyền input. Job `lint` nhận Node.js 24, còn `test` nhận giá trị mặc định.
+- Step `actions/checkout` đứng đầu. Máy của job lúc đầu trống trơn, nên chưa checkout thì trên đó chưa có thư mục action của bạn.
+
+Hãy thử trên một branch mới. Chạy trong `work/cafe`:
+
+```bash
+git switch main
+git pull
+git switch -c reuse
+mkdir -p .github/workflows .github/actions
+cp -R ../../examples/reuse-workflows/actions/setup-cafe .github/actions/
+cp ../../examples/reuse-workflows/checks.yml .github/workflows/
+git add .github
+git commit -m "Share the setup steps"
+git push -u origin reuse
+```
+
+Mở tab **Actions**, chọn lượt chạy của **Checks**, rồi job **lint**. Log hiện action của bạn thành một step: `Run ./.github/actions/setup-cafe`.
+
+Đọc kỹ hơn: [GitHub: Creating a composite action within the same repository](https://docs.github.com/en/actions/tutorials/create-actions/create-a-composite-action#creating-a-composite-action-within-the-same-repository)
+
+### Reusable workflow cho các job giống nhau
+
+Quán gửi menu tới hai bếp, mỗi bếp có địa chỉ và token riêng. Ngoài ra cả job đều giống nhau, nên nó được đưa vào một workflow riêng, `.github/workflows/send-to-kitchen.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/send-to-kitchen.yml#interface</include>
+
+- `workflow_call` là event "có workflow khác gọi tôi". Push không làm file này chạy.
+- Mỗi input cần có `type`, ở đây là `string`, tức một đoạn chữ. `required: true` nghĩa là thiếu input này thì không chạy.
+- `secrets` liệt kê các secret nơi gọi phải truyền vào. GitHub che chúng trong log. Input của reusable workflow thì không được che, nên đừng bao giờ truyền token bằng input.
+- `outputs` là những giá trị trả về cho nơi gọi.
+
+Một workflow khác gọi nó. Đây là một job của `.github/workflows/kitchens.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/kitchens.yml#call</include>
+
+Ở đây `uses` thuộc về job, không thuộc về step. Vì vậy job này không có `runs-on` và `steps`: chúng nằm trong file được gọi. Job cho Huế cũng vậy, chỉ khác địa chỉ và secret.
+
+Đọc kỹ hơn: [GitHub: Using inputs and secrets in a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
+
+### Output: đưa một giá trị cho job sau
+
+Job cuối báo Hà Nội nhận menu lúc nào. Nhưng mỗi job chạy trên một máy riêng, nên biến hay file của job này không có ở job sau. **Output** là một đoạn chữ ngắn được GitHub chuyển từ job này sang job khác. Đây là job của `send-to-kitchen.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/send-to-kitchen.yml#job</include>
+
+`actions/checkout` được ghim vào một commit như ở [bài 3](/docs/ci-cd/secrets-and-environments#ghim-action-vào-một-commit), vì job này có token. Giá trị đi lên qua ba nấc:
+
+1. **Step.** `$GITHUB_OUTPUT` là đường dẫn của một file mà GitHub đọc sau khi step chạy xong. `echo "time=..." >> "$GITHUB_OUTPUT"` thêm dòng `time=05:12` vào file đó. Step cần có `id`, ở đây là `sent`, để nơi khác gọi được tên nó.
+2. **Job.** `outputs` của job lấy giá trị từ `steps.sent.outputs.time`.
+3. **Workflow.** `outputs` của `workflow_call` lấy tiếp từ `jobs.send.outputs.time`.
+
+Trong `kitchens.yml`, một job sau đó đọc giá trị này:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/kitchens.yml#report</include>
+
+`needs` vừa xếp thứ tự, vừa cho phép đọc output. Thiếu `needs: hanoi`, log ghi `since  UTC` mà không báo lỗi nào.
+
+Đọc kỹ hơn: [GitHub: Defining and using job outputs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs#defining-and-using-job-outputs)
+
+### Nên chọn cách nào
+
+| | Composite action | Reusable workflow |
+|---|---|---|
+| Chứa | Các step | Một hoặc nhiều job hoàn chỉnh |
+| Dùng trong | Một step, trước và sau nó có thể có step khác | Một job, đứng một mình |
+| Máy | Máy của job đang dùng nó | `runs-on` của riêng nó |
+| Secret | Job truyền vào bằng `with` | Có phần `secrets` riêng |
+
+Đọc kỹ hơn: [GitHub: Reusable workflows versus composite actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations#reusable-workflows-versus-composite-actions)
+
+<Advanced title="Dùng action hoặc workflow từ repository khác">
+`actions/checkout@v7` là một action nằm trong repository `actions/checkout`. Action của bạn cũng dùng được như vậy, ví dụ từ repository `cafe-actions`:
+
+```yaml
+uses: binh/cafe-actions/.github/actions/setup-cafe@v1             # trong một step
+uses: binh/cafe-actions/.github/workflows/send-to-kitchen.yml@v1  # trong một job
+```
+
+Sau `@` là phiên bản: một tag, một branch hoặc một commit id. Với `@main`, mọi thay đổi bên đó tới bạn ngay lập tức, kể cả thay đổi bị lỗi. Đường dẫn bắt đầu bằng `./` không có phiên bản: nó luôn dùng cùng commit với workflow của bạn.
+
+Repository kia phải là public, hoặc cài đặt của nó phải cho phép truy cập.
+
+Đọc kỹ hơn: [GitHub: Calling a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow) và [Access to reusable workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows)
+</Advanced>
+
+### Action của người khác
+
+Action là một chương trình chạy trong job của bạn. Nó đọc được code và mọi secret bạn đưa cho job đó. Trước khi dùng một action mới:
+
+1. Tự hỏi có thật sự cần nó không. Một lệnh trong `run` dễ kiểm tra hơn.
+2. Ưu tiên action của chính hãng làm ra sản phẩm, ví dụ `docker/login-action` cho Docker.
+3. Ghim nó vào một commit SHA đầy đủ, và chỉ cho job những quyền nó cần, như ở [bài 3](/docs/ci-cd/secrets-and-environments).
+
+<Advanced title="Xem kỹ một action mới trước khi dùng">
+- Mở repository của nó. Xem release gần nhất, các issue đang mở, và code làm gì với input của bạn.
+- Trên GitHub Marketplace, huy hiệu **Verified creator** nghĩa là GitHub đã xác minh tác giả là ai, không có nghĩa là code an toàn.
+- GitHub giờ còn có **lock file cho action**, `.github/workflows/actions.lock`. Lệnh `gh actions-lock` tạo ra file này. Nó cố định commit của mọi action, kể cả những action được dùng bên trong một action khác, nên repository có file này không cần ghi commit SHA trong workflow.
+
+Đọc kỹ hơn: [GitHub: Workflow dependency lockfiles](https://docs.github.com/en/actions/concepts/security/workflow-dependency-lockfiles)
+</Advanced>
+
+Đọc kỹ hơn: [GitHub: Using third-party actions](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Một lượt chạy của kitchens.yml" caption="Workflow được gọi chỉ nhận đúng input và secret mà nơi gọi truyền vào, và trả về một output." code={`
+participant k "kitchens.yml"
+participant s "send-to-kitchen.yml"
+participant r "Máy của job send"
+k -> s : kitchen-url, kitchen-token
+s -> r : checkout, send-menu.js
+r --> s : time=05:12 trong GITHUB_OUTPUT
+s --> k : outputs.time
+k ->> k : job report in ra giờ
+`} />
+
+## Giải thích code
+
+Giờ hãy gửi menu cho các bếp. Trước hết, thêm hai repository secret như ở [bài 3](/docs/ci-cd/secrets-and-environments): `HANOI_TOKEN` có giá trị `hanoi-practice`, và `HUE_TOKEN` có giá trị `hue-practice`. Sau đó, trên branch `reuse` trong `work/cafe`:
+
+```bash
+cp ../../examples/reuse-workflows/send-to-kitchen.yml .github/workflows/
+cp ../../examples/reuse-workflows/kitchens.yml .github/workflows/
+git add .github
+git commit -m "Send the menu to two kitchens"
+git push
+```
+
+```text title="Log của ba job, rút gọn"
+hanoi / send   Menu sent to https://hanoi.example with a token of 14 characters
+hue / send     Menu sent to https://hue.example with a token of 12 characters
+report         Hanoi has the menu since 00:07 UTC
+```
+
+`hanoi / send` là job `send`, do job `hanoi` gọi.
+
+Có một lỗi mà GitHub không báo gì. Nếu nơi gọi truyền `${{ secrets.HANOI_TOKN }}`, một tên không tồn tại, GitHub truyền chuỗi rỗng, và `required` không phát hiện ra. Ở đây chính script dừng lại với `KITCHEN_TOKEN is missing` (thiếu token).
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+Ba thông báo này hiện trên trang của lượt chạy. Lượt chạy dừng trước khi job nào bắt đầu:
+
+| Thông báo | Cách sửa |
+|---|---|
+| `Input kitchen-url is required, but not provided while calling.` | Thêm nó dưới `with` của job gọi |
+| `Secret kitchen-token is required, but not provided while calling.` | Thêm nó dưới `secrets` của job gọi |
+| `failed to fetch workflow: workflow was not found.` | Sửa tên file sau `uses`, và commit cả file đó |
+
+Hai lỗi của composite action chỉ hiện trong log của job:
+
+| Thông báo, rút gọn | Cách sửa |
+|---|---|
+| `Can't find 'action.yml', 'action.yaml' or 'Dockerfile' under '...'. Did you forget to run actions/checkout before running your local action?` | Đặt `actions/checkout` trước step đó, hoặc sửa lại đường dẫn |
+| `action.yml (Line: 14, Col: 7): Required property is missing: shell` | Thêm `shell: bash` vào step `run` ở dòng đó |
+
+Đọc kỹ hơn: [GitHub: runs for composite actions](https://docs.github.com/en/actions/reference/workflows-and-actions/metadata-syntax#runs-for-composite-actions)
+</Advanced>
+
+<Advanced title="Tiền tố mới $/ thay cho ./">
+Tài liệu của GitHub giờ khuyên viết `uses: $/.github/actions/setup-cafe`. `$/` nghĩa là "repository của file này, ở đúng commit này", và không cần checkout. Cách này có ích khi reusable workflow được gọi từ repository khác: ở đó, `./` tìm action trong repository của nơi gọi.
+
+Bài này dùng `./` vì nó chạy ở mọi nơi, kể cả trên GitHub Enterprise Server, và vì công cụ kiểm tra actionlint bản 1.7.12 vẫn báo `$/` là lỗi. Các job của quán đằng nào cũng cần checkout, để chạy `npm ci`.
+
+Đọc kỹ hơn: [GitHub: Adding an action from the same repository](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/find-and-customize-actions#adding-an-action-from-the-same-repository)
+</Advanced>
+
+<Advanced title="Giới hạn của workflow được gọi">
+- `type` của input là `string`, `number` hoặc `boolean` (đúng hoặc sai).
+- `env` ở đầu file gọi không tới được workflow được gọi. Hãy truyền bằng input.
+- Workflow được gọi có quyền bằng hoặc ít hơn job gọi nó, không bao giờ nhiều hơn.
+- `secrets: inherit` truyền một lần mọi secret của nơi gọi. Viết thế ngắn hơn, nhưng workflow được gọi sẽ nhận cả những secret nó không cần.
+- `actions/checkout` trong workflow được gọi lấy code của nơi gọi, kể cả khi workflow nằm ở repository khác.
+
+Đọc kỹ hơn: [GitHub: Limitations of reusable workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#limitations-of-reusable-workflows) và [Using outputs from a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-outputs-from-a-reusable-workflow)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: thêm một input nữa">
+Làm trên branch `reuse`, trong `work/cafe`.
+
+1. Xóa dòng `shell: bash` trong `.github/actions/setup-cafe/action.yml`. Commit, push, rồi đọc lỗi của job `test`. Sau đó trả lại dòng này.
+2. Thêm bếp thứ ba vào `kitchens.yml`: job `danang` với địa chỉ `https://danang.example`. Dùng lại secret `HUE_TOKEN`.
+3. Cho job `report` chờ cả `danang`, và in thêm dòng thứ hai có giờ của Đà Nẵng. Commit và push: log của `report` phải có đủ hai dòng.
+4. Đừng merge branch này. Quay lại bằng `git switch main`.
+
+<Hint title="Gợi ý 1">`needs` có thể là một danh sách, như ở bài 2: `needs: [hanoi, danang]`.</Hint>
+<Solution>
+1. `Required property is missing: shell` (thiếu thuộc tính bắt buộc `shell`). Số dòng trong thông báo là số của dòng `- run: npm ci`.
+2. Chép job `hue`. Đổi tên job và `kitchen-url`.
+3. Có `needs: [hanoi, danang]` rồi, thêm biến `DANANG_AT: ${{ needs.danang.outputs.time }}` dưới `env`, và thêm một step hoặc một dòng: `echo "Da Nang has the menu since $DANANG_AT UTC"`.
+</Solution>
+</Exercise>
+
+<Exercise title="Xóa các bản chép">
+Trong thư mục chứa `start.sh`, chạy:
+
+```bash
+bash start.sh remove-copies
+```
+
+Lệnh này tạo branch `remove-copies` trong `work/cafe`, có bốn workflow mới: `checks.yml`, `old-node.yml`, `menu-hanoi.yml` và `menu-hue.yml`. Giữ nguyên các file cũ của bạn. Đọc cả bốn file trước đã: chỗ khác nhau nào cũng có lý do.
+
+1. Các step cài Node.js, kèm cache cho npm, và cài thư viện chỉ nằm trong `.github/actions/setup-cafe/action.yml`. Các job của `checks.yml` và `old-node.yml` dùng action này.
+2. Job gửi menu chỉ nằm trong reusable workflow `.github/workflows/send-to-kitchen.yml`. `menu-hanoi.yml` và `menu-hue.yml` gọi nó. Token được truyền bằng secret, không phải bằng input.
+3. Mọi thứ khác giữ nguyên: event, phiên bản Node.js của từng job, các lệnh, địa chỉ, hai secret và permissions.
+
+Commit, rồi kiểm tra trong thư mục chứa `start.sh`:
+
+```bash
+bash check.sh remove-copies
+```
+
+Cuối cùng, chạy `git push -u origin remove-copies` trong `work/cafe`. Lượt chạy của **Checks** và **Menu for Hanoi** phải xanh. Hai workflow còn lại phải khởi động bằng tay, mà cách này chỉ dùng được với file đã ở trên `main`. Đừng merge, vì `main` đã có các bước kiểm tra riêng. Chạy `git switch main`.
+
+<Hint title="Gợi ý 1">Bắt đầu bằng cách dùng `cp` chép các ví dụ của bài này, rồi so chúng với đề bài.</Hint>
+<Hint title="Gợi ý 2">`old-node.yml` dùng phiên bản Node.js khác với giá trị mặc định của action.</Hint>
+<Solution>
+`old-node.yml` truyền phiên bản của nó. Với các job khác, giá trị mặc định vẫn là 26:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/remove-copies/solution/.github/workflows/old-node.yml</include>
+
+`menu-hanoi.yml` giữ event và secret của nó, và gọi job dùng chung. `menu-hue.yml` có dạng y như vậy:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/remove-copies/solution/.github/workflows/menu-hanoi.yml</include>
+
+`setup-cafe/action.yml` là file của bài học. `send-to-kitchen.yml` cũng vậy, và ở đây nó không cần output. Cache của npm giờ có cả ở `old-node.yml`, nơi trước đây bị thiếu.
+</Solution>
+</Exercise>
