@@ -24,7 +24,7 @@ jdbc:postgresql://localhost:62570/test?loggerLevel=OFF
 ```
 
 - `postgres` is an object that stands for the container running the image `postgres:17-alpine`. An **image** is a package in which a program is already installed.
-- `start()` runs the container and waits until the database is ready. When you leave the `try` block, the container is deleted. Without `start()`, `getJdbcUrl` fails, because the container has no port yet.
+- `start()` runs the container and waits until the database is ready. Without `start()`, `getJdbcUrl` fails, because the container has no port yet. When you leave the `try` block, the container is deleted.
 - `getJdbcUrl`, `getUsername` and `getPassword` give the address and the account.
 - `DriverManager` and `Connection` are how plain Java opens a JDBC connection.
 
@@ -47,7 +47,7 @@ A Spring application takes the address of the database from its configuration, b
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
 
 - `@TestConfiguration` is a `@Configuration` that is only for tests.
-- `@ServiceConnection` reads the address and the password from the container and configures the `DataSource`. You do not write them in any file. Without this annotation, the container still starts, but Spring looks for a database at the address in `application.yml`, and the test fails with `Connection to localhost:5435 refused`.
+- `@ServiceConnection` reads the address and the password from the container and configures the `DataSource`. You do not write them in any file. Without this annotation, the container still starts, but Spring uses the address in `application.yml`. If no database runs there, the test fails with `Connection to localhost:5435 refused`. If your `docker compose` database is running, the mistake is harder to see: the test passes, but on that database and not on the container.
 - State the version of the image, the same version as in the real environment. If you write `latest`, the tests may pass today and fail tomorrow although the code did not change.
 - `@Profile("!local-db")`: a **profile** is a named set of configuration. On a machine without Docker, turn on the profile `local-db`: this bean is then not created, and Spring uses the address in `application-local-db.yml`.
 
@@ -114,7 +114,7 @@ ctx --> junit : run the tests
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/tag/DrinkRepositoryIT.java#slice</include>
 
 - `@BeforeEach` creates the data before each test, and the rollback removes it afterwards.
-- `flush()` makes Hibernate send the `INSERT` statements to the database at once. The test also passes without it, because Hibernate sends them before the query runs. With it, wrong test data fails here and not in the middle of a test.
+- `save` has already inserted the drinks and the tags, because the database creates their ids. `flush()` makes Hibernate send what is still waiting, here the rows of `drink_tag`. The test also passes without `flush()`, because Hibernate sends these rows before the query runs.
 
 ## Practice
 

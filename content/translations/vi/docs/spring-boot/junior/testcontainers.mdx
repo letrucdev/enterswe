@@ -24,7 +24,7 @@ jdbc:postgresql://localhost:62570/test?loggerLevel=OFF
 ```
 
 - `postgres` là object đại diện cho container chạy image `postgres:17-alpine`. **Image** là gói cài sẵn của một chương trình.
-- `start()` chạy container và chờ database sẵn sàng. Ra khỏi `try` thì container bị xóa. Thiếu `start()` thì `getJdbcUrl` báo lỗi, vì container chưa có cổng.
+- `start()` chạy container và chờ database sẵn sàng. Thiếu `start()` thì `getJdbcUrl` báo lỗi, vì container chưa có cổng. Ra khỏi `try` thì container bị xóa.
 - `getJdbcUrl`, `getUsername`, `getPassword` cho địa chỉ và tài khoản.
 - `DriverManager` và `Connection` là cách Java thuần mở kết nối JDBC.
 
@@ -47,7 +47,7 @@ Chạy bằng `mvn test -Dtest=FirstContainerIT`, hoặc bấm Run trong IDE. L�
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
 
 - `@TestConfiguration` là `@Configuration` dành riêng cho test.
-- `@ServiceConnection` đọc địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Bạn không ghi chúng vào file nào. Thiếu annotation này thì container vẫn chạy, nhưng Spring tìm database ở địa chỉ trong `application.yml`, và test lỗi `Connection to localhost:5435 refused` (không kết nối được).
+- `@ServiceConnection` đọc địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Bạn không ghi chúng vào file nào. Thiếu annotation này thì container vẫn chạy, nhưng Spring dùng địa chỉ trong `application.yml`. Ở đó không có database nào chạy thì test lỗi `Connection to localhost:5435 refused` (không kết nối được). Nếu bạn đang chạy `docker compose` thì lỗi này khó thấy hơn: test vẫn đạt, nhưng chạy trên database `cafe` của máy bạn, không phải trong container.
 - Ghi rõ phiên bản image, cùng phiên bản với môi trường thật. Ghi `latest` thì hôm nay đạt, mai có thể đỏ dù code không đổi.
 - `@Profile("!local-db")`: **profile** là tên một bộ cấu hình. Máy không có Docker thì bật profile `local-db`, bean này không được tạo và Spring dùng địa chỉ trong `application-local-db.yml`.
 
@@ -114,7 +114,7 @@ ctx --> junit : chạy test
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/tag/DrinkRepositoryIT.java#slice</include>
 
 - `@BeforeEach` tạo dữ liệu trước mỗi test, và rollback xóa nó sau đó.
-- `flush()` bắt Hibernate gửi các câu `INSERT` xuống database ngay. Bỏ dòng này thì test vẫn đạt, vì Hibernate tự gửi trước khi chạy query. Có nó thì dữ liệu sai gây lỗi ngay tại đây, không phải giữa một test.
+- `save` đã thêm món và nhãn vào database rồi, vì `id` của chúng do database cấp. `flush()` bắt Hibernate gửi nốt phần đang chờ, ở đây là các dòng của `drink_tag`. Bỏ `flush()` thì test vẫn đạt, vì Hibernate tự gửi các dòng này trước khi chạy query.
 
 ## Thực hành
 

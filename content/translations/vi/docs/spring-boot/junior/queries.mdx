@@ -5,7 +5,7 @@ description: Quan hệ nhiều nhiều, báo cáo theo ngày không sai múi gi�
 icon: ChartColumn
 ---
 
-Học xong bài này, bạn nối được hai bảng theo quan hệ nhiều nhiều, viết được báo cáo theo ngày không sai múi giờ, và đọc được kế hoạch của query để biết vì sao chậm.
+Học xong bài này, bạn nối được hai bảng theo quan hệ nhiều nhiều, viết được báo cáo theo ngày không sai múi giờ, và đọc được kế hoạch của query để biết vì sao nó chậm.
 
 ## Lý thuyết
 
@@ -38,7 +38,7 @@ Một món có nhiều nhãn ("cold" là lạnh, "less sugar" là ít đường)
  Iced coffee | cold
 ```
 
-`drink_tag` là bảng nối. Hai lần `JOIN` đi từ món qua bảng nối tới nhãn. Primary key là cặp hai `id`, nên một nhãn không gắn trùng cho một món.
+`drink_tag` là bảng nối. Hai lần `JOIN` đi từ món qua bảng nối tới nhãn. Primary key của bảng là cặp hai `id`, nên một nhãn không gắn trùng cho một món.
 
 <Advanced title="@ManyToMany hay entity riêng cho bảng nối">
 Trong JPA, dùng `@ManyToMany` khi bảng nối chỉ có hai foreign key. Dùng entity riêng khi mối nối có dữ liệu của nó: số lượng, đơn giá, ngày thêm. Khi phân vân, chọn entity riêng: mối nối thường mọc thêm cột, mà `@ManyToMany` không thêm cột được.
@@ -72,20 +72,20 @@ Khách muốn món vừa "cold" vừa "less sugar". `WHERE t.name IN (...)` gi�
  Peach tea |       2
 ```
 
-`Iced coffee` chỉ khớp một nhãn nên bị `HAVING` loại. Bỏ `HAVING` thì món này vẫn còn.
+`Iced coffee` chỉ khớp một nhãn nên bị `HAVING` loại. Bỏ `HAVING` thì kết quả có cả món này.
 
 Đọc kỹ hơn: [PostgreSQL: The GROUP BY and HAVING Clauses](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-GROUP)
 
 ### JdbcClient: chạy SQL từ Java
 
-**Báo cáo** gom nhiều dòng thành ít dòng. Database gom, Java chỉ nhận kết quả. SQL thẳng khi đó thường dễ đọc hơn JPQL. **JdbcClient** của Spring làm việc này:
+**Báo cáo** gom nhiều dòng thành ít dòng. Database gom, Java chỉ nhận kết quả. Khi đó SQL thường dễ đọc hơn JPQL. **JdbcClient** của Spring làm việc này:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/report/DrinksPerTag.java#count</include>
 
 - `"""` mở một **text block**: chuỗi nhiều dòng.
 - `sql` nhận câu lệnh, `param` điền giá trị cho `:minimum`. Đừng ghép giá trị vào chuỗi: đó là lỗ hổng SQL injection.
-- `query(TagCount.class)` đổi mỗi dòng thành một record `TagCount(String tag, long drinks)`, khớp theo tên cột. Vì vậy SQL cần `AS drinks`: bỏ đi thì lỗi.
-- `list` chạy câu lệnh và trả về danh sách.
+- `query(TagCount.class)` đổi mỗi dòng thành một record `TagCount(String tag, long drinks)`, khớp theo tên cột. Bỏ `AS drinks` thì lỗi `BadSqlGrammarException`, vì không có cột `drinks`.
+- `list` trả về danh sách.
 
 Với cùng dữ liệu, `atLeast(2)` trả về `[TagCount[tag=cold, drinks=2]]`.
 
@@ -106,7 +106,7 @@ Gom lần bán theo ngày thì ngày không bán gì biến mất, vì không c�
 ```
 
 - `WITH sold (...) AS (VALUES ...)` tạo một bảng tạm hai dòng cho ví dụ.
-- `::date` đổi kiểu sang ngày. `coalesce(x, 0)` trả 0 khi `x` là `NULL`. Thiếu nó thì ô tổng ngày 02/02 trống.
+- `::date` đổi kiểu sang ngày. `coalesce(x, 0)` trả 0 khi `x` là `NULL`. Thiếu `coalesce` thì tổng ngày 02/02 trống.
 
 Đọc kỹ hơn: [PostgreSQL: Set Returning Functions](https://www.postgresql.org/docs/17/functions-srf.html)
 
@@ -138,7 +138,7 @@ Trước khi chạy, PostgreSQL lập một **kế hoạch** (query plan), dựa
 | `Filter` | Điều kiện kiểm tra trên từng dòng đã đọc |
 | `Rows Removed by Filter` | Số dòng đọc lên rồi bỏ đi |
 
-`Rows Removed by Filter` lớn nghĩa là đọc thừa.
+`Rows Removed by Filter` lớn nghĩa là database đọc thừa.
 
 File `sql/explain.sql` tạo 200.000 lần bán, trên cột `sold_at` đã có index. Câu hỏi: doanh thu ngày 15/12/2026. Chạy nó giống file ví dụ, trên database chưa có lần bán nào. Số đo trên máy bạn sẽ khác. Cách một:
 
@@ -196,7 +196,7 @@ jdbc --> app : [TagCount cold, 2]
 
 `@JoinTable` chỉ tên bảng nối và hai cột của nó. Dùng `Set`, không dùng `List`: với `List`, bớt một nhãn khiến Hibernate xóa hết các dòng nối của món đó rồi chèn lại.
 
-Repository tìm món có **đủ** mọi nhãn, giống ví dụ SQL trên:
+Repository tìm món có **đủ** mọi nhãn:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/tag/DrinkRepository.java</include>
 
@@ -209,6 +209,8 @@ Repository tìm món có **đủ** mọi nhãn, giống ví dụ SQL trên:
 Mỗi dòng là một `DailyRevenue(LocalDate day, long sales, long total)`.
 
 <Advanced title="Đổi một phần của query này thì sao?">
+Ví dụ: báo cáo từ 01/02 đến 03/02, và ngày 02/02 không bán gì.
+
 | Thay đổi | Kết quả |
 |---|---|
 | `s.status = 'PAID'` nằm ở `WHERE` thay vì `ON` | Ngày 02/02 biến mất. `WHERE` chạy sau khi nối, mà ngày không bán gì thì không có trạng thái |
@@ -216,7 +218,7 @@ Mỗi dòng là một `DailyRevenue(LocalDate day, long sales, long total)`.
 | `sum(s.total)` không có `coalesce` | Lời gọi báo lỗi: `NULL` không đổi thành `long` được |
 </Advanced>
 
-Hai điều kiện `sold_at >=` và `sold_at <` trông thừa, nhưng nhờ chúng mới dùng được index. `startOf` đổi một ngày thành thời điểm truyền cho câu query:
+Hai điều kiện `sold_at >=` và `sold_at <` trông thừa, nhưng nhờ chúng database mới dùng được index. `startOf` đổi một ngày thành thời điểm truyền cho câu query:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/revenue/RevenueReport.java#start-of</include>
 

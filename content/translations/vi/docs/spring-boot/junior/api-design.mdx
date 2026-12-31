@@ -29,7 +29,7 @@ Drink[name=Latte, price=null]
 | Đổi tên, đổi kiểu, bỏ trường | Có |
 | Thêm tham số bắt buộc | Có |
 
-Hai dòng đầu cứ làm. Hai dòng sau cần một **version** (phiên bản) mới chạy song song bản cũ.
+Hai dòng đầu cứ làm. Hai dòng sau cần một **version** (phiên bản) mới chạy cạnh bản cũ.
 
 Đọc kỹ hơn: [Jackson: FAIL_ON_UNKNOWN_PROPERTIES](https://javadoc.io/static/tools.jackson.core/jackson-databind/3.1.0/tools.jackson.databind/tools/jackson/databind/DeserializationFeature.html)
 
@@ -46,7 +46,11 @@ spring.mvc.apiversion.use.header: API-Version
 spring.mvc.apiversion.default: "1"
 ```
 
-`@GetMapping(version = "2")` chỉ nhận request có version 2. `BranchV1`, `BranchV2` và `Address` là các record, tức hai hình dạng response. Hai method mà không ghi `version` thì ứng dụng không khởi động và báo `Ambiguous mapping` (hai method trùng đường dẫn): Spring không biết chọn method nào. Bỏ dòng `default` thì request không có header nhận 400, nên mọi client cũ đều hỏng. Khi gọi `/branches`:
+- `@GetMapping(version = "2")` chỉ nhận request có version 2. Hai method mà không ghi `version` thì ứng dụng không khởi động và báo `Ambiguous mapping` (hai method trùng đường dẫn): Spring không biết chọn method nào.
+- `default`: bỏ dòng này thì request không có header nhận 400, nên mọi client cũ đều hỏng.
+- `BranchV1`, `BranchV2` và `Address` là các record, tức hai hình dạng response.
+
+`/branches` trả:
 
 ```text title="Kết quả"
 Không có header:  [{"name":"District 1","address":"12 Le Loi, District 1"}]
@@ -72,7 +76,7 @@ Total: 3 reviews, 2 pages
 
 `Will come back` là "sẽ quay lại", `A bit sweet` là "hơi ngọt".
 
-- `PageRequest.of(0, 2, sort)`: trang đầu tiên (đếm từ 0), mỗi trang 2 dòng. Muốn lấy trang kế tiếp thì đổi `0` thành `1`.
+- `PageRequest.of(0, 2, sort)`: trang đầu tiên (đếm từ 0), mỗi trang 2 dòng. Trang kế tiếp thì đổi `0` thành `1`.
 - `Sort.by(Sort.Direction.DESC, "id")`: **sorting** theo `id`, lớn trước. Không sắp xếp thì database trả dòng theo thứ tự bất kỳ.
 - `reviews` là repository của bảng đánh giá, giống các repository ở bài Spring Data JPA. `findAll(request)` có sẵn.
 - `getContent` là các dòng của trang. `getTotalElements` và `getTotalPages` là tổng số dòng, số trang.
@@ -107,7 +111,7 @@ Một method là **idempotent** khi gửi một lần hay nhiều lần đều c
 
 ## Cơ chế hoạt động
 
-Ứng dụng thật giữ key trong database. Vẫn 50.000 đồng và key `K1`:
+Ứng dụng thật giữ key trong database. Ví dụ vẫn là key `K1`:
 
 <Uml kind="sequence" title="Nạp tiền khi mạng đứt" caption="Lần gửi thứ hai nhận lại đúng kết quả của lần đầu, tiền chỉ cộng một lần." code={`
 actor app "Client"
@@ -143,8 +147,8 @@ Key và khoản tiền phải nằm **trong cùng một transaction**. Tách ra 
 <Advanced title="Bỏ bớt một phần của topUp thì sao?">
 | Phần bị bỏ | Kết quả khi hai yêu cầu cùng key tới cùng lúc |
 |---|---|
-| `ON CONFLICT ... DO NOTHING` | Yêu cầu thứ hai bị lỗi `DuplicateKeyException` (trùng key) thay vì nhận lại kết quả cũ |
-| `@Transactional` | Yêu cầu thứ hai không đợi số dư được lưu. Nó đọc phải `NULL` và bị lỗi |
+| `ON CONFLICT ... DO NOTHING` | Yêu cầu thứ hai bị lỗi `DuplicateKeyException` (trùng key) thay vì nhận lại kết quả cũ. Khi đó controller trả lời sai: 404 `Card not found` (không tìm thấy thẻ) |
+| `@Transactional` | Yêu cầu thứ hai không đợi yêu cầu đầu, nên thường đọc phải số dư `NULL` (chưa có giá trị) và bị lỗi. Nếu ứng dụng tắt ở giữa thì key đã lưu mà tiền chưa cộng |
 </Advanced>
 
 Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID key`. `UUID` là mã dài 128 bit. `UUID.randomUUID()` lấy 122 bit ngẫu nhiên, nên hầu như không bao giờ trùng. Test gửi hai yêu cầu cùng lúc bằng hàm `twice` của dự án:

@@ -11,7 +11,7 @@ Sau bài này, bạn đăng nhập được bằng token, biết token chứa g�
 
 ### JWT
 
-Gửi mật khẩu theo từng request thì mật khẩu đi khắp nơi. Thay vào đó, client đổi mật khẩu một lần lấy **token**: chuỗi có hạn dùng, rồi gửi token. **JWT** (JSON Web Token) là một định dạng token. Đoạn này in một token và hai phần đầu:
+Gửi mật khẩu theo từng request thì mật khẩu đi khắp nơi. Thay vào đó, client đổi mật khẩu một lần lấy **token** (chuỗi có hạn dùng), rồi gửi token đó. **JWT** (JSON Web Token) là một định dạng token. Đoạn này in một token và hai phần đầu:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/ReadToken.java#main</include>
 
@@ -25,7 +25,7 @@ eyJraWQiOiJBOEV4...IiwiYWxnIjoiSFMyNTYifQ.eyJleHAiOjE4MDM4OTYxMDAsInN1YiI6ImJhcm
 - Ba phần cách nhau bằng dấu chấm: **header** (`alg` là thuật toán ký, `kid` là mã của khóa), **payload** (dữ liệu), **signature** (chữ ký của hai phần kia).
 - `split` cắt chuỗi tại dấu chấm, `decode` đổi Base64 về chữ.
 
-Payload **không được giấu**: ai cầm token cũng đọc được, như đoạn code trên. Đừng đặt email, số điện thoại hay mật khẩu vào đó.
+Payload **không được giấu**: ai cầm token cũng đọc được. Đừng đặt email, số điện thoại hay mật khẩu vào đó.
 
 Đọc kỹ hơn: [RFC 7519: JSON Web Token Overview](https://www.rfc-editor.org/rfc/rfc7519.html#section-3)
 
@@ -55,7 +55,7 @@ An error occurred while attempting to decode the Jwt: Signed JWT rejected: Inval
 An error occurred while attempting to decode the Jwt: Jwt expired at 2020-01-01T00:00:00Z
 ```
 
-`decode` trả nội dung khi mọi kiểm tra đạt, không thì ném `JwtException`. `plusSeconds(900)` là 15 phút nữa.
+`decode` trả nội dung khi mọi kiểm tra đạt, không thì ném `JwtException`: chữ ký sai (`Invalid signature`) hoặc hết hạn (`expired`). `plusSeconds(900)` là 15 phút nữa.
 
 Đọc kỹ hơn: [Spring Security: Trusting a Single Symmetric Key](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-secret-key) và [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) về hạn và độ lệch đồng hồ
 
@@ -69,7 +69,7 @@ Chữ ký đúng chưa chắc đã đủ: nhân viên nghỉ việc vẫn cầm 
 An error occurred while attempting to decode the Jwt: an has left
 ```
 
-- `OAuth2TokenValidator<Jwt>` nhận token, trả `success` hoặc `failure`. `OAuth2Error` gồm mã lỗi và mô tả.
+- `OAuth2TokenValidator<Jwt>` nhận token, trả `success` hoặc `failure`. `OAuth2Error` gồm mã lỗi và mô tả (`an has left`: an đã nghỉ việc).
 - `token -> ... ? ... : ...` là lambda: nếu `sub` là `an` thì từ chối, không thì cho qua.
 - `Tokens.decoder()` trả `NimbusJwtDecoder`, một loại `JwtDecoder`. `setJwtValidator` thay bộ kiểm tra của nó.
 - `createDefaultWithValidators` giữ kiểm tra mặc định và thêm kiểm tra của bạn. Chỉ đưa `stillWorksHere` thì token hết hạn từ 2020 vẫn được nhận.
@@ -90,7 +90,7 @@ R2 differs from R1: true
 401
 ```
 
-`rotate` tạo token mới. `use` nhận token hiện tại thì trả token mới, nhận chuỗi khác thì trả `401` và hủy cả phiên đăng nhập. Token cũ quay lại thì có thể nó đã bị chép. Client gửi lại vì mạng đứt cũng trông y hệt. Server không phân biệt được, nên hủy cho an toàn.
+`rotate` tạo token mới. `use` nhận token hiện tại thì trả token mới, nhận chuỗi khác thì trả `401` và hủy cả phiên đăng nhập. Token cũ quay lại thì có thể nó đã bị chép. Client gửi lại vì mạng đứt cũng trông y hệt, nên server hủy cho an toàn.
 
 Server chỉ lưu **hash** (bản băm) của token, một chuỗi tính từ token và không đổi ngược lại được: lộ database thì không có token để dùng.
 
@@ -101,7 +101,7 @@ Server chỉ lưu **hash** (bản băm) của token, một chuỗi tính từ to
 
 Bỏ dòng `open = false` thì kẻ trộm có thể thắng: nếu kẻ trộm dùng R1 trước, người dùng nhận `401`, còn kẻ trộm đi tiếp với token dùng được.
 
-`hash` là SHA-256, một hàm băm nhanh. Mật khẩu thì không dùng được: người ta đặt mật khẩu dễ đoán, và hàm nhanh cho kẻ trộm database thử rất nhiều mật khẩu mỗi giây. Mật khẩu cần hàm băm chậm có salt (chuỗi ngẫu nhiên trộn thêm), như bcrypt ở bài 2. Refresh token là chuỗi ngẫu nhiên dài, không đoán được, nên hàm nhanh là đủ.
+`hash` là SHA-256, một hàm băm nhanh. Đừng dùng SHA-256 cho mật khẩu: người ta đặt mật khẩu dễ đoán, và hàm nhanh cho kẻ trộm database thử rất nhiều mật khẩu mỗi giây. Mật khẩu cần hàm băm chậm có salt (chuỗi ngẫu nhiên trộn thêm), như bcrypt ở bài 2. Refresh token là chuỗi ngẫu nhiên dài, không đoán được, nên hàm nhanh là đủ.
 
 Đọc kỹ hơn: [OWASP: Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#introduction) về mật khẩu, [RFC 6819: No Cleartext Storage of Credentials](https://www.rfc-editor.org/rfc/rfc6819.html#section-5.1.4.1.3) về việc chỉ lưu hash
 </Advanced>
@@ -126,7 +126,7 @@ u -> s : use(R2)
 s --> u : 401, phải đăng nhập lại
 `} />
 
-Server không biết ai là kẻ trộm, chỉ biết token cũ được dùng lại. Người dùng thật đăng nhập lại được. [Dự án cuối level](/docs/spring-boot/junior/project/source) làm đúng cách này với database.
+Người dùng thật đăng nhập lại được, kẻ trộm thì không. [Dự án cuối level](/docs/spring-boot/junior/project/source) làm đúng cách này với database.
 
 Access token đã phát vẫn dùng được tới khi hết hạn, vì server không tra database. Muốn chặn ngay thì làm như bài thực hành.
 
@@ -162,7 +162,7 @@ Test sửa `barista` thành `manager` trong payload:
 | Phần bị bỏ | Kết quả |
 |---|---|
 | `.filter(... "ROLE_")` trong `issue` | Token chứa cả `FACTOR_PASSWORD`, một quyền Spring Security thêm vào để cho biết người dùng đăng nhập bằng cách nào. Đó không phải role |
-| `jwtAuthenticationConverter(rolesFromToken())` | Spring không đọc claim `roles`. Người dùng vẫn đăng nhập được nhưng không có role nào, nên luật như `hasRole` trả 403 |
+| `jwtAuthenticationConverter(rolesFromToken())` | Spring không đọc claim `roles`. Người dùng vẫn đăng nhập được nhưng không có role nào, nên luật như `hasRole` trả 403. `/shifts/**` không có luật như vậy, nên ở đó bạn không thấy gì khác |
 | `httpBasic` trong chain `/token` | Không ai đăng nhập được, nên không ai lấy được token |
 </Advanced>
 

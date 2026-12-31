@@ -35,7 +35,7 @@ ERROR ... c.example.cafe.examples.logs.LevelsDemo  : Could not print order 42
 - `{}` là chỗ điền giá trị. Đừng ghép chuỗi bằng `+`: chuỗi vẫn bị ghép cả khi dòng đó không được in, như dòng `debug` ở đây.
 - Các dòng đầu của `main` khởi động một ứng dụng Spring Boot không có web, để log theo đúng cách của Spring Boot.
 
-Dòng `debug` không hiện, vì mặc định chỉ in từ `INFO` trở lên.
+Ba dòng nghĩa là: đơn 42 đã trả tiền, máy in trả lời chậm, không in được đơn 42. Dòng `debug` không hiện, vì mặc định chỉ in từ `INFO` trở lên.
 
 | Mức | Dùng khi |
 |---|---|
@@ -62,13 +62,13 @@ INFO ... [] c.example.cafe.examples.logs.FieldsDemo  : Free again
 
 `putCloseable` đặt cặp `requestId` và `a1b2` vào MDC. `atInfo()...log(...)` là cách viết log từng phần, mục sau nói rõ. `putCloseable` trong `try` tự gỡ mã khi ra khỏi khối, kể cả khi có exception. Ô `[...]` xuất hiện nhờ `logging.pattern.correlation` trong `application.yml` của dự án.
 
-`Free again` (đã rảnh tay) được ghi sau khi gỡ mã, nên ô đó trống. Nếu chỉ dùng `MDC.put` mà không gỡ thì dòng này vẫn hiện `[a1b2]`. Phải gỡ mã khi xong. Thread được dùng lại cho request khác, và mã cũ còn sót sẽ đánh lừa bạn. Việc chạy ở thread khác, như `@Async`, **không** tự có mã này.
+`Order received` là đã nhận đơn, `Ticket printed` là đã in phiếu. `Free again` (đã rảnh tay) được ghi sau khi gỡ mã, nên ô đó trống. Nếu chỉ dùng `MDC.put` mà không gỡ thì dòng `Free again` vẫn hiện `[a1b2]`. Luôn gỡ mã khi xong: thread được dùng lại cho request khác, và mã cũ còn sót sẽ đánh lừa bạn. Việc chạy ở thread khác, như `@Async`, **không** tự có mã này.
 
 Đọc kỹ hơn: [SLF4J: MDC](https://www.slf4j.org/manual.html#mdc), [thread được dùng lại](https://logback.qos.ch/manual/mdc.html#autoMDC) và [thread khác không được chép mã](https://logback.qos.ch/manual/mdc.html#managedThreads)
 
 ### Log có cấu trúc
 
-Tìm trong hàng triệu dòng chữ tự do rất khó. **Structured log** ghi mỗi dòng là một object JSON, máy tìm theo trường được. Dòng `addKeyValue("orderId", 42)` ở ví dụ trên thêm một trường riêng. Bạn chưa thấy trường này ở kết quả dạng chữ, vì dạng đó không in các trường như vậy. Chạy lại `FieldsDemo` với tham số chương trình `--logging.structured.format.console=ecs`:
+Tìm trong hàng triệu dòng chữ tự do rất khó. **Structured log** ghi mỗi dòng là một object JSON, máy tìm theo trường được. Dòng `addKeyValue("orderId", 42)` ở ví dụ trên thêm một trường riêng. Bạn chưa thấy trường này ở kết quả dạng chữ, vì dạng chữ chỉ in câu log, không in trường kèm theo. Chạy lại `FieldsDemo` với tham số chương trình `--logging.structured.format.console=ecs`:
 
 ```text title="Kết quả, dòng đầu, rút gọn"
 {"@timestamp":"2026-12-29T12:06:46.921964100Z","log":{"level":"INFO",...},"message":"Order received","requestId":"a1b2","orderId":42,"ecs":{"version":"8.11"}}
@@ -88,7 +88,7 @@ Tìm trong hàng triệu dòng chữ tự do rất khó. **Structured log** ghi 
 2.0
 ```
 
-`SimpleMeterRegistry` là sổ giữ các metric trong bộ nhớ. Trong ứng dụng, Spring Boot đưa cho bạn một `MeterRegistry` có sẵn. Thư viện này tên là Micrometer. `register(meters)` ghi counter vào sổ, và hệ thống giám sát đọc số từ sổ đó.
+`SimpleMeterRegistry` là sổ giữ các metric trong bộ nhớ. Trong ứng dụng, Spring Boot đưa cho bạn một `MeterRegistry` có sẵn. Thư viện này tên là Micrometer. `register(meters)` ghi counter vào sổ, và trong ứng dụng, Actuator (ở dưới) đưa các counter trong sổ cho hệ thống bên ngoài xem.
 
 Đọc kỹ hơn: [Spring Boot: Registering Custom Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html#actuator.metrics.registering-custom)
 

@@ -46,7 +46,11 @@ spring.mvc.apiversion.use.header: API-Version
 spring.mvc.apiversion.default: "1"
 ```
 
-`@GetMapping(version = "2")` only receives requests with version 2. `BranchV1`, `BranchV2` and `Address` are records, which are the two shapes of the response. Without `version` on the two methods, the application does not start and reports `Ambiguous mapping`: Spring cannot choose between them. Without the line `default`, a request without the header gets 400, so every old client would break. When you call `/branches`:
+- `@GetMapping(version = "2")` only receives requests with version 2. Without `version` on the two methods, the application does not start and reports `Ambiguous mapping`: Spring cannot choose between them.
+- `default`: without this line, a request without the header gets 400, so every old client would break.
+- `BranchV1`, `BranchV2` and `Address` are records, which are the two shapes of the response.
+
+With both parts in place, `/branches` answers:
 
 ```text title="Output"
 No header:        [{"name":"District 1","address":"12 Le Loi, District 1"}]
@@ -99,7 +103,7 @@ An **idempotency key** is a code that the client creates for each request and ke
 250000
 ```
 
-`answers` is a `Map` from a key to the balance that was answered. The second request with `K1` does not add money again. Without the `if`, the output would be 150000, 250000, 350000: the customer paid twice and got three top-ups. This version only shows the idea: the `Map` is lost when the application stops, and two threads that call at the same time can add the money twice.
+`answers` is a `Map` from a key to the balance that was answered. The second request with `K1` does not add money again. Without the `if`, the output would be 150000, 250000, 350000: three top-ups for two payments. This version only shows the idea: the `Map` is lost when the application stops, and two threads that call at the same time can add the money twice.
 
 Read more: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) and the draft standard [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2)
 
@@ -141,8 +145,8 @@ This is `TopUpByHand` written again with a database. `JdbcClient` runs SQL that 
 <Advanced title="What happens when a part of topUp is left out?">
 | Part left out | Result when two requests with the same key arrive together |
 |---|---|
-| `ON CONFLICT ... DO NOTHING` | The second request fails with `DuplicateKeyException` instead of getting the old result |
-| `@Transactional` | The second request does not wait until the balance is saved. It finds `NULL` there and fails |
+| `ON CONFLICT ... DO NOTHING` | The second request fails with `DuplicateKeyException` instead of getting the old result. The controller then gives a wrong answer: 404 `Card not found` |
+| `@Transactional` | The second request does not wait for the first one. It often finds `NULL` as the balance and fails. If the application stops in between, the key is saved without the money |
 </Advanced>
 
 The controller reads the key from the header with `@RequestHeader("Idempotency-Key") UUID key`. A `UUID` is a code that is 128 bits long. `UUID.randomUUID()` takes 122 random bits, so two codes are practically never the same. The test sends two requests at the same time with the `twice` function of the project:
