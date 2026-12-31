@@ -78,13 +78,13 @@ After a repair, commit and push. **Re-run jobs** on GitHub tests the old commit 
 
 **Why:** no runner has **all** labels of `runs-on`, or your runner is busy or offline.
 
-**Fix:** open **Settings > Actions > Runners**, and compare the labels. If the runner is **Offline**, see [below](#the-runner-is-offline). [Lesson 8](/docs/ci-cd/github-runner#the-first-job)
+**Fix:** open **Settings > Actions > Runners**, and compare the labels. If the runner is **Offline**, see [below](#the-runner-is-offline). If it is **Idle** and the labels fit, the program of the runner may be too old. [Lesson 8](/docs/ci-cd/github-runner#the-first-job), and [lesson 9](/docs/ci-cd/safe-runners) for a runner that is too old
 
 ### This job is stuck because no runner can pick it up, or: you don't have any active runners
 
-**Why:** no runner has all tags of the job, or the runner is paused, protected, or refuses jobs without a tag.
+**Why:** no runner has all tags of the job, or the runner is paused, protected, or refuses jobs without a tag. After more than an hour, GitLab stops the job with `The job was stuck in pending state with no matching runners available`.
 
-**Fix:** compare the tags: `Linux` is not `linux`. Edit the runner in **Settings > CI/CD > Runners**. A **protected** runner takes only jobs of protected branches, such as `main`. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#when-it-does-not-work), and [lesson 10](/docs/ci-cd/gitlab-runner) for protected runners
+**Fix:** compare the tags: `Linux` is not `linux`. Edit the runner in **Settings > CI/CD > Runners**. A **protected** runner takes only jobs of protected branches, such as `main`. If GitLab stopped the job, click **Retry** afterwards. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#when-it-does-not-work), and [lesson 10](/docs/ci-cd/gitlab-runner#who-may-use-the-runner) for protected runners
 
 ### Blocked, or a button Review deployments
 
@@ -180,23 +180,56 @@ After a repair, commit and push. **Re-run jobs** on GitHub tests the old commit 
 - **GitLab, on your computer:** start Docker, then run `docker start gitlab-runner`. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#when-it-does-not-work)
 - **GitLab, on a server:** `sudo systemctl status gitlab-runner`, then `sudo gitlab-runner verify`. [Lesson 10](/docs/ci-cd/gitlab-runner)
 
+### The runner registration has been deleted from the server, please re-configure
+
+**Why:** somebody removed the runner on GitHub, or it had no contact for 14 days.
+
+**Fix:** remove the old settings on the server, then register the runner and install its service again:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo ./svc.sh uninstall
+sudo -u runner ./config.sh remove --local
+```
+
+[Lesson 8](/docs/ci-cd/github-runner)
+
+### GitHub gave no registration token, or: curl: (22) ... error: 401
+
+**Why:** the access token of your one-time runner is wrong or expired.
+
+**Fix:** make a new one, write it into `/etc/cafe-runner/header`, then run `sudo systemctl restart cafe-runner`. [Lesson 9](/docs/ci-cd/safe-runners)
+
+### Killed, then: exit code 137
+
+**Why:** the job needed more memory than its limit, so Linux stopped it.
+
+**Fix:** find out what needs so much. If the need is real and the server has enough, raise `memory` **and** `memory_swap` in `config.toml`, then run `sudo gitlab-runner lint`. [Lesson 10](/docs/ci-cd/gitlab-runner#limit-what-a-job-may-use)
+
 ### sudo: a password is required, or: The "no new privileges" flag is set
 
 **Why:** a job on your runner has no administrator rights.
 
 **Fix:** use an action such as `actions/setup-node`, or install the program yourself. [Lesson 8](/docs/ci-cd/github-runner#what-is-missing-on-your-server)
 
-### permission denied while trying to connect to the docker API
+### permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
 
 **Why:** the user of the job may not use Docker.
 
 **Fix:** do not allow it: the job could then control the whole server. Build images on a machine of GitHub, or use the executor `docker` on GitLab. [Lesson 9](/docs/ci-cd/safe-runners#docker-means-administrator)
 
+### failed to connect to the docker API at tcp://docker:2375
+
+**Why:** the job on GitLab runs `docker`, but has no Docker to talk to.
+
+**Fix:** add the service `docker:29-dind` to the job, and give the job the tag of the runner for images. [Lesson 10](/docs/ci-cd/gitlab-runner#build-images-without-opening-the-server)
+
 ### No space left on device
 
 **Why:** old files or images fill the disk.
 
-**Fix:** look with `df -h`. For GitHub, stop the service and empty `_work`. For GitLab, `sudo docker system prune --all` deletes **all** unused images and stopped containers, and `sudo /usr/share/gitlab-runner/clear-docker-cache` the old caches. [Lesson 8](/docs/ci-cd/github-runner), [lesson 10](/docs/ci-cd/gitlab-runner)
+**Fix:** look with `df -h`. For GitHub, stop the service and empty `_work`. For GitLab, choose an hour when no job runs: `sudo docker system prune --all` deletes **all** unused images and stopped containers, and `sudo /usr/share/gitlab-runner/clear-docker-cache` the old caches. [Lesson 8](/docs/ci-cd/github-runner), [lesson 10](/docs/ci-cd/gitlab-runner)
 
 ## Your own GitLab
 
@@ -205,6 +238,12 @@ After a repair, commit and push. **Re-run jobs** on GitHub tests the old commit 
 **Why:** Puma, the program behind the pages, is not ready.
 
 **Fix:** wait a few minutes. If it stays, `sudo gitlab-ctl tail puma` shows the reason, often too little memory. [Lesson 11](/docs/ci-cd/gitlab-install)
+
+### The browser warns about the certificate, although you own the domain
+
+**Why:** Let's Encrypt gave no certificate, and GitLab shows a temporary one. `gitlab Reconfigured!` can appear all the same.
+
+**Fix:** type no password. `ping` must show the address of your server, and the ports 80 and 443 must be open. Then delete the temporary certificate as the lesson shows, and run `sudo gitlab-ctl reconfigure`. [Lesson 11](/docs/ci-cd/gitlab-install#code-explained), "Error messages and their fixes"
 
 ### server certificate verification failed, SEC_E_UNTRUSTED_ROOT, or: x509: certificate signed by unknown authority
 
