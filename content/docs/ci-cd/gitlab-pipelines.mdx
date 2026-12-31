@@ -23,7 +23,7 @@ git commit -m "Try rules"
 git push gitlab rules -o merge_request.create -o merge_request.target=main
 ```
 
-`main` in the first line is where the new branch starts. The options with `-o` open a merge request too, as in [lesson 8 of the Git track](/docs/git/gitlab#code-explained). For the other examples, replace `rules` everywhere.
+The options with `-o` open a merge request too, as in [lesson 8 of the Git track](/docs/git/gitlab#code-explained). For the other examples, replace `rules` everywhere with the name of the example.
 
 ### Rules: when a job runs
 
@@ -68,21 +68,18 @@ A stage may have a slow job. Here `package` only needs the linter, but its stage
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/needs.gitlab-ci.yml</include>
 
-`sleep 30` plays the slow test, and `npm pack` puts the app into one file. Measured on our runner, which may do four jobs at once:
-
-| `package` | Starts after |
-|---|---|
-| With `needs: [lint]` | 9 seconds |
-| Without `needs` | 36 seconds |
+`sleep 30` plays the slow test, and `npm pack` puts the app into one file. Your runner does one job at a time, so you do not see a difference yet. The box below changes that.
 
 <Advanced title="Let your runner do four jobs at once">
-Your runner does one job at a time. To see the effect of `needs`, allow four, once:
+To see the effect of `needs`, let your runner do four jobs at once. Run this command only once:
 
 ```bash
 bash ../../examples/gitlab-pipelines/parallel-jobs.sh
 ```
 
 The script sets `concurrent = 4` in the settings of the runner, and gives all jobs one place for the cache. Without that, each of the four would have its own cache. It prints nothing when it worked, and the runner reads the new settings by itself.
+
+On our runner with these settings, `package` started after 9 seconds with `needs`, and after 36 seconds without it.
 </Advanced>
 
 <Advanced title="When the needed job is not there">
@@ -106,9 +103,11 @@ As on [GitHub](/docs/ci-cd/test-workflow), a cache saves downloads for the next 
 
 - `key: files` calculates the name of the cache from `package-lock.json`. A changed library gives a new cache.
 - `paths` is the folder to keep. It must be inside the project.
-- `--cache .npm` tells npm to use exactly this folder. Without it, npm uses another one, and the cache stays empty. `--prefer-offline` takes a file from it without asking the server first.
+- `--cache .npm` tells npm to use exactly this folder. Without it, npm uses another one, and the cache stays empty.
 
 <Advanced title="See the cache work">
+`--prefer-offline` takes a file from the cache without asking the server first.
+
 Push the example on the branch `cache`. When the pipeline is green, start a second one. `--allow-empty` makes a commit without a change:
 
 ```bash

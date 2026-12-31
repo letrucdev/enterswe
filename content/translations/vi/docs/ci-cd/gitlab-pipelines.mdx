@@ -23,7 +23,7 @@ git commit -m "Try rules"
 git push gitlab rules -o merge_request.create -o merge_request.target=main
 ```
 
-`main` ở dòng đầu là nơi branch mới bắt đầu. Các option `-o` mở luôn một merge request, như ở [bài 8 của mảng Git](/docs/git/gitlab#giải-thích-code). Với các ví dụ khác, thay `rules` ở mọi chỗ.
+Các option `-o` mở luôn một merge request, như ở [bài 8 của mảng Git](/docs/git/gitlab#giải-thích-code). Với các ví dụ khác, thay `rules` ở mọi chỗ bằng tên của ví dụ đó.
 
 ### Rules: khi nào job chạy
 
@@ -52,7 +52,7 @@ Mỗi lần push, GitLab xét hai lần: một lần cho branch, một lần cho
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/workflow.gitlab-ci.yml</include>
 
-`$CI_DEFAULT_BRANCH` là tên default branch của bạn, `main`. Giờ tùy bạn push lên đâu:
+`$CI_DEFAULT_BRANCH` là tên default branch của bạn, `main`. Giờ số pipeline tùy vào branch bạn push:
 
 | Bạn push lên | Pipeline |
 |---|---|
@@ -68,21 +68,18 @@ Giả sử một stage có job chậm. Ở đây `package` chỉ cần linter, n
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/needs.gitlab-ci.yml</include>
 
-`sleep 30` đóng vai test chậm, còn `npm pack` gói ứng dụng thành một file. Đo trên runner của chúng tôi, được phép làm bốn job cùng lúc:
-
-| `package` | Bắt đầu sau |
-|---|---|
-| Có `needs: [lint]` | 9 giây |
-| Không có `needs` | 36 giây |
+`sleep 30` đóng vai test chậm, còn `npm pack` gói ứng dụng thành một file. Runner của bạn mỗi lúc chỉ làm một job, nên bạn chưa thấy khác biệt. Khung dưới chỉ cách đổi.
 
 <Advanced title="Cho runner làm bốn job cùng lúc">
-Mỗi lúc, runner của bạn chỉ làm một job. Muốn thấy tác dụng của `needs`, hãy cho nó làm bốn job cùng lúc. Lệnh này chỉ cần chạy một lần:
+Muốn thấy tác dụng của `needs`, hãy cho runner làm bốn job cùng lúc. Lệnh này chỉ cần chạy một lần:
 
 ```bash
 bash ../../examples/gitlab-pipelines/parallel-jobs.sh
 ```
 
 Script đặt `concurrent = 4` trong cấu hình của runner, và cho mọi job dùng chung một chỗ chứa cache. Nếu không, mỗi job trong bốn job có cache riêng. Chạy thành công thì script không in gì, và runner tự đọc cấu hình mới.
+
+Trên runner của chúng tôi với cấu hình này, `package` bắt đầu sau 9 giây khi có `needs`, và sau 36 giây khi không có.
 </Advanced>
 
 <Advanced title="Khi job ghi trong needs không có mặt">
@@ -106,9 +103,11 @@ Như [trên GitHub](/docs/ci-cd/test-workflow), cache giữ những gì đã t�
 
 - `key: files` tính tên của cache từ `package-lock.json`. Đổi thư viện thì có cache mới.
 - `paths` là thư mục cần giữ, phải nằm trong project.
-- `--cache .npm` bảo npm dùng đúng thư mục này. Thiếu nó, npm dùng thư mục khác và cache luôn rỗng. `--prefer-offline` lấy file từ cache mà không hỏi server trước.
+- `--cache .npm` bảo npm dùng đúng thư mục này. Thiếu nó, npm dùng thư mục khác và cache luôn rỗng.
 
 <Advanced title="Xem cache hoạt động">
+`--prefer-offline` lấy file từ cache mà không hỏi server trước.
+
 Push ví dụ này trên branch `cache`. Khi pipeline xanh, cho chạy thêm một pipeline nữa. `--allow-empty` tạo commit không có thay đổi:
 
 ```bash
@@ -130,7 +129,7 @@ Dòng đầu (không lấy được cache) không phải lỗi: lúc đó chưa 
 
 ### artifacts: cho xem kết quả test
 
-Cache có thể mất bất cứ lúc nào. Kết quả cần giữ lại cho người khác xem thì để thành **artifact**, GitLab lưu nó cùng với job. Ví dụ này lưu báo cáo test:
+Cache có thể mất bất cứ lúc nào. Kết quả cần giữ lại cho người khác xem thì để thành **artifact**, GitLab lưu nó cùng với job. Với báo cáo test, GitLab không chỉ lưu mà còn đọc và hiện kết quả trong merge request:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/report.gitlab-ci.yml</include>
 
@@ -142,7 +141,7 @@ Trước khi commit ví dụ này, đổi giá của `Milk coffee` trong `src/bi
 Test summary: 2 failed, 5 total tests
 ```
 
-**Full report** mở danh sách mọi test. Xem xong thì đóng lại, đừng merge.
+**Full report** mở danh sách mọi test. Xem xong, hãy đóng merge request này, đừng merge.
 
 Đọc kỹ hơn: [GitLab: Configure unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/#configure-unit-test-reports)
 
@@ -154,7 +153,7 @@ Secret của GitHub ở đây gọi là **CI/CD variable**. Mở **Settings > CI
 2. Xem lại để chắc **Protect variable** đang được chọn.
 3. **Key**: `KITCHEN_TOKEN`. **Value**: một chuỗi tự nghĩ ra, ít nhất 8 ký tự, không có dấu cách. Bấm **Add variable**.
 
-Job nào cũng nhận được variable, không cần thêm dòng nào vào file. Push ví dụ `variable`, chỉ chạy `node scripts/send-menu.js`:
+Job nào cũng nhận được variable, không cần thêm dòng nào vào file. Push ví dụ `variable`. Job trong đó chỉ chạy `node scripts/send-menu.js`:
 
 ```text title="Log của job trên branch variable"
 $ node scripts/send-menu.js
@@ -165,7 +164,7 @@ Variable **protected** chỉ có trong pipeline của protected branch, ví dụ
 
 Đọc kỹ hơn: [GitLab: Protect a CI/CD variable](https://docs.gitlab.com/ci/variables/#protect-a-cicd-variable) và [Mask a CI/CD variable](https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable)
 
-### environment: bấm nút mới deploy
+### environment: chỉ deploy khi có người bấm nút
 
 Job này chờ có người bấm mới chạy:
 

@@ -61,8 +61,8 @@ Trước hết, tạo runner trên website:
 
 1. Trong project, mở **Settings > CI/CD** rồi mở mục **Runners**.
 2. Ở tab **Instance**, tắt **Turn on instance runners for this project**. Nếu không, GitLab vẫn có thể giao job cho runner của họ.
-3. Bấm **Create project runner**. Chọn **Run untagged jobs**, để trống phần tag, rồi bấm **Create runner**. Nếu GitLab hỏi hệ điều hành, chọn **Linux**: runner chạy trong container Linux, trên Windows cũng vậy.
-4. Chép token bắt đầu bằng `glrt-`. Token chỉ hiện trong thời gian ngắn. Bỏ qua các lệnh trên trang đó, vì script dưới đây làm thay. Hãy giữ kín token: ai có nó cũng có thể dùng máy khác để nhận job của bạn.
+3. Bấm **Create project runner**. Chọn **Run untagged jobs**, vì job của bài không ghi tag, tức nhãn của runner. Để trống phần tag, rồi bấm **Create runner**. Nếu GitLab hỏi hệ điều hành, chọn **Linux**, kể cả trên Windows: runner chạy trong container Linux.
+4. Chép token bắt đầu bằng `glrt-`, vì nó chỉ hiện trong thời gian ngắn. Bỏ qua các lệnh trên trang đó, vì script dưới đây làm thay. Hãy giữ kín token: ai có nó cũng có thể dùng máy khác để nhận job của bạn.
 
 Mở Docker, chạy script này trong `work/cafe`, rồi dán token khi được hỏi. Trong Git Bash, dán bằng **Shift+Insert**. Token không hiện trên màn hình.
 
@@ -114,7 +114,7 @@ git commit -m "Add a GitLab pipeline"
 git push gitlab first-pipeline
 ```
 
-Không thấy pipeline nào? Khi đó tên file không đúng là `.gitlab-ci.yml`, hoặc bạn đã push lên `origin` thay vì `gitlab`.
+Không thấy pipeline nào? Tên file không đúng là `.gitlab-ci.yml`, hoặc bạn đã push lên `origin` thay vì `gitlab`.
 
 Trên trang project, mở **Build > Pipelines**, bấm vào số của pipeline, rồi vào job `test`:
 
@@ -128,7 +128,7 @@ $ npm test
 Job succeeded
 ```
 
-Dòng có `$` là lệnh trong `script` của bạn.
+Dòng có `$` là lệnh trong `script`.
 
 Đọc kỹ hơn: [GitLab: Create a .gitlab-ci.yml file](https://docs.gitlab.com/ci/quick_start/#create-a-gitlab-ciyml-file)
 
@@ -138,21 +138,27 @@ Một team muốn chạy linter trước vì nó nhanh, code sạch rồi mới 
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/stages.gitlab-ci.yml</include>
 
-- `stages` liệt kê các stage theo thứ tự. Các job cùng stage có thể chạy cùng lúc. Job không ghi `stage` thuộc stage `test`, stage này có sẵn dù bạn không viết danh sách. Nhờ vậy file đầu tiên chạy được.
+- `stages` liệt kê các stage theo thứ tự. Các job cùng stage có thể chạy cùng lúc.
 - `default` chứa thiết lập chung cho mọi job. Không có nó, bạn phải viết `image` ở cả hai job.
 - `before_script` chạy trước `script` của từng job. Cả hai job đều cần `npm ci`, vì mỗi job bắt đầu trong một container mới.
 
-Vẫn trên branch đó, chép đè lên file đầu tiên, rồi commit và push:
+Trên branch đó, chép đè file đầu tiên, rồi commit và push:
 
 ```bash
 cp ../../examples/gitlab-first-pipeline/stages.gitlab-ci.yml .gitlab-ci.yml
 ```
 
-Khi `lint` lỗi, `test` sẽ bị bỏ qua, GitLab ghi là **skipped**.
+Khi `lint` lỗi, `test` bị bỏ qua (**skipped**).
+
+<Advanced title="Job không ghi stage">
+Job không ghi `stage` thuộc stage `test`. Stage này có sẵn dù bạn không viết danh sách `stages`. Nhờ vậy file đầu tiên chạy được.
+</Advanced>
 
 Đọc kỹ hơn: [GitLab: stages](https://docs.gitlab.com/ci/yaml/#stages) và [default](https://docs.gitlab.com/ci/yaml/#default)
 
 ### Khi không chạy được
+
+Nhãn `yaml invalid` nghĩa là GitLab không dùng được file: bấm vào số của pipeline để đọc lý do. Job cứ **Pending** nghĩa là chưa runner nào nhận nó.
 
 **Tag** là nhãn gắn cho runner, ví dụ `linux`. Job có `tags` sẽ chờ một runner có đủ các tag đó. Runner đang tắt cũng không nhận job nào: sau khi khởi động lại máy, hãy mở Docker, rồi chạy `docker start gitlab-runner`.
 
@@ -167,6 +173,8 @@ Khi `lint` lỗi, `test` sẽ bị bỏ qua, GitLab ghi là **skipped**.
 | `This job is stuck because you don't have any active runners that can run this job` | Runner đang tạm dừng, hoặc không nhận job không có tag. Sửa trong **Settings > CI/CD > Runners** |
 | Job cứ **Pending** dù hôm qua vẫn chạy. Sau hai giờ: `This job is stuck because the project doesn't have any runners online assigned to it.` | Runner đang tắt. Mở Docker, rồi chạy `docker start gitlab-runner` |
 | `ERROR: Job failed: exit code 1` | Một lệnh bị lỗi. Lý do nằm phía trên dòng này |
+
+`docker logs gitlab-runner` cho xem runner đang làm gì.
 
 Muốn kiểm tra file trước khi push, mở **Build > Pipeline editor**, tab **Validate**, bấm **Lint CI/CD sample**, dán file vào, rồi bấm **Validate**.
 
@@ -199,7 +207,7 @@ Mọi dòng trong `script` đều chạy trên máy bạn, và ai push được 
 - Hãy để project **Private**, và chỉ thêm người bạn tin. Với project public, người lạ có thể mở merge request kèm một `.gitlab-ci.yml` khác. Nếu bạn cho chạy pipeline của nó trong project của mình, lệnh của họ chạy trên máy bạn.
 - Container bảo vệ file của bạn, nhưng job vẫn vào được mạng nhà bạn. Đừng bao giờ thêm `--docker-privileged` chỉ vì một website bảo vậy: khi đó một job có thể chiếm cả máy.
 
-`docker stop gitlab-runner` dừng runner, job mới sẽ chờ. `docker logs gitlab-runner` cho xem runner đang làm gì.
+`docker stop gitlab-runner` dừng runner, job mới sẽ chờ.
 
 <Advanced title="Gỡ runner, sau khi học xong bài 7">
 1. Trong **Settings > CI/CD > Runners**, ở tab **Assigned project runners**, bấm **Delete runner** cạnh runner của bạn, rồi **Permanently delete runner**.

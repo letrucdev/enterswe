@@ -1,11 +1,11 @@
 ---
 title: "Bài 5: Build, deploy và rollback"
 seoTitle: "GitHub Actions: deploy bằng Docker qua SSH, và rollback"
-description: "Build một Docker image cho mỗi commit, push lên ghcr.io, deploy qua SSH, kiểm tra ứng dụng có chạy ổn không, và quay lại bản trước khi nó hỏng."
+description: "Build một Docker image cho mỗi commit, push lên ghcr.io, deploy qua SSH, kiểm tra ứng dụng có chạy ổn không, và quay lại phiên bản cũ nếu bản mới bị hỏng."
 icon: Rocket
 ---
 
-Sau bài này, bạn tự động đưa được từng commit đã test lên server, và quay lại phiên bản cũ trong một phút.
+Sau bài này, bạn tự động đưa được từng commit đã test lên server, và quay lại phiên bản cũ chỉ trong một phút.
 
 ## Lý thuyết
 
@@ -19,12 +19,12 @@ Bạn chép các file lên server và ứng dụng bị lỗi: server dùng phi�
 
 - `FROM` là image để bắt đầu: Node.js 26 trên một bản Linux rất nhỏ. Docker tải nó từ Docker Hub, kho image công khai.
 - `COPY` chép từ thư mục của bạn vào image. Những file khác không có trong image.
-- `USER node` chạy ứng dụng không có quyền quản trị, nên kẻ tấn công lọt vào được cũng làm được ít hơn.
 
 <Advanced title="Các phần khác của Dockerfile">
 - Trong `node:26-alpine`, `node` là tên image, còn `26-alpine` là phiên bản của nó. Alpine chính là bản Linux nhỏ kia.
 - `WORKDIR` là thư mục trong image, nơi các dòng sau làm việc.
 - `CMD` là lệnh khởi động ứng dụng.
+- `USER node` chạy ứng dụng không có quyền quản trị, nên kẻ tấn công lọt vào được cũng làm được ít hơn.
 - `EXPOSE` chỉ ghi lại cho người đọc biết port của ứng dụng, tức con số mà ứng dụng nhận request qua đó.
 </Advanced>
 
@@ -55,7 +55,7 @@ Vì vậy workflow lấy commit id làm tag. Nhờ thế, bạn quay lại đún
 
 **Server** là một máy tính luôn bật và trả lời request từ máy khác. Bạn làm việc với nó từ máy mình qua **SSH**: `ssh <server> <command>` chạy lệnh trên server và hiện kết quả ở máy bạn.
 
-Nếu chưa có server, hãy chạy một cái ngay trên máy bạn: một container hoạt động như một server Linux nhỏ, có SSH và Docker riêng. Lần đầu phải tải một image lớn.
+Bạn có thể chưa có server, nên bài này dùng một server để tập chạy ngay trên máy bạn: một container hoạt động như một server Linux nhỏ, có SSH và Docker riêng. Lần đầu phải tải một image lớn.
 
 ```bash
 bash ../../examples/deploy/practice-server/run.sh
@@ -89,7 +89,7 @@ docker save cafe:v1 | ssh -F ../server/config cafe-server docker load
 Đọc kỹ hơn: [Docker: Restart policies](https://docs.docker.com/reference/cli/docker/container/run/#restart)
 </Advanced>
 
-Container đã chạy chưa chứng minh được gì, vì một giây sau ứng dụng có thể dừng. Phải có câu trả lời mới chắc. Đây là phần chính:
+Container đã chạy chưa chứng minh được gì, vì một giây sau ứng dụng có thể dừng. Chỉ khi ứng dụng trả lời được request, bạn mới biết chắc là nó chạy. Đây là phần chính:
 
 <include cwd lang="bash">projects/ci-cd-exercises/examples/deploy/deploy/deploy.sh#main</include>
 
@@ -159,7 +159,7 @@ Deploy và rollback làm cùng một việc, chỉ khác phiên bản, nên các
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy-version.yml#steps</include>
 
 - **Prepare SSH** ghi key của job, và `known_hosts`, danh sách những server bạn tin.
-- **Let the server read the image** đăng nhập registry trên server, vì image của repository private đòi đăng nhập. Repository của bài là public, ai cũng tải được image, nên đừng bao giờ để mật khẩu trong đó.
+- **Let the server read the image** đăng nhập registry trên server, vì image của repository private đòi đăng nhập. Repository của bài là public, ai cũng tải được image, nên đừng bao giờ để mật khẩu trong image.
 - **Deploy** là lệnh bạn vừa tự gõ.
 
 Sau mỗi lần push lên `main`, job cuối của `deploy.yml` gọi workflow này với commit id mới.
@@ -183,7 +183,7 @@ SSH cũng kiểm tra phía bên kia. `known_hosts` chứa public key của từn
 Đọc kỹ hơn: [GitHub: Creating an environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments#creating-an-environment)
 </Advanced>
 
-Ở đây test đã đạt, nhưng file mới `hours.json` chưa có dòng `COPY` trong `Dockerfile`:
+Đây là một lần deploy bị lỗi. Test đã đạt, nhưng file mới `hours.json` chưa có dòng `COPY` trong `Dockerfile`:
 
 ```text title="Log của step Deploy, rút gọn, commit id viết ngắn"
 Attempt 10: no answer yet
@@ -308,7 +308,7 @@ ssh -F ../server/config cafe-server bash -s -- cafe:broken < deploy/deploy.sh
 echo $?
 ```
 
-`--file` chỉ định một Dockerfile khác, cho phiên bản vừa chạy là dừng. `echo $?` in exit code của lệnh trước. Bạn thấy `Deployed cafe:broken` và 0, nhưng `http://localhost:8088` không trả lời.
+`--file` chỉ định một Dockerfile khác, để tạo một phiên bản dừng ngay khi vừa chạy. `echo $?` in exit code của lệnh trước. Bạn thấy `Deployed cafe:broken` và 0, nhưng `http://localhost:8088` không trả lời.
 
 Sửa `deploy/deploy.sh`:
 
