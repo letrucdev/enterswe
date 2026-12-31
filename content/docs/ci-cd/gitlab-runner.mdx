@@ -61,7 +61,7 @@ Verifying runner... is valid
 Runner registered successfully. Feel free to start it, but if it's running already the config should be automatically reloaded!
 ```
 
-Do not forget `sudo`. Without it, the answers go into a file that the service never reads.
+Without `sudo`, the answers go into a file that the service never reads.
 
 Read more: [GitLab: Register with a runner authentication token](https://docs.gitlab.com/runner/register/#register-with-a-runner-authentication-token)
 
@@ -116,13 +116,13 @@ Without limits, one broken test can take all the memory of the server. **On the 
 
 <include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#limits</include>
 
-- `concurrent` is already there: change its number. It counts the jobs at the same time on the whole server. Two jobs with one service each can use 4 GB. If your server has less, write `1`.
+- `concurrent` is already there: change its number. It counts the jobs at the same time on the whole server. Two jobs, each with one **service** (a second container next to the job, such as a database), can use 4 GB. If your server has less, write `1`.
 - Write the lines from `memory` on under the existing `[runners.docker]`. Leave all others as they are.
 
 | Line | Meaning |
 |---|---|
 | `memory`, `memory_swap`, `cpus` | A job gets 1 GB, no **swap** (slow memory on the disk), and one processor |
-| `service_...` | The same for each **service**, a second container next to the job, such as a database |
+| `service_...` | The same for each service |
 
 Save with **Ctrl+O**, **Enter**, leave with **Ctrl+X**, and check the file:
 
@@ -171,7 +171,7 @@ So make a second runner only for images, best on a server of its own. Create it 
 
 <include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#image</include>
 
-- The build runs in the service `docker:29-dind` ("Docker in Docker"), a complete Docker. It needs privileges.
+- The build runs in the service `docker:29-dind` ("Docker in Docker"). It needs privileges.
 - `services_privileged` gives privileges only to services, and `allowed_privileged_services` only to this image.
 - `volumes` is already there: add `/certs/client`, which holds the certificate for the connection between both containers.
 - `limit = 1` allows one build at a time.
@@ -227,8 +227,8 @@ Old images and caches fill the disk. **cron** starts commands at fixed times. **
 echo '0 4 * * 0 root docker system prune --all --force && /usr/share/gitlab-runner/clear-docker-cache' | sudo tee /etc/cron.d/runner-cleanup
 ```
 
-- `0 4 * * 0` means minute 0, hour 4, any day, any month, on Sunday. `root` runs the command.
-- `docker system prune` deletes stopped containers and unused images, also those of other programs. `--force` does not ask first.
+- `0 4 * * 0` means minute 0, hour 4, any day, any month, on Sunday.
+- `docker system prune` deletes stopped containers and unused images, also those of other programs.
 - `clear-docker-cache` comes with the runner, and deletes the old code and caches. Choose an hour when no job runs.
 
 Read more: [GitLab: Clear the Docker cache](https://docs.gitlab.com/runner/executors/docker/#clear-the-docker-cache) and [Docker: docker system prune](https://docs.docker.com/reference/cli/docker/system/prune/#description)
@@ -283,7 +283,7 @@ Read more: [GitLab: Runner statuses](https://docs.gitlab.com/ci/runners/runners_
 ## Practice
 
 <Exercise title="Warm-up: find the reason why it waits">
-1. Pause the runner `linux-docker` on the website. On your computer, run `git commit --allow-empty -m "Try again"` and `git push gitlab linux-runner`. What does the page of the job say?
+1. In **Settings > CI/CD > Runners**, click **Pause from accepting jobs** next to `linux-docker`. On your computer, run `git commit --allow-empty -m "Try again"` and `git push gitlab linux-runner`. What does the page of the job say?
 2. Click **Resume accepting jobs**. What happens?
 3. On the server, stop Docker with `sudo systemctl stop docker.socket docker`, and repeat both Git commands of step 1. What is different? Start Docker with `sudo systemctl start docker`, and click **Retry** in the job.
 
@@ -295,7 +295,7 @@ Read more: [GitLab: Runner statuses](https://docs.gitlab.com/ci/runners/runners_
 </Exercise>
 
 <Exercise title="A runner for the team">
-**First the server.** Set the limits from "Limit what a job may use", and the cleanup from "Code explained".
+**First the server.** Set the limits from "Limit what a job may use", and the cleanup from "Code explained". If you have no runner `image-builder` yet, create it as in "Build images without opening the server".
 
 On your computer, in `work/cafe`, copy the checking script to the server and run it there:
 
@@ -317,7 +317,7 @@ Repair `.gitlab-ci.yml` in `work/cafe`:
 
 1. `test` runs on `linux-docker`, on every branch.
 2. `build-image` asks for a runner with the tag `image`, and exists only in pipelines of `main`.
-3. `build-image` has the service `docker:29-dind`, and the tag of the image is the commit id.
+3. `build-image` has the service `docker:29-dind`, and the tag of the image is the short commit id, `$CI_COMMIT_SHORT_SHA`.
 
 Check with `bash check.sh broken-gitlab-runner`, and push the branch to `gitlab`. `test` must be green. Then merge it into `main` on GitLab. Now `build-image` runs too, and its log shows `naming to docker.io/library/cafe:` with the commit id.
 
