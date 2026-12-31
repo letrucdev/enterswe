@@ -221,7 +221,7 @@ request, review, approve, ruleset, protected branch, worktree, issue, label, tem
 
 These stay in English in Vietnamese: CI, CD, workflow, job, step, action, event, trigger, runner, pipeline, stage, cache, matrix,
 artifact, secret, variable, environment, permission (as the key `permissions`), token, image, container, registry, tag, deploy,
-rollback, log, script, server, executor, YAML. Page names of GitHub and GitLab stay in English and are bold.
+rollback, log, script, server, executor, YAML, linter, volume, hidden job, instance runner, project runner, group runner, push option. Page names of GitHub and GitLab stay in English and are bold.
 
 | Vietnamese | English |
 |---|---|

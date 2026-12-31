@@ -81,14 +81,11 @@ Runner registered successfully.
 
 - `register` connects the runner to your project and saves its settings in the **volume** `gitlab-runner-config`, a folder that Docker keeps. Without the volume, they are lost: `--rm` deletes this first container when it has finished.
 - `-e CI_SERVER_TOKEN` hands over the token without writing it into the command.
-- `--url` is the address of GitLab: `https://gitlab.com`, unless you set `GITLAB_URL`.
 - `--executor docker` runs each job in a new container. `--docker-image` is the image for jobs that name none.
 - The second command starts the runner in the background. `docker.sock` is the door to Docker on your machine: without it, the runner cannot start containers for the jobs.
 
-`Verifying runner... is not valid` means that the token is wrong or incomplete. Copy it again and repeat the script.
-
 <Advanced title="With the GitLab server of your company">
-Write the address before the command: `GITLAB_URL=https://gitlab.example.com bash ../../examples/...`.
+The script uses `https://gitlab.com`. For another server, write its address before the command: `GITLAB_URL=https://gitlab.example.com bash ../../examples/...`.
 
 On such a server, a pipeline with the label **Auto DevOps** may appear, although you wrote no file. The server then uses a ready-made pipeline. To turn it off, open **Settings > CI/CD**, expand **Auto DevOps**, and clear **Default to Auto DevOps pipeline**.
 
@@ -117,6 +114,8 @@ git commit -m "Add a GitLab pipeline"
 git push gitlab first-pipeline
 ```
 
+No pipeline appears? Then the file name is not exactly `.gitlab-ci.yml`, or you pushed to `origin` instead of `gitlab`.
+
 On the page of your project, open **Build > Pipelines**, click the number of the pipeline, then the job `test`:
 
 ```text title="Log of the job, shortened"
@@ -129,7 +128,7 @@ $ npm test
 Job succeeded
 ```
 
-A line with `$` is a command from your `script`. Before that, the runner starts the container and gets your code.
+A line with `$` is a command from your `script`.
 
 Read more: [GitLab: Create a .gitlab-ci.yml file](https://docs.gitlab.com/ci/quick_start/#create-a-gitlab-ciyml-file)
 
@@ -155,22 +154,26 @@ Read more: [GitLab: stages](https://docs.gitlab.com/ci/yaml/#stages) and [defaul
 
 ### When it does not work
 
+A **tag** is a label on a runner, such as `linux`. A job with `tags` waits for a runner that has all of them. A runner that is off takes no job either: after a restart of the computer, start Docker, then run `docker start gitlab-runner`.
+
+<Advanced title="Messages of GitLab and their fixes">
 | What you see | Cause and fix |
 |---|---|
-| No pipeline at all | The name is not exactly `.gitlab-ci.yml`, for example `.gitlab-ci.yaml`. Or you pushed to `origin` instead of `gitlab` |
+| `Verifying runner... is not valid`, from the script | The token is wrong or incomplete. Copy it again and repeat the script |
 | Label `yaml invalid`, 0 jobs | GitLab cannot use the file. Click the number of the pipeline and read the message |
 | `jobs test config should implement the script:, run:, or trigger: keyword` | `script` is not indented, so it does not belong to `test`. Move it two spaces to the right |
 | `test job: chosen stage tests does not exist` | The name is not in the list `stages` |
 | `This job is stuck because no runner can pick it up`, then a word such as `linux` | The job asks for a tag that no runner has. Remove `tags` from the job |
 | `This job is stuck because you don't have any active runners that can run this job` | The runner is paused, or it does not take untagged jobs. Edit it in **Settings > CI/CD > Runners** |
-| The job stays **Pending**, although it worked yesterday. After two hours: `This job is stuck because the project doesn't have any runners online assigned to it.` | The runner is off, for example after a restart of the computer. Start Docker, then run `docker start gitlab-runner` |
+| The job stays **Pending**, although it worked yesterday. After two hours: `This job is stuck because the project doesn't have any runners online assigned to it.` | The runner is off. Start Docker, then run `docker start gitlab-runner` |
 | `ERROR: Job failed: exit code 1` | A command failed. The reason is above this line |
-
-A **tag** is a label on a runner, such as `linux`. A job with `tags` waits for a runner that has all of them.
 
 To check a file before you push it, open **Build > Pipeline editor**, the tab **Validate**, click **Lint CI/CD sample**, paste your file, and click **Validate**.
 
-Read more: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags) and [Check CI/CD syntax](https://docs.gitlab.com/ci/yaml/lint/#check-cicd-syntax)
+Read more: [GitLab: Check CI/CD syntax](https://docs.gitlab.com/ci/yaml/lint/#check-cicd-syntax)
+</Advanced>
+
+Read more: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags)
 
 ## How it works
 
@@ -196,13 +199,7 @@ Every line of `script` runs on your machine, and everybody who can push to the p
 - Keep the project **Private**, and add only people whom you trust. In a public project, a stranger can open a merge request with another `.gitlab-ci.yml`. If you start its pipeline in your project, their commands run on your machine.
 - The container protects your files, but a job still reaches your home network. Never add `--docker-privileged` because a website says so: then a job can take over the whole machine.
 
-You control the runner with Docker:
-
-| Command | What it does |
-|---|---|
-| `docker stop gitlab-runner` | Stops it. New jobs wait |
-| `docker start gitlab-runner` | Starts it again, also after a restart of the computer |
-| `docker logs gitlab-runner` | Shows what the runner does |
+`docker stop gitlab-runner` stops the runner, and new jobs wait. `docker logs gitlab-runner` shows what it does.
 
 <Advanced title="Remove the runner, after lesson 7">
 1. In **Settings > CI/CD > Runners**, on the tab **Assigned project runners**, click **Delete runner** next to it, then **Permanently delete runner**.
@@ -256,7 +253,7 @@ bash check.sh broken-gitlab
 ```
 
 <Hint title="Hint 1">`git mv <old name> <new name>` renames a file. `ls -a` also shows names that start with a dot.</Hint>
-<Hint title="Hint 2">GitLab shows only the first problem of the file. After each fix, look at the page of the new pipeline.</Hint>
+<Hint title="Hint 2">GitLab shows only the first problem of the file. After each fix, look at the page of the new pipeline. The box "Messages of GitLab and their fixes" explains each message.</Hint>
 <Solution>
 The file must be named `.gitlab-ci.yml`. `script` belongs to `test`, two spaces to the right. The stage is `test`, not `tests`. `lint` must not ask for the tag `linux`.
 

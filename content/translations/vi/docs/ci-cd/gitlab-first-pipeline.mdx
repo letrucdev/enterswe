@@ -1,0 +1,262 @@
+---
+title: "Bài 6: Pipeline GitLab đầu tiên"
+seoTitle: "GitLab CI: viết .gitlab-ci.yml đầu tiên, chạy runner riêng bằng Docker"
+description: "Push project lên GitLab, chạy runner riêng bằng Docker, viết .gitlab-ci.yml đầu tiên, và sửa job bị stuck, lỗi thụt dòng, pipeline không xuất hiện."
+icon: CirclePlay
+---
+
+Sau bài này, mỗi lần push lên GitLab đều được test trên runner do chính bạn chạy, và bạn tìm ra được vì sao một job lỗi hoặc mãi không chạy.
+
+## Lý thuyết
+
+### Vẫn ý đó, tên khác
+
+Phần lớn những gì bạn học ở bài 1 đến bài 5 vẫn đúng:
+
+| GitHub Actions | GitLab CI/CD |
+|---|---|
+| Các file trong `.github/workflows` | Một file `.gitlab-ci.yml` ở thư mục gốc của repository |
+| Lượt chạy của workflow | **Pipeline** |
+| Job | Job |
+| Các step có `run` | Các dòng dưới `script` |
+| `actions/checkout` | Không cần, runner tự lấy code |
+| `needs` để xếp thứ tự | **Stage**, hoặc `needs` |
+| `runs-on` | `tags` chọn runner, `image` là gói dùng để tạo container |
+| Tab **Actions** | **Build > Pipelines** |
+
+Đọc kỹ hơn: [GitLab: Migrating from GitHub Actions](https://docs.gitlab.com/ci/migration/github_actions/#key-similarities-and-differences)
+
+### Push cafe lên GitLab
+
+Repository vẫn ở GitHub, GitLab là remote thứ hai.
+
+1. Trên gitlab.com, bấm **+** (**Create new**), **New project/repository**, **Create blank project**. Đặt tên `cafe` và chọn **Private**.
+2. Bỏ chọn **Initialize repository with a README**, vì server có sẵn commit thì lần push đầu sẽ bị chặn. Bấm **Create project**.
+3. Trong `work/cafe`, thay `<you>` bằng tên GitLab của bạn:
+
+```bash
+git switch main
+git pull
+git remote add gitlab git@gitlab.com:<you>/cafe.git
+git push gitlab main
+```
+
+`git pull` lấy về những gì bạn đã merge trên GitHub ở các bài trước. Từ giờ, `git push gitlab <branch>` push lên GitLab, còn `origin` vẫn là GitHub. Nếu push bị từ chối với `Permission denied (publickey)`, hãy thêm SSH key như ở [bài 8 của mảng Git](/docs/git/gitlab).
+
+### Vì sao cần runner riêng
+
+**Runner** là chương trình nhận job về chạy. GitLab.com có sẵn runner cho mọi người, gọi là **instance runner**. Ở gói miễn phí, GitLab có thể bắt bạn xác minh tài khoản trước, bằng số điện thoại hoặc thẻ thanh toán:
+
+```text title="Lỗi, theo tài liệu GitLab"
+Identity verification is required in order to run CI jobs
+```
+
+Cách khác là dùng runner của riêng bạn. **Project runner** chỉ phục vụ những project bạn chọn. Runner của bạn chạy trong Docker trên máy bạn.
+
+Đọc kỹ hơn: [GitLab: Identity verification is required](https://docs.gitlab.com/ci/debugging/#error-identity-verification-is-required-in-order-to-run-ci-jobs)
+
+### Tạo và chạy runner
+
+Trước hết, tạo runner trên website:
+
+1. Trong project, mở **Settings > CI/CD** rồi mở mục **Runners**.
+2. Ở tab **Instance**, tắt **Turn on instance runners for this project**. Nếu không, GitLab vẫn có thể giao job cho runner của họ.
+3. Bấm **Create project runner**. Chọn **Run untagged jobs**, để trống phần tag, rồi bấm **Create runner**. Nếu GitLab hỏi hệ điều hành, chọn **Linux**: runner chạy trong container Linux, trên Windows cũng vậy.
+4. Chép token bắt đầu bằng `glrt-`. Token chỉ hiện trong thời gian ngắn. Bỏ qua các lệnh trên trang đó, vì script dưới đây làm thay. Hãy giữ kín token: ai có nó cũng có thể dùng máy khác để nhận job của bạn.
+
+Mở Docker, chạy script này trong `work/cafe`, rồi dán token khi được hỏi. Trong Git Bash, dán bằng **Shift+Insert**. Token không hiện trên màn hình.
+
+```bash
+bash ../../examples/gitlab-first-pipeline/start-runner.sh
+```
+
+Script có hai lệnh Docker:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/gitlab-first-pipeline/start-runner.sh#docker</include>
+
+```text title="Kết quả, rút gọn"
+Verifying runner... is valid
+Runner registered successfully.
+```
+
+- `register` nối runner với project và lưu cấu hình vào **volume** `gitlab-runner-config`, một thư mục do Docker giữ. Không có volume thì cấu hình sẽ mất, vì `--rm` xóa container đầu tiên này ngay khi nó chạy xong.
+- `-e CI_SERVER_TOKEN` truyền token mà không phải viết nó vào lệnh.
+- `--executor docker` chạy mỗi job trong một container mới. `--docker-image` là image cho những job không ghi image.
+- Lệnh thứ hai chạy runner ở chế độ nền. `docker.sock` là cửa vào Docker trên máy bạn: thiếu nó, runner không tạo được container cho job.
+
+<Advanced title="Dùng server GitLab của công ty">
+Script dùng `https://gitlab.com`. Với server khác, viết địa chỉ trước lệnh: `GITLAB_URL=https://gitlab.example.com bash ../../examples/...`.
+
+Trên server như vậy, có thể xuất hiện pipeline mang nhãn **Auto DevOps** dù bạn chưa viết file nào. Đó là pipeline server làm sẵn. Muốn tắt, mở **Settings > CI/CD**, mở mục **Auto DevOps**, rồi bỏ chọn **Default to Auto DevOps pipeline**.
+
+Đọc kỹ hơn: [GitLab: Enable or disable Auto DevOps](https://docs.gitlab.com/topics/autodevops/#enable-or-disable-auto-devops)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Create a project runner](https://docs.gitlab.com/ci/runners/runners_scope/#create-a-project-runner-with-a-runner-authentication-token) và [Run GitLab Runner in a container](https://docs.gitlab.com/runner/install/docker/#from-a-docker-volume)
+
+### Pipeline đầu tiên
+
+File nhỏ nhất có ích gồm một job, `test`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/first.gitlab-ci.yml</include>
+
+- `test:` ở sát lề trái là tên job, do bạn đặt.
+- `image` là tên Docker image, một gói làm sẵn có Node.js 26. Runner tạo container mới từ image này để chạy job. Nó thay cho `actions/setup-node`.
+- `script` chứa các lệnh. Gặp lệnh lỗi đầu tiên, job dừng lại.
+
+Không cần `on`: GitLab chạy file này ở mỗi lần push. Trong `work/cafe`, chép file rồi push:
+
+```bash
+git switch -c first-pipeline
+cp ../../examples/gitlab-first-pipeline/first.gitlab-ci.yml .gitlab-ci.yml
+git add .gitlab-ci.yml
+git commit -m "Add a GitLab pipeline"
+git push gitlab first-pipeline
+```
+
+Không thấy pipeline nào? Khi đó tên file không đúng là `.gitlab-ci.yml`, hoặc bạn đã push lên `origin` thay vì `gitlab`.
+
+Trên trang project, mở **Build > Pipelines**, bấm vào số của pipeline, rồi vào job `test`:
+
+```text title="Log của job, rút gọn"
+Preparing the "docker" executor
+Getting source from Git repository
+Checking out 2c92bd37 as detached HEAD (ref is first-pipeline)...
+$ npm ci
+$ npm test
+ℹ pass 5
+Job succeeded
+```
+
+Dòng có `$` là lệnh trong `script` của bạn.
+
+Đọc kỹ hơn: [GitLab: Create a .gitlab-ci.yml file](https://docs.gitlab.com/ci/quick_start/#create-a-gitlab-ciyml-file)
+
+### Stage và default
+
+Một team muốn chạy linter trước vì nó nhanh, code sạch rồi mới chạy test. **Stage** là một nhóm job. Mọi job của stage này đạt thì stage sau mới bắt đầu:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/stages.gitlab-ci.yml</include>
+
+- `stages` liệt kê các stage theo thứ tự. Các job cùng stage có thể chạy cùng lúc. Job không ghi `stage` thuộc stage `test`, stage này có sẵn dù bạn không viết danh sách. Nhờ vậy file đầu tiên chạy được.
+- `default` chứa thiết lập chung cho mọi job. Không có nó, bạn phải viết `image` ở cả hai job.
+- `before_script` chạy trước `script` của từng job. Cả hai job đều cần `npm ci`, vì mỗi job bắt đầu trong một container mới.
+
+Vẫn trên branch đó, chép đè lên file đầu tiên, rồi commit và push:
+
+```bash
+cp ../../examples/gitlab-first-pipeline/stages.gitlab-ci.yml .gitlab-ci.yml
+```
+
+Khi `lint` lỗi, `test` sẽ bị bỏ qua, GitLab ghi là **skipped**.
+
+Đọc kỹ hơn: [GitLab: stages](https://docs.gitlab.com/ci/yaml/#stages) và [default](https://docs.gitlab.com/ci/yaml/#default)
+
+### Khi không chạy được
+
+**Tag** là nhãn gắn cho runner, ví dụ `linux`. Job có `tags` sẽ chờ một runner có đủ các tag đó. Runner đang tắt cũng không nhận job nào: sau khi khởi động lại máy, hãy mở Docker, rồi chạy `docker start gitlab-runner`.
+
+<Advanced title="Các thông báo của GitLab và cách sửa">
+| Bạn thấy | Nguyên nhân và cách sửa |
+|---|---|
+| `Verifying runner... is not valid`, do script in ra | Token sai hoặc thiếu ký tự. Hãy chép lại rồi chạy lại script |
+| Nhãn `yaml invalid`, 0 job | GitLab không dùng được file. Bấm vào số của pipeline và đọc thông báo |
+| `jobs test config should implement the script:, run:, or trigger: keyword` | `script` chưa thụt vào nên không thuộc `test`. Lùi nó sang phải hai dấu cách |
+| `test job: chosen stage tests does not exist` | Tên này không có trong danh sách `stages` |
+| `This job is stuck because no runner can pick it up`, rồi một từ như `linux` | Job đòi một tag mà không runner nào có. Xóa `tags` khỏi job |
+| `This job is stuck because you don't have any active runners that can run this job` | Runner đang tạm dừng, hoặc không nhận job không có tag. Sửa trong **Settings > CI/CD > Runners** |
+| Job cứ **Pending** dù hôm qua vẫn chạy. Sau hai giờ: `This job is stuck because the project doesn't have any runners online assigned to it.` | Runner đang tắt. Mở Docker, rồi chạy `docker start gitlab-runner` |
+| `ERROR: Job failed: exit code 1` | Một lệnh bị lỗi. Lý do nằm phía trên dòng này |
+
+Muốn kiểm tra file trước khi push, mở **Build > Pipeline editor**, tab **Validate**, bấm **Lint CI/CD sample**, dán file vào, rồi bấm **Validate**.
+
+Đọc kỹ hơn: [GitLab: Check CI/CD syntax](https://docs.gitlab.com/ci/yaml/lint/#check-cicd-syntax)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Từ lần push đến job màu xanh" caption="Runner hỏi GitLab có việc không. GitLab không bao giờ kết nối tới máy bạn, nên runner chạy được cả sau router ở nhà." code={`
+actor you "Bạn"
+control gl "GitLab"
+control runner "Runner trên máy bạn"
+entity box "Container node:26-alpine"
+you -> gl : git push gitlab first-pipeline
+gl ->> gl : đọc .gitlab-ci.yml, tạo pipeline
+runner -> gl : có job nào cho tôi không?
+gl --> runner : job test
+runner -> box : tạo container, lấy code
+box ->> box : npm ci, npm test
+box --> runner : exit code 0
+runner --> gl : log, Job succeeded
+`} />
+
+## Giải thích code
+
+Mọi dòng trong `script` đều chạy trên máy bạn, và ai push được vào project thì viết được những dòng đó.
+
+- Hãy để project **Private**, và chỉ thêm người bạn tin. Với project public, người lạ có thể mở merge request kèm một `.gitlab-ci.yml` khác. Nếu bạn cho chạy pipeline của nó trong project của mình, lệnh của họ chạy trên máy bạn.
+- Container bảo vệ file của bạn, nhưng job vẫn vào được mạng nhà bạn. Đừng bao giờ thêm `--docker-privileged` chỉ vì một website bảo vậy: khi đó một job có thể chiếm cả máy.
+
+`docker stop gitlab-runner` dừng runner, job mới sẽ chờ. `docker logs gitlab-runner` cho xem runner đang làm gì.
+
+<Advanced title="Gỡ runner, sau khi học xong bài 7">
+1. Trong **Settings > CI/CD > Runners**, ở tab **Assigned project runners**, bấm **Delete runner** cạnh runner của bạn, rồi **Permanently delete runner**.
+2. Xóa container, rồi xem còn những volume nào:
+
+```bash
+docker rm -f gitlab-runner
+docker volume ls --filter name=runner-
+```
+
+3. Runner đã tạo `gitlab-runner-config`, `gitlab-runner-cache` và các volume có tên bắt đầu bằng `runner-`. Xóa chúng bằng `docker volume rm <name> <name>`. Nếu trong danh sách có volume của chương trình khác, hãy để yên.
+
+Đọc kỹ hơn: [GitLab: Delete a project runner](https://docs.gitlab.com/ci/runners/runners_scope/#delete-a-project-runner)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Security for self-managed runners](https://docs.gitlab.com/runner/security/#security-risks-for-different-executors)
+
+## Thực hành
+
+<Exercise title="Khởi động: đọc một job màu đỏ">
+Trên branch `first-pipeline`, với file có hai stage:
+
+1. Thêm dòng `const unused = 1;` vào cuối `src/bill.js`. Commit, rồi push bằng `git push gitlab first-pipeline`.
+2. Job nào màu đỏ, và job kia ra sao? Log nêu file nào, dòng nào?
+3. Xóa dòng đó, rồi push lại cho đến khi pipeline xanh.
+
+<Solution>
+`lint` màu đỏ. `test` bị bỏ qua, vì stage của nó đứng sau `check`. Log nêu `src/bill.js` và in `9:7  error  'unused' is assigned a value but never used` (biến được gán giá trị nhưng không dùng đến): dòng 9, cột 7. Số dòng của bạn có thể khác nếu bạn đã sửa file này ở các bài trước.
+</Solution>
+</Exercise>
+
+<Exercise title="Sửa pipeline của Duc">
+Duc viết một pipeline có bốn lỗi. Hãy commit phần việc của bạn trước. Sau đó, trong thư mục chứa `start.sh`, chạy:
+
+```bash
+bash start.sh broken-gitlab
+cd work/cafe
+git push gitlab broken-gitlab
+```
+
+Tìm và sửa từng lỗi một. Sửa xong mỗi lỗi, hãy push để xem kết quả:
+
+1. Push lên thì có pipeline chạy.
+2. Pipeline có hai job `lint` và `test`, không còn `yaml invalid`.
+3. Cả hai job chạy trên runner của bạn, vốn không có tag nào.
+4. `lint` chạy ở stage `check`, sau đó `test` chạy ở stage `test`. Cả hai đều xanh.
+
+```bash
+cd ../..
+bash check.sh broken-gitlab
+```
+
+<Hint title="Gợi ý 1">`git mv <old name> <new name>` đổi tên file. `ls -a` hiện cả những tên bắt đầu bằng dấu chấm.</Hint>
+<Hint title="Gợi ý 2">GitLab chỉ báo lỗi đầu tiên trong file. Sau mỗi lần sửa, hãy xem trang của pipeline mới. Mục "Các thông báo của GitLab và cách sửa" giải thích từng thông báo.</Hint>
+<Solution>
+File phải có tên `.gitlab-ci.yml`. `script` thuộc về `test`, nên lùi sang phải hai dấu cách. Stage là `test`, không phải `tests`. `lint` không được đòi tag `linux`.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-gitlab/solution/.gitlab-ci.yml</include>
+</Solution>
+</Exercise>
