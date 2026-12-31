@@ -77,9 +77,9 @@ const securityOptions = values('--security-opt');
 /** The commands for the container, with continued lines in one line. */
 const inside = args.join('\n').replaceAll('\\\n', ' ');
 
-/** The settings of the service. Lines that start with # do not count. */
+/** The settings under [Service]. Lines that start with # do not count. */
 const settings = existsSync('runner/cafe-runner.service')
-  ? readFileSync('runner/cafe-runner.service', 'utf8').split(/\r?\n/).filter((line) => /^[A-Z]\w*=/.test(line)).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1).trim()])
+  ? readFileSync('runner/cafe-runner.service', 'utf8').split(/^(?=\[)/m).filter((section) => section.startsWith('[Service]')).join('\n').split(/\r?\n/).filter((line) => /^[A-Z]\w*=/.test(line)).map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1).trim()])
   : [];
 const setting = (name) => settings.filter(([key]) => key === name).map(([, value]) => value);
 

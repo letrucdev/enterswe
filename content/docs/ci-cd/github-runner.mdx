@@ -5,7 +5,7 @@ description: "Install your own GitHub Actions runner on Ubuntu: a user without s
 icon: Server
 ---
 
-After this lesson, you can let your own Linux server run the jobs of GitHub Actions, keep the runner working after a restart, and remove it properly.
+After this lesson, you can let your own Linux server run the jobs of GitHub Actions, keep the runner working after a restart, and remove it.
 
 ## Theory
 
@@ -42,7 +42,7 @@ Read more: [GitHub: Hardening for self-hosted runners](https://docs.github.com/e
 
 ### A user with few rights
 
-You need a server with Ubuntu 24.04: a rented one (VPS), or a virtual machine on your computer. The practice server of lesson 5 is not enough.
+You need a server with Ubuntu 24.04: a rented one (VPS), or a virtual machine on your computer. The practice server of lesson 5 is not enough. Use a server without other important programs or data.
 
 **Without a server**, only read this lesson and the next one. Then do the last exercise of each page without `git push`: `check.sh` needs no server.
 
@@ -56,7 +56,7 @@ sudo -iu runner
 ```
 
 - `useradd` creates the user `runner`. A job can do everything that this user can do. The user has no `sudo`, so a job cannot change the system.
-- `chown` makes `runner` the owner of the folder for the program.
+- `chown` makes `runner` the owner of this folder.
 - `sudo -iu runner` opens a terminal as this user, until you type `exit`.
 
 ### Download, check, register
@@ -130,7 +130,7 @@ sudo ./svc.sh install runner
 sudo ./svc.sh start
 ```
 
-Do not forget `runner` after `install`. Without it, the service runs as you, and every job gets your rights.
+Without the word `runner` after `install`, the service runs as you, and every job gets your rights.
 
 Test it with `sudo reboot`. Log in again after a minute:
 
@@ -145,7 +145,9 @@ Current runner version: '2.339.1'
 2026-12-30 23:52:23Z: Listening for Jobs
 ```
 
-`journalctl` prints the log of a service, here the last 2 lines.
+`journalctl` prints the log of a service.
+
+**To pause the runner**, type `sudo ./svc.sh stop` in this folder. Its jobs then wait until `sudo ./svc.sh start`, or until the next restart of the server.
 
 Read more: [GitHub: Installing the service](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/configure-the-application#installing-the-service) and [Using journalctl](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#using-journalctl-to-check-the-self-hosted-runner-application-service)
 
@@ -157,7 +159,7 @@ GitHub's machines have hundreds of programs, your server almost none. `actions/s
 Node installation failed. Node may not be installed or not on PATH: The process '.../node' failed with exit code 127
 ```
 
-The message hides the reason: Node.js 26 needs a small library. Install it once on the server, with `sudo apt install libatomic1`. Then click **Re-run jobs**, **Re-run failed jobs** on GitHub.
+Node.js 26 needs a small library. Install it once on the server, with `sudo apt install libatomic1`. Then click **Re-run jobs**, **Re-run failed jobs** on GitHub.
 
 Read more: [GitHub: Preinstalled software](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#preinstalled-software-for-github-owned-images)
 
@@ -170,7 +172,7 @@ Run 1 was here
 Run 2 was here
 ```
 
-On a machine of GitHub, you would see one line each time. Here, an old file can make a test green or red. So write temporary files to `$RUNNER_TEMP`, a folder that the runner empties before and after each job.
+An old file can make a test green or red. So write temporary files to `$RUNNER_TEMP`, a folder that the runner empties before and after each job.
 
 Read more: [GitHub: Default environment variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
 
@@ -204,11 +206,11 @@ One runner does one job at a time.
 Menu sent to http://192.168.1.20 with a token of 17 characters
 ```
 
-Our script only prints this line. It sends nothing.
+Our script only prints this line.
 
 ### Remove the runner
 
-On the server, as your own user:
+**Do not do this yet.** The practice below and lesson 9 still need this runner. When lesson 9 tells you, type on the server, as your own user:
 
 ```bash
 cd /opt/actions-runner
@@ -217,9 +219,7 @@ sudo ./svc.sh uninstall
 sudo -u runner ./config.sh remove
 ```
 
-The last command asks for a token. On GitHub, on the page **Runners**, click the name of the runner, then **Remove**, and copy the token. Then delete the user and the folder: `sudo userdel --remove runner` and `sudo rm -r /opt/actions-runner`. The message `mail spool ... not found` is harmless.
-
-**The server no longer exists?** Click **Force remove this runner** there. GitHub also removes a runner after 14 days without contact.
+The last command asks for a token. On GitHub, on the page **Runners**, click the name of the runner, then **Remove**, and copy the token. Then delete the user and the folder: `sudo userdel --remove runner` and `sudo rm -r /opt/actions-runner`.
 
 Read more: [GitHub: Removing a runner from a repository](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners#removing-a-runner-from-a-repository)
 
@@ -245,7 +245,14 @@ df -h /
 sudo du -sh /opt/actions-runner/_work
 ```
 
-`df` shows the free space, `du` the size of the folder of all jobs. You may empty `_work` while the service is stopped.
+`df` shows the free space, `du` the size of the folder of all jobs. When the disk is full and no job runs, delete this folder. The runner makes it again:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo rm -r _work
+sudo ./svc.sh start
+```
 
 The runner updates itself, at the latest a week after a new version. Everything else on the server is your task: `sudo apt update`, then `sudo apt upgrade`, best when no job runs.
 
@@ -275,11 +282,13 @@ git push private send-from-server
 | The job stays **Queued** | No runner has all labels of `runs-on`, or the runner is **Offline** or busy. Compare the labels on the page **Runners**. After 24 hours the job fails |
 | The runner is **Offline** | The service does not run. `sudo ./svc.sh status`, then `sudo ./svc.sh start` |
 | `A session for this runner already exists.` | You started `run.sh` while the service runs. Press `Ctrl+C` |
-| `The runner registration has been deleted from the server, please re-configure.` | Somebody removed the runner on GitHub. Run `svc.sh uninstall` and `config.sh remove`, then register again |
+| `The runner registration has been deleted from the server, please re-configure.` | Somebody removed the runner on GitHub, or it had no contact for 14 days. In `/opt/actions-runner`, run `sudo ./svc.sh stop`, `sudo ./svc.sh uninstall` and `sudo -u runner ./config.sh remove --local`, which needs no token. Then register again, and install the service again |
 | `Uninstall service first` | `config.sh remove` came too early. Run `sudo ./svc.sh stop` and `sudo ./svc.sh uninstall` |
 | `sudo: a password is required` in a job | A job has no `sudo`. Install the program yourself on the server |
 | `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | The user `runner` may not use Docker, and that is right: with Docker, every job can become administrator of the server ([lesson 9](/docs/ci-cd/safe-runners#docker-means-administrator)). Build the image in a job with `runs-on: ubuntu-latest` |
 | `userdel: user runner is currently used by process 1410` | A program of this user still runs. Stop it with `sudo pkill -u runner`, and repeat `userdel` |
+| `userdel: runner mail spool (/var/mail/runner) not found` | This is harmless. The user is deleted |
+| The server no longer exists, but GitHub still shows its runner | On the page **Runners**, click its name, then **Remove**, **Force remove this runner**. GitHub also removes a runner after 14 days without contact |
 
 More details are in the folder `/opt/actions-runner/_diag`: the files `Runner_...` for the program, and `Worker_...` for each job.
 </Advanced>
@@ -289,12 +298,10 @@ More details are in the folder `/opt/actions-runner/_diag`: the files `Runner_..
 <Exercise title="Warm-up: a job that waits for ever">
 1. In `work/cafe`, on the branch `first-job`, change `cafe` in `runs-on` to `kitchen`. Commit, and run `git push private first-job`. What does the run show after a minute?
 2. Do not change the file. Make the job start: in `cafe-private`, open **Settings**, **Actions**, **Runners**, and click `cafe-server`. In the section **Labels**, click the gear, type `kitchen`, and click **Create new label**.
-3. On the server, find the job in the log of the service.
 
 <Solution>
 1. The run is **Queued**. There is no error, because a runner with this label could still come.
 2. In our test, the job started within six seconds after the runner had the label.
-3. `sudo journalctl -u "actions.runner.*" -n 2 -o cat` shows `Running job: look` and `Job look completed with result: Succeeded`.
 </Solution>
 </Exercise>
 

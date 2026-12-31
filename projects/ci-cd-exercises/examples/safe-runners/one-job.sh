@@ -4,8 +4,8 @@
 set -euo pipefail
 
 # #region token
-token="$(curl --silent --show-error --fail --request POST --header "@$HEADER_FILE" \
-  "https://api.github.com/repos/$REPO/actions/runners/registration-token" | jq --raw-output .token)" \
+token="$(curl --silent --show-error --fail --max-time 30 --request POST --header "@$HEADER_FILE" \
+  "https://api.github.com/repos/$REPO/actions/runners/registration-token" | jq --exit-status --raw-output .token)" \
   || { echo "GitHub gave no registration token. The next try is in 5 minutes."; sleep 300; exit 1; }
 # #endregion token
 

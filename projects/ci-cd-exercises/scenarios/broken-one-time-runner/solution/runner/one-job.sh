@@ -3,8 +3,8 @@
 # Runs on the server as root. cafe-runner.service starts it again and sets REPO and HEADER_FILE.
 set -euo pipefail
 
-token="$(curl --silent --show-error --fail --request POST --header "@$HEADER_FILE" \
-  "https://api.github.com/repos/$REPO/actions/runners/registration-token" | jq --raw-output .token)" \
+token="$(curl --silent --show-error --fail --max-time 30 --request POST --header "@$HEADER_FILE" \
+  "https://api.github.com/repos/$REPO/actions/runners/registration-token" | jq --exit-status --raw-output .token)" \
   || { echo "GitHub gave no registration token. The next try is in 5 minutes."; sleep 300; exit 1; }
 
 # These commands run inside the container.

@@ -31,7 +31,7 @@ function runTwice() {
     const bashPath = temp.replaceAll('\\', '/');
     writeFileSync(join(temp, 'job.sh'), text.replaceAll(/\$\{\{\s*runner\.temp\s*\}\}/g, bashPath));
     const path = `${bin}${delimiter}${process.env.PATH ?? process.env.Path}`;
-    const env = { ...process.env, PATH: path, HOME: home.replaceAll('\\', '/'), RUNNER_TEMP: bashPath };
+    const env = { ...process.env, PATH: path, HOME: home.replaceAll('\\', '/'), RUNNER_TEMP: bashPath, GITHUB_WORKSPACE: folder.replaceAll('\\', '/') };
     return spawnSync('bash', ['-e', join(temp, 'job.sh').replaceAll('\\', '/')], { cwd: folder, env, timeout: TIMEOUT_MS, encoding: 'utf8' });
   };
   const results = [run(1), run(2)];
@@ -48,5 +48,5 @@ expect('Node.js 26 comes from actions/setup-node', () => /^26(\.|$)/.test(String
 expect('No command needs sudo', () => job && !/\bsudo\b/.test(text));
 expect('Two runs on the same server: both work, and the log shows each drink once', () => results.length === 2 && results.every((result) => result.status === 0 && showsEachDrinkOnce(result)));
 expect('No file stays in the home folder or in /tmp', () => results.some((result) => result.status === 0) && left.length === 0 && !/\/tmp\//.test(text));
-expect('The job stops after 10 minutes at the latest', () => job['timeout-minutes'] <= MAX_MINUTES);
+expect('The job stops after 10 minutes at the latest', () => job['timeout-minutes'] > 0 && job['timeout-minutes'] <= MAX_MINUTES);
 finish();
