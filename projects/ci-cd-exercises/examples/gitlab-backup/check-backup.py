@@ -19,7 +19,7 @@ def expect(text, test):
     global failed
     try:
         ok = bool(test())
-    except (OSError, ValueError, IndexError, tarfile.TarError):
+    except (OSError, ValueError, IndexError, StopIteration, tarfile.TarError):
         ok = False
     print(("OK  " if ok else "TODO"), "", text)
     failed = failed or not ok
