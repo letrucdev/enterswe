@@ -16,18 +16,21 @@ const getsPackage = () => {
   const download = steps(looker)[index(/^actions\/download-artifact@/)];
   const producer = list(looker.needs).map((name) => pack.jobs[name]).find(makesPackage);
   const upload = steps(producer).findIndex((step) => step.uses?.startsWith('actions/upload-artifact@'));
-  return download && index(/^actions\/download-artifact@/) < look && upload > steps(producer).findIndex((step) => /npm pack/.test(step.run ?? '')) &&
-    /\.tgz|\*|^\.\/?$/.test(steps(producer)[upload].with?.path) && download.with?.name === (steps(producer)[upload].with?.name ?? 'artifact');
+  const name = steps(producer)[upload]?.with?.name ?? 'artifact';
+  // Without a name, each artifact arrives in a folder of its own.
+  const isFound = download && (download.with?.name ? download.with.name === name : commands(looker).includes(`${name}/`));
+  return isFound && index(/^actions\/download-artifact@/) < look && upload > steps(producer).findIndex((step) => /npm pack/.test(step.run ?? '')) &&
+    /\.tgz|\*|^\.\/?$/.test(steps(producer)[upload].with?.path);
 };
 expect('1. The job that lists the files of the package has the package on its own machine', () => events(pack).includes('push') && getsPackage());
 
 // 2. A required check must always arrive.
 const menuCheck = readYaml('.github/workflows/menu-check.yml');
 expect('2. The check menu-check arrives in every pull request, whatever it changes', () => {
-  const { paths, 'paths-ignore': ignored, branches } = menuCheck.on?.pull_request ?? {};
-  const job = menuCheck.jobs['menu-check'];
+  const { paths, 'paths-ignore': ignored, branches, types } = menuCheck.on?.pull_request ?? {};
+  const [, job] = Object.entries(menuCheck.jobs).find(([key, { name = key }]) => name === 'menu-check');
   return events(menuCheck).includes('pull_request') && (!paths || list(paths).join() === '**') && !ignored && (!branches || list(branches).some((branch) => ['main', '**'].includes(branch))) &&
-    [undefined, 'menu-check'].includes(job.name) && !job.if && action(job, 'actions/checkout') && /node --test|npm (run )?test/.test(commands(job));
+    (!types || ['opened', 'synchronize'].every((type) => list(types).includes(type))) && !job.if && action(job, 'actions/checkout') && /node --test|npm (run )?test/.test(commands(job));
 });
 
 // 3. Runs the commands with an invented token and looks for two letters of it in the output, in any order of writing.
@@ -48,6 +51,7 @@ const written = output.replace(/[^A-Za-z0-9]/g, '');
 const pieces = (text, length) => Array.from({ length: text.length - length + 1 }, (_, index) => text.slice(index, index + length));
 const isShown = [...pieces(TOKEN, 2), ...pieces([...TOKEN].reverse().join(''), 2), ...encodings.flatMap((text) => pieces(text, 6))].some((piece) => written.includes(piece));
 expect('3. scripts/send-menu.js still gets the token from the secret', () => SECRET.test({ ...kitchen.env, ...sender.env, ...senderStep.env }.KITCHEN_TOKEN) && output.includes('Menu sent to'));
+expect('3. The job still uses the environment kitchen, where the secret is', () => (sender.environment.name ?? sender.environment) === 'kitchen');
 expect('3. The log shows no part of the token, in any form', () => sender && !isShown);
 
 // 4 and 5. The reader of GitLab files looks for .gitlab-ci.yml in the current folder.
