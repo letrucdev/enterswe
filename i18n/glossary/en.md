@@ -231,4 +231,5 @@ rollback, log, script, server, executor, YAML, linter, volume, hidden job, insta
 | Triển khai: deploy | Deploy |
 | Phiên bản trước | The previous version |
 | Địa chỉ nội bộ, mạng nội bộ | Private address, private network |
+| Tên miền | Domain |
 | Biến môi trường (what `env` or `--env` sets; Variable is the setting of GitHub or GitLab) | Environment variable |
