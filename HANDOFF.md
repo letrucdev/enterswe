@@ -141,8 +141,9 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 
 **Phần 2 và 3 đang viết trên branch `feat/ci-cd-track` (từ 2026-12-31).** Phần 2 gồm 7 bài đầu của bảng trên: 5 bài GitHub Actions, 2 bài GitLab CI. Dự án bài tập: `projects/ci-cd-exercises`. Workflow chạy thử trên `git-lesson-sandbox` bằng máy của GitHub, pipeline GitLab chạy trên `gitlab-lab`.
 
-- Bài 6 và 7 đã viết và chạy thật (`e182ca1`). Bài 1 đến 5 là bản nháp: từ 05:48 ngày 2026-12-31 GitHub Actions có sự cố, job nằm trong hàng đợi, cả trên runner tự host. Chỗ nào chưa có kết quả thật thì trong trang có ghi chú `UNVERIFIED` kèm mã lần chạy trên `git-lesson-sandbox`. Phải thay hết các ghi chú này trước khi cho đọc thử và dịch.
-- Kết quả nào lấy từ runner tự host trên `runner-lesson-lab` thì ghi rõ ở đây. Cache, matrix, phần mềm cài sẵn và environment phải thử trên máy của GitHub.
+- Bài 6 và 7: bản tiếng Anh đã chạy thật trên GitLab CE 19.7, đã sửa sau khi đọc thử, có câu hỏi trắc nghiệm tiếng Anh. Chờ đọc lại rồi mới dịch.
+- Bài 1 đến 5: đã sửa sau khi đọc thử. GitHub Actions có sự cố tới khoảng 07:00 ngày 2026-12-31, nay chạy lại. Chỗ nào còn ghi chú `UNVERIFIED` trong trang là chưa có kết quả thật, phải thay hết trước khi đọc lại và dịch.
+- Mỗi bài tập phải nói rõ merge hay đóng pull request. `bash test.sh` chạy thêm mọi bài tập theo thứ tự bài học trong cùng một repo, để bắt lỗi bài trước làm hỏng bài sau.
 
 ### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
 
