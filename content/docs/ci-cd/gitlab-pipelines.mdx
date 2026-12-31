@@ -7,7 +7,7 @@ icon: ListTree
 
 After this lesson, you can decide which jobs run when, make a pipeline faster, and let it send the menu to the kitchen only from `main`, after a click.
 
-You need the project and the runner of [lesson 6](/docs/ci-cd/gitlab-first-pipeline).
+You need the project and the runner of [lesson 6](/docs/ci-cd/gitlab-first-pipeline). If you restarted your computer, start Docker and run `docker start gitlab-runner`.
 
 ## Theory
 
@@ -70,7 +70,7 @@ Your runner does one job at a time. Allow four, once:
 bash ../../examples/gitlab-pipelines/parallel-jobs.sh
 ```
 
-The script sets `concurrent = 4` in the settings of the runner, and gives all jobs one place for the cache, which you need below.
+The script sets `concurrent = 4` in the settings of the runner, and gives all jobs one place for the cache, which you need below. It prints nothing when it worked, and the runner reads the new settings by itself.
 
 Now a stage may have a slow job. Here `package` only needs the linter, but its stage waits for `slow-test` too. `needs` changes that:
 
@@ -83,6 +83,7 @@ Now a stage may have a slow job. Here `package` only needs the linter, but its s
 | With `needs: [lint]` | 9 seconds |
 | Without `needs` | 36 seconds |
 
+<Advanced title="When the needed job is not there">
 The job in `needs` must be in the same pipeline. When its `rules` leave it out, no job runs:
 
 ```text title="Page of the pipeline, label yaml invalid, shortened"
@@ -91,6 +92,7 @@ This might be because of the only, except, or rules keywords.
 ```
 
 Give both jobs the same rules.
+</Advanced>
 
 Read more: [GitLab: needs](https://docs.gitlab.com/ci/yaml/needs/#needs-compared-to-staged-jobs)
 
@@ -103,6 +105,13 @@ As on [GitHub](/docs/ci-cd/test-workflow), a cache saves downloads for the next 
 - `key: files` calculates the name of the cache from `package-lock.json`. A changed library gives a new cache.
 - `paths` is the folder to keep. It must be inside the project.
 - `--cache .npm` tells npm to use exactly this folder. Without it, npm uses another one, and the cache stays empty. `--prefer-offline` takes a file from it without asking the server first.
+
+Push the example on the branch `cache`. When the pipeline is green, start a second one. `--allow-empty` makes a commit without a change:
+
+```bash
+git commit --allow-empty -m "Try the cache again"
+git push gitlab cache
+```
 
 ```text title="Log of the first pipeline, then of the second"
 Failed to extract cache
@@ -119,13 +128,15 @@ A cache may disappear at any time. A result that somebody wants to see is an **a
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/report.gitlab-ci.yml</include>
 
-The test command is the one from [lesson 2](/docs/ci-cd/test-workflow): it writes `report.xml` in the format `junit`. `reports: junit` tells GitLab to read this file, also after a failed test. Push this one with a merge request, and with a wrong price in `src/bill.js`. The merge request then says:
+The test command is the one from [lesson 2](/docs/ci-cd/test-workflow): it writes `report.xml` in the format `junit`. `reports: junit` tells GitLab to read this file, also after a failed test.
+
+Before you commit this example, change the price of `Milk coffee` in `src/bill.js` from `29000` to `30000`, so that two tests fail. The merge request then says:
 
 ```text title="Page of the merge request"
 Test summary: 2 failed, 5 total tests
 ```
 
-**Full report** opens the list of all tests. The reviewer does not have to read a log.
+**Full report** opens the list of all tests. The reviewer does not have to read a log. Close this merge request without a merge.
 
 Read more: [GitLab: Configure unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/#configure-unit-test-reports)
 
@@ -205,12 +216,20 @@ A name that starts with a point is a **hidden job**. It never runs, it is only a
 - `include: local` reads another file of the same repository.
 - `extends` gives the job everything from `.node`. A key that the job has itself wins.
 
-To try it, copy the whole folder: `cp -R ../../examples/gitlab-pipelines/include/. .`
+This example is a folder. To try it, make the branch with `git switch -c include main`, then copy everything in the folder to here:
 
+```bash
+cp -R ../../examples/gitlab-pipelines/include/. .
+```
+
+Commit and push as before.
+
+<Advanced title="Two messages of include and extends">
 | Message | Fix |
 |---|---|
 | `` Local file `ci/node.yml` does not exist! `` | Commit and push that file too, on the same branch |
 | `` test: unknown keys in `extends` (.node) `` | The hidden job has another name, or `include` is missing |
+</Advanced>
 
 One setting is still missing: GitLab lets you merge while the pipeline is red. When your pipeline runs for every merge request, open **Settings > Merge requests**, select **Pipelines must succeed** under **Merge checks**, and click **Save**. A merge request without any pipeline is then blocked too.
 

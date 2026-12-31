@@ -1,0 +1,56 @@
+questions:
+  - question: 'You add a pipeline file on the branch `first-pipeline`, commit it and push. `Build > Pipelines` in GitLab stays empty. `origin` is GitHub and `gitlab` is GitLab. What can be the cause?'
+    options:
+      - text: The file has the name `.gitlab-ci.yaml`
+        correct: true
+      - text: The file has no `on` with the event `push`
+        reason: '`on` belongs to GitHub Actions. A GitLab file does not need it.'
+      - text: You pushed with `git push origin first-pipeline`
+        correct: true
+      - text: Your runner is stopped
+        reason: A stopped runner does not hide a pipeline. You would see one with a job that waits.
+    explanation: GitLab creates a pipeline when it receives a push that contains a file with the exact name `.gitlab-ci.yml`. It needs no runner for that, only for the jobs.
+  - question: 'The file has the stages `check` and `test`, in this order. The job `lint` is in `check`, the job `test` is in `test`. `npm run lint` finds an error. What do you see?'
+    options:
+      - text: Both jobs are red
+        reason: A job is red only when one of its own commands failed.
+      - text: '`lint` is red and `test` is green'
+        reason: That is possible for two jobs in the same stage. These two are in different stages.
+      - text: '`lint` is red and `test` waits until you click it'
+        reason: Nothing in this file asks for a click.
+      - text: '`lint` is red and `test` is skipped'
+        correct: true
+    explanation: The next stage starts only when every job of the stage before it has passed. `lint` failed, so GitLab does not start `test`.
+  - question: 'Your only runner has no tags and takes untagged jobs. A job stays pending with `This job is stuck because no runner can pick it up`, then the word `linux`. What do you change?'
+    options:
+      - text: Remove `tags` from the job
+        correct: true
+      - text: Add `image` with the value `linux` to the job
+        reason: '`image` names the container for the job. It does not decide which runner may take the job.'
+      - text: Start the runner again with `docker start gitlab-runner`
+        reason: The message names a word that the job asks for. A new start does not change the labels of the runner.
+      - text: Move the job to the first stage
+        reason: The job is already allowed to start. It waits for a machine, not for another job.
+    explanation: A job with `tags` waits for a runner that has all of these tags. Here the job asks for `linux`, and your runner does not have this tag.
+  - question: 'In a file with several jobs, `lint` and `test` each run `npm ci`, although `lint` runs first. Why does `test` need it again?'
+    options:
+      - text: '`lint` deletes `node_modules` when it has finished'
+        reason: '`npm run lint` only checks the code. It does not delete the libraries.'
+      - text: Each job starts in a new container
+        correct: true
+      - text: GitLab stops a job that has no `npm ci`
+        reason: GitLab does not demand any special command in `script`.
+      - text: The two jobs use different versions of Node.js
+        reason: With `image` under `default`, both jobs have the same version.
+    explanation: The runner starts a new container for each job, so the libraries that `lint` installed are not there. With `before_script` under `default`, you write `npm ci` only once.
+  - question: 'Your own runner works in Docker on your laptop, for the project `cafe`. Which statements are right?'
+    options:
+      - text: Your router must allow GitLab to connect to the laptop
+        reason: The connection goes in the other direction, so no door must be open at home.
+      - text: Everybody who can push to `cafe` can run commands on your laptop
+        correct: true
+      - text: In a public project, a merge request from a stranger is harmless
+        reason: The stranger can change `.gitlab-ci.yml` in it. When you start its pipeline in your project, the new commands run on your machine.
+      - text: After `docker stop gitlab-runner`, new jobs wait
+        correct: true
+    explanation: The runner asks GitLab for work and runs the lines of `script` on your machine. Keep the project private, and add only people whom you trust.

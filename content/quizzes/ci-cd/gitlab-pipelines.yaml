@@ -1,0 +1,56 @@
+questions:
+  - question: 'The only job has two rules: `if: $CI_PIPELINE_SOURCE == "merge_request_event"` and `if: $CI_COMMIT_BRANCH`. The file has no `workflow`. You push one commit to a branch with an open merge request. What starts?'
+    options:
+      - text: One pipeline, because GitLab stops at the first true rule
+        reason: The first true rule decides about the job inside a pipeline. It does not limit how many pipelines GitLab creates.
+      - text: Two pipelines for the same commit
+        correct: true
+      - text: One pipeline in which the job runs twice
+        reason: A rule adds a job to a pipeline once, never two times.
+      - text: No pipeline, because the two rules contradict each other
+        reason: One true rule is enough to add the job. The rules do not have to be true together.
+    explanation: GitLab offers the push once for the branch and once for its merge request, and this job accepts both. Rules under `workflow` let you keep only one of them.
+  - question: '`workflow` has two rules: the merge request event, and `$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`. You push the new branch `add-peach-tea` without a merge request. What happens?'
+    options:
+      - text: No pipeline starts until you open a merge request
+        correct: true
+      - text: A pipeline with the label `branch` starts
+        reason: For this label, the branch must be the default branch, and `add-peach-tea` is not.
+      - text: GitLab refuses the push
+        reason: Rules decide about pipelines. The branch and its commits still arrive on the server.
+      - text: A pipeline starts, but all its jobs are skipped
+        reason: GitLab reads `workflow` before it looks at any job. When no rule is true, it creates nothing.
+    explanation: Neither rule is true for a branch that has no merge request and is not `main`. When you open the merge request, the first rule is true and the pipeline starts.
+  - question: '`lint` (9 seconds) and `slow-test` (35 seconds) are in the stage `check`. `package` is in the next stage and has `needs: [lint]`. The runner can do four jobs at once. When does `package` start?'
+    options:
+      - text: After about 35 seconds, when the stage `check` has finished
+        reason: This is the order of stages alone. The job has a line that changes it.
+      - text: At once, together with `lint`
+        reason: '`package` names a job that must pass before it.'
+      - text: After about 44 seconds, when both jobs have run one after the other
+        reason: The runner has enough places to do both jobs of `check` at the same time.
+      - text: After about 9 seconds, while `slow-test` still runs
+        correct: true
+    explanation: With `needs`, a job waits only for the jobs in its list, not for the whole stage before it.
+  - question: '`KITCHEN_TOKEN` is a CI/CD variable with `Masked` and `Protect variable` selected. On the branch `variable`, the job prints `KITCHEN_TOKEN is missing`. What is right?'
+    options:
+      - text: The job must name the variable in `.gitlab-ci.yml` first
+        reason: A job gets CI/CD variables without a line in the file.
+      - text: The value is there, but `Masked` hides it from the script
+        reason: '`Masked` only changes what the log shows. The script gets the real value.'
+      - text: The job gets the token when it runs on `main`
+        correct: true
+      - text: You should clear `Protect variable`, so that every branch works
+        reason: Then anybody who can push a branch could write a job that sends the token away.
+    explanation: A protected variable exists only in pipelines of protected branches, such as `main`. The branch `variable` is not protected, so the job there finds nothing.
+  - question: 'The only job in the file, `send-menu`, has one rule: `if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH` with `when: manual`. You open a merge request and later merge it into `main`. Which statements are right?'
+    options:
+      - text: The merge request shows a `Run` button for `send-menu`
+        reason: In a pipeline for a merge request, `$CI_COMMIT_BRANCH` is empty, so the rule is not true there.
+      - text: After the merge, the pipeline on `main` is `Blocked`
+        correct: true
+      - text: The merge itself sends the menu
+        reason: 'That would be true for the same rule without `when: manual`.'
+      - text: The menu is sent only after a person clicks `Run`
+        correct: true
+    explanation: 'The condition adds the job only on `main`, and `when: manual` makes it wait for a click. Until then, the pipeline has the label `Blocked`.'

@@ -21,7 +21,7 @@ Most of what you know from lessons 1 to 5 stays:
 | Steps with `run` | Lines under `script` |
 | `actions/checkout` | Not needed, the runner gets your code |
 | `needs` for the order | **Stages**, or `needs` |
-| `runs-on` | `tags` choose the runner, `image` chooses the container |
+| `runs-on` | `tags` choose the runner, `image` is the package that the container starts from |
 | Tab **Actions** | **Build > Pipelines** |
 
 Read more: [GitLab: Migrating from GitHub Actions](https://docs.gitlab.com/ci/migration/github_actions/#key-similarities-and-differences)
@@ -36,11 +36,12 @@ GitLab can only test code that it has. The repository stays on GitHub too, so Gi
 
 ```bash
 git switch main
+git pull
 git remote add gitlab git@gitlab.com:<you>/cafe.git
 git push gitlab main
 ```
 
-From now on, `git push gitlab <branch>` goes to GitLab, and `origin` is still GitHub. If the push is refused with `Permission denied (publickey)`, add your SSH key as in [lesson 8 of the Git track](/docs/git/gitlab).
+`git pull` first gets what you merged on GitHub in the earlier lessons. From now on, `git push gitlab <branch>` goes to GitLab, and `origin` is still GitHub. If the push is refused with `Permission denied (publickey)`, add your SSH key as in [lesson 8 of the Git track](/docs/git/gitlab).
 
 ### Why your own runner
 
@@ -60,8 +61,8 @@ First create it on the website:
 
 1. In your project, open **Settings > CI/CD** and expand **Runners**.
 2. On the tab **Instance**, turn off **Turn on instance runners for this project**. Otherwise GitLab may still give your jobs to its own runners.
-3. Click **Create project runner**. Select **Run untagged jobs**, leave the tags empty, and click **Create runner**.
-4. Copy the token that starts with `glrt-`. You see it only for a short time. Keep it secret: with it, another machine can receive your jobs.
+3. Click **Create project runner**. Select **Run untagged jobs**, leave the tags empty, and click **Create runner**. If GitLab asks for an operating system, choose **Linux**: the runner works in a Linux container, also on Windows.
+4. Copy the token that starts with `glrt-`. You see it only for a short time. Ignore the commands on that page, because the script below does this work. Keep the token secret: with it, another machine can receive your jobs.
 
 Start Docker, then run this script in `work/cafe`, and paste the token when it asks. In Git Bash, paste with **Shift+Insert**. The token stays invisible.
 
@@ -103,7 +104,7 @@ The smallest useful file has one job, `test`:
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/first.gitlab-ci.yml</include>
 
 - `test:` at the left edge is the name of the job. You choose it.
-- `image` is the container for the job, here with Node.js 26. It replaces `actions/setup-node`.
+- `image` names the Docker image, a ready-made package with Node.js 26. The runner starts a new container from it for this job. It replaces `actions/setup-node`.
 - `script` holds the commands. The first one that fails stops the job.
 
 No `on` is needed: GitLab runs the file on every push. Copy it in `work/cafe` and push it:
@@ -138,7 +139,7 @@ A team wants the quick linter first, and the tests only when the code is clean. 
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-first-pipeline/stages.gitlab-ci.yml</include>
 
-- `stages` lists the stages in their order. Jobs in the same stage may run at the same time.
+- `stages` lists the stages in their order. Jobs in the same stage may run at the same time. A job without `stage` belongs to the stage `test`, which exists even without this list. That is why the first file worked.
 - `default` holds settings for all jobs. Without it, you repeat `image` in both.
 - `before_script` runs before the `script` of each job. Both jobs need `npm ci`, because each one starts in a new container.
 
@@ -162,6 +163,7 @@ Read more: [GitLab: stages](https://docs.gitlab.com/ci/yaml/#stages) and [defaul
 | `test job: chosen stage tests does not exist` | The name is not in the list `stages` |
 | `This job is stuck because no runner can pick it up`, then a word such as `linux` | The job asks for a tag that no runner has. Remove `tags` from the job |
 | `This job is stuck because you don't have any active runners that can run this job` | The runner is paused, or it does not take untagged jobs. Edit it in **Settings > CI/CD > Runners** |
+| The job stays **Pending**, although it worked yesterday | The runner is off, for example after a restart of the computer. Start Docker, then run `docker start gitlab-runner` |
 | `ERROR: Job failed: exit code 1` | A command failed. The reason is above this line |
 
 A **tag** is a label on a runner, such as `linux`. A job with `tags` waits for a runner that has all of them.
@@ -202,8 +204,7 @@ You control the runner with Docker:
 | `docker start gitlab-runner` | Starts it again, also after a restart of the computer |
 | `docker logs gitlab-runner` | Shows what the runner does |
 
-To remove it, after lesson 7:
-
+<Advanced title="Remove the runner, after lesson 7">
 1. In **Settings > CI/CD > Runners**, on the tab **Assigned project runners**, click **Delete runner** next to it, then **Permanently delete runner**.
 2. Delete the container, and look at the volumes that are left:
 
@@ -214,7 +215,10 @@ docker volume ls --filter name=runner-
 
 3. The runner made `gitlab-runner-config`, `gitlab-runner-cache` and the volumes that start with `runner-`. Delete them with `docker volume rm <name> <name>`. If the list has a volume from another program, leave it.
 
-Read more: [GitLab: Security for self-managed runners](https://docs.gitlab.com/runner/security/#security-risks-for-different-executors) and [Delete a project runner](https://docs.gitlab.com/ci/runners/runners_scope/#delete-a-project-runner)
+Read more: [GitLab: Delete a project runner](https://docs.gitlab.com/ci/runners/runners_scope/#delete-a-project-runner)
+</Advanced>
+
+Read more: [GitLab: Security for self-managed runners](https://docs.gitlab.com/runner/security/#security-risks-for-different-executors)
 
 ## Practice
 
