@@ -1,0 +1,221 @@
+---
+title: "Practice: a release day and five broken pipelines"
+seoTitle: "CI/CD practice: release an image and repair five broken pipelines"
+description: "CI/CD practice: take a change from a red pull request to a released Docker image, then repair five broken GitHub and GitLab pipelines. A script checks your work."
+icon: FlaskConical
+---
+
+You work one day in the team of the cafe, then help five colleagues whose pipelines are broken. Lessons 1 to 7 are enough for parts A and B. Part C is for readers with a server. This page says what to reach and not how: finding the way is the exercise.
+
+## Preparation
+
+You need `work/cafe` from the [start of this track](/docs/ci-cd#your-repository-for-this-track), with the workflow of [lesson 2](/docs/ci-cd/test-workflow) on `main`, and Docker. On Windows, use Git Bash.
+
+Commit your work, then bring your `main` up to date:
+
+```bash
+git switch main
+git pull
+```
+
+You can start each part again: run `git switch main`, delete the branch of the part with `git branch -D <name>` (on GitHub too, if you pushed it), and run `start.sh` again.
+
+## Part A: a release day
+
+Linh made a page for the screen above the counter. It shows the menu. The screen can start any Docker image, so the team needs one. In the folder of `start.sh`:
+
+```bash
+bash start.sh practice-day
+cd work/cafe
+```
+
+The new branch has the page `src/board.js`, its test, and `board.Dockerfile`.
+
+| Step | Work | Why | Done when |
+|---|---|---|---|
+| 1. Ask GitHub | Push the branch and open a pull request | Your machine is not the machine that decides | `test (24)` and `test (26)` are red |
+| 2. Repair | Find the reason in the log. Repair the code in `src`, not the test | A red check blocks the release | All checks are green |
+| 3. Automate | Write `.github/workflows/board.yml`, with the requirements below | Nobody should build a release by hand | `check.sh` prints `Done` |
+| 4. Try the image | Build `board.Dockerfile` on your machine, and start it on port 8095 | The new workflow runs only after the merge, which is late for a surprise | `http://localhost:8095` shows three drinks |
+| 5. Merge | Commit, push, wait for green, merge | The merge is the release | The run of `board.yml` is green |
+| 6. Use it | Remove your container. Download the image from `ghcr.io` and start that one | A release that nobody tried is only a hope | The page shows the menu again |
+
+The requirements for `board.yml`:
+
+1. It starts after each push to `main`, and never for a pull request.
+2. One job installs the libraries and runs the tests with Node.js 26. The job that pushes the image waits for it.
+3. The image is built from `board.Dockerfile`. Its name is `ghcr.io/<you>/cafe-board`, and its tag is the full commit id.
+4. Only the job that pushes may write packages. No job has another right to write.
+5. Every action in the job that pushes is pinned to a full commit id.
+
+Check your files in the folder of `start.sh`, as often as you like:
+
+```bash
+bash check.sh practice-day
+```
+
+After the merge, your older workflows start too. The one that sends the menu waits for your approval.
+
+<Hint title="Hint for step 2">Read upwards from the red line to `Cannot find module`. Compare the file name in this line with the files in `src`, letter by letter.</Hint>
+<Hint title="Hint for step 3">`deploy.yml` from [lesson 5](/docs/ci-cd/deploy#push-the-image-to-a-registry) does almost the same. What must change is the Dockerfile and the name of the image.</Hint>
+<Hint title="Hint for step 4">`--file` names another Dockerfile. The app in the image uses port 8080, so publish `8095:8080`. With `--detach --name board`, you can remove the container later with `docker rm --force board`.</Hint>
+<Hint title="Hint for step 5: the push says denied">First look at `packages: write`. If it is there, click **Re-run jobs**, then **Re-run failed jobs**. Our first push of this new image also ended with `error from registry: denied`, and the second one worked without a change.</Hint>
+<Hint title="Hint for step 6">The tag is the id of the merge commit on `main`, not the last commit of your branch. After `git switch main` and `git pull`, `git log -1` shows it.</Hint>
+<Solution>
+**Step 2.** The log says:
+
+```text title="Log of test (24), shortened"
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '.../src/Bill.js' imported from .../src/board.js
+```
+
+The file is `bill.js`. Windows and macOS normally ignore capital letters in file names, so there the test passes. Linux does not. Write `./bill.js` in `src/board.js`.
+
+**Step 3.**
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/practice-day/solution/.github/workflows/board.yml</include>
+
+**Step 4.**
+
+```bash
+docker build --file board.Dockerfile --tag board:try .
+docker run --detach --name board --publish 8095:8080 board:try
+```
+
+**Step 6.** Replace `<you>` with your GitHub name in lower-case letters:
+
+```bash
+docker rm --force board
+docker pull ghcr.io/<you>/cafe-board:<commit id>
+docker run --detach --name board --publish 8095:8080 ghcr.io/<you>/cafe-board:<commit id>
+```
+
+At the end, remove the container again.
+</Solution>
+
+## Part B: five messages
+
+The next morning, five messages are waiting. In the folder of `start.sh`:
+
+```bash
+bash start.sh practice-repair
+cd work/cafe
+```
+
+Each message has one file on this branch. Find the cause first, and say it in one sentence. Then repair the file.
+
+**1. Duc, GitHub, `.github/workflows/pack.yml`:** "The job `pack` makes the file, and `look` waits for `pack`. Still, the file is not there. I ran it three times."
+
+```text title="Log of the job look"
+tar: cafe-1.0.0.tgz: Cannot open: No such file or directory
+tar: Error is not recoverable: exiting now
+Error: Process completed with exit code 2.
+```
+
+**2. Linh, GitHub, `.github/workflows/menu-check.yml`:** "I only corrected the README. Our ruleset requires the check `menu-check`, and my pull request has been waiting for it since yesterday. Nothing is red."
+
+**3. Binh, GitHub, `.github/workflows/kitchen-check.yml`:** "The kitchen refused our token, so I made a workflow to look at it. It is green, and the token is right. Can I leave it in our public repository?"
+
+```text title="Log of the job check, shortened"
+KITCHEN_TOKEN: ***
+latt
+e-47
+11-s
+ecre
+t
+Menu sent to http://localhost with a token of 17 characters
+```
+
+**4. Duc, GitLab, `team/package/.gitlab-ci.yml`:** "Merge requests are fine. After the merge, no job runs on `main`."
+
+```text title="Page of the pipeline, label yaml invalid, shortened"
+'package' job needs 'lint' job, but 'lint' does not exist in the pipeline.
+```
+
+On `main`, `package` must run after a green `lint`. Other branches make no package, and merge requests still get `lint`.
+
+**5. Linh, GitLab, `team/release/.gitlab-ci.yml`:** "Last night, `test` was red on `main`, and `publish` sent the version to our customers anyway!"
+
+Files 4 and 5 are copies from other projects, so GitLab does not run them here. The number in each line of the check is the number of the message:
+
+```bash
+cd ../..
+bash check.sh practice-repair
+```
+
+After `Done`, commit and push the branch to GitHub: the run **Pack** must be green. Do not merge it.
+
+<Hint title="Hint for message 1">On which machine does each job run? See [lesson 2](/docs/ci-cd/test-workflow#jobs-that-run-at-the-same-time).</Hint>
+<Hint title="Hint for message 2">When does this workflow start, and what did Linh change?</Hint>
+<Hint title="Hint for message 3">Read the five short lines without the line breaks. Repairing the file is only half of the answer: see [lesson 3](/docs/ci-cd/secrets-and-environments#code-explained).</Hint>
+<Hint title="Hint for message 4">Which jobs does GitLab add on `main`? Read the `rules` of both.</Hint>
+<Hint title="Hint for message 5">With `needs`, a job no longer waits for the stage before it. See [lesson 7](/docs/ci-cd/gitlab-pipelines#needs-do-not-wait-for-the-whole-stage).</Hint>
+<Solution>
+**Message 1.** Each job has its own new machine. `needs` gives the order, but it brings no files. The simplest repair is one job:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/practice-repair/solution/.github/workflows/pack.yml</include>
+
+With two jobs, save the file with `actions/upload-artifact`, and get it in `look` with `actions/download-artifact` and the same `name`.
+
+**Message 2.** `paths` starts the workflow only for changes in `src`, so the required check never arrives. Remove `paths`. Adding `README.md` to the list helps only until somebody changes another file.
+
+**Message 3.** `fold -w 4` breaks the text after every four characters. GitHub hides only the whole token, so everybody can read the pieces. In this order:
+
+1. Revoke the token in the kitchen system, make a new one, and replace the secret. This comes first, because somebody may have copied it.
+2. Delete the step from the file. The length in the last line is enough to see that a token arrives.
+3. Delete the log of the old run.
+
+**Message 4.** The rules of `lint` accept only merge requests, so on `main` it does not exist. Give it the rule of `package` too:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/practice-repair/solution/team/package/.gitlab-ci.yml</include>
+
+**Message 5.** `needs: [lint]` means: wait only for `lint`. Write `needs: [lint, test]`, or delete the line, and `publish` waits for the whole stage `check`.
+</Solution>
+
+Read more: [GitHub: Deleting logs](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#deleting-logs) and [Passing data between jobs](https://docs.github.com/en/actions/tutorials/store-and-share-data#passing-data-between-jobs-in-a-workflow)
+
+## Part C: your own server (optional)
+
+You need lessons 8 to 12, and a runner or a GitLab server of your own. No script checks this part.
+
+### Jobs wait for ever
+
+Duc: "Since this morning, my job waits. No error, no log." Ask a colleague to stop your runner, change a label, or pause it, without telling you which. Or choose one yourself and wait a day.
+
+Before you open the solution, write down four places to look at, in your order.
+
+<Solution>
+A waiting job has no log, because no runner took it. Start with what costs a few seconds:
+
+1. **The page of the job.** GitLab names the reason, often with the tags.
+2. **The labels.** Compare `runs-on` or `tags` with the runner, letter by letter.
+3. **The page Runners.** Is the runner offline, paused, or busy with a job that hangs? On GitLab, is it protected, and your branch is not?
+4. **The service on the server.** `systemctl is-active "actions.runner.*"` for GitHub, `sudo gitlab-runner status` for GitLab. Then read its log with `journalctl`.
+
+[Lesson 8](/docs/ci-cd/github-runner) and [lesson 10](/docs/ci-cd/gitlab-runner) have the messages and their fixes.
+</Solution>
+
+### The backup exists, but can we restore it?
+
+Your boss asks this on Friday, and "I think so" is not an answer. Write five questions that you must answer with yes. Then prove them on a second, empty server.
+
+<Solution>
+1. Is there a copy on **another machine**, and is it from last night?
+2. Do we also have the settings with `gitlab-secrets.json`, in another place than the data?
+3. Do we know the exact version of GitLab, and can we install it?
+4. Did somebody restore it on an empty server, and could GitLab read a CI/CD variable there?
+5. Do we know how long that took?
+
+The steps are in [lesson 12](/docs/ci-cd/gitlab-backup#restore-on-a-new-server). Never practice on the server that people use: a restore deletes its database.
+</Solution>
+
+## Completion criteria
+
+- `bash check.sh practice-day` and `bash check.sh practice-repair` both print `Done`.
+- The image from `ghcr.io` ran on your machine, and you can say which commit is in it.
+- For each message of part B, you can name the cause in one sentence, and what a quick wrong repair would leave open.
+- You know what to do first when a token was in a log.
+- You did part B a second time without the hints.
+
+## Next
+
+Do the same for a real project: [Docker and CI for Spring Boot](/docs/spring-boot/junior/docker-ci) or [Docker and CI for Node.js](/docs/nodejs/junior/docker-ci). Start small: tests on every pull request first, the image after that, the deployment last.
