@@ -38,7 +38,7 @@ Configuration backup archive complete: /etc/gitlab/config_backup/gitlab_config_1
 
 The first line shows the **backup ID**, with the version of GitLab at the end. The file is `/var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar`.
 
-Copy the settings to your computer, again after each change of `gitlab.rb` and each upgrade. Only `root` may read them, so first:
+Copy the settings to your computer. After each change of `gitlab.rb` and each upgrade, run `backup-etc` and copy again. Only `root` may read them, so first:
 
 ```bash
 sudo install -m 600 -o $USER /etc/gitlab/config_backup/gitlab_config_<time>.tar ~
@@ -158,7 +158,7 @@ Read more: [GitLab: Configuring cron to make daily backups](https://docs.gitlab.
    scp <backup ID>_gitlab_backup.tar gitlab_config_<time>.tar <you>@<new server>:
    ```
 
-2. **On the new server**, from here to the end, open the ports and run the script for the packages, as in lesson 11. Install **exactly the version of the backup ID**, without an address, which comes with your settings: `sudo apt install gitlab-ce=19.4.13-ce.0`. `GitLab has not been configured yet` is right here.
+2. **On the new server**, from here to the end, open the ports and run the script for the packages, as in lesson 11. Install **exactly the version of the backup ID**, without `EXTERNAL_URL`, because the address comes with your settings: `sudo apt install gitlab-ce=19.4.13-ce.0`. `GitLab has not been configured yet` is right here.
 3. Unpack the settings. The last line must be `gitlab Reconfigured!`:
 
    ```bash
@@ -278,6 +278,8 @@ When an upgrade stops in the middle:
 4. Read the log of each program that is `down`. If that does not help, go back, with the box below.
 
 <Advanced title="Go back to the old version">
+**Everything that people did after the backup from before the upgrade is lost.** This is why you make it directly before the upgrade.
+
 ```bash
 sudo gitlab-ctl stop puma
 sudo gitlab-ctl stop sidekiq
@@ -292,8 +294,6 @@ sudo apt-mark hold gitlab-ce
 - Step 3: the settings are still here, so the first command is `sudo tar -xf /etc/gitlab/config_backup/gitlab_config_<time>.tar -C /`. Take the file from before the upgrade. Then run `sudo gitlab-ctl reconfigure`, as there.
 - Skip step 4, because the backup is still in `/var/opt/gitlab/backups`.
 
-Everything that people did after this backup is lost. This is why you make it directly before the upgrade.
-
 Read more: [GitLab: Roll back a Linux package instance](https://docs.gitlab.com/update/package/downgrade/#roll-back-a-linux-package-instance)
 </Advanced>
 
@@ -305,7 +305,7 @@ Read more: [GitLab: Roll back a Linux package instance](https://docs.gitlab.com/
 | `Cannot open: Permission denied`, then `Unpacking backup failed` | The file does not belong to `git`. Run the `chown` from step 4 |
 | `Insufficient disk space in /var/opt/gitlab/backups` | A restore needs three times the size of the backup. Nothing was changed yet. Delete old files, or take a bigger disk |
 | `FAILED: no backup` in the log | The line above it, or `backup_json.log`, names the reason, often a full disk. The script deleted the incomplete file |
-| `FAILED: the backup is only on this server` | The second machine is off or full, or does not know the key. Run the `ssh` command of the setup again. `File exists` means that the connection works. Then look at the disk there with `df -h` |
+| `FAILED: the backup is only on this server` | The second machine is off or full, or does not know the key. Run the `ssh` command from "Every night, on another machine" again. `File exists` means that the connection works. Then look at the disk there with `df -h` |
 | `could not load /opt/gitlab/etc/gitlab-rails-rc` | You did not run `sudo gitlab-ctl reconfigure` on the new server |
 | `unable to request certificate` during the restore | It can happen when your saved Let's Encrypt certificate is old, and the name still leads to the lost server. Go on with `sudo gitlab-ctl start`. Change the `A` record, then run `sudo gitlab-ctl reconfigure` again |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED!` from `scp` or `ssh` | The new server has the IP address of the lost one, but another SSH key. If you just made this server, run `ssh-keygen -R <IP address>` on your computer |

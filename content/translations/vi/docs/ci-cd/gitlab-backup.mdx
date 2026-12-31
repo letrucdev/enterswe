@@ -38,13 +38,13 @@ Configuration backup archive complete: /etc/gitlab/config_backup/gitlab_config_1
 
 Dòng đầu có **backup ID**, với phiên bản GitLab ở cuối. File nằm ở `/var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar`.
 
-Hãy chép cấu hình về máy bạn, và sau mỗi lần sửa `gitlab.rb` hay nâng cấp. Chỉ `root` đọc được nó, nên trước hết:
+Hãy chép cấu hình về máy bạn. Sau mỗi lần sửa `gitlab.rb` hay nâng cấp, hãy chạy `backup-etc` rồi chép lại. Chỉ `root` đọc được nó, nên trước hết:
 
 ```bash
 sudo install -m 600 -o $USER /etc/gitlab/config_backup/gitlab_config_<time>.tar ~
 ```
 
-Trên máy bạn, lưu nó trong thư mục home, **đừng bao giờ trong `work/cafe`**, vì repository đó là public:
+Trên máy bạn, lưu trong thư mục home, **đừng bao giờ trong `work/cafe`**, vì repository đó là public:
 
 ```bash
 scp <you>@<server>:gitlab_config_<time>.tar ~/
@@ -64,7 +64,7 @@ Backup cùng ổ đĩa sẽ mất theo server. Script này chép nó sang một 
 - Dòng có `rm` giữ lại 7 backup gần nhất ở đây. Nó chỉ chạy khi các lệnh trên thành công.
 - `no_backup` và `no_copy` ghi `FAILED` vào log hệ thống.
 
-Trên server GitLab, tạo key và in ra public key:
+Trên server GitLab, tạo key và in public key:
 
 ```bash
 sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/gitlab_backup
@@ -100,7 +100,7 @@ sudo install -m 644 gitlab-backup.cron /etc/cron.d/gitlab-backup
 
 <include cwd lang="text">projects/ci-cd-exercises/examples/gitlab-backup/gitlab-backup.cron</include>
 
-Dòng này nghĩa là 2:30 mỗi ngày. Chạy thử nó, dòng cuối phải có `OK`:
+Dòng này nghĩa là 2:30 mỗi ngày. Chạy thử script, dòng cuối phải có `OK`:
 
 ```bash
 sudo /usr/local/sbin/backup.sh gitlab-backup@<second machine>
@@ -143,7 +143,7 @@ sudo -iu gitlab-backup sh -c 'cd gitlab-backups && ls -1 *_gitlab_backup.tar | s
 
 **Chỉ làm việc này trên server mới, còn trống.** Bước 3 ghi đè cấu hình, bước 5 xóa database của server đó. Trước mỗi bước, hãy nhìn tên máy trước dấu `$`. Server cần chỗ trống cho ba backup.
 
-1. **Trên máy thứ hai**, lấy ra backup gần nhất, dòng cuối danh sách:
+1. **Trên máy thứ hai**, lấy backup gần nhất, dòng cuối danh sách:
 
    ```bash
    sudo ls -l /home/gitlab-backup/gitlab-backups
@@ -158,7 +158,7 @@ sudo -iu gitlab-backup sh -c 'cd gitlab-backups && ls -1 *_gitlab_backup.tar | s
    scp <backup ID>_gitlab_backup.tar gitlab_config_<time>.tar <you>@<new server>:
    ```
 
-2. **Trên server mới**, từ đây đến hết, mở các port và chạy script tải gói như ở bài 11. Cài **đúng phiên bản trong backup ID**, không kèm địa chỉ, vì cấu hình đã có: `sudo apt install gitlab-ce=19.4.13-ce.0`. `GitLab has not been configured yet` ở đây là đúng.
+2. **Trên server mới**, từ đây đến hết, mở các port và chạy script tải gói như ở bài 11. Cài **đúng phiên bản trong backup ID**, không kèm `EXTERNAL_URL`, vì cấu hình đã có địa chỉ: `sudo apt install gitlab-ce=19.4.13-ce.0`. `GitLab has not been configured yet` ở đây là đúng.
 3. Giải nén cấu hình. Dòng cuối phải là `gitlab Reconfigured!`:
 
    ```bash
@@ -211,7 +211,7 @@ Total: 9 row(s) affected
 
 Bạn cần thấy `0`.
 
-Sau đó đăng nhập, mở một issue, một CI/CD variable, và clone một project. Khi tập, sửa địa chỉ IP trong file `hosts` trên máy bạn. Khi mất thật, sửa record `A` của tên miền đó.
+Sau đó đăng nhập, mở một issue, một CI/CD variable, và clone một project. Khi tập, sửa địa chỉ IP trong file `hosts` trên máy bạn. Khi mất thật, sửa record `A` của tên miền.
 
 Đọc kỹ hơn: [GitLab: Verify that values can be decrypted](https://docs.gitlab.com/administration/raketasks/check/#verify-database-values-can-be-decrypted-using-the-current-secrets)
 
@@ -239,7 +239,7 @@ GitLab sẽ ngừng khi nâng cấp. Trước đó, đọc [upgrade notes](https
    sudo apt-mark hold gitlab-ce
    ```
 
-3. GitLab chuyển đổi dữ liệu cũ ở chế độ nền, với chúng tôi là hơn 20 phút. Chờ bằng `sudo gitlab-rake gitlab:background_migrations:wait`. Chỉ làm tiếp khi dòng cuối là `All batched background migrations have finished.`
+3. GitLab chuyển đổi dữ liệu cũ ở chế độ nền, có thể hơn 20 phút. Chờ bằng `sudo gitlab-rake gitlab:background_migrations:wait`. Chỉ làm tiếp khi dòng cuối là `All batched background migrations have finished.`
 4. Kiểm tra như phần "Chứng minh đã restore được".
 
 Đọc kỹ hơn: [GitLab: Required upgrade stops](https://docs.gitlab.com/update/upgrade_paths/#required-upgrade-stops) và [Wait for all migrations to finish](https://docs.gitlab.com/update/background_migrations/#wait-for-all-migrations-to-finish)
@@ -251,7 +251,7 @@ dir TB
 start s "Phiên bản 19.4"
 action backup "Backup dữ liệu và cấu hình"
 action install "Cài required stop tiếp theo"
-decision ok "Cài đặt và kiểm tra đều không lỗi?"
+decision ok "Cài đặt và kiểm tra đều ổn?"
 action wait "Chờ các background migration"
 decision last "Đã tới phiên bản mới nhất?"
 end done "Xong"
@@ -275,9 +275,11 @@ Khi nâng cấp dừng giữa chừng:
 1. Đọc lỗi đầu tiên, không phải dòng cuối. `df -h` cho biết ổ đĩa có đầy không.
 2. Xử lý nguyên nhân, rồi chạy lại đúng lệnh `apt install` đó. Nó làm tiếp phần dở.
 3. Chạy `sudo gitlab-ctl start`, rồi `sudo gitlab-ctl status`. Puma và Sidekiq có thể `down` cả sau `Upgrade complete!`.
-4. Đọc log của từng chương trình `down`. Nếu vẫn không được, hãy quay về bản cũ theo khung bên dưới.
+4. Đọc log của từng chương trình `down`. Nếu vẫn không được, hãy quay về phiên bản cũ theo khung bên dưới.
 
 <Advanced title="Quay về phiên bản cũ">
+**Mọi thứ mọi người làm sau backup trước khi nâng cấp sẽ mất.** Vì vậy bạn phải tạo nó ngay trước khi nâng cấp.
+
 ```bash
 sudo gitlab-ctl stop puma
 sudo gitlab-ctl stop sidekiq
@@ -292,8 +294,6 @@ sudo apt-mark hold gitlab-ce
 - Bước 3: cấu hình vẫn còn trên server, nên lệnh đầu tiên là `sudo tar -xf /etc/gitlab/config_backup/gitlab_config_<time>.tar -C /`. Hãy lấy file tạo trước khi nâng cấp. Sau đó chạy `sudo gitlab-ctl reconfigure`, như ở phần đó.
 - Bỏ qua bước 4, vì backup vẫn nằm trong `/var/opt/gitlab/backups`.
 
-Mọi thứ mọi người làm sau backup này sẽ mất. Vì vậy bạn phải tạo nó ngay trước khi nâng cấp.
-
 Đọc kỹ hơn: [GitLab: Roll back a Linux package instance](https://docs.gitlab.com/update/package/downgrade/#roll-back-a-linux-package-instance)
 </Advanced>
 
@@ -305,7 +305,7 @@ Mọi thứ mọi người làm sau backup này sẽ mất. Vì vậy bạn ph�
 | `Cannot open: Permission denied`, rồi `Unpacking backup failed` | File không thuộc về user `git`. Chạy lệnh `chown` ở bước 4 |
 | `Insufficient disk space in /var/opt/gitlab/backups` | Restore cần chỗ trống gấp ba lần kích thước backup. Chưa có gì bị thay đổi. Xóa file cũ, hoặc dùng ổ đĩa lớn hơn |
 | `FAILED: no backup` trong log | Dòng phía trên nó, hoặc `backup_json.log`, nêu lý do, thường là ổ đĩa đầy. Script đã xóa file chưa hoàn chỉnh |
-| `FAILED: the backup is only on this server` | Máy thứ hai đang tắt, bị đầy, hoặc không biết key. Chạy lại lệnh `ssh` ở phần chuẩn bị. `File exists` nghĩa là kết nối được. Khi đó hãy xem ổ đĩa trên máy đó bằng `df -h` |
+| `FAILED: the backup is only on this server` | Máy thứ hai đang tắt, bị đầy, hoặc không biết key. Chạy lại lệnh `ssh` ở phần "Mỗi đêm, sang máy khác". `File exists` nghĩa là kết nối được. Khi đó hãy xem ổ đĩa trên máy đó bằng `df -h` |
 | `could not load /opt/gitlab/etc/gitlab-rails-rc` | Bạn chưa chạy `sudo gitlab-ctl reconfigure` trên server mới |
 | `unable to request certificate` khi restore | Lỗi này có thể xảy ra khi certificate Let's Encrypt bạn đã lưu quá cũ, và tên miền vẫn dẫn tới server đã mất. Làm tiếp với `sudo gitlab-ctl start`. Sửa record `A`, rồi chạy lại `sudo gitlab-ctl reconfigure` |
 | `REMOTE HOST IDENTIFICATION HAS CHANGED!` từ `scp` hoặc `ssh` | Server mới có địa chỉ IP của server đã mất, nhưng SSH key khác. Nếu chính bạn vừa tạo server này, chạy `ssh-keygen -R <IP address>` trên máy bạn |
@@ -340,7 +340,7 @@ Công ty mới vẫn dùng GitLab 18.6, và muốn lên 19.7.
 <Exercise title="Server đã mất">
 Bạn cần ba máy: GitLab, máy chứa bản sao, server mới.
 
-1. Tạo project có một issue và CI/CD variable `KITCHEN_TOKEN` với giá trị tự nghĩ ra.
+1. Tạo project có một issue và CI/CD variable `KITCHEN_TOKEN` với giá trị bịa ra.
 2. Đặt backup mỗi đêm, chạy nó một lần. Lưu cả cấu hình.
 3. Trên máy bạn, `ls ~/gitlab_config_*` phải hiện file cấu hình. Sau đó, trong `work/cafe`, kiểm tra phần còn lại:
 
