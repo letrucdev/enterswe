@@ -19,7 +19,7 @@ def expect(text, test):
     global failed
     try:
         ok = bool(test())
-    except (OSError, ValueError, IndexError, StopIteration, tarfile.TarError):
+    except (OSError, ValueError, IndexError, KeyError, StopIteration, tarfile.TarError):
         ok = False
     print(("OK  " if ok else "TODO"), "", text)
     failed = failed or not ok
@@ -29,9 +29,11 @@ def newest(pattern):
     return max(glob.glob(pattern), key=os.path.getmtime)
 
 
-def names(path):
+def is_complete(path):
+    """A failed backup has the same files, but an empty database."""
     with tarfile.open(path) as archive:
-        return archive.getnames()
+        sizes = {member.name: member.size for member in archive.getmembers()}
+    return sizes["db/database.sql.gz"] > 1000 and any(name.startswith("repositories/") for name in sizes)
 
 
 def cron_line():
@@ -49,23 +51,32 @@ def on_other_machine():
 
 
 def config_is_current():
-    archive = newest(CONFIGS)
-    files = ["etc/gitlab/gitlab.rb", "etc/gitlab/gitlab-secrets.json"]
-    inside = [name.lstrip("/") for name in names(archive)]
-    return all(name in inside and os.path.getmtime("/" + name) <= os.path.getmtime(archive) for name in files)
+    """The newest archive holds the same text as the files that GitLab uses now."""
+    with tarfile.open(newest(CONFIGS)) as archive:
+        inside = {member.name.lstrip("./"): member for member in archive.getmembers()}
+        for name in ("etc/gitlab/gitlab.rb", "etc/gitlab/gitlab-secrets.json"):
+            with open("/" + name, "rb") as file:
+                if archive.extractfile(inside[name]).read() != file.read():
+                    return False
+    return True
 
 
-def keep_time():
-    with open("/etc/gitlab/gitlab.rb") as file:
-        return int(re.findall(r"^\s*gitlab_rails\['backup_keep_time'\]\s*=\s*(\d+)", file.read(), re.MULTILINE)[-1])
+def last_report():
+    return subprocess.run(["journalctl", "-t", "gitlab-backup", "-n", "1", "-o", "cat"], capture_output=True, text=True).stdout
+
+
+def script_deletes_old_ones():
+    with open(cron_line()[6]) as file:
+        return re.search(r"tail -n \+\d+ \| xargs -r rm", file.read())
 
 
 if os.geteuid() != 0:
     sys.exit("Run it with sudo: sudo python3 check-backup.py")
 
 expect("The newest backup is less than one day old", lambda: time.time() - os.path.getmtime(newest(BACKUPS)) < DAY)
-expect("It can be read, and has the database and the repositories", lambda: {"db", "repositories"} <= {name.split("/")[0] for name in names(newest(BACKUPS))})
-expect("Old backups are deleted after a time that you chose", lambda: keep_time() > 0)
+expect("It can be read, and has the database and the repositories", lambda: is_complete(newest(BACKUPS)))
+expect("The nightly script deletes old backups", script_deletes_old_ones)
+expect("The last run of the script wrote OK into the log", lambda: last_report().startswith("OK"))
 expect("cron makes one every day", lambda: cron_line()[2:6] == ["*", "*", "*", "root"])
 expect("The other machine has the newest backup, complete", on_other_machine)
 expect("The copy of the settings has gitlab-secrets.json and gitlab.rb, as they are now", config_is_current)

@@ -5,24 +5,22 @@ description: "Back up a GitLab server with its secrets file, copy the backup to 
 icon: DatabaseBackup
 ---
 
-After this lesson, you can bring a lost GitLab server back, and upgrade it without fear.
+After this lesson, you can bring a lost GitLab server back, and upgrade it safely.
 
-You need the server from [lesson 11](/docs/ci-cd/gitlab-install). The commands run **on this server**, unless the text names another one.
+The commands run **on the server from [lesson 11](/docs/ci-cd/gitlab-install)**, unless the text names another one.
 
 ## Theory
 
 ### Two parts, and the small one is forgotten
 
-A **backup** is a copy for the day when the server dies. GitLab needs two commands for it:
+GitLab needs two commands for a **backup**, the copy for the day when the server dies:
 
 | Part | Content | Command |
 |---|---|---|
 | The data | Repositories, issues, users, uploads, job logs | `sudo gitlab-backup create` |
 | The settings | `/etc/gitlab`: `gitlab.rb`, `gitlab-secrets.json`, your certificate | `sudo gitlab-ctl backup-etc` |
 
-`gitlab-secrets.json` holds the keys with which GitLab encrypts CI/CD variables, tokens of runners and the second factor of the login. Without this file, nobody can read them after a restore.
-
-Keep the two parts in different places, so that a thief of one file does not get the values together with their key.
+`gitlab-secrets.json` holds the keys for CI/CD variables, tokens of runners and the second factor of the login. Without this file, nobody can read them after a restore. Keep the two parts in different places, so that a thief of one does not get the values with their keys.
 
 Read more: [GitLab: Data not included in a backup](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#data-not-included-in-a-backup) and [Storing configuration files](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#storing-configuration-files)
 
@@ -38,27 +36,33 @@ Backup 1798677337_2026_12_31_19.4.13 is done.
 Configuration backup archive complete: /etc/gitlab/config_backup/gitlab_config_1798677341_2026_12_31.tar
 ```
 
-The first line shows the **backup ID** with the date and the version of GitLab. The file is `/var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar`.
+The first line shows the **backup ID**, with the version of GitLab at the end. The file is `/var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar`.
 
-Copy the settings to your computer, again after each change of `gitlab.rb`. Only `root` may read them, so first copy them to your home folder:
+Copy the settings to your computer, again after each change of `gitlab.rb` and each upgrade. Only `root` may read them, so first:
 
 ```bash
 sudo install -m 600 -o $USER /etc/gitlab/config_backup/gitlab_config_<time>.tar ~
 ```
 
-On your computer, get it with `scp <you>@<server>:gitlab_config_<time>.tar .`, then delete the copy in your home folder on the server. Keep this file like a password.
+On your computer, save them in your home folder, **never in `work/cafe`**, because that repository is public:
+
+```bash
+scp <you>@<server>:gitlab_config_<time>.tar ~/
+```
+
+Keep this file like a password, and delete the copy on the server: `rm ~/gitlab_config_<time>.tar`.
 
 Read more: [GitLab: Backup command](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#backup-command) and [Backup and restore the configuration](https://docs.gitlab.com/omnibus/settings/backups/#backup-and-restore-configuration-on-a-linux-package-installation)
 
 ### Every night, on another machine
 
-A backup on the same disk dies together with the server. This script makes one and copies it to a second machine:
+A backup on the same disk dies with the server. This script copies it to a second machine:
 
 <include cwd lang="bash">projects/ci-cd-exercises/examples/gitlab-backup/backup.sh#backup</include>
 
-- `CRON=1` prints nothing as long as all is well.
-- `rsync` copies only files that the other side does not have, and here only finished backups.
-- `-e "ssh -i ..."` uses an SSH key, because at night nobody types a password.
+- `rsync` copies the backups that the other side does not have. It uses an SSH key, because at night nobody types a password.
+- The line with `rm` keeps the newest 7 backups here. It runs only after a success.
+- `no_backup` and `no_copy` write `FAILED` into the log of the system.
 
 On the GitLab server, make the key, and show its public half:
 
@@ -67,7 +71,7 @@ sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/gitlab_backup
 sudo cat /root/.ssh/gitlab_backup.pub
 ```
 
-On the second machine, make a user for the backups. The name `backup` is already taken by Ubuntu:
+On the second machine, make a user for the backups:
 
 ```bash
 sudo adduser --disabled-password --comment "" gitlab-backup
@@ -75,19 +79,19 @@ sudo install -d -m 700 -o gitlab-backup -g gitlab-backup /home/gitlab-backup/.ss
 sudo nano /home/gitlab-backup/.ssh/authorized_keys
 ```
 
-Paste the public half into this file. Then, on the GitLab server, make the folder for the copies. Answer the question of SSH with `yes`:
+Paste the public half into this file. Then, on the GitLab server, make the folder for the copies, and answer `yes`:
 
 ```bash
 sudo ssh -i /root/.ssh/gitlab_backup gitlab-backup@<second machine> mkdir gitlab-backups
 ```
 
-On your computer, in `work/cafe`, copy the two files to the GitLab server:
+On your computer, in `work/cafe`:
 
 ```bash
 scp ../../examples/gitlab-backup/backup.sh ../../examples/gitlab-backup/gitlab-backup.cron <you>@<server>:
 ```
 
-On the GitLab server, change the address in `gitlab-backup.cron` with `nano`. Then put both files into their places:
+On the GitLab server, change the address in `gitlab-backup.cron` with `nano`. Then:
 
 ```bash
 sudo install -m 755 backup.sh /usr/local/sbin/backup.sh
@@ -96,40 +100,72 @@ sudo install -m 644 gitlab-backup.cron /etc/cron.d/gitlab-backup
 
 <include cwd lang="text">projects/ci-cd-exercises/examples/gitlab-backup/gitlab-backup.cron</include>
 
-This means every day at 2:30, as in [lesson 10](/docs/ci-cd/gitlab-runner#code-explained). Test it now: run the command of this line once, with `sudo`.
+This means every day at 2:30, as in [lesson 10](/docs/ci-cd/gitlab-runner#code-explained). Test the command of this line once, with `sudo`. **Nobody tells you when a night fails**, so look every week:
+
+```bash
+sudo journalctl -t gitlab-backup -n 7
+```
+
+```text title="Two nights, shortened"
+gitlab-backup: OK: the backup is on gitlab-backup@backup.example.com
+gitlab-backup: FAILED: no backup. See /var/log/gitlab/gitlab-rails/backup_json.log
+```
+
+No line from last night is a failure too.
+
+<Advanced title="No second machine, or no rsync">
+**No second machine?** Copy the data to your computer every week, with the same commands as the settings. Then keep the settings somewhere else, for example on a USB stick.
+
+**`rsync: command not found`?** Run `sudo apt install rsync` on both machines.
+</Advanced>
+
+<Advanced title="Before the disk is full">
+`df -h /var/opt/gitlab` shows the free space of the GitLab server. The second machine keeps every copy. There, this command deletes all but the newest 30, and no other file:
+
+```bash
+sudo -iu gitlab-backup sh -c 'cd gitlab-backups && ls -1 *_gitlab_backup.tar | sort -r | tail -n +31 | xargs -r rm --'
+```
+
+Do not delete by age. When the nightly backup stops, that would delete the last good ones.
+</Advanced>
 
 Read more: [GitLab: Configuring cron to make daily backups](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#configuring-cron-to-make-daily-backups)
 
-### Keep only some of them
-
-One backup each day fills the disk. Add this to `/etc/gitlab/gitlab.rb`, then run `sudo gitlab-ctl reconfigure`:
-
-<include cwd lang="ruby">projects/ci-cd-exercises/examples/gitlab-backup/gitlab.rb#keep</include>
-
-The number is seconds, here 7 days. The next backup deletes older ones **on this server**. On the second machine, delete them yourself.
-
-Read more: [GitLab: Limit backup lifetime](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#limit-backup-lifetime-for-local-files-prune-old-backups)
-
 ### Restore on a new server
 
-Practice on a second, empty server. It needs **exactly the same version** of GitLab, here 19.7.0. On this new server:
+**Do this only on a new, empty server.** Step 3 overwrites its settings, and step 5 deletes its database. Look at the name in front of the `$` before each step. The disk needs free space for three times the backup.
 
-1. Open the ports and run the script for the packages, as in lesson 11. Then install the version without an address: `sudo apt install gitlab-ce=19.7.0-ce.0`. The address and the certificate come with your settings.
-2. Copy both files to it with `scp`, through your computer. Unpack the settings, and let GitLab read them:
+1. On the second machine, take out the backup:
+
+   ```bash
+   sudo ls -l /home/gitlab-backup/gitlab-backups
+   sudo install -m 600 -o $USER /home/gitlab-backup/gitlab-backups/<backup ID>_gitlab_backup.tar ~
+   ```
+
+   On your computer, send it on, together with the settings:
+
+   ```bash
+   cd ~
+   scp <you>@<second machine>:<backup ID>_gitlab_backup.tar .
+   scp <backup ID>_gitlab_backup.tar gitlab_config_<time>.tar <you>@<new server>:
+   ```
+
+2. On the new server, open the ports and run the script for the packages, as in lesson 11. Install **exactly the version of the backup ID**, without an address, which comes with your settings: `sudo apt install gitlab-ce=19.4.13-ce.0`.
+3. Unpack the settings:
 
    ```bash
    sudo tar -xf gitlab_config_<time>.tar -C /
    sudo gitlab-ctl reconfigure
    ```
 
-3. Put the data where GitLab looks for it, owned by its user `git`:
+4. Give the data to the user `git` of GitLab:
 
    ```bash
    sudo cp <backup ID>_gitlab_backup.tar /var/opt/gitlab/backups/
    sudo chown git:git /var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar
    ```
 
-4. Stop the two programs that write into the database, then restore. Answer `yes` when it asks:
+5. Stop the two programs that write into the database, then restore. Answer `yes`:
 
    ```bash
    sudo gitlab-ctl stop puma
@@ -137,14 +173,17 @@ Practice on a second, empty server. It needs **exactly the same version** of Git
    sudo gitlab-backup restore BACKUP=<backup ID>
    ```
 
-5. Start everything again:
+   At the end you see `Restore task is done.` If not, remove the cause, and run the last command again.
+
+6. `ANALYZE` makes the new database fast. Then start everything:
 
    ```bash
+   sudo gitlab-psql -c "SET statement_timeout = 0" -c "ANALYZE"
    sudo gitlab-ctl reconfigure
    sudo gitlab-ctl start
    ```
 
-**This deletes the database of the server where you type it.** Look at its name in front of the `$` first.
+Then delete the copies in the home folders of the servers.
 
 Read more: [GitLab: Restore for Linux package installations](https://docs.gitlab.com/administration/backup_restore/restore_gitlab/#restore-for-linux-package-installations)
 
@@ -162,29 +201,40 @@ Total: 0 row(s) affected
 Total: 9 row(s) affected
 ```
 
-`0` is what you want. In the second case, the restore had ended without an error, but the CI/CD variable was not readable.
+`0` is what you want. The restore shows no error in either case.
 
-Then look as a user: log in, open an issue, clone a project, and open a CI/CD variable. For this test, change the IP address in your file `hosts` to the new server.
+Then log in, open an issue and a CI/CD variable, and clone a project. For this test, change the IP address in your file `hosts`. After a real loss, change the `A` record of your domain.
 
 Read more: [GitLab: Verify that values can be decrypted](https://docs.gitlab.com/administration/raketasks/check/#verify-database-values-can-be-decrypted-using-the-current-secrets)
 
 ### Upgrade, stop by stop
 
-An upgrade also changes the database, and some changes need others first. So there are **required stops**, versions that you must not skip: `x.2`, `x.5`, `x.8` and `x.11`. From 19.4 to 19.7, the way is 19.4, **19.5**, 19.7. When we skipped 19.5, the package refused:
+An upgrade also changes the database, in a fixed order. So there are **required stops**, versions that you must not skip: `x.2`, `x.5`, `x.8` and `x.11`. From 19.4 to 19.7, the way is 19.4, **19.5**, 19.7. When we skipped 19.5, the package refused, and changed nothing:
 
 ```text title="sudo apt install gitlab-ce, shortened"
 It seems you are upgrading from 19.4 to 19.7.
 It is required to upgrade to the latest 19.5.x version first before proceeding.
 ```
 
-For each stop:
+`sudo apt upgrade` also upgrades GitLab, without your backup. Forbid it with `sudo apt-mark hold gitlab-ce`. **This stops the security fixes too**, so upgrade by hand, for example every month.
 
-1. Make both backups, and copy them away. Write down the backup ID. The package also makes one by itself, but only of the database.
-2. Run `sudo apt update`, list the versions with `apt-cache madison gitlab-ce`, and install the newest one of the stop: `sudo apt install gitlab-ce=19.5.11-ce.0`.
-3. GitLab goes on changing old data in the background. Wait until this command ends: `sudo gitlab-rake gitlab:background_migrations:wait`. Even on our nearly empty server, it took 3 minutes for 19.5 and more than 20 for 19.7. Before 19.5, look at **Admin**, **Monitoring > Background migrations**.
-4. Check as in "Prove the restore", then take the next stop.
+GitLab goes offline, so choose a quiet time. Read the [upgrade notes](https://docs.gitlab.com/update/versions/). For each stop:
 
-Afterwards, upgrade your runners to the same version.
+1. Make both backups, and copy them away. Write down the backup ID. The package also makes a backup, but **without repositories**, and its file looks the same.
+2. Find the newest version of the stop, and install it:
+
+   ```bash
+   sudo apt update
+   apt-cache madison gitlab-ce
+   sudo apt-mark unhold gitlab-ce
+   sudo apt install gitlab-ce=19.5.11-ce.0
+   sudo apt-mark hold gitlab-ce
+   ```
+
+3. GitLab changes old data in the background, for us more than 20 minutes. Wait with `sudo gitlab-rake gitlab:background_migrations:wait`. Go on only when the last line is `All batched background migrations have finished.`
+4. Check as in "Prove the restore".
+
+Upgrade your runners to the same version too.
 
 Read more: [GitLab: Required upgrade stops](https://docs.gitlab.com/update/upgrade_paths/#required-upgrade-stops) and [Wait for all migrations to finish](https://docs.gitlab.com/update/background_migrations/#wait-for-all-migrations-to-finish)
 
@@ -214,22 +264,24 @@ last -> done : yes
 
 ## Code explained
 
-An upgrade can stop in the middle. Ours did, because of a missing quotation mark in `gitlab.rb`, and the website was offline. Then:
+An upgrade can stop in the middle. Ours did, because of a missing quotation mark in `gitlab.rb`. Then:
 
 1. Read the first error, not the last line. `df -h` shows whether the disk is full.
 2. Remove the cause, and run the same `apt install` command again. It continues the upgrade.
-3. Run `sudo gitlab-ctl start`. After our second try, Puma and Sidekiq were still `down`, although the last lines said `Upgrade complete!`.
-4. Check `sudo gitlab-ctl status`, and the log of each program that is `down`. If that does not help, go back.
+3. Run `sudo gitlab-ctl start`, then `sudo gitlab-ctl status`. In our test, Puma and Sidekiq were still `down` after `Upgrade complete!`.
+4. Read the log of each program that is `down`. If that does not help, go back, with the box below.
 
 <Advanced title="Go back to the old version">
 ```bash
 sudo gitlab-ctl stop puma
 sudo gitlab-ctl stop sidekiq
+sudo apt-mark unhold gitlab-ce
 sudo dpkg -r gitlab-ce
 sudo apt install gitlab-ce=19.4.13-ce.0
+sudo apt-mark hold gitlab-ce
 ```
 
-`dpkg -r` removes only the programs, not your data. `puma` and `sidekiq` stay `down`, and must not start before you restored the backup. Restore the backup of 19.4, from step 2 of "Restore on a new server". Everything that people did after this backup is lost. This is why you make it directly before the upgrade.
+`dpkg -r` removes only the programs, not your data. `puma` and `sidekiq` stay `down`, and must not start before you restored the backup. On this server, restore the backup of 19.4, from step 3 of "Restore on a new server". Everything that people did after this backup is lost. This is why you make it directly before the upgrade.
 
 Read more: [GitLab: Roll back a Linux package instance](https://docs.gitlab.com/update/package/downgrade/#roll-back-a-linux-package-instance)
 </Advanced>
@@ -239,13 +291,19 @@ Read more: [GitLab: Roll back a Linux package instance](https://docs.gitlab.com/
 |---|---|
 | `GitLab version mismatch` | The backup has another version than this server. Install the version that the message names |
 | `The backup file ... does not exist!` | The ID is wrong. Leave out the ending `_gitlab_backup.tar` |
-| `Cannot open: Permission denied`, then `Unpacking backup failed` | The file does not belong to `git`. Run the `chown` from step 3 |
+| `Cannot open: Permission denied`, then `Unpacking backup failed` | The file does not belong to `git`. Run the `chown` from step 4 |
+| `Insufficient disk space in /var/opt/gitlab/backups` | A restore needs three times the size of the backup. Nothing was changed yet. Delete old files, or take a bigger disk |
+| `FAILED: no backup` in the log | The line above it, or `backup_json.log`, names the reason, often a full disk. The script deleted the incomplete file |
+| `FAILED: the backup is only on this server` | The second machine is off or full, or does not know the key. Run the `ssh` command of the setup again |
 | `could not load /opt/gitlab/etc/gitlab-rails-rc` | You did not run `sudo gitlab-ctl reconfigure` on the new server |
 | `ERROR: must be owner of extension pg_trgm` during the restore | Harmless. Our restore was complete with these lines |
 | `gitlab:doctor:secrets` counts more than 0, or an access token gets `401 Unauthorized` | `gitlab-secrets.json` is not the one of the old server. Unpack the settings, run `sudo gitlab-ctl reconfigure`, then `sudo gitlab-ctl restart`. You do not have to restore the data again |
 | `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!` from Git, on your computer | The new server has other SSH keys, because they are in neither backup. If you just moved the server, run `ssh-keygen -R gitlab.cafe.test` |
-| `It is required to upgrade to the latest 19.5.x version first` | You skipped a required stop |
+| `It is required to upgrade to the latest 19.5.x version first` | You skipped a required stop. Nothing was changed |
+| `Held packages were changed and -y was used` | You used `apt install -y` during a hold. Release it first, as in "Upgrade, stop by stop". Without `-y`, `apt install` only asks |
 | `gitlab:background_migrations:wait` never ends | Sidekiq does this work. Look whether it is `down`, and run `sudo gitlab-ctl start` |
+| `Some batched background migrations are in a failed state` | Do not upgrade further. Open **Admin**, **Monitoring > Background migrations**, tab **Failed**, and follow [the page of GitLab](https://docs.gitlab.com/update/background_migrations/) |
+| `gitlab:background_migrations:wait` is unknown | It exists since 19.5. Before, look at **Admin**, **Monitoring > Background migrations** |
 
 If the secrets file is really lost, you can only reset the values: every variable, every runner and every second factor. The page below shows how.
 
@@ -261,26 +319,28 @@ Your new company still has GitLab 18.6, and wants 19.7.
 2. What do you do between two of them?
 
 <Solution>
-1. 18.8, 18.11, 19.2, 19.5, 19.7. 18.5 is already behind you. Take the newest version of each one, such as 18.8.x.
+1. 18.8, 18.11, 19.2, 19.5, 19.7. 18.5 is already behind you. Take the newest version of each one.
 2. Wait until the background migrations are finished, check GitLab, and make a new backup.
 </Solution>
 </Exercise>
 
 <Exercise title="The server is gone">
+You need three machines: GitLab, the copies, the new server.
+
 1. Make a project with one issue and a CI/CD variable `KITCHEN_TOKEN` with an invented value.
-2. Set up the nightly backup as above, and run it once by hand. Save the settings too.
-3. On your computer, in `work/cafe`, copy the checking script to the GitLab server and run it there:
+2. Set up the nightly backup, and run it once. Save the settings too.
+3. On your computer, in `work/cafe`, check it:
 
    ```bash
    scp ../../examples/gitlab-backup/check-backup.py <you>@<server>:
    ssh -t <you>@<server> sudo python3 check-backup.py
    ```
 
-4. Turn the first server off. Restore on a new one, only from the file on the second machine and your copy of the settings.
+4. Turn the first server off. Restore on a new one, only from your two copies.
 5. Prove it: the issue and the value of the variable are there, and `gitlab:doctor:secrets` counts 0.
 
-<Hint title="Hint">When the checking script says that the settings are not current, `gitlab.rb` changed after your last `backup-etc`.</Hint>
+<Hint title="Hint">When the checking script says that the settings are not as now, run `backup-etc` again, and copy the new file.</Hint>
 <Solution>
-The commands are in "Restore on a new server". The new server has no nightly backup yet, so set it up there too.
+The commands are in "Restore on a new server". The new server has no nightly backup and no `hold` yet, so set up both. Then delete the servers that you no longer need.
 </Solution>
 </Exercise>
