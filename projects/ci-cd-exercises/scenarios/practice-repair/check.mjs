@@ -17,8 +17,8 @@ const getsPackage = () => {
   const producer = list(looker.needs).map((name) => pack.jobs[name]).find(makesPackage);
   const upload = steps(producer).findIndex((step) => step.uses?.startsWith('actions/upload-artifact@'));
   const name = steps(producer)[upload]?.with?.name ?? 'artifact';
-  // Without a name, each artifact arrives in a folder of its own.
-  const isFound = download && (download.with?.name ? download.with.name === name : commands(looker).includes(`${name}/`));
+  // Without a name, the action downloads all artifacts of the run. A single one arrives in the working folder too.
+  const isFound = download && (download.with?.name ? download.with.name === name : !commands(looker).includes(`${name}/`));
   return isFound && index(/^actions\/download-artifact@/) < look && upload > steps(producer).findIndex((step) => /npm pack/.test(step.run ?? '')) &&
     /\.tgz|\*|^\.\/?$/.test(steps(producer)[upload].with?.path);
 };

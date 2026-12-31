@@ -18,7 +18,7 @@ git switch main
 git pull
 ```
 
-Your `main` may have commits from GitLab that GitHub does not have yet. They appear in the pull request of part A too. That is fine.
+Your `main` may have commits from GitLab that GitHub does not have yet. They appear in the pull request of part A too. That is fine, but merge it with **Create a merge commit**, not with a squash. A squash makes new commits on GitHub, and your `main` would no longer fit to it.
 
 You can start each part again: run `git switch main`, delete the branch of the part with `git branch -D <name>` (on GitHub too, if you pushed it), and run `start.sh` again.
 
@@ -39,7 +39,7 @@ The new branch has the page `src/board.js`, its test, and `board.Dockerfile`.
 | 2. Repair | Find the reason in the log. Repair the code in `src`, not the test | A red check blocks the release | All checks are green |
 | 3. Automate | Write `.github/workflows/board.yml`, with the requirements below | Nobody should build a release by hand | `check.sh` prints `Done` |
 | 4. Try the image | Build `board.Dockerfile` on your machine, and start it on port 8095 | The new workflow runs only after the merge, which is late for a surprise | `http://localhost:8095` shows the menu |
-| 5. Merge | Commit, push, wait for green, merge | The merge is the release | The run of `board.yml` is green |
+| 5. Merge | Commit, push, wait for green, merge with **Create a merge commit** | The merge is the release | The run of `board.yml` is green |
 | 6. Use it | Remove your container. Download the image from `ghcr.io` and start that one | A release that nobody tried is only a hope | The page shows the menu again |
 
 The requirements for `board.yml`:
@@ -60,7 +60,7 @@ bash check.sh practice-day
 <Hint title="Hint for step 3">`deploy.yml` from [lesson 5](/docs/ci-cd/deploy#push-the-image-to-a-registry) does almost the same. Take its jobs `test` and `image`, without `deploy`: this image does not go to the server. Then change the name of the workflow, the Dockerfile and the name of the image.</Hint>
 <Hint title="Hint for step 4">`--file` names another Dockerfile. The app in the image uses port 8080, so publish `8095:8080`. With `--detach --name board`, you can remove the container later with `docker rm --force board`.</Hint>
 <Hint title="Hint for step 5: the push says denied">First look at `packages: write`. If it is there, click **Re-run jobs**, then **Re-run failed jobs**. Our first push of this new image also ended with `error from registry: denied`, and the second one worked without a change.</Hint>
-<Hint title="Hint for step 6">The tag is the id of the merge commit on `main`, not the last commit of your branch. After `git switch main` and `git pull`, `git log -1` shows it.</Hint>
+<Hint title="Hint for step 6">The tag is the id of the newest commit on `main` on GitHub, not the last commit of your branch. Run `git fetch`, then `git log -1 origin/main` shows it.</Hint>
 <Solution>
 **Step 2.** The log says:
 
@@ -104,6 +104,8 @@ git switch main
 git pull
 git branch -D practice-day
 ```
+
+`git pull` says `divergent branches`? Then you merged with a squash. All your changes are on GitHub, so run `git fetch`, then `git reset --hard origin/main`. This throws away commits that only your `main` has, so do it only after the page says "Merged".
 
 `board.yml` stays on `main`, so each later merge makes a new image.
 
@@ -189,14 +191,12 @@ With two jobs, save the file in `pack` with `actions/upload-artifact@v7` and `na
     name: package
 ```
 
-Without `name`, the file arrives in [a folder with the name of the artifact](https://github.com/actions/download-artifact#download-all-artifacts), here `package`, and `tar` does not find it.
-
 **Message 2.** `paths` starts the workflow only for changes in `src`, so the required check never arrives. Remove `paths`. Adding `README.md` to the list helps only until somebody changes another file.
 
 **Message 3.** No, not like this. `fold -w 4` breaks the text after every four characters. GitHub hides only the whole token, so everybody can read the pieces. In this order:
 
 1. Revoke the token in the kitchen system, make a new one, and replace the secret. This comes first, because somebody may have copied it.
-2. Delete the step from the file. The length in the last line is enough to see that a token arrives.
+2. Delete the step from the file, and move `env` under the last step, so that no other step gets the token. The length in the last line is enough to see that a token arrives.
 3. Delete the log of the old run: in the tab **Actions**, click the workflow on the left, then the run. Open the menu with the three dots at the top right, and click **Delete all logs**.
 
 After that, the workflow may stay: it starts only by hand, and it needs the approval of `kitchen`.
