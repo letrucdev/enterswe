@@ -30,9 +30,9 @@ Thay vì viết `if` cho từng field, bạn gắn **constraint** (quy tắc kha
 
 - `@NotBlank`: từ chối `null`, chuỗi rỗng và chuỗi toàn dấu cách.
 - `@Min(1)`: số phải từ 1 trở lên.
-- `message`: câu báo lỗi của bạn.
+- `message`: câu báo lỗi của bạn. Thiếu nó, `getMessage()` ở dưới cho câu chung, như `must not be blank` (không được để trống).
 
-Annotation tự nó không kiểm gì. Một **validator** đọc chúng và kiểm object. `Validation` là class của thư viện Jakarta Validation:
+Annotation tự nó không kiểm gì: `new TakeawayOrder("", 0)` vẫn tạo được object, không có lỗi. Một **validator** đọc các annotation và kiểm object. `Validation` là class của thư viện Jakarta Validation:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/ValidateDemo.java#main</include>
 
@@ -66,13 +66,13 @@ curl -i http://localhost:8080/api/takeaway -H "Content-Type: application/json" -
 
 Đơn hợp lệ thì trả `Order received` (đã nhận đơn). Đơn `White coffee` (bạc xỉu) ném `SoldOutException`, một exception của bạn, phần sau sẽ xử lý.
 
-Quên `@Valid` thì các annotation trong record không có tác dụng gì, và cũng không có cảnh báo nào.
+Quên `@Valid` thì các annotation trong record không có tác dụng gì, và cũng không có cảnh báo nào: đơn sai ở trên nhận `200` và `Order received`.
 
 Đọc kỹ hơn: [Spring Framework: Validation](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
 
 ### Đổi exception thành response
 
-Exception không được xử lý sẽ thành status code `500`, nghĩa là "server hỏng". "Hết món" không phải server hỏng. **`@ExceptionHandler`** đổi một loại exception thành response bạn chọn:
+Exception không được xử lý sẽ thành status code `500`, nghĩa là "server hỏng". "Hết món" không phải server hỏng. Method có **`@ExceptionHandler`**, gọi là **handler**, đổi một loại exception thành response bạn chọn:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/SoldOutException.java</include>
 
@@ -85,7 +85,7 @@ Content-Type: application/problem+json
 {"detail":"White coffee is sold out","status":409,"title":"Conflict"}
 ```
 
-`super(...)` đặt câu mà `getMessage()` trả về. `forStatusAndDetail` tạo `ProblemDetail` với mã và câu mô tả.
+`super(...)` đặt câu mà `getMessage()` trả về. `forStatusAndDetail` tạo `ProblemDetail` với mã và câu mô tả. Thiếu `handleSoldOut`, client nhận `500` và không biết là món đã hết.
 
 Định dạng JSON này là **Problem Details**, chuẩn RFC 9457 cho lỗi. Các field chuẩn gồm `type`, `title`, `status`, `detail`, `instance`, và bạn được thêm field riêng. Trong Spring, nó là class `ProblemDetail`. Nên thêm một field `code` có giá trị ổn định để client xử lý, vì câu chữ trong `detail` có thể đổi.
 
@@ -118,15 +118,15 @@ API đặt bàn. Request có ba field:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationRequest.java#request</include>
 
-`@Max` chặn trên, `@Future` đòi thời điểm ở tương lai. `Instant` là một thời điểm. `arrivesAt` cần cả `@NotNull` lẫn `@Future`, vì `@Future` bỏ qua `null`.
+`@Max` chặn trên, `@Future` đòi thời điểm ở tương lai. `Instant` là một thời điểm. `arrivesAt` cần cả `@NotNull` lẫn `@Future`, vì `@Future` bỏ qua `null`. Thiếu `@NotNull`, request không có giờ sẽ lọt tới service `ReservationBook`. Tập hợp giữ các giờ đã đặt ở đó không nhận `null`, nên client nhận `500` thay vì `400`.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationController.java#controller</include>
 
-`ReservationBook` là service: khung giờ đã có người đặt thì ném `SlotTakenException`. `@ResponseStatus(HttpStatus.CREATED)` cho method `void` trả `201`. Khác ví dụ nhỏ, handler nằm ở class riêng:
+`ReservationBook` là service: khung giờ đã có người đặt thì ném `SlotTakenException`. `@ResponseStatus(HttpStatus.CREATED)` cho method `void` trả `201`. Thiếu annotation này, status code là `200`. Khác ví dụ nhỏ, handler nằm ở class riêng:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationExceptionHandler.java#advice</include>
 
-`@RestControllerAdvice` áp dụng cho **mọi** controller. Nhờ nó, service chỉ cần ném exception có tên rõ nghĩa và không biết gì về HTTP. `setProperty` thêm field `code`:
+`@RestControllerAdvice` áp dụng cho **mọi** controller. Handler đặt trong một controller, như ở `TakeawayController`, chỉ có tác dụng với controller đó. Nhờ `@RestControllerAdvice`, service chỉ cần ném exception có tên rõ nghĩa và không biết gì về HTTP. `setProperty` thêm field `code`:
 
 ```text title="Kết quả khi đặt trùng giờ"
 {"detail":"This time slot is already booked","status":409,"title":"Conflict","code":"SLOT_TAKEN"}
@@ -135,7 +135,7 @@ API đặt bàn. Request có ba field:
 `detail` báo khung giờ này đã có người đặt.
 
 <Callout title="Không để lộ chi tiết bên trong">
-Lỗi không lường trước nên trả về 500 với câu chung chung, còn stack trace ghi vào log. Tên bảng hay câu SQL trong response giúp ích cho kẻ tấn công nhiều hơn cho người dùng.
+Với lỗi không lường trước, hãy trả về 500 kèm câu chung chung, còn stack trace ghi vào log. Tên bảng hay câu SQL trong response giúp ích cho kẻ tấn công nhiều hơn cho người dùng.
 </Callout>
 
 Đọc kỹ hơn: [Spring Framework: Controller Advice](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-advice.html) và [Non-Standard Fields](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-ann-rest-exceptions.html#mvc-ann-rest-exceptions-non-standard)

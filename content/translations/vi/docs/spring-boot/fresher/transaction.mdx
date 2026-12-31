@@ -65,7 +65,7 @@ Lỗi ném ra từ `save` thì khác:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuimport/ToppingImport.java#swallow-save</include>
 
-`save` cũng có `@Transactional` và chạy chung transaction này. Khi exception đi ra khỏi `save`, transaction bị đánh dấu **rollback-only** (chỉ còn được rollback). Bạn có `catch` thì cuối method vẫn nhận lỗi sau, và không dòng nào được lưu:
+`save` cũng có `@Transactional` và chạy chung transaction này. Khi exception đi ra khỏi `save`, transaction bị đánh dấu **rollback-only** (chỉ còn được rollback). Dù bạn đã `catch`, cuối method vẫn có lỗi sau, và không dòng nào được lưu:
 
 ```text title="Kết quả"
 UnexpectedRollbackException: Transaction silently rolled back because it has been marked as rollback-only
@@ -81,7 +81,7 @@ UnexpectedRollbackException: Transaction silently rolled back because it has bee
 
 Gọi `addPairThroughThis("Pudding", "Pudding")` thì còn 1 dòng, dù `addPair` có `@Transactional`. Lý do ở phần Cơ chế. Cách sửa, theo thứ tự nên dùng:
 
-1. Đặt `@Transactional` ở method được gọi từ ngoài.
+1. Đặt `@Transactional` ở method được gọi từ ngoài. Đặt lên `addPairThroughThis` thì còn 0 dòng.
 2. Tách method cần transaction riêng sang một bean khác.
 3. Dùng `TransactionTemplate` khi chỉ một đoạn nhỏ cần transaction:
 
@@ -93,7 +93,7 @@ Gọi `addPairThroughThis("Pudding", "Pudding")` thì còn 1 dòng, dù `addPair
 
 ### Isolation
 
-**Isolation level** quyết định transaction nhìn thấy gì của transaction khác. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Dự án cuối level xử lý chuyện đó bằng row lock: khóa một dòng để transaction khác không sửa được nó.
+**Isolation level** quyết định transaction nhìn thấy gì của transaction khác. Mặc định của PostgreSQL là `READ COMMITTED`: mỗi câu lệnh thấy dữ liệu đã commit tại lúc nó bắt đầu. Mức này không ngăn được hai transaction cùng đọc một số rồi cùng ghi đè. Ví dụ, thẻ có 100 điểm, hai transaction cùng trừ 30: cả hai đọc được 100, cả hai ghi 70, trong khi đúng ra phải là 40. Dự án cuối level chặn chuyện này bằng row lock: khóa một dòng để transaction khác không sửa được nó.
 
 Đọc kỹ hơn: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
 
@@ -144,7 +144,12 @@ Test chạy cả hai trên cùng dữ liệu: dòng đầu nhập 5 hộp sữa,
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#rollback</include>
 
-Bản đúng: sữa vẫn là 10. Bản hỏng: sữa đã thành 15 dù cả chuyến báo lỗi, vì mỗi lần `save` có transaction riêng và đã commit. `assertThatIllegalArgumentException()` là cách viết tắt cho loại exception này.
+- Bản đúng: sữa vẫn là 10.
+- Bản hỏng: sữa đã thành 15 dù cả chuyến báo lỗi, vì mỗi lần `save` có transaction riêng và đã commit.
+
+Ở bản đúng, bỏ `save` cũng được, vì dirty checking tự lưu thay đổi. Ví dụ vẫn gọi `save` để bản hỏng cũng lưu được: ngoài transaction, Hibernate không theo dõi entity, nên thiếu `save` thì không có gì được lưu.
+
+`assertThatIllegalArgumentException()` là cách viết tắt của `assertThatExceptionOfType(IllegalArgumentException.class)`.
 
 ## Thực hành
 

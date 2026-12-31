@@ -30,9 +30,9 @@ Instead of writing an `if` for each field, you put **constraints** (rules, decla
 
 - `@NotBlank`: rejects `null`, an empty string and a string of only spaces.
 - `@Min(1)`: the number must be 1 or more.
-- `message`: your error message.
+- `message`: your error message. Without it, `getMessage()` below gives a general one, such as `must not be blank`.
 
-An annotation checks nothing by itself. A **validator** reads the annotations and checks the object. `Validation` is a class of the Jakarta Validation library:
+An annotation checks nothing by itself: `new TakeawayOrder("", 0)` creates the object without an error. A **validator** reads the annotations and checks the object. `Validation` is a class of the Jakarta Validation library:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/ValidateDemo.java#main</include>
 
@@ -64,13 +64,13 @@ curl -i http://localhost:8080/api/takeaway -H "Content-Type: application/json" -
 
 A valid order returns `Order received`. An order for `White coffee` throws `SoldOutException`, an exception that you write yourself. The next section handles it.
 
-If you forget `@Valid`, the annotations in the record have no effect, and there is no warning either.
+If you forget `@Valid`, the annotations in the record have no effect, and there is no warning either: the wrong order above gets `200` and `Order received`.
 
 Read more: [Spring Framework: Validation](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-validation.html)
 
 ### Turning an exception into a response
 
-An exception that no code handles becomes status code `500`, which means "the server is broken". But when a drink is sold out, the server is not broken. **`@ExceptionHandler`** turns one type of exception into a response that you choose:
+An exception that no code handles becomes status code `500`, which means "the server is broken". But when a drink is sold out, the server is not broken. A method with **`@ExceptionHandler`**, called a **handler**, turns one type of exception into a response that you choose:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/SoldOutException.java</include>
 
@@ -83,7 +83,7 @@ Content-Type: application/problem+json
 {"detail":"White coffee is sold out","status":409,"title":"Conflict"}
 ```
 
-`super(...)` sets the message that `getMessage()` returns. `forStatusAndDetail` creates a `ProblemDetail` with the status code and a description.
+`super(...)` sets the message that `getMessage()` returns. `forStatusAndDetail` creates a `ProblemDetail` with the status code and a description. Without `handleSoldOut`, the client gets `500` and never learns that the drink is sold out.
 
 This JSON format is **Problem Details**, the RFC 9457 standard for errors. The standard fields are `type`, `title`, `status`, `detail` and `instance`, and you may add fields of your own. In Spring, the class for this format is `ProblemDetail`. It is a good idea to add a `code` field with a stable value for the client to act on, because the wording of `detail` may change.
 
@@ -116,15 +116,15 @@ This is an API for reserving tables. The request has three fields:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationRequest.java#request</include>
 
-`@Max` sets an upper limit, and `@Future` requires a moment in the future. An `Instant` is a moment in time. `arrivesAt` needs both `@NotNull` and `@Future`, because `@Future` ignores `null`.
+`@Max` sets an upper limit, and `@Future` requires a moment in the future. An `Instant` is a moment in time. `arrivesAt` needs both `@NotNull` and `@Future`, because `@Future` ignores `null`. Without `@NotNull`, a request without a time would reach the service `ReservationBook`. The set where it keeps the booked times does not accept `null`, so the client would get `500` instead of `400`.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationController.java#controller</include>
 
-`ReservationBook` is the service: it throws `SlotTakenException` when the time slot is already booked. `@ResponseStatus(HttpStatus.CREATED)` makes a `void` method return `201`. Unlike in the small example, the handler is in its own class:
+`ReservationBook` is the service: it throws `SlotTakenException` when the time slot is already booked. `@ResponseStatus(HttpStatus.CREATED)` makes a `void` method return `201`. Without it, the status code is `200`. Unlike in the small example, the handler is in its own class:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationExceptionHandler.java#advice</include>
 
-`@RestControllerAdvice` applies to **all** controllers. Thanks to it, the service only has to throw an exception with a clear name and knows nothing about HTTP. `setProperty` adds the `code` field:
+`@RestControllerAdvice` applies to **all** controllers. A handler inside a controller, as in `TakeawayController`, works only for that controller. Thanks to `@RestControllerAdvice`, the service only has to throw an exception with a clear name and knows nothing about HTTP. `setProperty` adds the `code` field:
 
 ```text title="Output when the time is already booked"
 {"detail":"This time slot is already booked","status":409,"title":"Conflict","code":"SLOT_TAKEN"}

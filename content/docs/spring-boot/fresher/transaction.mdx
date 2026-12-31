@@ -81,7 +81,7 @@ Read more: [Spring Framework: Rolling Back a Declarative Transaction](https://do
 
 If you call `addPairThroughThis("Pudding", "Pudding")`, 1 row is left, although `addPair` has `@Transactional`. The How it works section gives the reason. There are three ways to fix it, in order of preference:
 
-1. Put `@Transactional` on the method that is called from outside.
+1. Put `@Transactional` on the method that is called from outside. With `@Transactional` on `addPairThroughThis`, 0 rows are left.
 2. Move the method that needs its own transaction to another bean.
 3. Use `TransactionTemplate` when only a small piece of code needs a transaction:
 
@@ -93,7 +93,7 @@ Read more: [Spring Framework: Using @Transactional](https://docs.spring.io/sprin
 
 ### Isolation
 
-The **isolation level** decides what a transaction can see of other transactions. The default of PostgreSQL is `READ COMMITTED`: each statement sees the data that had been committed at the moment when the statement started. This level does not stop two transactions from reading the same number and then both overwriting it. The level project handles that with a row lock: it locks one row so that no other transaction can change it.
+The **isolation level** decides what a transaction can see of other transactions. The default of PostgreSQL is `READ COMMITTED`: each statement sees the data that had been committed at the moment when the statement started. This level does not stop two transactions from reading the same number and then both overwriting it. For example, a card has 100 points and two transactions each take 30. Both read 100 and both write 70, although 40 is correct. The level project prevents this with a row lock: it locks one row so that no other transaction can change it.
 
 Read more: [PostgreSQL: Read Committed](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-READ-COMMITTED)
 
@@ -144,7 +144,12 @@ The test runs both versions on the same data: the first line adds 5 cartons of m
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/supply/SupplyIT.java#rollback</include>
 
-With the correct version, the milk stays at 10. With the broken version, the milk becomes 15 although the delivery reported an error, because each `save` had its own transaction and had already committed. `assertThatIllegalArgumentException()` is a short form for this type of exception.
+- With the correct version, the milk stays at 10.
+- With the broken version, the milk becomes 15 although the delivery reported an error, because each `save` had its own transaction and had already committed.
+
+In the correct version, you could leave out `save`, because dirty checking stores the change. The call to `save` is there so that the broken version can store something too: outside a transaction, Hibernate does not track the entity, so without `save` nothing would be stored.
+
+`assertThatIllegalArgumentException()` is a short form of `assertThatExceptionOfType(IllegalArgumentException.class)`.
 
 ## Practice
 

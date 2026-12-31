@@ -15,7 +15,7 @@ Chạy thử bằng tay thì phải làm lại sau mỗi lần sửa. **Test** l
 
 ### Unit test
 
-**Unit test** kiểm một class, không cần Spring hay database, nên chạy rất nhanh. Một test có ba phần: chuẩn bị, hành động, kiểm tra.
+**Unit test** kiểm một class, không cần Spring hay database, nên chạy rất nhanh. Một test có ba phần: chuẩn bị (tạo `CupPrice`), hành động (gọi `total`), kiểm tra (so kết quả). Ví dụ dùng đúng 5 ly, vì lỗi như viết `>` thay cho `>=` chỉ lộ ra ở đúng giá trị giới hạn.
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceTest.java#first</include>
 
@@ -57,8 +57,8 @@ Test không nên phụ thuộc dữ liệu thật của `CupCounter`. **Mock** l
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/FreeCupTest.java#mock</include>
 
-- `@ExtendWith(MockitoExtension.class)` bật Mockito. `@Mock` tạo object giả, `@InjectMocks` tạo `FreeCup` thật và đưa mock vào constructor.
-- `given(...).willReturn(9)`: khi được hỏi số này, mock trả 9. `isTrue()` đòi kết quả là `true`.
+- `@ExtendWith(MockitoExtension.class)` bật Mockito. `@Mock` tạo object giả, `@InjectMocks` tạo `FreeCup` thật và đưa mock vào constructor. Thiếu `@ExtendWith`, không ai tạo các object này, và test dừng với `NullPointerException`.
+- `given(...).willReturn(9)`: khi được hỏi khách này đã mua mấy ly, mock trả 9. Mock chưa được dặn thì trả giá trị mặc định, với `int` là `0`. Nếu bỏ dòng `given`, test không đạt, vì 0 ly thì chưa được tặng. `isTrue()` đòi kết quả là `true`.
 - Dặn mock một điều mà test không dùng tới thì Mockito báo `UnnecessaryStubbingException`.
 
 Mock hữu ích khi dependency chậm, có tác dụng phụ, hoặc khó tạo ra trạng thái lỗi. Với record hay entity, dùng object thật. Dependency đơn giản thì truyền lambda như `CheckoutTest` ở [bài 2](/docs/spring-boot/fresher/dependency-injection).
@@ -67,21 +67,21 @@ Mock hữu ích khi dependency chậm, có tác dụng phụ, hoặc khó tạo 
 
 ### Web test
 
-Unit test không biết đường dẫn, JSON hay status code (mã số trả lời của HTTP) có đúng không. **Web test** chỉ dựng tầng web của một controller. `CupPriceController` trả tổng tiền ở `GET`, nhận đơn ở `POST`:
+Unit test không biết đường dẫn, JSON hay status code (mã số trả lời của HTTP) có đúng không. **Web test** chỉ dựng tầng web của một controller. `CupPriceController` trả tổng tiền ở `GET`, nhận đơn ở `POST`. Đơn là record `CupOrderRequest(@Min(1) int cups, @NotBlank String phone)`, còn `CupOrders` giữ các đơn:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/cupprice/CupPriceController.java#endpoints</include>
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceControllerTest.java#get</include>
 
 - `@WebMvcTest(CupPriceController.class)` chỉ nạp phần web: controller, JSON, validation, xử lý lỗi.
-- `@MockitoBean` đặt mock vào container thay cho bean thật.
-- `MockMvcTester` gửi request giả vào Spring MVC, không mở cổng thật. `bodyJson().extractingPath("$.total")` đọc field `total` của JSON.
+- `@MockitoBean` đặt mock vào container thay cho bean thật. Controller cần `CupPrice` và `CupOrders`, nhưng `@WebMvcTest` không nạp chúng. Thiếu một mock thì context không khởi động và báo `No qualifying bean` (không có bean phù hợp).
+- `MockMvcTester` gửi request giả vào Spring MVC, không mở cổng thật. `bodyJson().extractingPath("$.total")` đọc field `total`: `$` là cả JSON.
 
 Với `POST`, ba công cụ mới:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceControllerTest.java#post</include>
 
-- `order` gửi request: `contentType` nói body là JSON, `content` là body, `exchange()` gửi đi và trả kết quả để kiểm. `"""` mở một chuỗi nhiều dòng.
+- `order` tạo request và gửi đi. `content` là body, `contentType` nói body là JSON. Thiếu `contentType`, cả hai test đều nhận `415`. `exchange()` gửi request và trả kết quả để kiểm. `"""` mở một chuỗi nhiều dòng.
 - `$.errors` là object chứa các field sai mà `CafeExceptionHandler` ở [bài 5](/docs/spring-boot/fresher/validation) thêm vào. `asMap().containsOnlyKeys(...)` đòi đúng các field đó, không thiếu không thừa.
 - `place` trả `void` nên viết `willThrow(...).given(mock).place(any())`. `any()` là "tham số nào cũng được". `ResponseStatusException` là exception của Spring mang sẵn mã lỗi.
 
@@ -95,7 +95,7 @@ Mock của repository luôn trả lời như bạn dặn, kể cả khi câu que
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/ToppingNameIT.java#integration</include>
 
-Chỉ database thật mới chứng minh được tên món không trùng. `@BeforeEach` chạy trước mỗi test, ở đây để xóa dữ liệu cũ. Bật database bằng `docker compose up -d --wait`, rồi chạy `mvn test -Dtest=ToppingNameIT`: 1 test đạt.
+Chỉ database thật mới chứng minh được tên món không trùng. `@BeforeEach` chạy trước mỗi test, ở đây để xóa dữ liệu cũ. Test để lại `Pudding` trong bảng, nên thiếu bước này thì lần chạy sau hỏng ngay ở `save` đầu tiên. Bật database bằng `docker compose up -d --wait`, rồi chạy `mvn test -Dtest=ToppingNameIT`: 1 test đạt.
 
 Đọc kỹ hơn: [Spring Boot: Testing Spring Boot Applications](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)
 
@@ -173,7 +173,7 @@ Nếu còn file `src/test/java/com/example/cafe/loyalty/LoyaltyServiceTest.java`
 </Exercise>
 
 <Exercise title="2. Web test cho đăng ký thành viên">
-Viết web test cho `MemberController` ở bài 5: dữ liệu sai cả ba trường phải nêu đủ ba lỗi, và số điện thoại trùng trả 409.
+Viết web test cho `MemberController` ở bài 5: dữ liệu sai cả ba field phải nêu đủ ba lỗi, và số điện thoại trùng trả 409.
 
 Xóa `src/test/java/com/example/cafe/member/MemberControllerTest.java` (lời giải) rồi viết lại file đó. Các dòng `import` chép từ `CupPriceControllerTest`. Chạy `mvn test -Dtest=MemberControllerTest`.
 
