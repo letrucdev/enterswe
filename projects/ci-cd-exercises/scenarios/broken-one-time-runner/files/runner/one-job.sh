@@ -11,5 +11,5 @@ exec ./run.sh'
 docker run --name cafe-runner --pull always \
   --env REPO --env GITHUB_HEADER="$(cat "$HEADER_FILE")" \
   --volume /var/run/docker.sock:/var/run/docker.sock \
-  --memory 2g --cpus 2 --cap-drop ALL --security-opt no-new-privileges \
+  --memory 2g --cpus 2 --pids-limit 512 --cap-drop ALL --security-opt no-new-privileges \
   ghcr.io/actions/actions-runner:latest bash -ec "$inside"

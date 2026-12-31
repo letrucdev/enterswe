@@ -4,7 +4,8 @@
 set -euo pipefail
 
 token="$(curl --silent --show-error --fail --request POST --header "@$HEADER_FILE" \
-  "https://api.github.com/repos/$REPO/actions/runners/registration-token" | jq --raw-output .token)"
+  "https://api.github.com/repos/$REPO/actions/runners/registration-token" | jq --raw-output .token)" \
+  || { echo "GitHub gave no registration token. The next try is in 5 minutes."; sleep 300; exit 1; }
 
 # These commands run inside the container.
 inside='read -r token
@@ -12,6 +13,6 @@ inside='read -r token
 exec ./run.sh'
 
 echo "$token" | docker run --rm --interactive --name cafe-runner --pull always \
-  --network cafe-jobs --memory 2g --cpus 2 \
+  --network cafe-jobs --memory 2g --cpus 2 --pids-limit 512 \
   --cap-drop ALL --security-opt no-new-privileges \
   ghcr.io/actions/actions-runner:latest bash -ec "$inside" bash "https://github.com/$REPO"

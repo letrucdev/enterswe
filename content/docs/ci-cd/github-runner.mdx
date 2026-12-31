@@ -18,7 +18,6 @@ A **self-hosted runner** is a program from GitHub that runs jobs on your own mac
 | | Machine of GitHub | Your own runner |
 |---|---|---|
 | Private network | Cannot reach it | Reaches what the server reaches |
-| Power | Fixed sizes | As much as you buy |
 | Cost | Free minutes, then paid in private repositories | You pay for the server |
 | Work | None | Updates and security are your task |
 | After a job | Deleted | Everything stays |
@@ -27,7 +26,7 @@ Read more: [GitHub: Self-hosted runners](https://docs.github.com/en/actions/conc
 
 ### First, a private repository
 
-**Never add your own runner to a public repository.** There, the pull request of a stranger could run code on your server ([lesson 9](/docs/ci-cd/safe-runners)). Your `cafe` is public, so make a second one:
+**Never add your own runner to a public repository.** There, the pull request of a stranger could run code on your server ([lesson 9](/docs/ci-cd/safe-runners)). And never make a repository public while it has a runner. Your `cafe` is public, so make a second one:
 
 1. On GitHub, click **+**, then **New repository**. Name it `cafe-private`, choose **Private**, add no README, and click **Create repository**.
 2. On your computer, in `work/cafe`, give it the name `private` and push. Replace `<you>` with your GitHub name:
@@ -43,7 +42,11 @@ Read more: [GitHub: Hardening for self-hosted runners](https://docs.github.com/e
 
 ### A user with few rights
 
-You need a server with Ubuntu 24.04, rented (VPS) or a virtual machine. Log in with SSH, as a user who may use `sudo`, which runs a command as administrator. **Type these commands on the server:**
+You need a server with Ubuntu 24.04: a rented one (VPS), or a virtual machine on your computer. The practice server of lesson 5 is not enough.
+
+**Without a server**, only read this lesson and the next one. Then do the last exercise of each page without `git push`: `check.sh` needs no server.
+
+Log in with SSH, as a user who may use `sudo`, which runs a command as administrator. **Type these commands on the server:**
 
 ```bash
 sudo useradd --create-home --shell /bin/bash runner
@@ -67,7 +70,7 @@ echo "54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f  actions-
 tar xzf actions-runner-linux-x64-2.339.1.tar.gz
 ```
 
-The long number is the **checksum**, calculated from the content of the file. `sha256sum -c` must say `OK`. With `FAILED`, the file is damaged or was replaced: delete it. The [release page](https://github.com/actions/runner/releases/latest) has newer versions, and files for ARM servers.
+The long number is the **checksum**, calculated from the content of the file. `sha256sum -c` must say `OK`. With `FAILED`, the file is damaged or was replaced: delete it. These commands are for the processor `x86_64`, which `uname -m` shows. For `aarch64` (ARM64) or a newer version, take the file **and its checksum** from the [release page](https://github.com/actions/runner/releases/latest).
 
 Now **register** the runner, so that GitHub knows it:
 
@@ -142,7 +145,7 @@ Current runner version: '2.339.1'
 2026-12-30 23:52:23Z: Listening for Jobs
 ```
 
-`journalctl` prints the log of a service, here the last 2 lines. The output of a job is on GitHub.
+`journalctl` prints the log of a service, here the last 2 lines.
 
 Read more: [GitHub: Installing the service](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/configure-the-application#installing-the-service) and [Using journalctl](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#using-journalctl-to-check-the-self-hosted-runner-application-service)
 
@@ -154,7 +157,7 @@ GitHub's machines have hundreds of programs, your server almost none. `actions/s
 Node installation failed. Node may not be installed or not on PATH: The process '.../node' failed with exit code 127
 ```
 
-The message hides the reason: Node.js 26 needs a small library. Install it once on the server, with `sudo apt install libatomic1`. Then click **Re-run jobs**, **Re-run failed jobs** on GitHub. A job cannot do this itself, because it has no `sudo`.
+The message hides the reason: Node.js 26 needs a small library. Install it once on the server, with `sudo apt install libatomic1`. Then click **Re-run jobs**, **Re-run failed jobs** on GitHub.
 
 Read more: [GitHub: Preinstalled software](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#preinstalled-software-for-github-owned-images)
 
@@ -168,8 +171,6 @@ Run 2 was here
 ```
 
 On a machine of GitHub, you would see one line each time. Here, an old file can make a test green or red. So write temporary files to `$RUNNER_TEMP`, a folder that the runner empties before and after each job.
-
-Old files also fill the disk: see "Disk space and updates" below.
 
 Read more: [GitHub: Default environment variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
 
@@ -203,6 +204,8 @@ One runner does one job at a time.
 Menu sent to http://192.168.1.20 with a token of 17 characters
 ```
 
+Our script only prints this line. It sends nothing.
+
 ### Remove the runner
 
 On the server, as your own user:
@@ -214,7 +217,7 @@ sudo ./svc.sh uninstall
 sudo -u runner ./config.sh remove
 ```
 
-The last command asks for a token. On GitHub, on the page **Runners**, click the name of the runner, then **Remove**, and copy the token. Then delete the user and the folder: `sudo userdel --remove runner` and `sudo rm -r /opt/actions-runner`.
+The last command asks for a token. On GitHub, on the page **Runners**, click the name of the runner, then **Remove**, and copy the token. Then delete the user and the folder: `sudo userdel --remove runner` and `sudo rm -r /opt/actions-runner`. The message `mail spool ... not found` is harmless.
 
 **The server no longer exists?** Click **Force remove this runner** there. GitHub also removes a runner after 14 days without contact.
 
@@ -267,6 +270,7 @@ git push private send-from-server
 | Message | Cause and fix |
 |---|---|
 | `Must not run with sudo` | You started `config.sh` as administrator. Use `sudo -iu runner` first |
+| `Libicu's dependencies is missing for Dotnet Core 6.0` | `config.sh` needs a library. Type `exit`, then `cd /opt/actions-runner` and `sudo ./bin/installdependencies.sh`. Do this only before the first job, because a job can change this file. Go back with `sudo -iu runner` |
 | `404 (Not Found)` after `runner-registration` | The token is wrong or older than one hour, or the address in `--url` is wrong. Copy a new token |
 | The job stays **Queued** | No runner has all labels of `runs-on`, or the runner is **Offline** or busy. Compare the labels on the page **Runners**. After 24 hours the job fails |
 | The runner is **Offline** | The service does not run. `sudo ./svc.sh status`, then `sudo ./svc.sh start` |
@@ -274,7 +278,8 @@ git push private send-from-server
 | `The runner registration has been deleted from the server, please re-configure.` | Somebody removed the runner on GitHub. Run `svc.sh uninstall` and `config.sh remove`, then register again |
 | `Uninstall service first` | `config.sh remove` came too early. Run `sudo ./svc.sh stop` and `sudo ./svc.sh uninstall` |
 | `sudo: a password is required` in a job | A job has no `sudo`. Install the program yourself on the server |
-| `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | The user `runner` may not use Docker. `sudo usermod -aG docker runner` allows it, after `sudo ./svc.sh stop` and `start`. But then every job can become administrator of the server: read [lesson 9](/docs/ci-cd/safe-runners#docker-means-administrator) first |
+| `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | The user `runner` may not use Docker, and that is right: with Docker, every job can become administrator of the server ([lesson 9](/docs/ci-cd/safe-runners#docker-means-administrator)). Build the image in a job with `runs-on: ubuntu-latest` |
+| `userdel: user runner is currently used by process 1410` | A program of this user still runs. Stop it with `sudo pkill -u runner`, and repeat `userdel` |
 
 More details are in the folder `/opt/actions-runner/_diag`: the files `Runner_...` for the program, and `Worker_...` for each job.
 </Advanced>
