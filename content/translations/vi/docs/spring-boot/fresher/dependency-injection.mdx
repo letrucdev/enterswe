@@ -15,19 +15,19 @@ Quán có một cái máy pha cà phê:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/coffee/CoffeeMachine.java#bean</include>
 
-Dòng `@Component` là một **annotation**: nhãn gắn lên class để công cụ khác đọc. Tạm bỏ qua, phần "Đánh dấu class" sẽ giải thích.
+Dòng `@Component` là một **annotation**: nhãn gắn lên class để công cụ khác đọc. Phần "Đánh dấu class" sẽ giải thích.
 
-`Barista` cần `CoffeeMachine` để làm việc, nên `CoffeeMachine` là một **dependency** của `Barista`. Cách đầu tiên ai cũng nghĩ tới: `Barista` tự tạo máy:
+`Barista` cần `CoffeeMachine` để làm việc, nên `CoffeeMachine` là một **dependency** của `Barista`. Ai cũng nghĩ ngay tới cách để `Barista` tự tạo máy:
 
 ```java
 private final CoffeeMachine machine = new CoffeeMachine();
 ```
 
-Dòng này chạy được, nhưng muốn dùng máy khác, hoặc máy giả khi viết test, bạn phải sửa chính `Barista`.
+Dòng này chạy được. Nhưng muốn dùng máy khác hoặc máy giả khi viết test, bạn phải sửa chính `Barista`.
 
 ### Dependency Injection
 
-**Dependency Injection (DI)** nghĩa là: đừng tự tạo dependency, hãy nhận nó từ bên ngoài. Thường là nhận qua constructor:
+**Dependency Injection (DI)** nghĩa là: đừng tự tạo dependency, hãy nhận nó từ bên ngoài. Thường nhận qua constructor:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/coffee/Barista.java#bean</include>
 
@@ -54,7 +54,7 @@ Here is a cup of coffee
 true
 ```
 
-Bạn chỉ cần đưa vào danh sách các class, thứ tự nào cũng được. `Barista.class` nghĩa là "class Barista". Spring thấy constructor của `Barista` cần `CoffeeMachine`, nên tạo máy trước rồi đưa vào. `getBean` lấy ra object đã tạo. Dòng `true` cho biết lần thứ hai vẫn là object cũ (xem phần "Mỗi bean chỉ có một object"). `close()` đóng container khi xong việc.
+Bạn chỉ cần đưa vào danh sách class, theo thứ tự nào cũng được. `Barista.class` nghĩa là "class Barista". Spring thấy constructor của `Barista` cần `CoffeeMachine`, nên tạo máy trước rồi đưa vào. `getBean` lấy ra object đã tạo. Dòng `true` cho biết gọi lần nữa vẫn được object cũ (xem phần "Mỗi bean chỉ có một object"). `close()` đóng container khi xong việc.
 
 | Từ | Nghĩa | Trong ví dụ |
 |---|---|---|
@@ -70,7 +70,7 @@ DI là cách Spring thực hiện IoC.
 
 ### Đánh dấu class để Spring tìm thấy
 
-Có hàng trăm class thì không liệt kê từng cái. Đặt `@Component` lên class, và lúc khởi động Spring tự tìm. Việc này gọi là **component scan**. Thiếu `@Component`, Spring không tạo bean từ class đó.
+Với hàng trăm class, bạn không liệt kê từng cái. Đặt `@Component` lên class, và lúc khởi động Spring tự tìm. Việc này gọi là **component scan**. Thiếu `@Component`, component scan bỏ qua class đó. `CoffeeBySpring` thì không scan mà nhận danh sách class.
 
 Ứng dụng Spring Boot bật component scan bằng `@SpringBootApplication`, đặt trên class chứa `main`:
 
@@ -92,7 +92,7 @@ Ngoài `@Component` còn hai tên khác. Cả ba đều khiến Spring tạo bea
 
 ### Mỗi bean chỉ có một object
 
-Ở ví dụ trên, lấy `Barista` hai lần vẫn là cùng một object. Số lượng và thời gian sống của object do **scope** quyết định. Mặc định là **singleton**: mỗi bean chỉ có một object, dùng chung cho cả ứng dụng.
+Ở ví dụ trên, lấy `Barista` hai lần vẫn là một object. Số lượng và thời gian sống của object do **scope** quyết định. Mặc định là **singleton**: mỗi bean chỉ có một object, dùng chung cho cả ứng dụng.
 
 Hệ quả: mọi người dùng đang dùng chung một `Barista`. Vì vậy đừng lưu dữ liệu riêng của một người vào **field** của bean:
 
@@ -110,7 +110,7 @@ public String serve(String customer) { return "Coffee for " + customer; }
 
 ## Cơ chế hoạt động
 
-Bên trong `CoffeeBySpring`, từ trên xuống dưới:
+`CoffeeBySpring` chạy như sau, từ trên xuống:
 
 <Uml kind="sequence" title="Spring tạo Barista" caption="Spring xem constructor cần gì, tạo thứ đó trước, rồi mới tạo Barista." code={`
 actor app "main"
@@ -141,7 +141,7 @@ Quán có hai cách tính giá: giá thường, và giá happy hour giảm 20%. 
 Vì `Checkout` chỉ biết interface, bạn thay được bất kỳ cách tính giá nào mà không sửa nó. Nhưng giờ có **hai bean cùng kiểu** `PriceRule`, nên Spring cần biết bean nào dành cho parameter nào:
 
 - `@Primary` đặt trên class: đây là bean mặc định. `RegularPrice` có annotation này, nên được đưa vào parameter đầu.
-- `@Qualifier("happyHour")` đặt trên parameter: chỉ nhận bean có tên `happyHour`. Nếu chỉ bỏ annotation này, ứng dụng vẫn khởi động, nhưng cả hai parameter đều nhận bean mặc định. Happy hour không còn được giảm giá mà không có lỗi nào báo.
+- `@Qualifier("happyHour")` đặt trên parameter: chỉ nhận bean có tên `happyHour`. Nếu chỉ bỏ annotation này, ứng dụng vẫn khởi động, nhưng cả hai parameter đều nhận bean mặc định. Happy hour mất giảm giá, và không có báo lỗi nào.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/RegularPrice.java</include>
 
@@ -149,7 +149,7 @@ Mỗi bean có một tên. Không đặt thì đó là tên class với chữ đ
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/pricing/HappyHourPrice.java</include>
 
-Với món 50.000 đồng, `total` trả về 50.000 vào giờ thường và 40.000 vào happy hour. Nếu bỏ cả hai annotation, ứng dụng không khởi động được và báo `NoUniqueBeanDefinitionException`: parameter cần một bean, nhưng Spring tìm thấy hai.
+Với món 50.000 đồng, `total` trả về 50.000 vào giờ thường và 40.000 vào happy hour. Bỏ cả `@Primary` lẫn `@Qualifier`, ứng dụng không khởi động được và báo `NoUniqueBeanDefinitionException`: parameter cần một bean, nhưng Spring tìm thấy hai.
 
 Đọc kỹ hơn: [@Primary](https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-primary.html) và [@Qualifier](https://docs.spring.io/spring-framework/reference/core/beans/annotation-config/autowired-qualifiers.html) trong tài liệu Spring Framework
 

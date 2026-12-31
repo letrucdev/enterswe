@@ -16,7 +16,7 @@ Học xong bài này, bạn viết được API để chương trình khác đ�
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/HelloController.java#controller</include>
 
 - `@RestController`: Spring tạo bean này, và giá trị method trả về chính là body của response. Thay bằng `@Controller` thì Spring hiểu `Hello` là tên một trang. Không có trang đó, nên client nhận `404` (không tìm thấy).
-- `@GetMapping("/api/hello")`: method này xử lý `GET /api/hello`. Gọi cùng đường dẫn bằng method khác, như `POST`, thì nhận `405` (method không được phép).
+- `@GetMapping("/api/hello")`: method Java này xử lý `GET /api/hello`. Dùng HTTP method khác, như `POST /api/hello`, thì nhận `405` (method không được phép).
 
 Mở terminal trong bộ bài tập, chạy `docker compose up -d --wait` (bật database ứng dụng cần) rồi `mvn spring-boot:run`. Ở terminal khác:
 
@@ -39,8 +39,8 @@ Hello
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/CupController.java#controller</include>
 
-- `{size}` là một chỗ trống trong đường dẫn, `@PathVariable` lấy giá trị ở đó. Dùng để chỉ đúng một thứ. Quên annotation này thì không có lỗi nào báo: `size` là `null`, và response bắt đầu bằng `Cup null`.
-- `@RequestParam` lấy từ **query string**, phần sau dấu `?`. Dùng để lọc hay tùy chọn. `defaultValue` dùng khi client không gửi. Thiếu nó, request không có `sugar` sẽ nhận `400`.
+- `{size}` là một chỗ trống trong đường dẫn, `@PathVariable` lấy giá trị ở đó. Dùng để chỉ đúng một thứ. Quên annotation này thì `size` là `null`: response bắt đầu bằng `Cup null`, không có báo lỗi nào. Kiểu số như `long id` không thể `null`, nên client nhận `500`.
+- `@RequestParam` lấy từ **query string**, phần sau dấu `?`. Dùng để lọc hay tùy chọn. `defaultValue` dùng khi client không gửi. Thiếu `defaultValue`, request không có `sugar` sẽ nhận `400` (request sai).
 
 | Request | Response |
 |---|---|
@@ -57,10 +57,10 @@ Dữ liệu có cấu trúc được gửi bằng **JSON**, như `{"text": "Buy 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#create</include>
 
 - Class này có thêm `@RequestMapping("/api/notes")`: đường dẫn chung cho mọi method bên trong.
-- `@RequestBody`: đọc body JSON thành `NoteRequest`. Quên nó thì cũng không có lỗi nào báo: `text` là `null`, và một ghi chú rỗng được tạo ra.
+- `@RequestBody`: đọc body JSON thành `NoteRequest`. Quên annotation này thì Spring không đọc JSON: `text` là `null`, một ghi chú rỗng được tạo ra, và không có báo lỗi nào.
 - `ResponseEntity` cho bạn chọn status code và header. `created` trả `201` kèm header `Location` chứa địa chỉ của thứ vừa tạo. Nếu method chỉ trả về `Note`, status code là `200`, và client không nhận được địa chỉ.
 - `URI.create` đổi chuỗi thành địa chỉ.
-- `notes` và `nextId` là hai field của class. `notes` giữ ghi chú trong bộ nhớ, còn `nextId` đếm `id` từ 1: `getAndIncrement()` trả số hiện tại rồi tăng lên 1.
+- `notes` và `nextId` là hai field của class. `notes` giữ ghi chú trong bộ nhớ, còn `nextId` đếm `id` từ 1: `getAndIncrement()` trả số hiện tại rồi tăng nó thêm 1.
 
 ```java
 private final Map<Long, Note> notes = new ConcurrentHashMap<>();
@@ -79,7 +79,7 @@ Content-Type: application/json
 {"id":1,"text":"Buy milk"}
 ```
 
-`-X` chọn method, `-H` thêm header, `-d` là body. Thiếu header, server trả `415`: khi đó `curl` không nói body là JSON, nên Spring từ chối đọc.
+`-X` chọn method, `-H` thêm header, `-d` là body. Thiếu `-H`, server trả `415` (kiểu dữ liệu không được hỗ trợ): `curl` không nói body là JSON, nên Spring từ chối đọc.
 
 Đọc kỹ hơn: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) và [ResponseEntity](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html)
 
@@ -89,7 +89,7 @@ Content-Type: application/json
 
 - `@DeleteMapping` xử lý method `DELETE`.
 - `ResponseEntity.of(optional)` trả `200` khi có giá trị, `404` khi rỗng. `Optional.ofNullable` biến `null` thành `Optional` rỗng. Nếu method trả thẳng `null`, client nhận `200` với body rỗng, như thể mọi thứ đều ổn.
-- `noContent` là `204`: xong, không có body. `notFound` là `404`. `ResponseEntity<Void>` là response không có body.
+- `noContent` là `204`: xong, không có body. `notFound` là `404`. `ResponseEntity<Void>` là response không có body. `điều_kiện ? a : b` trả `a` khi đúng, `b` khi sai.
 
 Sau khi tạo ghi chú 1: `GET /api/notes/1` trả `200`, `DELETE` trả `204`, `GET` lần nữa trả `404`.
 
@@ -152,7 +152,7 @@ API xem và đánh dấu bàn của quán. `FloorPlan` là bean giữ ba bàn tr
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/table/TableController.java#controller</include>
 
-Mới so với ví dụ nhỏ: `@PutMapping` xử lý `PUT`, và controller nhận `FloorPlan` qua constructor. Controller không chứa quy tắc nghiệp vụ: nó dịch HTTP sang lời gọi method, và dịch kết quả sang HTTP. Body ghi `true`, không ghi "đổi trạng thái", nên lệnh `PUT` này idempotent: client gửi lại thì bàn vẫn là có khách.
+Mới so với ví dụ nhỏ: `@PutMapping` xử lý `PUT`, và controller nhận `FloorPlan` qua constructor. Controller không chứa quy tắc nghiệp vụ: nó dịch HTTP sang lời gọi method, và dịch kết quả sang HTTP. Body ghi `true`, không ghi "đổi trạng thái", nên lệnh `PUT` này idempotent: client gửi lại thì bàn vẫn ở trạng thái có khách.
 
 ```bash
 curl "http://localhost:8080/api/tables?guests=4"
@@ -200,7 +200,6 @@ Package `com.example.cafe.menu` là lời giải: xóa bốn file trong đó r�
 - `DrinkRequest` không có `id`, nên client có gửi cũng không có tác dụng.
 - `AtomicLong` bảo đảm hai request song song không nhận cùng một `id`.
 - `Map.remove` trả về giá trị cũ, đủ để biết món có tồn tại không mà không phải tra trước rồi mới xóa.
-- `điều_kiện ? a : b` trả `a` khi đúng, `b` khi sai.
 
 Test đi hết vòng đời của một món. Nó gọi controller mà không mở cổng mạng, [bài 9](/docs/spring-boot/fresher/testing) giải thích cách viết:
 

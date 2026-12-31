@@ -16,7 +16,7 @@ Another application, called the **client**, talks to your application over **HTT
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/HelloController.java#controller</include>
 
 - `@RestController`: Spring creates this bean, and the value that a method returns becomes the body of the response. With `@Controller` instead, Spring takes `Hello` for the name of a page. There is no such page, so the client gets `404` (not found).
-- `@GetMapping("/api/hello")`: this method handles `GET /api/hello`. Another method on the same path, such as `POST`, gets `405` (method not allowed).
+- `@GetMapping("/api/hello")`: this Java method handles `GET /api/hello`. A request with another HTTP method, such as `POST /api/hello`, gets `405` (method not allowed).
 
 Open a terminal in the exercise project, run `docker compose up -d --wait` (it starts the database that the application needs), then `mvn spring-boot:run`. In another terminal:
 
@@ -39,8 +39,8 @@ Read more: [Spring Framework: Annotated Controllers](https://docs.spring.io/spri
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/CupController.java#controller</include>
 
-- `{size}` is a placeholder in the path, and `@PathVariable` takes the value at that place. Use it to identify one specific thing. If you forget this annotation, no error is reported: `size` is `null`, and the response starts with `Cup null`.
-- `@RequestParam` takes a value from the **query string**, the part after the `?`. Use it for filters or options. `defaultValue` is used when the client does not send the value. Without it, a request without `sugar` gets `400`.
+- `{size}` is a placeholder in the path, and `@PathVariable` takes the value at that place. Use it to identify one specific thing. If you forget this annotation, `size` is `null`: the response starts with `Cup null`, and no error is reported. A number such as `long id` cannot be `null`, so there the client gets `500`.
+- `@RequestParam` takes a value from the **query string**, the part after the `?`. Use it for filters or options. `defaultValue` is used when the client does not send the value. If you leave out `defaultValue`, a request without `sugar` gets `400` (bad request).
 
 | Request | Response |
 |---|---|
@@ -57,7 +57,7 @@ Structured data is sent as **JSON**, such as `{"text": "Buy milk"}`. The Jackson
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#create</include>
 
 - This class also has `@RequestMapping("/api/notes")`: the common path of all methods inside it.
-- `@RequestBody`: reads the JSON body into a `NoteRequest`. If you forget it, no error is reported here either: `text` is `null`, and an empty note is created.
+- `@RequestBody`: reads the JSON body into a `NoteRequest`. If you forget it, Spring does not read the JSON: `text` is `null`, and an empty note is created without an error.
 - `ResponseEntity` lets you choose the status code and the headers. `created` returns `201` with a `Location` header that holds the address of the new thing. If the method returned only the `Note`, the status code would be `200`, and the client would not get the address.
 - `URI.create` turns a string into an address.
 - `notes` and `nextId` are two fields of the class. `notes` keeps the notes in memory, and `nextId` provides the next `id`, starting from 1: `getAndIncrement()` returns the current number, then adds 1 to it.
@@ -79,7 +79,7 @@ Content-Type: application/json
 {"id":1,"text":"Buy milk"}
 ```
 
-`-X` chooses the method, `-H` adds a header, and `-d` is the body. Without the header, the server answers `415`: `curl` then does not say that the body is JSON, so Spring refuses to read it.
+`-X` chooses the method, `-H` adds a header, and `-d` is the body. Without `-H`, the server answers `415` (unsupported type of data): `curl` then does not say that the body is JSON, so Spring refuses to read it.
 
 Read more: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) and [ResponseEntity](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html)
 
@@ -89,7 +89,7 @@ Read more: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framew
 
 - `@DeleteMapping` handles the `DELETE` method.
 - `ResponseEntity.of(optional)` returns `200` when there is a value and `404` when it is empty. `Optional.ofNullable` turns `null` into an empty `Optional`. If the method returned `null` itself, the client would get `200` with an empty body, as if everything were fine.
-- `noContent` is `204`: done, with no body. `notFound` is `404`. `ResponseEntity<Void>` is a response without a body.
+- `noContent` is `204`: done, with no body. `notFound` is `404`. `ResponseEntity<Void>` is a response without a body. `condition ? a : b` gives `a` when the condition is true, and `b` when it is false.
 
 After you create note 1: `GET /api/notes/1` returns `200`, `DELETE` returns `204`, and another `GET` returns `404`.
 
@@ -200,7 +200,6 @@ The package `com.example.cafe.menu` is the solution: delete the four files in it
 - `DrinkRequest` has no `id`, so an `id` that the client sends has no effect.
 - `AtomicLong` guarantees that two requests running in parallel never get the same `id`.
 - `Map.remove` returns the old value. That is enough to know whether the drink existed, without looking it up first and then removing it.
-- `condition ? a : b` gives `a` when the condition is true, and `b` when it is false.
 
 The test goes through the whole life of one drink. It calls the controller without opening a network port, and [lesson 9](/docs/spring-boot/fresher/testing) explains how to write such a test:
 

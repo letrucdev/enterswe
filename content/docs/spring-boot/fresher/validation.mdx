@@ -30,7 +30,7 @@ Instead of writing an `if` for each field, you put **constraints** (rules, decla
 
 - `@NotBlank`: rejects `null`, an empty string and a string of only spaces.
 - `@Min(1)`: the number must be 1 or more.
-- `message`: your error message. Without it, the user gets a general one, such as `must not be blank`.
+- `message`: your error message. Without it, `getMessage()` below gives a general one, such as `must not be blank`.
 
 An annotation checks nothing by itself: `new TakeawayOrder("", 0)` creates the object without an error. A **validator** reads the annotations and checks the object. `Validation` is a class of the Jakarta Validation library:
 
@@ -70,7 +70,7 @@ Read more: [Spring Framework: Validation](https://docs.spring.io/spring-framewor
 
 ### Turning an exception into a response
 
-An exception that no code handles becomes status code `500`, which means "the server is broken". But when a drink is sold out, the server is not broken. **`@ExceptionHandler`** turns one type of exception into a response that you choose:
+An exception that no code handles becomes status code `500`, which means "the server is broken". But when a drink is sold out, the server is not broken. A method with **`@ExceptionHandler`**, called a **handler**, turns one type of exception into a response that you choose:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/checking/SoldOutException.java</include>
 
@@ -83,7 +83,7 @@ Content-Type: application/problem+json
 {"detail":"White coffee is sold out","status":409,"title":"Conflict"}
 ```
 
-`super(...)` sets the message that `getMessage()` returns. `forStatusAndDetail` creates a `ProblemDetail` with the status code and a description. Without this method, the client gets `500` and never learns that the drink is sold out.
+`super(...)` sets the message that `getMessage()` returns. `forStatusAndDetail` creates a `ProblemDetail` with the status code and a description. Without `handleSoldOut`, the client gets `500` and never learns that the drink is sold out.
 
 This JSON format is **Problem Details**, the RFC 9457 standard for errors. The standard fields are `type`, `title`, `status`, `detail` and `instance`, and you may add fields of your own. In Spring, the class for this format is `ProblemDetail`. It is a good idea to add a `code` field with a stable value for the client to act on, because the wording of `detail` may change.
 
@@ -116,7 +116,7 @@ This is an API for reserving tables. The request has three fields:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationRequest.java#request</include>
 
-`@Max` sets an upper limit, and `@Future` requires a moment in the future. An `Instant` is a moment in time. `arrivesAt` needs both `@NotNull` and `@Future`, because `@Future` ignores `null`. Without `@NotNull`, a request without a time would reach the service and fail there, and the client would get `500` instead of `400`.
+`@Max` sets an upper limit, and `@Future` requires a moment in the future. An `Instant` is a moment in time. `arrivesAt` needs both `@NotNull` and `@Future`, because `@Future` ignores `null`. Without `@NotNull`, a request without a time would reach the service `ReservationBook`. The set where it keeps the booked times does not accept `null`, so the client would get `500` instead of `400`.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/reservation/ReservationController.java#controller</include>
 

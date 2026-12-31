@@ -58,7 +58,7 @@ A test should not depend on the real data of `CupCounter`. A **mock** is a fake 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/FreeCupTest.java#mock</include>
 
 - `@ExtendWith(MockitoExtension.class)` turns on Mockito. `@Mock` creates a fake object, and `@InjectMocks` creates a real `FreeCup` and passes the mock into its constructor. Without `@ExtendWith`, nobody creates these objects, and the test stops with a `NullPointerException`.
-- `given(...).willReturn(9)`: when the mock is asked for this number, it returns 9. A mock that has no answer prepared returns an empty value, here `0`. The test would then fail, because 0 cups do not give a free one. `isTrue()` requires the result to be `true`.
+- `given(...).willReturn(9)`: when the mock is asked how many cups this customer has bought, it returns 9. A mock that has no answer prepared returns a default value, which is `0` for an `int`. Without the `given` line, the test fails, because 0 cups do not give a free one. `isTrue()` requires the result to be `true`.
 - If you prepare an answer that the test never uses, Mockito reports `UnnecessaryStubbingException`.
 
 A mock is useful when a dependency is slow, has side effects, or cannot easily be put into an error state. For a record or an entity, use a real object. For a simple dependency, pass a lambda, as `CheckoutTest` does in [lesson 2](/docs/spring-boot/fresher/dependency-injection).
@@ -67,7 +67,7 @@ Read more: [Mockito: @Mock](https://javadoc.io/static/org.mockito/mockito-core/5
 
 ### Web test
 
-A unit test does not know whether the path, the JSON or the status code (the number that shows the result of an HTTP request) is correct. A **web test** builds only the web layer of one controller. `CupPriceController` returns the total price on `GET` and receives an order on `POST`:
+A unit test does not know whether the path, the JSON or the status code (the number that shows the result of an HTTP request) is correct. A **web test** builds only the web layer of one controller. `CupPriceController` returns the total price on `GET` and receives an order on `POST`. The order is the record `CupOrderRequest(@Min(1) int cups, @NotBlank String phone)`, and `CupOrders` keeps the orders:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/cupprice/CupPriceController.java#endpoints</include>
 
@@ -75,13 +75,13 @@ A unit test does not know whether the path, the JSON or the status code (the num
 
 - `@WebMvcTest(CupPriceController.class)` loads only the web part: controllers, JSON, validation, error handling.
 - `@MockitoBean` puts a mock into the container in place of the real bean. The controller needs `CupPrice` and `CupOrders`, but `@WebMvcTest` does not load them. If you leave out one mock, the context does not start and reports `No qualifying bean`.
-- `MockMvcTester` sends a simulated request into Spring MVC, without opening a real port. `bodyJson().extractingPath("$.total")` reads the field `total` of the JSON.
+- `MockMvcTester` sends a simulated request into Spring MVC, without opening a real port. `bodyJson().extractingPath("$.total")` reads the field `total`: `$` is the whole JSON.
 
 For `POST`, there are three new tools:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/CupPriceControllerTest.java#post</include>
 
-- `order` sends the request: `contentType` says that the body is JSON (without it, the response is `415`, not the `400` that you want to check), `content` is the body, and `exchange()` sends it and returns the result to check. `"""` opens a string that spans several lines.
+- `order` builds the request and sends it. `content` is the body, and `contentType` says that the body is JSON. Without `contentType`, both tests get `415`. `exchange()` sends the request and returns the result to check. `"""` opens a string that spans several lines.
 - `$.errors` holds the wrong fields that `CafeExceptionHandler` from [lesson 5](/docs/spring-boot/fresher/validation) adds. `asMap().containsOnlyKeys(...)` requires exactly those fields, no more and no fewer.
 - `place` returns `void`, so you write `willThrow(...).given(mock).place(any())`. `any()` means "any argument". `ResponseStatusException` is a Spring exception that already carries a status code.
 
@@ -95,7 +95,7 @@ A mock of a repository always answers as you told it to, even when the real quer
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/cupprice/ToppingNameIT.java#integration</include>
 
-Only a real database can prove that the name of an extra is unique. `@BeforeEach` runs before each test, here to delete old data. Without this step, the test passes the first time and fails the second time, because `Pudding` is still in the table. Start the database with `docker compose up -d --wait`, then run `mvn test -Dtest=ToppingNameIT`: 1 test passes.
+Only a real database can prove that the name of an extra is unique. `@BeforeEach` runs before each test, here to delete old data. The test leaves `Pudding` in the table, so without this step the next run fails at the first `save`. Start the database with `docker compose up -d --wait`, then run `mvn test -Dtest=ToppingNameIT`: 1 test passes.
 
 Read more: [Spring Boot: Testing Spring Boot Applications](https://docs.spring.io/spring-boot/reference/testing/spring-boot-applications.html)
 
