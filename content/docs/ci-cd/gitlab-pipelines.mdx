@@ -1,0 +1,279 @@
+---
+title: "Lesson 7: Rules, needs, cache and include"
+seoTitle: "GitLab CI: rules, workflow, needs, cache, junit reports, variables and include"
+description: "Decide which GitLab jobs run and in which order, avoid two pipelines for one push, show test results in the merge request, and deploy with one click."
+icon: ListTree
+---
+
+After this lesson, you can decide which jobs run when, make a pipeline faster, and let it send the menu to the kitchen only from `main`, after a click.
+
+You need the project and the runner of [lesson 6](/docs/ci-cd/gitlab-first-pipeline).
+
+## Theory
+
+### Try an example
+
+Each example is one file. In `work/cafe`, give each one its own branch. For the first, `rules`:
+
+```bash
+git switch -c rules main
+cp ../../examples/gitlab-pipelines/rules.gitlab-ci.yml .gitlab-ci.yml
+git add .
+git commit -m "Try rules"
+git push gitlab rules -o merge_request.create -o merge_request.target=main
+```
+
+The options with `-o` open a merge request too, as in [lesson 8 of the Git track](/docs/git/gitlab#code-explained). For the other examples, replace `rules` everywhere with the name of the example.
+
+### Rules: when a job runs
+
+In GitHub, `on` decides for a whole workflow. In GitLab, each job can have its own `rules`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/rules.gitlab-ci.yml</include>
+
+- Each `if` is a condition. GitLab reads them from top to bottom, and the first true one adds the job. When none is true, the job is not in the pipeline.
+- Names with `$` are **variables** that GitLab fills in. `$CI_PIPELINE_SOURCE` is the reason for the pipeline.
+- `$CI_COMMIT_BRANCH` alone means "it has a value". It is empty in a pipeline for a merge request.
+
+Look at **Build > Pipelines** after one push:
+
+```text title="Two pipelines for the same commit, shortened"
+#45  Passed  54f85b81  merge request
+#44  Passed  54f85b81  branch
+```
+
+GitLab offers every push twice, once for the branch and once for its merge request. This job accepts both, so the same tests run twice.
+
+Read more: [GitLab: Avoid duplicate pipelines](https://docs.gitlab.com/ci/jobs/job_rules/#avoid-duplicate-pipelines)
+
+### workflow: one pipeline for each change
+
+`workflow` has rules for the whole pipeline. GitLab reads them before it looks at any job:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/workflow.gitlab-ci.yml</include>
+
+`$CI_DEFAULT_BRANCH` is the name of your default branch, `main`. Now it depends on where you push:
+
+| You push to | Pipelines |
+|---|---|
+| A branch with an open merge request | One, for the merge request |
+| `main`, also by a merge | One |
+| A branch without a merge request | None. Open the merge request, and it starts |
+
+Read more: [GitLab: workflow: rules](https://docs.gitlab.com/ci/yaml/#workflowrules)
+
+### needs: do not wait for the whole stage
+
+A stage may have a slow job. Here `package` only needs the linter, but its stage waits for `slow-test` too. `needs` changes that:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/needs.gitlab-ci.yml</include>
+
+`sleep 30` plays the slow test, and `npm pack` puts the app into one file. Your runner does one job at a time, so you do not see a difference yet. The box below changes that.
+
+<Advanced title="Let your runner do four jobs at once">
+To see the effect of `needs`, let your runner do four jobs at once. Run this command only once:
+
+```bash
+bash ../../examples/gitlab-pipelines/parallel-jobs.sh
+```
+
+The script sets `concurrent = 4` in the settings of the runner, and gives all jobs one place for the cache. Without that, each of the four would have its own cache. It prints nothing when it worked, and the runner reads the new settings by itself.
+
+On our runner with these settings, `package` started after 9 seconds with `needs`, and after 36 seconds without it.
+</Advanced>
+
+<Advanced title="When the needed job is not there">
+The job in `needs` must be in the same pipeline. When its `rules` leave it out, no job runs:
+
+```text title="Page of the pipeline, label yaml invalid, shortened"
+'package' job needs 'lint' job, but 'lint' does not exist in the pipeline.
+This might be because of the only, except, or rules keywords.
+```
+
+Give both jobs the same rules.
+</Advanced>
+
+Read more: [GitLab: needs](https://docs.gitlab.com/ci/yaml/needs/#needs-compared-to-staged-jobs)
+
+### cache: keep the downloads
+
+As on [GitHub](/docs/ci-cd/test-workflow), a cache saves downloads for the next pipeline. In GitLab you name the folder yourself:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/cache.gitlab-ci.yml</include>
+
+- `key: files` calculates the name of the cache from `package-lock.json`. A changed library gives a new cache.
+- `paths` is the folder to keep. It must be inside the project.
+- `--cache .npm` tells npm to use exactly this folder. Without it, npm uses another one, and the cache stays empty.
+
+<Advanced title="See the cache work">
+`--prefer-offline` takes a file from the cache without asking the server first.
+
+Push the example on the branch `cache`. When the pipeline is green, start a second one. `--allow-empty` makes a commit without a change:
+
+```bash
+git commit --allow-empty -m "Try the cache again"
+git push gitlab cache
+```
+
+```text title="Log of the first pipeline, then of the second"
+Failed to extract cache
+Successfully extracted cache
+```
+
+The first line is no error: nothing was saved yet.
+
+Do not cache `node_modules`, because `npm ci` deletes that folder first.
+</Advanced>
+
+Read more: [GitLab: How cache is different from artifacts](https://docs.gitlab.com/ci/caching/#how-cache-is-different-from-artifacts)
+
+### artifacts: show the test results
+
+A cache may disappear at any time. A result that somebody wants to see is an **artifact**: GitLab stores it with the job. For a test report, GitLab can do more than store it:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/report.gitlab-ci.yml</include>
+
+The test command is the one from [lesson 2](/docs/ci-cd/test-workflow): it writes `report.xml` in the format `junit`. `reports: junit` tells GitLab to read this file, also after a failed test.
+
+Before you commit this example, change the price of `Milk coffee` in `src/bill.js` from `29000` to `30000`, so that two tests fail. The merge request then says:
+
+```text title="Page of the merge request"
+Test summary: 2 failed, 5 total tests
+```
+
+**Full report** opens the list of all tests. Close this merge request without a merge.
+
+Read more: [GitLab: Configure unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/#configure-unit-test-reports)
+
+### Variables: why the token is empty
+
+A secret of GitHub is a **CI/CD variable** here. Open **Settings > CI/CD**, expand **Variables**, and click **Add variable**:
+
+1. Under **Visibility**, choose **Masked**. The log then shows `[MASKED]` instead of the value.
+2. Make sure that **Protect variable** is selected.
+3. **Key**: `KITCHEN_TOKEN`. **Value**: an invented text of at least 8 characters, without spaces. Click **Add variable**.
+
+Every job gets the variable, without a line in the file. Push the example `variable`, which only runs `node scripts/send-menu.js`:
+
+```text title="Log of the job on the branch variable"
+$ node scripts/send-menu.js
+KITCHEN_TOKEN is missing
+```
+
+A **protected** variable exists only in pipelines of protected branches, such as `main`. Anybody with the role Developer can push a branch with a job that sends the token away, so GitLab does not give it to that branch. Do not remove the protection. Run the job on `main` instead.
+
+Read more: [GitLab: Protect a CI/CD variable](https://docs.gitlab.com/ci/variables/#protect-a-cicd-variable) and [Mask a CI/CD variable](https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable)
+
+### environment: deploy with a click
+
+This job waits for a person:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/deploy.gitlab-ci.yml</include>
+
+- The rule adds the job only on `main`, where the token exists.
+- `when: manual` makes it wait for a click. Without it, each merge sends the menu at once.
+- `environment` names the target. **Operate > Environments** then shows which commit is there.
+
+Push the example `deploy` with a merge request. No pipeline starts, because the only job is not for this branch. Merge it. The pipeline on `main` is **Blocked**: it waits for you. Open it and click **Run** next to `send-menu`:
+
+```text title="Log of the job on main, with our invented token"
+Menu sent to http://localhost with a token of 18 characters
+```
+
+Then get the merged `main`, otherwise your next branch has a conflict in `.gitlab-ci.yml`:
+
+```bash
+git switch main
+git pull gitlab main
+```
+
+Read more: [GitLab: Types of manual jobs](https://docs.gitlab.com/ci/jobs/job_control/#types-of-manual-jobs) and [Create a static environment](https://docs.gitlab.com/ci/environments/#create-a-static-environment)
+
+## How it works
+
+<Uml kind="flow" title="From a push to a running job" caption="The rules are read once, when the pipeline is created. After that, only needs, stages and free runners decide." code={`
+dir TB
+start push "Push"
+decision wf "workflow: rules?"
+end none "No pipeline"
+decision rules "rules of each job?"
+action out "Job is left out"
+decision order "needs or stage finished?"
+action run "Runner starts the job"
+push -> wf
+wf -> none : no rule is true
+wf -> rules : yes
+rules -> out : no rule is true
+rules -> order : yes
+order -> run : yes
+`} />
+
+## Code explained
+
+`lint` and `test` need the same image, cache and `npm ci`. Copied into both, a new Node.js version must be changed twice. Put the common part into `ci/node.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/include/ci/node.yml</include>
+
+A name that starts with a point is a **hidden job**. It never runs, it is only a template. The main file uses it:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/include/.gitlab-ci.yml</include>
+
+- `include: local` reads another file of the same repository.
+- `extends` gives the job everything from `.node`. A key that the job has itself wins.
+
+<Advanced title="Try include, and two messages">
+This example is a folder. To try it, make the branch with `git switch -c include main`, then copy everything in the folder to here:
+
+```bash
+cp -R ../../examples/gitlab-pipelines/include/. .
+```
+
+Commit and push as before. Two messages may appear:
+
+| Message | Fix |
+|---|---|
+| `` Local file `ci/node.yml` does not exist! `` | Commit and push that file too, on the same branch |
+| `` test: unknown keys in `extends` (.node) `` | The hidden job has another name, or `include` is missing |
+</Advanced>
+
+<Advanced title="Block the merge while the pipeline is red">
+Without this setting, GitLab lets you merge while the pipeline is red. When your pipeline runs for every merge request, open **Settings > Merge requests**, select **Pipelines must succeed** under **Merge checks**, and click **Save**. A merge request without any pipeline is then blocked too.
+
+Read more: [GitLab: Require a successful pipeline for merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/#require-a-successful-pipeline-for-merge)
+</Advanced>
+
+Read more: [GitLab: extends](https://docs.gitlab.com/ci/yaml/yaml_optimization/#use-extends-to-reuse-configuration-sections) and [include: local](https://docs.gitlab.com/ci/yaml/#includelocal)
+
+## Practice
+
+<Exercise title="Warm-up: one pipeline, not two">
+1. Do the example `rules` if you have not done it yet, and count the pipelines of your push.
+2. On the same branch, copy `workflow.gitlab-ci.yml` over `.gitlab-ci.yml`. Commit, and run `git push gitlab rules`.
+3. How many pipelines start now, and which label do they have?
+
+<Solution>
+First two, with the labels `branch` and `merge request`. After step 2 only one, `merge request`: for a branch that is not `main`, no rule of `workflow` accepts the branch pipeline.
+</Solution>
+</Exercise>
+
+<Exercise title="A pipeline for the team">
+In the folder of `start.sh`, run `bash start.sh gitlab-release`, then `cd work/cafe`. Improve `.gitlab-ci.yml` on this branch. Keep the names of the three jobs:
+
+1. A push to a branch with an open merge request starts one pipeline with `lint` and `test`. A change on `main` starts one with both, too. Use `rules`, not the old keywords `only` and `except`.
+2. A hidden job `.node` holds the image and `npm ci`, and `lint` and `test` extend it. It may be in `.gitlab-ci.yml` or in `ci/node.yml`. The text `npm ci` is there only once in all files.
+3. `lint` and `test` keep the downloads of npm in a cache, with a key from `package-lock.json`.
+4. `test` writes `report.xml` in the format `junit`, and the merge request shows the result.
+5. `send-menu` runs only on `main`, only after a click, and belongs to the environment `kitchen`.
+
+Check it in the folder of `start.sh` with `bash check.sh gitlab-release`. Then commit, push the branch with a merge request, merge it, and click **Run**.
+
+<Hint title="Hint 1">Start with `workflow`. Then the rules of `lint` and `test` are no longer needed.</Hint>
+<Hint title="Hint 2">`send-menu` needs no library, so it does not need `npm ci`.</Hint>
+<Solution>
+`ci/node.yml` is the file from "Code explained". This is `.gitlab-ci.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/gitlab-release/solution/.gitlab-ci.yml</include>
+</Solution>
+</Exercise>
+
+You can now [remove the runner](/docs/ci-cd/gitlab-first-pipeline#code-explained).

@@ -59,7 +59,7 @@ const entries = [
     tracks: [
       { id: 'docker', icon: Container },
       { id: 'nginx', icon: Route },
-      { id: 'ci-cd', icon: Workflow },
+      { id: 'ci-cd', icon: Workflow, stack: ['GitHub Actions', 'GitLab 19.7'] },
       { id: 'kubernetes', icon: Boxes },
     ],
   },

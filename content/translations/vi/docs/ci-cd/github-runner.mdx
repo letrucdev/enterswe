@@ -1,0 +1,340 @@
+---
+title: "Bài 8: Runner GitHub Actions của riêng bạn"
+seoTitle: "Cài self-hosted runner của GitHub Actions trên server Linux"
+description: "Cài runner GitHub Actions riêng trên Ubuntu: user không có sudo, checksum, label, service tự chạy lại sau khi khởi động, dọn ổ đĩa và gỡ runner."
+icon: Server
+---
+
+Học xong bài này, server Linux của bạn chạy được job của GitHub Actions, kể cả sau khi khởi động lại, và bạn biết cách gỡ runner.
+
+## Lý thuyết
+
+### Khi nào nên có runner riêng
+
+Bếp của quán có một màn hình ở địa chỉ `192.168.1.20`. Đây là **địa chỉ nội bộ**, chỉ dùng được trong mạng của quán, nên máy của GitHub không gửi menu tới được.
+
+**Self-hosted runner** là chương trình của GitHub chạy job trên máy của bạn.
+
+| | Máy của GitHub | Runner của bạn |
+|---|---|---|
+| Mạng nội bộ | Không tới được | Server tới đâu, runner tới đó |
+| Chi phí | Repository private: hết số phút miễn phí thì trả tiền | Bạn trả tiền server |
+| Công sức | Không tốn | Bạn lo cập nhật và bảo mật |
+| Sau mỗi job | Máy bị xóa | Mọi thứ còn nguyên |
+
+Đọc kỹ hơn: [GitHub: Self-hosted runners](https://docs.github.com/en/actions/concepts/runners/self-hosted-runners)
+
+### Tạo một repository private
+
+**Đừng bao giờ gắn runner của bạn vào repository public.** Ở đó, pull request của người lạ có thể chạy code trên server của bạn ([bài 9](/docs/ci-cd/safe-runners)). Cũng đừng bao giờ chuyển repository sang public khi nó còn runner. `cafe` của bạn là public, nên hãy tạo repository thứ hai:
+
+1. Trên GitHub, bấm **+**, rồi **New repository**. Đặt tên `cafe-private`, chọn **Private**, không thêm README, rồi bấm **Create repository**.
+2. Trên máy bạn, trong `work/cafe`, đặt tên `private` cho repository này rồi push. Thay `<you>` bằng tên GitHub của bạn:
+
+   ```bash
+   git remote add private git@github.com:<you>/cafe-private.git
+   git push private main
+   ```
+
+Workflow của các bài trước có thể cũng chạy ở đó, cứ bỏ qua.
+
+Đọc kỹ hơn: [GitHub: Hardening for self-hosted runners](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners)
+
+### Một user ít quyền
+
+Bạn cần một server Ubuntu 24.04: server đi thuê (VPS), hoặc máy ảo trên máy bạn. Đừng dùng server đang có chương trình hay dữ liệu quan trọng. Server để tập của bài 5 không đủ.
+
+**Không có server** thì chỉ đọc bài này và bài sau, rồi làm bài tập cuối mỗi trang, bỏ qua `git push`: `check.sh` không cần server.
+
+Đăng nhập bằng SSH, với user dùng được `sudo`, lệnh cho bạn quyền quản trị. **Gõ các lệnh này trên server:**
+
+```bash
+sudo useradd --create-home --shell /bin/bash runner
+sudo mkdir /opt/actions-runner
+sudo chown runner: /opt/actions-runner
+sudo -iu runner
+```
+
+- `useradd` tạo user `runner`. User này làm được gì, job làm được nấy. Nó không có `sudo`, nên job không thay đổi được hệ thống.
+- `chown` giao thư mục này cho `runner`.
+- `sudo -iu runner` mở terminal với user này, cho đến khi bạn gõ `exit`.
+
+### Tải, kiểm tra, đăng ký
+
+Vẫn trên server, với user `runner`:
+
+```bash
+cd /opt/actions-runner
+curl -LO https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-linux-x64-2.339.1.tar.gz
+echo "54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f  actions-runner-linux-x64-2.339.1.tar.gz" | sha256sum -c
+tar xzf actions-runner-linux-x64-2.339.1.tar.gz
+```
+
+Dãy số dài là **checksum**, tính từ nội dung file. `sha256sum -c` phải báo `OK`. Nếu là `FAILED`, file đã hỏng hoặc bị thay: hãy xóa đi. Các lệnh này dành cho chip `x86_64`, xem bằng `uname -m`. Với `aarch64` (ARM64) hoặc phiên bản mới hơn, lấy file **và checksum của nó** ở [trang release](https://github.com/actions/runner/releases/latest).
+
+Giờ **đăng ký** runner để GitHub biết tới nó:
+
+1. Trên GitHub, trong `cafe-private`, bấm **Settings**, rồi **Actions** ở cột trái, **Runners**, **New self-hosted runner**. Chọn **Linux** và **x64**.
+2. Chỉ chép token ở cuối lệnh `./config.sh`. Nó dùng được trong một giờ.
+3. Trên server, chạy lệnh này và dán token khi được hỏi. Ở các câu hỏi khác, nhấn Enter:
+
+   ```bash
+   ./config.sh --url https://github.com/<you>/cafe-private --name cafe-server --labels cafe
+   ```
+
+**Label** cho biết runner làm được gì. GitHub tự thêm `self-hosted`, `Linux` và `X64`, còn `cafe` là của bạn. Chạy chương trình:
+
+```bash
+./run.sh
+```
+
+```text title="Kết quả"
+√ Connected to GitHub
+
+Current runner version: '2.339.1'
+2026-12-30 23:51:40Z: Listening for Jobs
+```
+
+Đọc kỹ hơn: [GitHub: Adding a self-hosted runner to a repository](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners#adding-a-self-hosted-runner-to-a-repository)
+
+### Job đầu tiên
+
+Cứ để `run.sh` chạy. Trên máy bạn, trong `work/cafe`:
+
+```bash
+git switch -c first-job main
+mkdir -p .github/workflows
+cp ../../examples/github-runner/first-job.yml .github/workflows/first-job.yml
+git add .github
+git commit -m "Try our own runner"
+git push private first-job
+```
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/github-runner/first-job.yml</include>
+
+`runs-on` giờ là một danh sách: job cần runner có **đủ** các label này. Trong `cafe-private`, mở tab **Actions**, rồi lượt chạy **Where am I**:
+
+```text title="Log của step Show the machine, với tên repository của chúng tôi"
+I am runner on cafe-server, in /opt/actions-runner/_work/runner-lesson-lab/runner-lesson-lab
+```
+
+Đọc kỹ hơn: [GitHub: Using custom labels to route jobs](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/use-in-a-workflow#using-custom-labels-to-route-jobs)
+
+### Service tự chạy sau khi khởi động lại
+
+Đóng terminal thì `run.sh` cũng dừng. **Service** là chương trình do Linux tự khởi động. Trên server, nhấn `Ctrl+C`, rồi gõ `exit` để trở về user của bạn:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh install runner
+sudo ./svc.sh start
+```
+
+Thiếu chữ `runner` sau `install`, service chạy với user của bạn, và job nào cũng có quyền của bạn.
+
+Thử bằng `sudo reboot`. Một phút sau, đăng nhập lại:
+
+```bash
+systemctl is-active "actions.runner.*"
+sudo journalctl -u "actions.runner.*" -n 2 -o cat
+```
+
+```text title="Kết quả sau khi khởi động lại"
+active
+Current runner version: '2.339.1'
+2026-12-30 23:52:23Z: Listening for Jobs
+```
+
+`journalctl` in log của service.
+
+**Muốn tạm dừng runner**, gõ `sudo ./svc.sh stop` trong `/opt/actions-runner`. Job chờ đến khi bạn gõ `sudo ./svc.sh start`, hoặc đến khi server khởi động lại.
+
+Đọc kỹ hơn: [GitHub: Installing the service](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/configure-the-application#installing-the-service) và [Using journalctl](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#using-journalctl-to-check-the-self-hosted-runner-application-service)
+
+### Server của bạn còn thiếu gì
+
+Máy của GitHub có sẵn hàng trăm chương trình, server của bạn thì gần như trống. `actions/setup-node` mang Node.js tới, nhưng trên Ubuntu vừa cài, job của chúng tôi lỗi:
+
+```text title="Log của step setup-node, rút gọn"
+Node installation failed. Node may not be installed or not on PATH: The process '.../node' failed with exit code 127
+```
+
+Node.js 26 cần một thư viện nhỏ. Cài nó một lần trên server bằng `sudo apt install libatomic1`. Sau đó, trên GitHub, bấm **Re-run jobs**, **Re-run failed jobs**.
+
+Đọc kỹ hơn: [GitHub: Preinstalled software](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#preinstalled-software-for-github-owned-images)
+
+### File cũ vẫn còn đó
+
+Step thứ hai của job đầu tiên ghi vào thư mục home, `~`. Push lần nữa bằng `git commit --allow-empty -m "Again"` và `git push private first-job`. Log giờ có:
+
+```text title="Log của lượt chạy thứ hai"
+Run 1 was here
+Run 2 was here
+```
+
+File cũ có thể làm test xanh hoặc đỏ sai, nên hãy ghi file tạm vào `$RUNNER_TEMP`, thư mục được runner dọn sạch trước và sau mỗi job.
+
+Đọc kỹ hơn: [GitHub: Default environment variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Job tới server của bạn bằng cách nào" caption="Server của bạn luôn là bên hỏi trước. Vì vậy bạn không phải mở port nào cho GitHub, và server có thể nằm sau firewall." code={`
+participant server "Runner trên server của bạn"
+participant github "GitHub"
+actor you "Bạn"
+server -> github : có job nào cho các label của tôi không?
+you -> github : git push
+github --> server : có, job look
+server ->> server : chạy các step với user runner
+server -> github : log và kết quả
+server -> github : có job nào cho các label của tôi không?
+`} />
+
+Mỗi lúc runner chỉ làm một job.
+
+## Giải thích code
+
+`send-menu.yml` vẫn test trên `ubuntu-latest` như trước. Chỉ job thứ hai cần tới mạng của bạn:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/github-runner/send-menu.yml#send</include>
+
+- `needs: test` không cho code hỏng tới server.
+- `timeout-minutes: 10` dừng job bị treo. Nếu không, nó có thể chiếm runner duy nhất suốt 6 tiếng.
+- Các action được ghim, vì job này có secret ([bài 3](/docs/ci-cd/secrets-and-environments#ghim-action-vào-một-commit)).
+
+```text title="Log của step cuối"
+Menu sent to http://192.168.1.20 with a token of 17 characters
+```
+
+Script của bài chỉ in dòng này.
+
+### Gỡ runner
+
+**Đừng làm phần này vội.** Phần thực hành và bài 9 vẫn cần runner này. Khi bài 9 yêu cầu, gõ trên server, với user của bạn:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo ./svc.sh uninstall
+sudo -u runner ./config.sh remove
+```
+
+Lệnh cuối hỏi token. Trên GitHub, ở trang **Runners**, bấm tên runner, rồi **Remove**, và chép token. Sau đó xóa user và thư mục trên server: `sudo userdel --remove runner` và `sudo rm -r /opt/actions-runner`.
+
+Đọc kỹ hơn: [GitHub: Removing a runner from a repository](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners#removing-a-runner-from-a-repository)
+
+<Advanced title="Chúng tôi tìm ra thư viện bị thiếu bằng cách nào">
+Trên server, tự tay chạy chương trình của step bị lỗi. Thông báo của chính nó rõ hơn:
+
+```bash
+sudo -u runner bash -c "/opt/actions-runner/_work/_tool/node/26*/x64/bin/node --version"
+```
+
+```text title="Kết quả, rút gọn"
+error while loading shared libraries: libatomic.so.1: cannot open shared object file
+```
+
+Thông báo này nói rằng chương trình không mở được thư viện `libatomic.so.1`. Cách này dùng được với mọi chương trình chạy ổn trên máy của GitHub mà không chạy trên máy của bạn.
+</Advanced>
+
+<Advanced title="Ổ đĩa và việc cập nhật">
+File cũ còn lại cũng làm đầy ổ đĩa, và khi đó job lỗi với `No space left on device` (ổ đĩa hết chỗ). Mỗi tháng hãy xem một lần trên server:
+
+```bash
+df -h /
+sudo du -sh /opt/actions-runner/_work
+```
+
+`df` cho biết ổ đĩa còn trống bao nhiêu, `du` cho biết thư mục chứa mọi job lớn cỡ nào. Khi ổ đĩa đầy và không có job nào đang chạy, hãy xóa thư mục này. Runner sẽ tự tạo lại nó:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo rm -r _work
+sudo ./svc.sh start
+```
+
+Runner tự cập nhật, chậm nhất một tuần sau khi có phiên bản mới. Mọi thứ khác trên server là việc của bạn: chạy `sudo apt update`, rồi `sudo apt upgrade`, tốt nhất là lúc không có job nào chạy.
+
+Đọc kỹ hơn: [GitHub: Communication](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+</Advanced>
+
+<Advanced title="Chạy thử send-menu.yml">
+Tạo secret `KITCHEN_TOKEN` trong `cafe-private` như ở bài 3, với một giá trị tự nghĩ ra. Sau đó, trên máy bạn, trong `work/cafe`:
+
+```bash
+git switch -c send-from-server main
+mkdir -p .github/workflows
+cp ../../examples/github-runner/send-menu.yml .github/workflows/send-menu.yml
+git add .github
+git commit -m "Send the menu from our server"
+git push private send-from-server
+```
+
+</Advanced>
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+| Thông báo | Nguyên nhân và cách sửa |
+|---|---|
+| `Must not run with sudo` | Bạn chạy `config.sh` với quyền quản trị. Hãy gõ `sudo -iu runner` trước |
+| `Libicu's dependencies is missing for Dotnet Core 6.0` | `config.sh` cần một thư viện. Gõ `exit`, rồi `cd /opt/actions-runner` và `sudo ./bin/installdependencies.sh`. Chỉ làm vậy trước job đầu tiên, vì job có thể sửa file này. Quay lại bằng `sudo -iu runner` |
+| `404 (Not Found)` sau `runner-registration` | Token sai hoặc đã quá một giờ, hoặc địa chỉ trong `--url` sai. Chép token mới |
+| Job cứ **Queued** | Không runner nào có đủ các label trong `runs-on`, hoặc runner đang **Offline** hay đang bận. So các label ở trang **Runners**. Sau 24 giờ, job sẽ lỗi |
+| Runner đang **Offline** | Service không chạy. Gõ `sudo ./svc.sh status`, rồi `sudo ./svc.sh start` |
+| `A session for this runner already exists.` | Bạn chạy `run.sh` trong khi service đang chạy. Nhấn `Ctrl+C` |
+| `The runner registration has been deleted from the server, please re-configure.` | Có người đã gỡ runner trên GitHub, hoặc runner không liên lạc suốt 14 ngày. Trong `/opt/actions-runner`, chạy `sudo ./svc.sh stop`, `sudo ./svc.sh uninstall` và `sudo -u runner ./config.sh remove --local`, lệnh này không cần token. Sau đó đăng ký lại, và cài lại service |
+| `Uninstall service first` | Bạn chạy `config.sh remove` quá sớm. Hãy chạy `sudo ./svc.sh stop` và `sudo ./svc.sh uninstall` trước |
+| `sudo: a password is required` trong một job | Job không có `sudo`. Hãy tự cài chương trình đó trên server |
+| `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | User `runner` không được dùng Docker, và như vậy là đúng: có Docker, job nào cũng có thể chiếm quyền quản trị server ([bài 9](/docs/ci-cd/safe-runners#có-docker-là-có-quyền-quản-trị)). Hãy build image trong một job có `runs-on: ubuntu-latest` |
+| `userdel: user runner is currently used by process 1410` | Một chương trình của user này còn chạy. Dừng nó bằng `sudo pkill -u runner`, rồi chạy lại `userdel` |
+| `userdel: runner mail spool (/var/mail/runner) not found` | Thông báo này vô hại. User đã được xóa |
+| Server không còn nữa, nhưng GitHub vẫn hiện runner của nó | Ở trang **Runners**, bấm vào tên runner, rồi **Remove**, **Force remove this runner**. GitHub cũng tự gỡ runner sau 14 ngày không liên lạc |
+
+Chi tiết hơn nằm trong thư mục `/opt/actions-runner/_diag`: các file `Runner_...` là của chương trình, các file `Worker_...` là của từng job.
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: job chờ mãi">
+1. Trong `work/cafe`, trên branch `first-job`, đổi `cafe` trong `runs-on` thành `kitchen`. Commit, rồi `git push private first-job`. Một phút sau, lượt chạy hiện gì?
+2. Không sửa file, hãy làm cho job chạy: trong `cafe-private`, mở **Settings**, **Actions**, **Runners**, bấm `cafe-server`. Ở phần **Labels**, bấm bánh răng, gõ `kitchen`, rồi bấm **Create new label**.
+
+<Solution>
+1. Lượt chạy ở trạng thái **Queued**. Không có lỗi nào, vì một runner có label này vẫn có thể xuất hiện.
+2. Khi chúng tôi thử, job bắt đầu trong vòng sáu giây sau khi runner có label.
+</Solution>
+</Exercise>
+
+<Exercise title="Job được chuyển sang server của bạn">
+Duc chuyển một job sang server của bạn, giờ nó lỗi. Commit phần đang làm trước. Sau đó, trong thư mục chứa `start.sh`, chạy:
+
+```bash
+bash start.sh broken-server-job
+cd work/cafe
+git push private broken-server-job
+```
+
+Sửa `.github/workflows/price-list.yml`. Giữ `on: push` và script `scripts/price-list.js`.
+
+1. Job chạy trên runner của bạn, với label `cafe`.
+2. Job có Node.js 26 mà không cần `sudo`.
+3. Log hiện mỗi món một lần, kể cả lượt chạy thứ hai, và không file nào ở lại trong thư mục home của server.
+4. Job bị treo phải dừng chậm nhất sau 10 phút.
+
+Sửa xong mỗi lỗi, commit và push. Muốn có lượt chạy thứ hai, bấm **Re-run jobs**, rồi **Re-run all jobs**. Cuối cùng, kiểm tra trong thư mục chứa `start.sh`:
+
+```bash
+bash check.sh broken-server-job
+```
+
+<Hint title="Gợi ý 1">Sửa label trước. Chưa sửa thì job chỉ chờ, và bạn không thấy lỗi nào khác.</Hint>
+<Hint title="Gợi ý 2">`>>` ghi thêm vào file, và `~` là cùng một thư mục trong mọi lượt chạy.</Hint>
+<Solution>
+1. Không runner nào có label `coffee`, nên job cứ chờ. Hủy lượt chạy cũ này bằng **Cancel workflow**.
+2. `sudo: a password is required` (cần mật khẩu cho `sudo`): `actions/setup-node` cài Node.js mà không cần `sudo`.
+3. Lượt chạy thứ hai hiện mỗi món hai lần. `$RUNNER_TEMP` luôn trống khi job bắt đầu. Trên server, xóa file cũ: `sudo rm /home/runner/price-list.txt`.
+4. Thiếu `timeout-minutes`.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-server-job/solution/.github/workflows/price-list.yml</include>
+</Solution>
+</Exercise>

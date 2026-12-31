@@ -1,0 +1,251 @@
+---
+title: "Bài 2: Test, cache, matrix và artifact"
+seoTitle: "GitHub Actions: job song song, cache npm, matrix, artifact"
+description: "Chạy lint và test cùng lúc, dùng lại cache npm, test hai phiên bản Node.js một lượt, giữ báo cáo test, và hủy lượt chạy không ai cần."
+icon: Grid2x2Check
+---
+
+Sau bài này, bạn thấy mọi lỗi của một thay đổi trong một lượt chạy, test hai phiên bản cùng lúc, và giữ được báo cáo khi test lỗi.
+
+## Lý thuyết
+
+### Các job chạy cùng lúc
+
+Ở bài 1, mọi thứ nằm trong một job. Giả sử bạn thêm `npm run lint` trước `npm test`. Linter tìm thấy lỗi thì job dừng, và đến lần push sau bạn mới biết có test cũng lỗi.
+
+File `examples/test-workflow/two-jobs.yml` chia việc thành hai job, và job thứ ba chờ cả hai. Đây là job đầu tiên:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/two-jobs.yml#lint</include>
+
+Job thứ hai, `test`, giống hệt, chỉ khác dòng cuối là `npm test`. Các job bắt đầu cùng lúc, mỗi job trên một máy mới, nên cả hai đều cần `actions/checkout` và `npm ci`: job này không thấy gì của job kia.
+
+Đôi khi một job phải chờ, ví dụ job deploy. Vì thế job thứ ba có `needs`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/two-jobs.yml#ready</include>
+
+`needs: [lint, test]` nghĩa là: chỉ bắt đầu khi cả hai đã đạt. Khi có test lỗi, lượt chạy kết thúc như sau:
+
+```text title="Các job của lượt chạy, rút gọn"
+X test in 12s
+  ✓ Run npm ci
+  X Run npm test
+✓ lint in 12s
+- ready in 0s
+```
+
+`ready` bị bỏ qua, còn `lint` vẫn cho kết quả của nó.
+
+Đọc kỹ hơn: [GitHub: Defining prerequisite jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-jobs#defining-prerequisite-jobs)
+
+### Cache cho thư viện
+
+Job nào cũng bắt đầu trên một máy trống, nên `npm ci` cứ tải đi tải lại các thư viện giống nhau. **Cache** là một bản sao mà GitHub giữ lại giữa các lượt chạy. `actions/setup-node` quản lý cache giúp bạn, chỉ cần thêm một dòng:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/cache.yml#cache</include>
+
+```text title="Log của actions/setup-node ở lượt chạy đầu, rồi ở lượt thứ hai, rút gọn"
+npm cache is not found
+Cache saved with the key: node-cache-Linux-x64-npm-bad69524b599...
+
+Cache restored from key: node-cache-Linux-x64-npm-bad69524b599...
+```
+
+Chuỗi dài là **cache key**, tên của bản sao đã lưu. Nó gồm tên hệ điều hành và một mã tính từ `package-lock.json`. Bạn đổi một thư viện thì file này thay đổi, key cũng đổi theo, và lượt chạy sau tải lại rồi lưu bản sao mới.
+
+Với ứng dụng nhỏ này, cache không tiết kiệm thời gian: lấy bản sao về cũng lâu như tải thư viện. Nó có ích cho dự án nhiều thư viện, nên hãy tự đo. Không có cache, job vẫn phải chạy được, vì GitHub có thể xóa nó.
+
+<Advanced title="Kết quả chúng tôi đo được">
+Chúng tôi cộng thời gian của `setup-node` và `npm ci`, trong bốn lượt chạy không có cache và ba lượt chạy lấy lại được cache. Không có cache mất từ 1,3 đến 5,3 giây, có cache mất từ 1,8 đến 4,7 giây. Các thư viện chỉ nặng 3 MB. Cache chỉ bỏ qua được việc tải: `npm ci` vẫn chạy.
+
+Đọc kỹ hơn: [setup-node: Caching global packages data](https://github.com/actions/setup-node#caching-global-packages-data)
+</Advanced>
+
+Đọc kỹ hơn: [GitHub: Dependency caching](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#about-workflow-dependency-caching)
+
+### Test trên nhiều phiên bản: matrix
+
+`package.json` của quán ghi ứng dụng chạy được với Node.js 24 trở lên. Máy bạn chỉ có một phiên bản. **Matrix** chạy cùng một job, mỗi giá trị trong danh sách một lần:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/matrix.yml#matrix</include>
+
+- `strategy` chứa các thiết lập để chạy một job nhiều lần.
+- `node` là tên do bạn đặt. Danh sách có hai giá trị, nên GitHub tạo hai job: `test (24)` và `test (26)`.
+- `${{ matrix.node }}` là một **expression**: GitHub thay nó bằng một giá trị trước khi step chạy, ở đây là `24` hoặc `26`, tùy job.
+- `fail-fast: false` để các job khác chạy nốt khi có một job lỗi. Mặc định là `true`: lỗi đầu tiên hủy các job còn lại, và bạn không biết phiên bản kia có chạy được không.
+
+Trong lượt chạy này, một hàm mới của ứng dụng dùng `Temporal`, nhóm hàm ngày giờ mà Node.js 26 có còn 24 thì không:
+
+```text title="Các job của lượt chạy, rồi log của test (24), rút gọn"
+✓ test (26) in 8s
+X test (24) in 13s
+
+✖ the cafe is open from 07:00 to 21:30 (0.553918ms)
+  ReferenceError [Error]: Temporal is not defined
+      at isOpen (.../src/hours.js:3:15)
+```
+
+Chỉ phiên bản cũ bị lỗi.
+
+Đọc kỹ hơn: [GitHub: Running variations of jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#adding-a-matrix-strategy-to-your-workflow-job) và [Handling failures](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#handling-failures)
+
+### Giữ một file sau lượt chạy: artifact
+
+Máy bị xóa sau khi job chạy xong, cùng mọi file trên đó. **Artifact** là một file bạn lưu lại từ lượt chạy để tải về sau:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#report</include>
+
+- Lệnh dài ghi kết quả ra hai nơi: màn hình như trước, và file `report.xml`. Khung bên dưới giải thích từng phần.
+- `if` quyết định một step có chạy hay không. Bình thường, step bị bỏ qua sau khi có lỗi, nên sẽ không có báo cáo đúng lúc bạn cần nó. `!cancelled()` nghĩa là "luôn chạy, trừ khi lượt chạy bị hủy". Hãy giữ `${{ }}` bao quanh: thiếu nó, file không hợp lệ.
+- `name` có chứa phiên bản. Nếu hai job dùng chung tên, bạn không biết file nào của phiên bản nào.
+
+<Advanced title="Các phần của lệnh dài, và điều kiện">
+- `|` mở đầu một đoạn chữ nhiều dòng. `\` ở cuối dòng nối lệnh sang dòng sau.
+- Dấu `--` đầu tiên bảo npm chuyển phần còn lại cho chương trình test.
+- **Reporter** quyết định kết quả được ghi như thế nào. `spec` ghi cho người đọc, ở đây là ra màn hình (`stdout`). `junit` là định dạng mà nhiều công cụ đọc được.
+- Thiếu `${{ }}` quanh `!cancelled()`, thông báo là `Unexpected tag '!cancelled()'`.
+- README của `upload-artifact` nói rằng mọi tên trong một lượt chạy phải khác nhau, và cảnh báo về lỗi trùng tên. Trong hai lượt chạy của chúng tôi không có lỗi nào: mỗi lượt giữ hai file cùng tên `report`. Đừng dựa vào việc có báo lỗi hay không, hãy đặt cho mỗi job một tên riêng.
+
+Đọc kỹ hơn: [GitHub: Status check functions, always](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always)
+</Advanced>
+
+Bạn tìm thấy file trên trang của lượt chạy, ở mục **Artifacts**. GitHub xóa nó sau 90 ngày, trừ khi bạn chọn số khác.
+
+<Advanced title="Cache hay artifact">
+| | Cache | Artifact |
+|---|---|---|
+| Mục đích | Để lượt chạy sau nhanh hơn | Giữ lại kết quả của lượt chạy này |
+| Ví dụ | Thư viện đã tải | Báo cáo test, chương trình đã build |
+| Nếu mất | Job tải lại | Mất luôn kết quả |
+
+Đọc kỹ hơn: [GitHub: Artifacts versus dependency caching](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#artifacts-versus-dependency-caching)
+</Advanced>
+
+Đọc kỹ hơn: [GitHub: Uploading build and test artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data#uploading-build-and-test-artifacts)
+
+### Dừng lượt chạy không ai cần
+
+Bạn push, thấy có lỗi, rồi push lại. Giờ có hai lượt đang chạy, mà kết quả của lượt đầu không còn quan trọng. Phần đầu của `test.yml` hủy lượt đó:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#when</include>
+
+- `concurrency` xếp các lượt chạy vào **group**. Trong một group, mỗi lúc chỉ một lượt được chạy.
+- Tên group gồm tên workflow và `github.ref`, tức branch hoặc pull request. Nhờ vậy, push vào branch của bạn không bao giờ dừng lượt chạy của đồng nghiệp.
+- `cancel-in-progress: true` dừng lượt chạy cũ hơn. Không có nó, lượt mới phải chờ lượt cũ.
+
+```text title="Trang của lượt chạy cũ, sau lần push thứ hai vào branch ci-a-slow, rút gọn"
+Canceling since a higher priority waiting request for Test-refs/heads/ci-a-slow exists
+The operation was canceled.
+```
+
+Trong pull request, tên này kết thúc bằng `refs/pull/<number>/merge`.
+
+Hãy dùng cách này cho test, không dùng cho deploy: một lần deploy dừng giữa chừng có thể để lại một server bị hỏng.
+
+Một test bị treo có thể giữ job chạy suốt 6 tiếng. `timeout-minutes: 10` trong job dừng nó sau 10 phút.
+
+Đọc kỹ hơn: [GitHub: Only cancel runs of the current workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency#example-only-cancel-in-progress-jobs-or-runs-for-the-current-workflow) và [timeout-minutes](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes)
+
+<Advanced title="Chỉ chạy khi một số file thay đổi, và cái bẫy với check bắt buộc">
+`paths` chỉ khởi động workflow khi có file khớp với nó thay đổi:
+
+```yaml
+  pull_request:
+    paths: ['src/**']
+```
+
+`src/**` nghĩa là mọi file trong `src` và các thư mục con. Cách này tiết kiệm thời gian khi có người chỉ sửa README.
+
+Cái bẫy: nếu ruleset bắt buộc check này, một pull request chỉ sửa README sẽ không bao giờ merge được. Workflow không khởi động, nên check không bao giờ tới và GitHub cứ chờ. Chúng tôi đã thử, và merge bị từ chối với `the base branch policy prohibits the merge` (quy định của branch đích không cho merge). Đừng dùng `paths` trong workflow có check bắt buộc.
+
+Đọc kỹ hơn: [GitHub: Handling skipped but required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks#handling-skipped-but-required-checks)
+</Advanced>
+
+## Cơ chế hoạt động
+
+<Uml kind="flow" title="Một lượt chạy của workflow hoàn chỉnh" caption="Ba máy làm việc cùng lúc. Lượt chạy chỉ xanh khi cả ba job đều đạt." code={`
+dir TB
+start push "Push vào pull request"
+action cancel "Hủy lượt chạy cũ của group"
+action lint "lint, Node.js 26"
+action a "test (24)"
+action b "test (26)"
+artifact ra "report-node-24"
+artifact rb "report-node-26"
+push -> cancel
+cancel -> lint
+cancel -> a
+cancel -> b
+a -> ra
+b -> rb
+`} />
+
+## Giải thích code
+
+`test.yml` ghép mọi thứ lại với nhau. Phần mới là job `lint`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#lint</include>
+
+Ở đây không có `matrix`: linter đọc code chứ không chạy code, nên một phiên bản là đủ.
+
+## Thực hành
+
+<Exercise title="Khởi động: hai kết quả trong một lượt chạy">
+Trong `work/cafe`, trên một branch mới từ `main`:
+
+```bash
+git switch main
+git pull
+git switch -c two-jobs
+cp ../../examples/test-workflow/two-jobs.yml .github/workflows/test.yml
+```
+
+1. Trong `src/bill.js`, đổi `cups >= 5` thành `cups > 5`, một lỗi thật. Commit cả hai file, rồi chạy `git push -u origin two-jobs`.
+2. Trước khi xem: trong ba job, job nào đạt, job nào lỗi, job nào không bắt đầu? Sau đó mở lượt chạy trong tab **Actions**.
+3. Sửa lại lỗi đó, commit, push lần nữa, rồi xem lượt chạy mới.
+4. Đừng mở pull request, branch này chỉ để xem. Chạy `git switch main` để quay lại.
+
+<Solution>
+2. `lint` đạt, vì code viết đúng quy cách, chỉ là tính sai. `test` lỗi. `ready` bị bỏ qua, vì nó cần cả hai.
+3. Cả ba đều xanh, và `ready` bắt đầu sau cùng.
+</Solution>
+</Exercise>
+
+<Exercise title="Kiểm tra nhanh hơn và đầy đủ hơn">
+Trong thư mục chứa `start.sh`, chạy:
+
+```bash
+bash start.sh faster-checks
+cd work/cafe
+```
+
+Branch mới `faster-checks` có một workflow gồm một job, và một hàm mới trong `src/hours.js`. Hãy sửa `.github/workflows/test.yml`:
+
+1. Hai job `lint` và `test` chạy cùng lúc.
+2. Cả hai job dùng cache npm của `setup-node`.
+3. Job `test` chạy trên Node.js 24 và 26. Phiên bản này lỗi không làm dừng phiên bản kia.
+4. Job `test` ghi file `report.xml` và upload nó, kể cả khi có test lỗi. Mỗi phiên bản có artifact riêng.
+5. Lần push mới hủy lượt chạy cũ của cùng branch hoặc pull request.
+6. Mọi job dừng chậm nhất sau 10 phút.
+
+Commit, push bằng `git push -u origin faster-checks`, rồi mở pull request. Một trong hai phiên bản bị lỗi, dù trên máy bạn có thể mọi test đều đạt. Đọc lý do, sửa `src/hours.js`, commit và push. Rồi kiểm tra trong thư mục chứa `start.sh`:
+
+```bash
+bash check.sh faster-checks
+```
+
+Tên các check đã đổi. Nếu ruleset vẫn bắt buộc `Unit tests` từ bài 1, GitHub sẽ chờ nó mãi mãi. Hãy sửa ruleset: xóa `Unit tests`, thêm `lint`, `test (24)` và `test (26)`.
+
+Khi mọi check đều xanh, hãy merge, rồi chạy `git switch main` và `git pull`: các bài sau cần workflow này trên `main`.
+
+<Hint title="Gợi ý 1">Chép job `test`, đổi tên nó, rồi xóa lệnh nó không cần. Sau đó thêm lần lượt từng yêu cầu.</Hint>
+<Hint title="Gợi ý 2">Giờ viết như `07:30` luôn có năm ký tự, nên `time >= '07:00'` so sánh chúng dưới dạng chữ vẫn đúng.</Hint>
+<Solution>
+`test (24)` lỗi với `Temporal is not defined`. Đây là hàm không dùng `Temporal`:
+
+<include cwd lang="js">projects/ci-cd-exercises/scenarios/faster-checks/solution/src/hours.js</include>
+
+Và đây là workflow:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/faster-checks/solution/.github/workflows/test.yml</include>
+</Solution>
+</Exercise>

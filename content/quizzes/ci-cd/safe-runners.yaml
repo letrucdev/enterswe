@@ -1,0 +1,56 @@
+questions:
+  - question: 'You add `--ephemeral` to the runner on your server, but you start it directly on the server, without a container. A job writes a file into the home folder. What is true after the job?'
+    options:
+      - text: The file is gone, because the runner did only one job
+        reason: The option limits the number of jobs. It says nothing about files.
+      - text: The runner waits for the next job
+        reason: A runner with this option does not take a second job.
+      - text: GitHub has forgotten the runner, but the file is still on the server
+        correct: true
+      - text: GitHub starts the runner again when the next job comes
+        reason: GitHub cannot start a program on your server. The server always asks first.
+    explanation: '`--ephemeral` gives you one runner for one job, but it does not clean the machine. That is why the lesson starts each runner in a new container and deletes it afterwards.'
+  - question: 'A job builds an image and fails with `permission denied` for `/var/run/docker.sock`. A colleague wants to add the user `runner` to the group `docker`. Why do you say no?'
+    options:
+      - text: The user `runner` needs a password for this group
+        reason: A group for Docker asks for no password.
+      - text: Every job could then read and change all files of the server
+        correct: true
+      - text: Docker allows only one user at a time
+        reason: Several users can use Docker at the same time.
+      - text: The images of the jobs would replace the images of the server
+        reason: An image does not replace another image that has a different name.
+    explanation: Docker works as administrator. With `--volume /:/server`, a container gets the whole disk of the server. Build the image on a machine of GitHub.
+  - question: '`one-job.sh` could give the registration token to the container with `--env`. Why does it use standard input and `read` instead?'
+    options:
+      - text: Docker cannot give a token to a container with `--env`
+        reason: This works. A variable can have any text as its value.
+      - text: The token is too long for a variable
+        reason: The length is not a problem for a variable.
+      - text: The token works for longer this way
+        reason: GitHub decides how long a token works, not the way into the container.
+      - text: A job could read a variable of the container
+        correct: true
+    explanation: The variables of a container stay there while it runs, so the command `env` in a job could show them. The script reads the token once, before the job starts.
+  - question: 'The access token in `/etc/cafe-runner/header` expired last night. This morning, the waiting runner finished its job. What does the service do after that?'
+    options:
+      - text: It asks GitHub again after each wait of 5 minutes, and starts no container
+        correct: true
+      - text: It starts a container that waits without a token
+        reason: The script needs an answer from GitHub before it comes to `docker run`.
+      - text: It asks GitHub every 5 seconds until the token works
+        reason: So many requests would soon make GitHub refuse good tokens too.
+      - text: It stops for ever after the first refusal
+        reason: The service has the setting `Restart=always`.
+    explanation: The script waits 5 minutes after a refusal and then ends, and the service starts it again. Write a new token into the file, and restart the service.
+  - question: 'The server restarts. Its Docker network `cafe-jobs` is still there. Why does the service run `limit-network.sh` again before the next job?'
+    options:
+      - text: The container would have no Internet without it
+        reason: The script takes something away from the container. It does not give it the Internet.
+      - text: GitHub needs the new address of the server
+        reason: The script sends nothing to GitHub. It works only on the server.
+      - text: The firewall rules are gone after the restart
+        correct: true
+      - text: The access token is deleted at each restart
+        reason: The token is in a file, and a file stays after a restart.
+    explanation: Without the rules, a job starts normally but also reaches your private network, for example a database next to the server. `ExecStartPre` sets them before each start.

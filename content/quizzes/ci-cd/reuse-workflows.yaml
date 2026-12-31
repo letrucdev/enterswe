@@ -1,0 +1,56 @@
+questions:
+  - question: 'Three jobs begin with the same three steps. After that, each job runs its own commands. You want to write the three steps only once. What fits?'
+    options:
+      - text: A reusable workflow that each job calls as its first step
+        reason: A step cannot call a reusable workflow. A job calls it, and that job then has no steps of its own.
+      - text: One job with the three steps, which the other jobs name under `needs`
+        reason: Each job has its own machine. What one job installs does not exist in the next one.
+      - text: A composite action that each job uses as a step
+        correct: true
+      - text: An output that carries the three steps to the other jobs
+        reason: An output is a short text. It carries a value, not steps.
+    explanation: A composite action puts several steps under one name. A job uses it as one step, with its own steps before and after it.
+  - question: 'The first step of a job is `uses: ./.github/actions/setup-cafe`. The second step is `uses: actions/checkout@v7`. The folder of the action is in your repository. What happens?'
+    options:
+      - text: The first step fails, because the folder is not on the machine yet
+        correct: true
+      - text: Both steps work, because GitHub reads your repository before the job starts
+        reason: GitHub reads the workflow file. It does not put the other files on the machine of the job.
+      - text: The first step fails, because the path must end with `action.yml`
+        reason: '`uses` names the folder of the action, not the file in it.'
+      - text: GitHub sees the path `./` and does the checkout first
+        reason: Steps run in the order of the file. GitHub does not change it.
+    explanation: The machine of a job starts empty. Only `actions/checkout` brings your files, and with them the folder of your own action.
+  - question: 'The secret has the name `HANOI_TOKEN`. The job that calls `send-to-kitchen.yml` passes `kitchen-token: ${{ secrets.HANOI_TOKN }}`. In the called workflow, this secret has `required: true`. What happens?'
+    options:
+      - text: The run does not start, because a required secret is missing
+        reason: The caller does pass something for `kitchen-token`. GitHub does not look at the value.
+      - text: GitHub reports that the secret `HANOI_TOKN` does not exist
+        reason: GitHub gives no message about a wrong name of a secret.
+      - text: GitHub finds the similar name `HANOI_TOKEN` and uses its value
+        reason: GitHub never guesses a name. One missing letter makes it another name.
+      - text: The called workflow starts and gets an empty text
+        correct: true
+    explanation: For a name that does not exist, GitHub passes an empty text, and `required` does not notice it. So the script itself should stop when the token is empty.
+  - question: 'The job `report` prints `Hanoi has the menu since $SENT_AT UTC`. `SENT_AT` is `${{ needs.hanoi.outputs.time }}`, but somebody deleted the line `needs: hanoi`. What do you see?'
+    options:
+      - text: The job waits until `hanoi` has finished, and prints the time
+        reason: Reading an output does not make a job wait.
+      - text: The text without a time, and no error
+        correct: true
+      - text: The job is red, because the output is unknown
+        reason: A job is red only when one of its steps fails.
+      - text: The time of the run before this one
+        reason: Outputs belong to one run. GitHub does not take them from an older one.
+    explanation: '`needs` gives the order and also the access to the outputs. Without it the value is empty, so the log says `since  UTC` and the job is still green.'
+  - question: 'You want to add an action by an author that you do not know to a job that has `KITCHEN_TOKEN`. Which statements are right?'
+    options:
+      - text: The action can read only the values that you pass under `with`
+        reason: '`with` sets the inputs. It is not a wall around the action.'
+      - text: The action can read the token of this job
+        correct: true
+      - text: The action cannot see your code, because it comes from another repository
+        reason: It does not matter where the action comes from. It runs on the machine of your job.
+      - text: One command in `run` would be easier to check
+        correct: true
+    explanation: An action is a program that runs in your job, so it can read your code and every secret of that job. First ask whether you need it, then pin it to a full commit SHA and give the job few permissions.

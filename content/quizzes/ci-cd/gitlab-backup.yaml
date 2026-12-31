@@ -1,0 +1,56 @@
+questions:
+  - question: 'Every night, the data of GitLab goes to a second machine. A colleague wants to copy the archive of `/etc/gitlab` to the same machine. What do you answer?'
+    options:
+      - text: Good idea, because a restore needs both parts
+        reason: A restore does need both, but that does not say where to keep them.
+      - text: No, keep it in another place, because it holds the keys to the data
+        correct: true
+      - text: No, it is not needed, because `gitlab-backup create` already saves it
+        reason: This command saves repositories, issues, users, files and logs. It leaves `/etc/gitlab` out.
+      - text: No, it is not needed, because the new server makes its own `gitlab-secrets.json`
+        reason: A new file has other keys. They cannot read the variables and tokens of the old server.
+    explanation: The file `gitlab-secrets.json` opens the CI/CD variables, the runner tokens and the second factor. Whoever finds both parts in one place can read them all.
+  - question: 'The server is lost. Its last backup is `1798677337_2026_12_31_19.4.13`, and the newest GitLab is 19.7. What do you install on the new server?'
+    options:
+      - text: The newest 19.7, because it has all security fixes
+        reason: The restore compares the versions, and it would refuse this one.
+      - text: The newest 19.5, because it is a required stop
+        reason: Required stops matter for an upgrade. This is a restore.
+      - text: Any version, because `gitlab-ctl reconfigure` adapts the backup
+        reason: This command applies the settings. It does not convert a backup.
+      - text: Exactly 19.4.13
+        correct: true
+    explanation: The end of the backup ID names the version, and the new server needs the same one. You can upgrade after the restore.
+  - question: 'A restore ends with `Restore task is done.` Some lines above it, you see `gitaly-backup exit status 1`. What do you do?'
+    options:
+      - text: Remove the cause, and run the restore command again
+        correct: true
+      - text: Start GitLab and tell the team, because the last line reports success
+        reason: The last line also appears when a part of the restore failed.
+      - text: Run `ANALYZE`, because it repairs what is missing
+        reason: '`ANALYZE` makes the new database fast. It brings no data back.'
+      - text: Run only `sudo gitlab-rake gitlab:doctor:secrets`, and go on if it counts 0
+        reason: This command checks whether encrypted values can be read. It says nothing about this error.
+    explanation: Read the lines above the last one too. After a restore without this error, check the secrets, log in, open an issue and a variable, and clone a project.
+  - question: 'Your server runs GitLab 19.1, and you want 19.6. Which versions must you install, in this order?'
+    options:
+      - text: Only 19.6, because both are version 19
+        reason: Required stops also lie between two versions with the same first number.
+      - text: 19.5, 19.6
+        reason: One required stop is missing. The package would refuse the first step.
+      - text: 19.2, 19.5, 19.6
+        correct: true
+      - text: 19.2, 19.3, 19.4, 19.5, 19.6
+        reason: Not all of these versions are required. Each one costs a backup and a wait.
+    explanation: The required stops are `x.2`, `x.5`, `x.8` and `x.11`. Between two versions, wait for the background migrations, check GitLab, and make a new backup.
+  - question: 'You want to upgrade from 19.4 to 19.5. A colleague says: "We need no backup today. If it goes wrong, we install 19.4 again." Why is this wrong?'
+    options:
+      - text: Because `sudo apt-mark hold gitlab-ce` blocks every older version
+        reason: You can take the hold away at any time with `unhold`.
+      - text: Because 19.4 cannot read the database after 19.5 changed it
+        correct: true
+      - text: Because GitLab deletes the repositories during an upgrade
+        reason: An upgrade changes the database. It does not delete your repositories.
+      - text: Because the package refuses an upgrade without a backup of today
+        reason: The package refuses when you skip a required stop. It does not ask for your backup.
+    explanation: The way back is the old version together with the backup from before the upgrade. The backup that the package makes itself does not contain the repositories.

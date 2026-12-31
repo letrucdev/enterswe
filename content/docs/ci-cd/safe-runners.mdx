@@ -1,0 +1,365 @@
+---
+title: "Lesson 9: Safe runners that do one job"
+seoTitle: "Secure self-hosted GitHub runners: ephemeral containers"
+description: "See what a job can read on your server, then run each GitHub Actions job in a new container that is deleted afterwards, without Docker access or the private network."
+icon: ShieldCheck
+---
+
+After this lesson, you can say what a job may do to your server, and give each job a new runner.
+
+## Theory
+
+### A stranger's code on your server
+
+Suppose your public repository `cafe` had its own runner. A stranger opens a pull request with this line in the workflow file, and any command under it:
+
+```yaml
+runs-on: [self-hosted, cafe]
+```
+
+For the event `pull_request`, GitHub uses the workflow file **of the pull request**, so the command runs on your server. By default, GitHub asks for your approval only the first time. Somebody who once corrected a spelling mistake no longer needs it.
+
+So the rule is: **your own runner only for a private repository.** A public one uses the machines of GitHub, which are free there. Remove the runner **before** you make a repository public.
+
+In a private repository, everybody who can push can still run commands, and `npm ci` can run code of strangers, from the libraries. Under **Settings**, **Actions**, **General**, leave **Run workflows from fork pull requests** off. Otherwise people who may only read can run commands too.
+
+Read more: [GitHub: Hardening for self-hosted runners](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners), [Controlling changes from forks](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#controlling-changes-from-forks-to-workflows-in-public-repositories) and [Private forks](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories)
+
+### What a job can see and leave behind
+
+This script looks at what the user `runner`, and so every job, can do:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/look-around.sh</include>
+
+Copy its folder to the server with the runner of [lesson 8](/docs/ci-cd/github-runner). On your computer, in `work/cafe`:
+
+```bash
+scp -r ../../examples/safe-runners <user>@<address>:
+```
+
+On the server, start the script as `runner`:
+
+```bash
+cd ~/safe-runners
+sudo -u runner -H bash < look-around.sh
+```
+
+```text title="Output"
+I am runner on cafe-server
+I see the file of an earlier job: yes
+I can read the key of the runner: yes
+I can change svc.sh: yes
+I can start a program every night: yes
+I can use Docker: no
+```
+
+- The **key of the runner** lets another machine act as your runner and receive its jobs, with their secrets.
+- If a job changes **`svc.sh`**, your next `sudo ./svc.sh stop` runs its code as administrator.
+- **`crontab`** starts a program at fixed times.
+
+### One runner for each job
+
+With the option `--ephemeral`, a runner takes one job, and then GitHub forgets it.
+
+The option does not clean the machine. So we start each runner in a new container, and delete it after the job.
+
+A container still shares the core of Linux with your server. For code that you do not trust, use a new virtual machine for each job.
+
+Read more: [GitHub: Ephemeral runners](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling)
+
+### Docker means administrator
+
+For jobs that build images, many guides give the container `/var/run/docker.sock`, the door to the Docker of the server, or add the user `runner` to the group `docker`. We tried it with a file that only the administrator may read. Do not type this now:
+
+```bash
+cat /etc/cafe-runner/header
+docker run --rm --volume /:/server alpine cat /server/etc/cafe-runner/header
+```
+
+```text title="Output, with an invented token"
+cat: /etc/cafe-runner/header: Permission denied
+Authorization: Bearer invented-value
+```
+
+Docker works as administrator: `--volume /:/server` puts the whole disk into the container. Never give a job your Docker. Build images on a machine of GitHub, as in [lesson 5](/docs/ci-cd/deploy#push-the-image-to-a-registry).
+
+Read more: [Docker: Docker daemon attack surface](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)
+
+### Two tokens
+
+- The **registration token** of lesson 8 can only add a runner, and works for one hour.
+- Your **access token** can change the settings of the repository, even delete it, until its expiration date.
+
+With the access token, a script on the server gets a registration token for each new runner. The container must never get the access token.
+
+## How it works
+
+<Uml kind="sequence" title="The life of a one-time runner" caption="When the job starts, the container holds neither of the two tokens." code={`
+participant service "Service on the server"
+participant github "GitHub"
+participant box "New container"
+service -> github : access token
+github --> service : registration token
+service -> box : start, with the registration token
+box -> github : register, only for one job
+github -> box : the job
+box --> github : result
+github ->> github : forget the runner
+box --> service : container deleted
+service ->> service : start again after 5 seconds
+`} />
+
+## Code explained
+
+### The script for one job
+
+`one-job.sh` gets the registration token:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#token</include>
+
+`--header "@$HEADER_FILE"` reads the access token from a file.
+
+If GitHub refuses, for example an expired access token, the script waits 5 minutes. Otherwise it would ask every 5 seconds, and after many wrong tries GitHub blocks good tokens too.
+
+The container runs these commands:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#inside</include>
+
+- `read` takes the registration token from **standard input**, which is what the pipe sends. An `--env` variable would stay readable for the job.
+- `$1` is the address at the end of the next command. `--disableupdate` is there because a new image brings the update.
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#container</include>
+
+- `--rm` deletes the container at the end. `--interactive` lets it read the pipe.
+- `--pull always` gets the newest image, because GitHub gives no jobs to a runner that is too old. So restart the service once a month (see below).
+- `--cap-drop ALL` and `no-new-privileges` take away administrator rights, also `sudo`.
+
+### Close the private network
+
+A job needs the Internet, but not your database. `limit-network.sh` makes the Docker network `cafe-jobs`, then rules for the **firewall**, the part of Linux that decides which connections may pass:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/limit-network.sh#rules</include>
+
+`DOCKER-USER` is the list of rules for containers, `INPUT` for the server itself. `DROP` throws the traffic to these private addresses away.
+
+### Start it after each job
+
+`cafe-runner.service` runs both scripts:
+
+<include cwd lang="ini">projects/ci-cd-exercises/examples/safe-runners/cafe-runner.service#service</include>
+
+`Restart=always` is the loop: the script ends after a job, and Linux starts it again after 5 seconds. A restart of the server deletes the firewall rules, so `ExecStartPre` sets them before each start.
+
+### Install it
+
+The server needs [Docker](https://docs.docker.com/engine/install/ubuntu/) and `jq`, which reads the token in the answer of GitHub (`sudo apt install jq`). First [remove the runner of lesson 8](/docs/ci-cd/github-runner#remove-the-runner), because it has the same label.
+
+1. On GitHub, open the page for [a new fine-grained token](https://github.com/settings/personal-access-tokens/new). Enter a name, such as `cafe-runner`, and choose an expiration date. Under **Repository access**, choose **Only select repositories** and `cafe-private`. Under **Permissions**, give **Administration** the access **Read and write**. Click **Generate token**, and copy the token now: GitHub shows it only once.
+2. On the server, make a folder that only the administrator can open, and a file with one line, `Authorization: Bearer <token>`. In `nano`, save with `Ctrl+O` and Enter, leave with `Ctrl+X`:
+
+   ```bash
+   sudo mkdir -m 700 /etc/cafe-runner
+   sudo nano /etc/cafe-runner/header
+   ```
+
+3. Install the files. When `nano` opens the service, replace `you/cafe-private` with your repository:
+
+   ```bash
+   cd ~/safe-runners
+   sudo install -D -t /opt/cafe-runner one-job.sh limit-network.sh
+   sudo cp cafe-runner.service /etc/systemd/system/
+   sudo nano /etc/systemd/system/cafe-runner.service
+   sudo systemctl enable --now cafe-runner
+   ```
+
+After a minute, the page **Runners** shows a runner with a random name, **Idle**.
+
+Read more: [GitHub: Creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+If you no longer need the runner, follow the next box. Otherwise a powerful token stays on the server.
+
+<Advanced title="Pause or remove the runner">
+**Pause:** `sudo systemctl disable --now cafe-runner` stops the service, and it stays off after a restart of the server. A running job stops too. `sudo systemctl enable --now cafe-runner` starts it again.
+
+**Remove everything:** on the server, as your own user:
+
+```bash
+sudo systemctl disable --now cafe-runner
+sudo rm -r /etc/cafe-runner /opt/cafe-runner /etc/systemd/system/cafe-runner.service
+sudo systemctl daemon-reload
+sudo docker network rm cafe-jobs
+sudo docker image rm ghcr.io/actions/actions-runner
+rm -r ~/safe-runners
+```
+
+The firewall rules belong only to the network `cafe-jobs`, which no longer exists, so they do nothing. They disappear with the next restart of the server.
+
+On GitHub:
+
+1. **Delete the access token:** click your picture, then **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**, and **Delete** next to the token.
+2. **Remove the runner:** in `cafe-private`, open **Settings**, **Actions**, **Runners**. The last runner is usually still there. Click its name, then **Remove**, **Force remove this runner**.
+
+Read more: [GitHub: Deleting a personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#deleting-a-personal-access-token)
+</Advanced>
+
+<Advanced title="Once a month">
+A runner that waits for weeks stays in the same old container. GitHub gives it no more jobs when a newer version has been out for 63 days, or at once after an important security update. When no job runs, type:
+
+```bash
+sudo systemctl restart cafe-runner
+```
+
+This gets the newest image. The old one loses its name but still fills the disk: in our test, 403 MB. When the new runner is **Idle**, delete all images without a name:
+
+```bash
+sudo docker image prune
+```
+
+Read more: [GitHub: Runner software updates](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#runner-software-updates-on-self-hosted-runners)
+</Advanced>
+
+<Advanced title="Just-in-time configuration: no access token on the server">
+GitHub can also prepare the registration of one runner. The result, the **just-in-time configuration**, works for one runner with one job. You create it on your own computer and send only this text to the server, so the server needs no access token.
+
+**Prepare the server once.** Stop the service first, because its runner has the same label: `sudo systemctl disable --now cafe-runner`.
+
+You no longer need the access token, and `deploy` could read it. Delete it on GitHub, as in "Pause or remove the runner", and on the server with `sudo rm -r /etc/cafe-runner`.
+
+Then let the user `deploy` of [lesson 5](/docs/ci-cd/deploy) start the runner. Its only key is on GitHub, so add your own. `<public key>` is the line in a file such as `~/.ssh/id_ed25519.pub` on your computer:
+
+```bash
+echo "<public key>" | sudo -u deploy tee -a /home/deploy/.ssh/authorized_keys
+cd ~/safe-runners
+sudo install -D -t /opt/cafe-runner limit-network.sh jit-job.sh
+echo "deploy ALL=(root) NOPASSWD: /opt/cafe-runner/limit-network.sh" | sudo tee /etc/sudoers.d/cafe-runner
+```
+
+The last line lets `deploy` run this one script with `sudo`, without a password.
+
+**For each job**, run this on your computer, where [GitHub CLI](https://cli.github.com) is logged in:
+
+```bash
+gh api -X POST repos/<you>/cafe-private/actions/runners/generate-jitconfig \
+  -f name=once-1 -F runner_group_id=1 -f 'labels[]=self-hosted' -f 'labels[]=cafe' \
+  --jq .encoded_jit_config | ssh deploy@<address> /opt/cafe-runner/jit-job.sh
+```
+
+- `runner_group_id=1` is the default group. Each runner needs a new `name`.
+- `jit-job.sh` first runs `limit-network.sh`. After a restart of the server, the network `cafe-jobs` is still there, but its firewall rules are not. If the script cannot set them, no runner starts.
+- Then it starts the same container, with `./run.sh --jitconfig`.
+- `deploy` may use Docker, so it can become administrator. Keep your key on your own computer.
+
+To undo this, delete `/etc/sudoers.d/cafe-runner` and your line in `authorized_keys`. Then follow "Pause or remove the runner".
+
+A company would let a separate small server do this for each waiting job.
+
+Read more: [GitHub: Using just-in-time runners](https://docs.github.com/en/actions/reference/security/secure-use#using-just-in-time-runners)
+</Advanced>
+
+<Advanced title="A job that you do not trust">
+On the runner of lesson 8, such a job may have changed files that you start as administrator. Do not use `svc.sh` or `installdependencies.sh` again. On the server, stop the runner:
+
+```bash
+sudo systemctl stop "actions.runner.*"
+```
+
+Then click **Force remove this runner** on GitHub, replace all secrets that its jobs used, and reinstall the server.
+</Advanced>
+
+<Advanced title="One private address is allowed">
+The job `send` of lesson 8 needs the kitchen, `192.168.1.20`. Add this line at the end of `/opt/cafe-runner/limit-network.sh`. New rules go to the top of the list, and the first rule that fits wins:
+
+```bash
+rule DOCKER-USER --in-interface cafe-jobs --destination 192.168.1.20 --protocol tcp --dport 80 --jump ACCEPT
+```
+
+When no job runs, run `sudo systemctl restart cafe-runner`. To forbid the address again, delete the line and restart the server: until then, the rule stays.
+
+Read more: [Docker: Add iptables policies](https://docs.docker.com/engine/network/firewall-iptables/#add-iptables-policies-before-dockers-rules)
+</Advanced>
+
+<Advanced title="Runner groups in an organization">
+An organization can have runners for many repositories. A **runner group** says which repositories may use which runners. Every organization has one default group. For more groups, it needs the plan GitHub Team. Public repositories cannot use a group unless you allow it. Leave it so.
+
+Read more: [GitHub: About runner groups](https://docs.github.com/en/actions/concepts/runners/runner-groups#about-runner-groups)
+</Advanced>
+
+<Advanced title="Error messages and their fixes">
+Read them with `sudo journalctl -u cafe-runner -n 30 -o cat`.
+
+| Message | Cause and fix |
+|---|---|
+| `curl: (22) The requested URL returned error: 401` | The access token is wrong or expired. Write a new one into `/etc/cafe-runner/header`, then run `sudo systemctl restart cafe-runner` |
+| `GitHub gave no registration token. The next try is in 5 minutes.` | The line above it says why. Without such a line, the answer of GitHub was empty |
+| `curl: (22) The requested URL returned error: 403` or `404` | The token lacks **Administration** or is not for this repository, or `REPO` is wrong. GitHub often answers 404, so that nobody learns which private repositories exist. Correct `REPO` with `sudo nano /etc/systemd/system/cafe-runner.service`, then run `sudo systemctl daemon-reload` and `sudo systemctl restart cafe-runner` |
+| `403`, but the token is new and right | After many tries with a wrong token, GitHub refuses good ones too, for some time. Run `sudo systemctl stop cafe-runner`, wait, then `sudo systemctl start cafe-runner` |
+| `The private network is not closed, so no runner starts.` | `deploy` may not run `limit-network.sh`, or the script failed. The line above it says why. See "Just-in-time configuration" |
+| `curl: (28)` and `timed out` | GitHub did not answer in 30 seconds. The script tries again by itself |
+| The job stays **Queued**, but the runner is **Idle** | Compare the labels first. If they match, the runner may be too old: see "Once a month" |
+| `sudo: The "no new privileges" flag is set` | A job uses `sudo`. Use an action such as `setup-node`, or build an image of your own with the program |
+| `Connection timed out` in a job | The address is private. See "One private address is allowed" |
+
+The page **Runners** may show old runners as **Offline**, for example after a restart of the server. GitHub removes a one-time runner after one day without contact.
+
+Read more: [GitHub: 404 Not Found for an existing resource](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#404-not-found-for-an-existing-resource) and [Failed login limit](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api#failed-login-limit)
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: nothing stays">
+1. On the server, look around inside the container that waits for a job. Which answers changed?
+
+   ```bash
+   cd ~/safe-runners
+   sudo docker exec -i cafe-runner bash -s /home/runner < look-around.sh
+   ```
+
+2. On your computer, in `work/cafe`, start a job:
+
+   ```bash
+   git switch -c one-time main
+   mkdir -p .github/workflows
+   cp ../../examples/safe-runners/test-once.yml .github/workflows/test-once.yml
+   git add .github
+   git commit -m "Test on a one-time runner"
+   git push private one-time
+   ```
+
+3. In the run on GitHub, click **Re-run jobs**, then **Re-run all jobs**. How many lines does `cat ~/visits.txt` print?
+
+<Solution>
+1. The file of an earlier job is gone, and there is no `crontab`. The job can still read the key and change `svc.sh`, but both are deleted with the container, and GitHub has forgotten this key.
+2. The log on the server, `sudo journalctl -u cafe-runner --grep '^20' -o cat`, shows the jobs. Less than 20 seconds later, the next runner waits:
+
+   ```text title="Output, shortened"
+   2026-12-31 00:12:24Z: Running job: test
+   2026-12-31 00:12:52Z: Job test completed with result: Succeeded
+   2026-12-31 00:13:10Z: Listening for Jobs
+   ```
+
+3. One line each time. On the runner of lesson 8, you saw two.
+</Solution>
+</Exercise>
+
+<Exercise title="Repair a dangerous runner">
+Commit your own changes first. In the folder of `start.sh`, run `bash start.sh broken-one-time-runner`. In `work/cafe`, repair `runner/one-job.sh` and `runner/cafe-runner.service`:
+
+1. The access token in `HEADER_FILE` never enters the container. It gets only the registration token, through standard input.
+2. The runner does one job. Then its container is deleted.
+3. The container gets no folder, device or Docker of the server, and no more rights than now.
+4. Jobs use the network `cafe-jobs`, and the service runs `/opt/cafe-runner/limit-network.sh` before each start.
+5. The service starts a new runner 5 seconds after each job.
+6. When GitHub refuses the access token, the script waits 5 minutes and starts no container.
+
+Keep the names `REPO`, `HEADER_FILE` and `cafe-runner`, and the label `cafe`. Check with `bash check.sh broken-one-time-runner`, then commit.
+
+<Hint title="Hint 1">What does `env` print in a job of this container?</Hint>
+<Hint title="Hint 2">Move the command `curl` out of the text `inside`. Then `echo "$token" | docker run --interactive ...` and `read` bring the result in.</Hint>
+<Solution>
+A colleague found this script on a website. It gave the access token to the container with `--env`, so every job could print it. `docker.sock` made each job administrator of the server. Without `--ephemeral` and `--rm`, the same container took every job.
+
+<include cwd lang="bash">projects/ci-cd-exercises/scenarios/broken-one-time-runner/solution/runner/one-job.sh</include>
+
+In the service, add `ExecStartPre=/opt/cafe-runner/limit-network.sh` and `RestartSec=5`, and change `Restart=no` to `Restart=always`. Without `RestartSec`, Linux waits only a tenth of a second, and gives up after five fast failures.
+</Solution>
+</Exercise>

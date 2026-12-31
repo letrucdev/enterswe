@@ -90,7 +90,7 @@ export const vi: Messages = {
       angular: { title: 'Angular', summary: 'Component, signal, dependency injection và form.' },
       docker: { title: 'Docker', summary: 'Image, container, mạng, volume và Compose.' },
       nginx: { title: 'Nginx và reverse proxy', summary: 'Chuyển tiếp request, TLS, cân bằng tải, cache và giới hạn tốc độ.' },
-      'ci-cd': { title: 'CI/CD', summary: 'Tự động test, đóng gói, triển khai và quay lui.' },
+      'ci-cd': { title: 'CI/CD', summary: 'Mười ba bài về GitHub Actions và GitLab CI: tự động test, deploy có rollback, runner và server GitLab của riêng bạn.' },
       kubernetes: { title: 'Kubernetes', summary: 'Chạy, mở rộng và cập nhật ứng dụng trên nhiều máy.' },
       sdd: { title: 'Spec Driven Development', summary: 'Viết đặc tả trước, rồi kế hoạch, task, test và code.' },
       'ai-agent': { title: 'AI Agent trong phát triển', summary: 'Giao việc cho agent từ yêu cầu, kế hoạch tới code, review và test.' },

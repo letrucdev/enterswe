@@ -1,0 +1,51 @@
+questions:
+  - question: 'Job `build-image` có tag `image`, đúng như tag của runner `image-builder`. Runner này là protected, đang online và rảnh. Trên branch `add-tea` bạn vừa tạo, job cứ chờ. Vì sao?'
+    options:
+      - text: Runner chưa được chọn `Run untagged jobs`
+        reason: Cài đặt này dành cho job không có tag. Job ở đây có tag.
+      - text: Job không có service `docker:29-dind`
+        reason: Thiếu service thì job vẫn bắt đầu, sau đó bị lỗi. Job này còn chưa bắt đầu.
+      - text: Branch `add-tea` không phải là protected branch
+      - text: Branch chưa có merge request
+        reason: Job đã nằm trong một pipeline. Nó chờ một máy, không chờ merge request.
+    explanation: Runner protected chỉ nhận job của protected branch và protected tag, ví dụ `main`. Vì vậy hãy cho job một rule dành cho `main`. Khi đó nó không xuất hiện ở các branch khác, nơi nó chỉ có thể chờ.
+  - question: 'Bạn đặt các giới hạn của bài học cho `linux-docker`. Hôm qua test vẫn chạy ổn. Hôm nay, log của job kết thúc bằng `Killed` và `ERROR: Job failed: exit code 137`. Nguyên nhân dễ xảy ra nhất là gì?'
+    options:
+      - text: Job cần hơn 1 GB bộ nhớ
+      - text: '`config.toml` của runner có lỗi'
+        reason: Lỗi trong file đó hiện ra khi bạn chạy `sudo gitlab-runner lint`, không hiện thành `Killed` trong job.
+      - text: Một test phát hiện giá sai
+        reason: Nếu vậy, log sẽ nêu tên test đó, và chương trình test tự kết thúc.
+      - text: Hai job khác đang chạy trên server
+        reason: Nếu vậy, job này sẽ chờ đến khi có chỗ trống. Nó không bắt đầu rồi dừng giữa chừng.
+    explanation: Linux dừng job đòi nhiều bộ nhớ hơn giới hạn của nó. Các chương trình khác trên server vẫn chạy. Hãy sửa job, hoặc tăng giới hạn nếu server có đủ bộ nhớ.
+  - question: 'Một server có cả hai runner. `config.toml` ghi `concurrent = 2`, và `limit = 1` cho `image-builder`. Ba job cho `linux-docker` và hai job cho `image-builder` đến cùng lúc. Tối đa bao nhiêu job chạy được cùng lúc, và là loại nào?'
+    options:
+      - text: Cả năm job, vì mỗi job có container riêng
+        reason: Container nào cũng cần bộ nhớ, nên file giới hạn số job chạy cùng lúc.
+      - text: Ba job, gồm hai job test và một job build image
+        reason: '`concurrent` không tính riêng cho từng runner.'
+      - text: Hai job, kể cả khi cả hai đều build image
+        reason: Trong file, runner build image có một dòng riêng cho nó.
+      - text: Hai job, trong đó nhiều nhất một job build image
+    explanation: '`concurrent` tính số job của cả server, còn `limit` tính số job của một runner. Phải thỏa mãn cả hai. Các job còn lại chờ đến khi có chỗ trống.'
+  - question: 'Trên server, bạn gõ `gitlab-runner register` mà thiếu `sudo`. Kết quả ghi `Runner registered successfully` (đăng ký thành công), nhưng runner không nhận job nào. Sai ở đâu?'
+    options:
+      - text: Token sai
+        reason: Token sai thì kết quả đã không báo thành công.
+      - text: Các câu trả lời nằm trong một file mà service không đọc
+      - text: Phải khởi động lại service sau mỗi lần thêm runner
+        reason: Service tự nhận ra khi file của nó thay đổi.
+      - text: Tên runner không giống tag của nó
+        reason: Tên chỉ để người dùng dễ nhận ra runner. Job tìm runner theo tag.
+    explanation: Service đọc `/etc/gitlab-runner/config.toml`, và chỉ quản trị viên được ghi vào đó. Hãy đăng ký lại với `sudo`.
+  - question: 'Một job chạy `docker build` trên `linux-docker` nhưng bị lỗi, vì container của nó không có Docker. Team cần image đó. Bạn làm gì?'
+    options:
+      - text: Đặt `privileged = true` cho `linux-docker`
+        reason: Khi đó mọi job trên runner này đều mở được ổ đĩa của server.
+      - text: Thêm `docker.sock` vào `volumes` của `linux-docker`
+        reason: Có nó, job có thể chạy một container mở được ổ đĩa của server.
+      - text: Tạo runner thứ hai, protected, chỉ để build image
+      - text: Đổi executor của `linux-docker` thành `shell`
+        reason: Khi đó các lệnh chạy ngay trên server, nơi project này đọc được code của project khác.
+    explanation: Build image cần quyền cao. Trên runner thứ hai, chỉ service `docker:29-dind` có quyền đó, và ai không được push hay merge vào protected branch thì không dùng được runner. Cách này an toàn hơn, nhưng chưa an toàn hẳn.

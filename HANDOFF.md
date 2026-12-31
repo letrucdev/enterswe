@@ -132,12 +132,21 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
 | Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
 
-**Phần 1 đã viết xong (2026-12-31), kèm 5 câu trắc nghiệm cho mỗi bài, chờ duyệt.** 14 bài và trang tra cứu ở `content/docs/git`, bản Việt ở `content/translations/vi/docs/git`. Ví dụ và bài tập ở `projects/git-exercises` (`bash test.sh` chạy lại mọi ví dụ và lời giải).
+**Phần 1 đã merge vào `main` ngày 2026-12-31 (`c5c6204`).** Mỗi bài có 5 câu trắc nghiệm. 14 bài và trang tra cứu ở `content/docs/git`, bản Việt ở `content/translations/vi/docs/git`. Ví dụ và bài tập ở `projects/git-exercises` (`bash test.sh` chạy lại mọi ví dụ và lời giải).
 
-- Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Người đọc thử như người mới: hai lượt cho bài 1 đến 5, 10 đến 14 và trang tra cứu, một lượt cho bài 6 đến 9.
-- Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection, nhãn Verified, lỗi file quá 100 MB, fork, macOS, thao tác trong trình soạn thảo thật.
+- Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Mọi trang tiếng Anh và tiếng Việt đã qua người đọc thử như người mới, và đọc lại sau khi sửa. Đã thử thêm: phím bấm trong Vim, nano trên Ubuntu, `>` của PowerShell 5.1.
+- Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection và câu chữ nó in ra, nhãn Verified, lỗi file quá 100 MB, fork, Git LFS, ký commit, macOS, các bước trong VS Code, vị trí mục "Open Git Bash here" trong menu Windows 11.
 - Không gắn runner vào `git-lesson-sandbox`. Hỏi chủ dự án trước khi xóa repo này.
 - Git mỗi phiên bản in chữ hơi khác nhau, nên `test.sh` có thể báo ví dụ sai khi không dùng Git 2.56. Xem README của dự án bài tập.
+
+**Phần 2 và 3 viết xong trên branch `feat/ci-cd-track` ngày 2026-12-31, đã merge vào `main` cùng ngày.** 13 bài và trang tra cứu ở `content/docs/ci-cd`, bản Việt ở `content/translations/vi/docs/ci-cd`, mỗi bài 5 câu trắc nghiệm. Ví dụ và bài tập ở `projects/ci-cd-exercises`: `bash test.sh` kiểm tra cú pháp workflow, chạy từng bài tập trước và sau lời giải, rồi chạy mọi bài tập theo thứ tự bài học trong cùng một repo.
+
+- Quyết định thêm khi viết: bài 8 dùng user riêng không có quyền quản trị và không thuộc group `docker`; bài 9 chạy mỗi job trong một container mới; bài 10 tách runner build image, để protected; bài 12 không dùng `backup_keep_time`, vì một lần backup hỏng vẫn để lại file trông bình thường rồi GitLab xóa các bản tốt. Trang tra cứu không giới hạn số từ.
+- Đã kiểm chứng: workflow trên `git-lesson-sandbox` bằng máy của GitHub; runner GitHub trong container với `runner-lesson-lab`, gồm việc **Re-run failed jobs** dùng giá trị mới của secret; pipeline và runner trên GitLab CE 19.7; cài GitLab với certificate tự ký; backup, khôi phục trên server trống, nâng cấp 19.4 lên 19.5 rồi quay về, và nâng cấp hỏng giữa chừng, trong container có systemd, dữ liệu khoảng 1 MB.
+- Chưa kiểm chứng: VPS hay server thật (kể cả 8 GB RAM và dữ liệu lớn); Let's Encrypt cấp và gia hạn thành công; bản ghi DNS, firewall của nhà cung cấp, e-mail; thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu); fine-grained token thật cho runner dùng một lần; các mốc 24 giờ, 14 ngày của runner; ARM64, macOS, sửa file `hosts` trên Windows; hai backup cùng lúc; nhiều đêm backup liên tiếp; **Re-run failed jobs** với variable.
+- Không gắn runner vào repo công khai. Hỏi chủ dự án trước khi xóa `git-lesson-sandbox` và `runner-lesson-lab`.
+- Đã dọn: máy WSL `gitlab-lab`, các container và volume `cid-*`, các image chỉ dùng để thử (gitlab-runner, actions-runner, docker dind, actionlint, ubuntu 24.04...), file tạm. `test.sh` tự tải lại `rhysd/actionlint:1.7.12` khi chạy. Muốn thử lại GitLab thì phải cài mới theo bài 11.
+- Còn lại: hai repo thử (0 runner, 0 secret, 0 variable, 0 deploy key). Trên Docker có 7 volume không tên, gần như trống, và các image `gliderlabs/herokuish`, `postgres:9.6.16`, `alpine/git`, `alpine`, `docker:29.1.4`: chưa chứng minh được phiên nào tạo, nên không xóa.
 
 ### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
 
@@ -152,7 +161,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Thứ tự | Hai bài mẫu (Dependency Injection, TypeORM), duyệt xong mới viết các bài còn lại. Bài Node.js Senior làm cùng branch của level đó, trước khi merge |
 | Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết phần còn lại và rà soát |
 
-Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` ở máy cùng ngày, chưa push. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Sáu bài Node.js Senior có câu hỏi từ ngày 2026-12-31, viết trên branch của level đó và được một subagent khác rà soát. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
+Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` cùng ngày. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Sáu bài Node.js Senior có câu hỏi từ ngày 2026-12-31, viết trên branch của level đó và được một subagent khác rà soát. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
 
 ## 3. Đã xong
 

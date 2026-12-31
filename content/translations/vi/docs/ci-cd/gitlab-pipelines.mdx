@@ -1,0 +1,279 @@
+---
+title: "Bài 7: Rules, needs, cache và include"
+seoTitle: "GitLab CI: rules, workflow, needs, cache, báo cáo junit, variable và include"
+description: "Chọn job GitLab nào chạy và theo thứ tự nào, tránh hai pipeline cho một lần push, xem kết quả test trong merge request, và deploy bằng một cú bấm."
+icon: ListTree
+---
+
+Sau bài này, bạn chọn được job nào chạy khi nào, làm pipeline nhanh hơn, và chỉ gửi menu xuống bếp từ `main`, sau khi có người bấm nút.
+
+Bạn cần project và runner của [bài 6](/docs/ci-cd/gitlab-first-pipeline).
+
+## Lý thuyết
+
+### Chạy thử một ví dụ
+
+Mỗi ví dụ là một file. Trong `work/cafe`, tạo cho mỗi ví dụ một branch riêng. Với ví dụ đầu tiên, `rules`:
+
+```bash
+git switch -c rules main
+cp ../../examples/gitlab-pipelines/rules.gitlab-ci.yml .gitlab-ci.yml
+git add .
+git commit -m "Try rules"
+git push gitlab rules -o merge_request.create -o merge_request.target=main
+```
+
+Các option `-o` mở luôn một merge request, như ở [bài 8 của mảng Git](/docs/git/gitlab#giải-thích-code). Với các ví dụ khác, thay `rules` ở mọi chỗ bằng tên của ví dụ đó.
+
+### Rules: khi nào job chạy
+
+Ở GitHub, `on` quyết định cho cả workflow. Ở GitLab, mỗi job có thể có `rules` riêng:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/rules.gitlab-ci.yml</include>
+
+- Mỗi `if` là một điều kiện. GitLab đọc từ trên xuống, gặp điều kiện đúng đầu tiên thì thêm job. Không điều kiện nào đúng thì job không có trong pipeline.
+- Tên có `$` là **variable** do GitLab điền giá trị. `$CI_PIPELINE_SOURCE` cho biết vì sao có pipeline này.
+- `$CI_COMMIT_BRANCH` đứng một mình nghĩa là "có giá trị". Trong pipeline của merge request, nó rỗng.
+
+Hãy xem **Build > Pipelines** sau một lần push:
+
+```text title="Hai pipeline cho cùng một commit, rút gọn"
+#45  Passed  54f85b81  merge request
+#44  Passed  54f85b81  branch
+```
+
+Mỗi lần push, GitLab xét hai lần: một lần cho branch, một lần cho merge request của branch đó. Job này nhận cả hai, nên cùng bộ test chạy hai lần.
+
+Đọc kỹ hơn: [GitLab: Avoid duplicate pipelines](https://docs.gitlab.com/ci/jobs/job_rules/#avoid-duplicate-pipelines)
+
+### workflow: mỗi thay đổi một pipeline
+
+`workflow` chứa rule cho cả pipeline. GitLab đọc phần này trước khi xét tới job nào:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/workflow.gitlab-ci.yml</include>
+
+`$CI_DEFAULT_BRANCH` là tên default branch của bạn, `main`. Giờ số pipeline tùy vào branch bạn push:
+
+| Bạn push lên | Pipeline |
+|---|---|
+| Branch đang có merge request mở | Một, cho merge request |
+| `main`, kể cả do merge | Một |
+| Branch chưa có merge request | Không có. Mở merge request thì pipeline mới chạy |
+
+Đọc kỹ hơn: [GitLab: workflow: rules](https://docs.gitlab.com/ci/yaml/#workflowrules)
+
+### needs: không chờ cả stage
+
+Giả sử một stage có job chậm. Ở đây `package` chỉ cần linter, nhưng stage của nó phải chờ cả `slow-test`. `needs` thay đổi điều đó:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/needs.gitlab-ci.yml</include>
+
+`sleep 30` đóng vai test chậm, còn `npm pack` gói ứng dụng thành một file. Runner của bạn mỗi lúc chỉ làm một job, nên bạn chưa thấy khác biệt. Khung dưới chỉ cách đổi.
+
+<Advanced title="Cho runner làm bốn job cùng lúc">
+Muốn thấy tác dụng của `needs`, hãy cho runner làm bốn job cùng lúc. Lệnh này chỉ cần chạy một lần:
+
+```bash
+bash ../../examples/gitlab-pipelines/parallel-jobs.sh
+```
+
+Script đặt `concurrent = 4` trong cấu hình của runner, và cho mọi job dùng chung một chỗ chứa cache. Nếu không, mỗi job trong bốn job có cache riêng. Chạy thành công thì script không in gì, và runner tự đọc cấu hình mới.
+
+Trên runner của chúng tôi với cấu hình này, `package` bắt đầu sau 9 giây khi có `needs`, và sau 36 giây khi không có.
+</Advanced>
+
+<Advanced title="Khi job ghi trong needs không có mặt">
+Job ghi trong `needs` phải nằm trong cùng pipeline. Nếu `rules` của nó loại nó ra, không job nào chạy:
+
+```text title="Trang của pipeline, nhãn yaml invalid, rút gọn"
+'package' job needs 'lint' job, but 'lint' does not exist in the pipeline.
+This might be because of the only, except, or rules keywords.
+```
+
+Hãy cho hai job cùng một bộ rule.
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: needs](https://docs.gitlab.com/ci/yaml/needs/#needs-compared-to-staged-jobs)
+
+### cache: giữ lại những gì đã tải
+
+Như [trên GitHub](/docs/ci-cd/test-workflow), cache giữ những gì đã tải cho pipeline sau. Ở GitLab, bạn tự ghi tên thư mục:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/cache.gitlab-ci.yml</include>
+
+- `key: files` tính tên của cache từ `package-lock.json`. Đổi thư viện thì có cache mới.
+- `paths` là thư mục cần giữ, phải nằm trong project.
+- `--cache .npm` bảo npm dùng đúng thư mục này. Thiếu nó, npm dùng thư mục khác và cache luôn rỗng.
+
+<Advanced title="Xem cache hoạt động">
+`--prefer-offline` lấy file từ cache mà không hỏi server trước.
+
+Push ví dụ này trên branch `cache`. Khi pipeline xanh, cho chạy thêm một pipeline nữa. `--allow-empty` tạo commit không có thay đổi:
+
+```bash
+git commit --allow-empty -m "Try the cache again"
+git push gitlab cache
+```
+
+```text title="Log của pipeline đầu, rồi của pipeline thứ hai"
+Failed to extract cache
+Successfully extracted cache
+```
+
+Dòng đầu (không lấy được cache) không phải lỗi: lúc đó chưa có gì được lưu.
+
+Đừng cache `node_modules`, vì `npm ci` xóa thư mục đó trước tiên.
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: How cache is different from artifacts](https://docs.gitlab.com/ci/caching/#how-cache-is-different-from-artifacts)
+
+### artifacts: cho xem kết quả test
+
+Cache có thể mất bất cứ lúc nào. Kết quả cần giữ lại cho người khác xem thì để thành **artifact**, GitLab lưu nó cùng với job. Với báo cáo test, GitLab không chỉ lưu mà còn đọc và hiện kết quả trong merge request:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/report.gitlab-ci.yml</include>
+
+Lệnh test của [bài 2](/docs/ci-cd/test-workflow) ghi `report.xml` theo định dạng `junit`. `reports: junit` bảo GitLab đọc file này, kể cả khi test lỗi.
+
+Trước khi commit ví dụ này, đổi giá của `Milk coffee` trong `src/bill.js` từ `29000` thành `30000` để hai test lỗi. Khi đó merge request hiện:
+
+```text title="Trang của merge request"
+Test summary: 2 failed, 5 total tests
+```
+
+**Full report** mở danh sách mọi test. Xem xong, hãy đóng merge request này, đừng merge.
+
+Đọc kỹ hơn: [GitLab: Configure unit test reports](https://docs.gitlab.com/ci/testing/unit_test_reports/#configure-unit-test-reports)
+
+### Variable: vì sao token rỗng
+
+Secret của GitHub ở đây gọi là **CI/CD variable**. Mở **Settings > CI/CD**, mở mục **Variables**, rồi bấm **Add variable**:
+
+1. Ở **Visibility**, chọn **Masked**. Log sẽ hiện `[MASKED]` thay cho giá trị.
+2. Xem lại để chắc **Protect variable** đang được chọn.
+3. **Key**: `KITCHEN_TOKEN`. **Value**: một chuỗi tự nghĩ ra, ít nhất 8 ký tự, không có dấu cách. Bấm **Add variable**.
+
+Job nào cũng nhận được variable, không cần thêm dòng nào vào file. Push ví dụ `variable`. Job trong đó chỉ chạy `node scripts/send-menu.js`:
+
+```text title="Log của job trên branch variable"
+$ node scripts/send-menu.js
+KITCHEN_TOKEN is missing
+```
+
+Variable **protected** chỉ có trong pipeline của protected branch, ví dụ `main`. Ai có role Developer cũng push được một branch có job gửi token ra ngoài, nên GitLab không đưa token cho branch đó. Đừng bỏ lớp bảo vệ này. Hãy chạy job trên `main`.
+
+Đọc kỹ hơn: [GitLab: Protect a CI/CD variable](https://docs.gitlab.com/ci/variables/#protect-a-cicd-variable) và [Mask a CI/CD variable](https://docs.gitlab.com/ci/variables/#mask-a-cicd-variable)
+
+### environment: chỉ deploy khi có người bấm nút
+
+Job này chờ có người bấm mới chạy:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/deploy.gitlab-ci.yml</include>
+
+- Rule chỉ thêm job trên `main`, nơi có token.
+- `when: manual` bắt job chờ một cú bấm. Thiếu nó, mỗi lần merge là menu được gửi ngay.
+- `environment` là tên nơi nhận. **Operate > Environments** cho biết commit nào đang ở đó.
+
+Push ví dụ `deploy` kèm merge request. Không pipeline nào chạy, vì job duy nhất không dành cho branch này. Merge nó. Pipeline trên `main` ở trạng thái **Blocked**: đang chờ bạn. Mở pipeline và bấm **Run** cạnh `send-menu`:
+
+```text title="Log của job trên main, với token chúng tôi tự nghĩ ra"
+Menu sent to http://localhost with a token of 18 characters
+```
+
+Sau đó lấy `main` đã merge về, nếu không branch tiếp theo sẽ bị conflict ở `.gitlab-ci.yml`:
+
+```bash
+git switch main
+git pull gitlab main
+```
+
+Đọc kỹ hơn: [GitLab: Types of manual jobs](https://docs.gitlab.com/ci/jobs/job_control/#types-of-manual-jobs) và [Create a static environment](https://docs.gitlab.com/ci/environments/#create-a-static-environment)
+
+## Cơ chế hoạt động
+
+<Uml kind="flow" title="Từ lần push đến lúc job chạy" caption="Rule chỉ được đọc một lần, khi tạo pipeline. Sau đó chỉ còn needs, stage và runner đang rảnh quyết định." code={`
+dir TB
+start push "Push"
+decision wf "workflow: rules?"
+end none "Không có pipeline"
+decision rules "rules của từng job?"
+action out "Job bị loại ra"
+decision order "needs hoặc stage đã xong?"
+action run "Runner chạy job"
+push -> wf
+wf -> none : không rule nào đúng
+wf -> rules : có
+rules -> out : không rule nào đúng
+rules -> order : có
+order -> run : rồi
+`} />
+
+## Giải thích code
+
+`lint` và `test` cần cùng image, cache và `npm ci`. Nếu chép vào cả hai, mỗi lần lên phiên bản Node.js mới phải sửa hai chỗ. Đưa phần chung vào `ci/node.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/include/ci/node.yml</include>
+
+Job có tên bắt đầu bằng dấu chấm là **hidden job**. Nó chỉ làm mẫu, không chạy. File chính dùng nó như sau:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-pipelines/include/.gitlab-ci.yml</include>
+
+- `include: local` đọc một file khác trong cùng repository.
+- `extends` cho job mọi thứ của `.node`. Nếu job tự khai báo lại một key, giá trị của job được dùng.
+
+<Advanced title="Chạy thử include, và hai thông báo lỗi">
+Ví dụ này là một thư mục. Muốn thử, tạo branch bằng `git switch -c include main`, rồi chép mọi thứ trong thư mục đó về đây:
+
+```bash
+cp -R ../../examples/gitlab-pipelines/include/. .
+```
+
+Commit và push như trước. Có thể bạn sẽ gặp hai thông báo:
+
+| Thông báo | Cách sửa |
+|---|---|
+| `` Local file `ci/node.yml` does not exist! `` | Commit và push cả file đó, trên cùng branch |
+| `` test: unknown keys in `extends` (.node) `` | Hidden job có tên khác, hoặc thiếu `include` |
+</Advanced>
+
+<Advanced title="Chặn merge khi pipeline đỏ">
+Nếu không có cài đặt này, GitLab vẫn cho merge khi pipeline đỏ. Khi mọi merge request của bạn đều có pipeline, mở **Settings > Merge requests**, chọn **Pipelines must succeed** ở phần **Merge checks**, rồi bấm **Save**. Từ đó, merge request không có pipeline nào cũng bị chặn.
+
+Đọc kỹ hơn: [GitLab: Require a successful pipeline for merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/#require-a-successful-pipeline-for-merge)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: extends](https://docs.gitlab.com/ci/yaml/yaml_optimization/#use-extends-to-reuse-configuration-sections) và [include: local](https://docs.gitlab.com/ci/yaml/#includelocal)
+
+## Thực hành
+
+<Exercise title="Khởi động: một pipeline, không phải hai">
+1. Làm ví dụ `rules` nếu bạn chưa làm, và đếm số pipeline của lần push đó.
+2. Vẫn trên branch đó, chép `workflow.gitlab-ci.yml` đè lên `.gitlab-ci.yml`. Commit, rồi chạy `git push gitlab rules`.
+3. Giờ có mấy pipeline chạy, và chúng mang nhãn gì?
+
+<Solution>
+Lúc đầu có hai, mang nhãn `branch` và `merge request`. Sau bước 2 chỉ còn một, `merge request`: với branch không phải `main`, không rule nào của `workflow` nhận pipeline của branch.
+</Solution>
+</Exercise>
+
+<Exercise title="Pipeline cho cả team">
+Trong thư mục chứa `start.sh`, chạy `bash start.sh gitlab-release`, rồi `cd work/cafe`. Hãy cải tiến `.gitlab-ci.yml` trên branch này. Giữ nguyên tên ba job:
+
+1. Push lên branch đang có merge request mở thì có đúng một pipeline, gồm `lint` và `test`. Thay đổi trên `main` cũng tạo một pipeline có cả hai. Dùng `rules`, không dùng các từ khóa cũ `only` và `except`.
+2. Một hidden job `.node` chứa image và `npm ci`, còn `lint` và `test` dùng lại nó bằng `extends`. Nó có thể nằm trong `.gitlab-ci.yml` hoặc `ci/node.yml`. Trong tất cả các file, chữ `npm ci` chỉ xuất hiện một lần.
+3. `lint` và `test` giữ những gì npm đã tải trong cache, với key tính từ `package-lock.json`.
+4. `test` ghi `report.xml` theo định dạng `junit`, và merge request hiện kết quả.
+5. `send-menu` chỉ chạy trên `main`, chỉ sau một cú bấm, và thuộc environment `kitchen`.
+
+Kiểm tra bằng `bash check.sh gitlab-release` ở thư mục chứa `start.sh`. Sau đó commit, push branch kèm merge request, merge, bấm **Run**.
+
+<Hint title="Gợi ý 1">Bắt đầu với `workflow`. Có nó rồi thì `lint` và `test` không cần rule nữa.</Hint>
+<Hint title="Gợi ý 2">`send-menu` không cần thư viện nào, nên cũng không cần `npm ci`.</Hint>
+<Solution>
+`ci/node.yml` là file ở phần "Giải thích code". Còn đây là `.gitlab-ci.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/gitlab-release/solution/.gitlab-ci.yml</include>
+</Solution>
+</Exercise>
+
+Giờ bạn có thể [gỡ runner](/docs/ci-cd/gitlab-first-pipeline#giải-thích-code).

@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một team build phiên bản nào cũng đặt tên `cafe:latest`. Hôm nay phiên bản mới bị hỏng, và họ muốn quay lại bản hôm qua. Vấn đề là gì?'
+    options:
+      - text: Docker không chạy image có tag `latest` lần thứ hai
+        reason: Image có tag này chạy bao nhiêu lần cũng được.
+      - text: '`latest` luôn là tên của phiên bản gần nhất chạy ổn'
+        reason: Khi đặt tag, Docker không biết ứng dụng có chạy ổn hay không.
+      - text: Phiên bản cũ không còn tên nữa
+      - text: Image chỉ chứa những file đã đổi từ hôm qua
+        reason: Image là một gói chứa ứng dụng và mọi thứ nó cần.
+    explanation: '`latest` chuyển sang image mới sau mỗi lần build, nên giờ nó là tên của bản hỏng. Lấy commit id làm tag thì phiên bản nào cũng giữ tên riêng, và bạn quay lại được đúng image đã chạy trước đó.'
+  - question: 'Phiên bản `v1` đang chạy trên server. Bạn chạy `deploy.sh` với `cafe:v3`, một image không có ở đâu cả. Trang web ra sao?'
+    options:
+      - text: Vẫn chạy với `v1`
+      - text: Ngừng chạy, vì script dừng container cũ trước tiên
+        reason: Hãy xem lại thứ tự các bước trong script.
+      - text: Ngừng trong mười lần thử, rồi `v1` chạy lại
+        reason: Các lần thử dành cho container mới đã chạy. Ở đây không có container nào như vậy.
+      - text: Hiện trang báo lỗi của Docker
+        reason: Docker không trả lời khách của trang web. Chỉ ứng dụng trong container trả lời.
+    explanation: Script lấy image về trước khi đụng tới container cũ. Bước đó lỗi thì script dừng ngay.
+  - question: 'Phiên bản mới đã chạy, nhưng `/health` không trả lời sau mười lần thử. Phiên bản trước đó chạy ổn. Bạn thấy gì sau khi `deploy.sh` chạy xong?'
+    options:
+      - text: Trang web chạy phiên bản trước
+      - text: Lượt chạy xanh, vì trang web hoạt động
+        reason: Lượt chạy xanh có nghĩa là phiên bản mới đã lên server.
+      - text: Trang web ngừng cho đến khi có người chạy `Roll back`
+        reason: Workflow này dùng để quay lại bằng tay. Script có cách riêng cho trường hợp này.
+      - text: Lượt chạy đỏ
+    explanation: Script chạy lại phiên bản trước, rồi kết thúc bằng `exit 1`. Khách vẫn có trang web, còn team biết phiên bản mới chưa lên được.
+  - question: 'Có người bỏ `--fail` khỏi lệnh `curl` trong `healthy`. Phiên bản tiếp theo chạy, nhưng trả lời `/health` bằng một trang báo lỗi. Script làm gì?'
+    options:
+      - text: Thử mười lần rồi quay lại phiên bản trước
+        reason: Script chỉ quay lại khi function `healthy` thất bại.
+      - text: In ra `Deployed`, và bản hỏng ở lại
+      - text: Dừng trước khi chạy container mới
+        reason: Script hỏi `/health` sau khi chạy container, không phải trước đó.
+      - text: Chờ đến khi trang không còn báo lỗi
+        reason: Function `healthy` có giới hạn, và nó không đọc nội dung của trang.
+    explanation: Thiếu `--fail`, `curl` tính trang báo lỗi là thành công. Vì vậy `healthy` thành công ngay ở câu trả lời đầu tiên, và script kết thúc bằng `exit 0`.
+  - question: 'Một phiên bản hiện sai giá, nhưng `/health` vẫn trả lời. Bạn quay lại bằng `rollback.yml`, và giá đã đúng. Một giờ sau, đồng nghiệp merge vào `main` một thay đổi ở file khác. Ngoài ra bạn không làm gì thêm. Điều gì xảy ra?'
+    options:
+      - text: GitHub chặn merge cho đến khi bạn deploy lại
+        reason: Rollback đưa một image khác lên server. Nó không đổi quy tắc merge nào.
+      - text: Chỉ thay đổi của đồng nghiệp lên server, giá vẫn đúng
+        reason: Image được tạo từ mọi file của commit, không chỉ từ những file đã đổi.
+      - text: Server giữ phiên bản cũ cho đến khi bạn chạy lại `rollback.yml`
+        reason: '`rollback.yml` deploy một phiên bản, một lần. Nó không giữ server ở đó.'
+      - text: Trang web lại hiện sai giá
+    explanation: Rollback chỉ thay đổi server. Lỗi vẫn còn trong `main`, nên lần push sau lại deploy nó. Hãy revert cả commit đó.

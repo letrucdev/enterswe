@@ -1,0 +1,335 @@
+---
+title: Troubleshooting
+seoTitle: "GitHub Actions and GitLab CI errors: a lookup page"
+description: "Common CI/CD errors by message: invalid workflow file, stuck job, npm ci, missing secret, failed deployment, runner offline. Each with its cause and fix."
+icon: LifeBuoy
+---
+
+Search this page for a few words of your message (Ctrl+F, or Cmd+F on macOS). Leave out names and numbers.
+
+## Before you repair anything
+
+**Do you see a password or a token in the log?** Go to [I made a mistake](#i-made-a-mistake) first.
+
+Open the log:
+
+- **GitHub:** the tab **Actions**, the red run, then the red job.
+- **GitLab:** **Build > Pipelines**, the number of the pipeline, then the red job.
+
+The last line is often `Process completed with exit code 1` or `Job failed: exit code 1`. The reason is above it, so read upwards.
+
+**There is no log at all?** Then no job started:
+
+- The file is invalid. The page of the run or pipeline shows the message.
+- The event does not fit, so there is no run. See [Nothing starts](#nothing-starts).
+- No runner took the job, or it waits for a person. See [The job waits](#the-job-waits).
+
+**After the repair:**
+
+- **You changed a file:** commit and push. **Re-run jobs** would test the old commit again.
+- **You changed a setting, a secret or a server:** there is nothing to commit. On GitHub, click **Re-run jobs**, then **Re-run failed jobs**. On GitLab, click **Retry** in the job.
+
+## Nothing starts
+
+### No run or no pipeline appears
+
+**Why:** the file is in the wrong place, or its conditions exclude your push.
+
+**Fix on GitHub:** the file must be in `.github/workflows`. Compare the branch names under `on` with yours: `master` is not `main`. Does the pull request say that it has conflicts? Solve them first: until then, GitHub starts nothing for it. [Lesson 1](/docs/ci-cd/first-workflow)
+
+**Fix on GitLab:** the name must be exactly `.gitlab-ci.yml`, and you must push to `gitlab`, not to `origin`. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#the-first-pipeline) If `workflow: rules` accepts only merge requests and `main`, open a merge request. [Lesson 7](/docs/ci-cd/gitlab-pipelines#workflow-one-pipeline-for-each-change)
+
+On both, the text `[skip ci]` in the commit message stops everything. Push a new commit without it.
+
+### Expected, Waiting for status to be reported: a check never comes
+
+**Why:** the ruleset requires a name that no job has, `paths` stopped the workflow, the file is invalid, or the pull request has conflicts.
+
+**Fix:** solve conflicts first, and look for a red run in **Actions**. Then compare the check in the ruleset with the `name` of the job, and replace an old name in the ruleset. With a matrix, the names are `test (24)` and `test (26)`, not `test`. Remove `paths` from a workflow whose check is required. [Lesson 1](/docs/ci-cd/first-workflow#block-the-merge-while-the-tests-fail)
+
+## The file is invalid
+
+### Invalid workflow file, with: Unexpected value '...', or: You have an error in your yaml syntax
+
+**Why:** a key is misspelled or stands in the wrong place, the spaces before it are wrong, or there is a tab.
+
+**Fix:** go to the line in the message, and read the lines around it, because the number is often a little wrong. Move the key two spaces to the right of the key that it belongs to, and replace tabs with spaces. [Lesson 1](/docs/ci-cd/first-workflow#just-enough-yaml)
+
+### Can't find 'action.yml' ... Did you forget to run actions/checkout
+
+**Why:** your own action is in your code, and the machine does not have it yet.
+
+**Fix:** put `actions/checkout` before that step. If it is there, correct the path of the folder. [Lesson 4](/docs/ci-cd/reuse-workflows#a-composite-action-for-the-same-steps)
+
+### yaml invalid, with: config should implement the script:, run:, or trigger: keyword
+
+**Why:** GitLab finds no `script` in the job. Usually it is not indented.
+
+**Fix:** move `script` two spaces to the right of the job name. If the message is `chosen stage ... does not exist`, correct the name after `stage`, or add it to `stages`. To check a file before a push, open **Build > Pipeline editor**, the tab **Validate**, and click **Lint CI/CD sample**. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#when-it-does-not-work)
+
+### '...' job needs '...' job, but '...' does not exist in the pipeline
+
+**Why:** the `rules` of the needed job leave it out of this pipeline.
+
+**Fix:** give both jobs the same `rules`. [Lesson 7](/docs/ci-cd/gitlab-pipelines#needs-do-not-wait-for-the-whole-stage)
+
+## The job waits
+
+### Queued, and nothing happens (GitHub)
+
+**Why:** no runner has **all** labels of `runs-on`, or your runner is busy, offline or too old.
+
+**Fix:**
+
+- **No runner of your own?** Check the spelling of `runs-on`: `ubuntu-latest`.
+- **Your own runner:** open **Settings > Actions > Runners**, and compare the labels. If it is **Offline**, see [below](#the-runner-is-offline). [Lesson 8](/docs/ci-cd/github-runner#the-first-job)
+- **It is Idle, and the labels fit?** Then it may be too old. For the runner of [lesson 9](/docs/ci-cd/safe-runners), run `sudo systemctl restart cafe-runner`: see the box "Once a month".
+
+### This job is stuck because no runner can pick it up, or: you don't have any active runners
+
+**Why:** no runner has all tags of the job, or the runner is offline, paused, protected, or refuses jobs without a tag. After more than an hour, GitLab stops the job with `The job was stuck in pending state with no matching runners available`.
+
+**Fix:** compare the tags: `Linux` is not `linux`. Is the runner offline? See [below](#the-runner-is-offline). Is it paused? Click **Resume accepting jobs**. If the job has no `tags`, edit the runner in **Settings > CI/CD > Runners**, and select **Run untagged jobs**. A **protected** runner takes only jobs of protected branches: run the job on `main`, and keep the protection. If GitLab stopped the job, click **Retry** afterwards. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#when-it-does-not-work), and [lesson 10](/docs/ci-cd/gitlab-runner#who-may-use-the-runner) for protected runners
+
+### The job was not started because recent account payments have failed or your spending limit needs to be increased
+
+**Why:** the free usage for private repositories is used up, or a payment failed.
+
+**Fix:** click your picture, then **Settings > Billing & Licensing**. If a payment failed, correct it. If the free usage is used up, wait for the next billing cycle, or add a payment method and look at **Budgets and alerts**. Does the repository belong to an organization? Then its owner does this in the settings of the organization.
+
+### Blocked, or a button Review deployments
+
+**Why:** the job waits for a person.
+
+**Fix on GitHub:** click **Review deployments**, select the environment, then **Approve and deploy**. [Lesson 3](/docs/ci-cd/secrets-and-environments#environments-a-person-says-yes)
+
+**Fix on GitLab:** open the pipeline, and click **Run** next to the job. [Lesson 7](/docs/ci-cd/gitlab-pipelines#environment-deploy-with-a-click)
+
+## npm and tests
+
+### The npm ci command can only install with an existing package-lock.json
+
+**Why:** the file is not on the machine.
+
+**Fix:** make `actions/checkout` the first step. If it is there, commit `package-lock.json`. [Lesson 1](/docs/ci-cd/first-workflow#read-a-red-run)
+
+### Dependencies lock file is not found in ...
+
+**Why:** `cache: npm` of `actions/setup-node` needs `package-lock.json`, and it is not in the main folder.
+
+**Fix:** put `actions/checkout` before `actions/setup-node`, and commit the file. Is your app in a subfolder? Add `cache-dependency-path: app/package-lock.json` under `with`, and `working-directory: app` to the `run` steps. [Lesson 2](/docs/ci-cd/test-workflow)
+
+### npm ci can only install packages when your package.json and package-lock.json ... are in sync
+
+**Why:** somebody changed `package.json` without the lock file.
+
+**Fix:** run `npm install` on your machine, then commit `package-lock.json`. [Lesson 1](/docs/ci-cd/first-workflow#read-a-red-run)
+
+### Cannot find module, but it works on my machine
+
+**Why:** the file was never committed, or a letter in its name differs. Linux distinguishes capital letters in file names, Windows and macOS normally do not.
+
+**Fix:** run `git ls-files src`. This is what the machine gets. Is the file missing? Commit it. Is a letter different? Correct the `import`, or rename the file with `git mv`. If the name is a package, without `./`, run `npm install <name>`, and commit both package files. [Practice](/docs/ci-cd/practice#part-a-a-release-day)
+
+### Cannot open: No such file or directory, for a file of another job
+
+**Why:** each job has its own machine. `needs` gives the order, but brings no files.
+
+**Fix:** put both steps into one job. Or save the file with `actions/upload-artifact`, and get it with `actions/download-artifact`. [Practice](/docs/ci-cd/practice#part-b-five-messages)
+
+## Secrets and permissions
+
+### A secret is empty: ... is missing, Input required and not supplied, or: Username and password required
+
+**Why:** a secret with a wrong name gives no error, only an empty text.
+
+**Fix on GitHub:** compare the spelling, and look under **Secrets**, not **Variables**. For a secret of an environment, the job needs `environment:` with the exact name of the environment. A pull request from a fork gets no secrets. That is on purpose: do not switch to `pull_request_target`. [Lesson 3](/docs/ci-cd/secrets-and-environments#where-the-password-goes)
+
+**Fix on GitLab:** a protected variable exists only on protected branches. Run the job on `main`, and keep the protection. [Lesson 7](/docs/ci-cd/gitlab-pipelines#variables-why-the-token-is-empty)
+
+### Resource not accessible by integration, or: Permission to ... denied to github-actions[bot]
+
+**Why:** the `GITHUB_TOKEN` of the job lacks a right. The second message comes when the job wants to push.
+
+**Fix:** add only this right under `permissions` of this job, for example `issues: write`, or `contents: write` for a push. Also name `contents: read` if you do not need `write`, because every right that you do not name is gone. A pull request from a fork never gets the right to write. [Lesson 3](/docs/ci-cd/secrets-and-environments#github_token-only-the-rights-that-you-need)
+
+### Branch "..." is not allowed to deploy to ...
+
+**Why:** the environment accepts only certain branches.
+
+**Fix:** merge into `main`, and let the job run there. [Lesson 3](/docs/ci-cd/secrets-and-environments#environments-a-person-says-yes)
+
+## Images and deployment
+
+### repository name must be lowercase, or: repository name (...) must be lowercase
+
+**Why:** the image name has a capital letter, often from your GitHub name.
+
+**Fix:** in a `run` step, use `${GITHUB_REPOSITORY,,}`. Under `with:`, this does not work: write the name yourself in lower-case letters. [Lesson 5](/docs/ci-cd/deploy#push-the-image-to-a-registry)
+
+### installation not allowed to Create organization package, or: denied
+
+**Why:** the job that pushes the image may not write packages.
+
+**Fix:** add `packages: write` to its `permissions`. If the first push of a new image still says `denied`, click **Re-run jobs**, then **Re-run failed jobs**. [Lesson 5](/docs/ci-cd/deploy#push-the-image-to-a-registry)
+
+### Host key verification failed, or: Permission denied (publickey)
+
+**After `git push` on your own computer?**
+
+- `Permission denied (publickey)`: GitHub or GitLab does not know your key. See [lesson 8 of the Git track](/docs/git/gitlab).
+- `Host key verification failed`: the server has another key than before, or you never confirmed it. Was your own GitLab reinstalled? Then run `ssh-keygen -R <server>`, push again, and compare the key before you type `yes`. If nobody reinstalled it, stop and ask: it may be another machine.
+
+**In a job that deploys, first message:** the server is not in `KNOWN_HOSTS`, or its key changed. If nobody reinstalled the server, ask why before you go on. Then print the line again (box "Connect a real server", step 3), compare, and correct the variable. Do not use `StrictHostKeyChecking=no`: another machine could then take the place of your server.
+
+**In a job that deploys, second message:** put the public key into `authorized_keys` of the user `deploy`, and the whole matching private key into the secret `SSH_KEY`. You no longer have it? Make a new pair with steps 1, 2 and 5 of the same box, but without the lines `useradd` and `mkdir`. [Lesson 5](/docs/ci-cd/deploy#code-explained)
+
+### ... is not healthy
+
+**Why:** the new version did not answer.
+
+**Fix:** if the line `Rolled back to ...` follows, the old version runs again. If it is missing, the site is down: roll back now, see [I made a mistake](#i-made-a-mistake). Was it the first deployment? Then there is no old version: repair and push. To find the cause, read the lines of the app below the message. Often a file has no `COPY` line in the `Dockerfile`. [Lesson 5](/docs/ci-cd/deploy#code-explained)
+
+## Your own runner
+
+### The runner is Offline
+
+**Why:** the program or the server does not run. On GitLab, the job then says `doesn't have any runners online assigned to it`.
+
+**Fix:** start it. The page **Runners** then shows it as **Idle** on GitHub, and as **Online** on GitLab.
+
+- **GitHub, one-time runner:** run `sudo systemctl start cafe-runner`. `sudo journalctl -u cafe-runner -n 30 -o cat` shows why it stops, for example `GitHub gave no registration token`. Old names that stay **Offline** are harmless: GitHub removes them after a day. [Lesson 9](/docs/ci-cd/safe-runners), box "Error messages and their fixes"
+- **GitHub, lesson 8:** in `/opt/actions-runner`, run `sudo ./svc.sh start`, then `sudo ./svc.sh status`. [Lesson 8](/docs/ci-cd/github-runner#a-service-that-survives-a-restart)
+- **GitLab, on your computer:** start Docker, then run `docker start gitlab-runner`. [Lesson 6](/docs/ci-cd/gitlab-first-pipeline#when-it-does-not-work)
+- **GitLab, on a server:** run `sudo systemctl start gitlab-runner`. `sudo systemctl status gitlab-runner` must now say `active (running)`. Leave it with `q`. Still offline? `sudo gitlab-runner verify` tells you whether GitLab still knows the runner. [Lesson 10](/docs/ci-cd/gitlab-runner)
+
+### The runner registration has been deleted from the server, please re-configure
+
+**Why:** somebody removed the runner on GitHub, or it had no contact for 14 days.
+
+**Fix:** remove the old settings on the server, then register the runner and install its service again:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo ./svc.sh uninstall
+sudo -u runner ./config.sh remove --local
+```
+
+[Lesson 8](/docs/ci-cd/github-runner)
+
+### Killed, then: exit code 137
+
+**Why:** the job needed more memory than its limit, so Linux stopped it.
+
+**Fix:** find out what needs so much. If the need is real and the server has enough, raise the limit:
+
+- **GitLab:** `memory` **and** `memory_swap` in `config.toml`. Then `sudo gitlab-runner lint` must say `Configuration file is valid.` [Lesson 10](/docs/ci-cd/gitlab-runner#limit-what-a-job-may-use)
+- **GitHub, one-time runner:** `--memory` in `/opt/cafe-runner/one-job.sh`. When no job runs, run `sudo systemctl restart cafe-runner`, because the waiting runner still has the old limit. [Lesson 9](/docs/ci-cd/safe-runners#the-script-for-one-job)
+
+### sudo: a password is required, or: The "no new privileges" flag is set
+
+**Why:** a job on your runner has no administrator rights.
+
+**Fix:** use an action such as `actions/setup-node`. If there is none:
+
+- **First message:** install the program on the server, as your own user. [Lesson 8](/docs/ci-cd/github-runner#what-is-missing-on-your-server)
+- **Second message:** the job runs in a container, so build an image of your own with the program. [Lesson 9](/docs/ci-cd/safe-runners)
+
+### permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+
+**Why:** this user may not use Docker.
+
+**Fix:**
+
+- **You typed it yourself on the server:** put `sudo` before it.
+- **In the step Deploy of lesson 5:** the user `deploy` is not in the group `docker`. Run `sudo usermod -aG docker deploy` on the server, then repeat the job. [Lesson 5](/docs/ci-cd/deploy)
+- **In a job on your runner:** do not allow it, because the job could then control the whole server. Build images on a machine of GitHub, or use the executor `docker` on GitLab. [Lesson 9](/docs/ci-cd/safe-runners#docker-means-administrator)
+
+### Is the docker daemon running? or: failed to connect to the docker API at unix:///var/run/docker.sock
+
+**Why:** Docker does not run on this machine, or the container of the job has none.
+
+**Fix:** on your computer, start Docker Desktop. On the server, run `sudo systemctl start docker`. Then repeat the job. [Lesson 10](/docs/ci-cd/gitlab-runner)
+
+**Does the message follow a `docker` command of your own job, and the job runs in a container** (GitLab, or the runner of lesson 9)? Then starting Docker does not help. Never give the job `docker.sock`: it could then control the server. On GitLab, use the next entry. On GitHub, build the image in a job with `runs-on: ubuntu-latest`.
+
+### failed to connect to the docker API at tcp://docker:2375, or: Cannot connect to the Docker daemon at tcp://docker:2375
+
+**Why:** the job on GitLab runs `docker`, but has no Docker to talk to.
+
+**Fix:** add the service `docker:29-dind` to the job, and give the job the tag of the runner for images. This runner is protected, so run the job on `main`. [Lesson 10](/docs/ci-cd/gitlab-runner#build-images-without-opening-the-server)
+
+### No space left on device
+
+**Why:** old files or images fill the disk. Look with `df -h`.
+
+**Fix for GitHub, on the server of lesson 8:** when no job runs, delete the folder of all jobs. The runner makes it again:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo rm -r _work
+sudo ./svc.sh start
+```
+
+**Fix for GitLab, on the server of lesson 10:** choose an hour when no job runs. The cleanup deletes every stopped container **with the data inside it**, and every image that no container uses. Look first with `sudo docker ps -a`, and start what you still need. Then:
+
+```bash
+sudo docker system prune --all
+sudo /usr/share/gitlab-runner/clear-docker-cache
+```
+
+[Lesson 8](/docs/ci-cd/github-runner), box "Disk space and updates", and [lesson 10](/docs/ci-cd/gitlab-runner#code-explained)
+
+## Your own GitLab
+
+### HTTP 502: Waiting for GitLab to boot
+
+**Why:** Puma, the program behind the pages, is not ready.
+
+**Fix:** wait a few minutes. If it stays, `sudo gitlab-ctl tail puma` shows the reason, often too little memory. [Lesson 11](/docs/ci-cd/gitlab-install)
+
+### The browser warns about the certificate, although you own the domain
+
+**Why:** Let's Encrypt gave no certificate, and GitLab shows a temporary one. `gitlab Reconfigured!` can appear all the same.
+
+**Fix:** type no password. `ping` must show the address of your server, and the ports 80 and 443 must be open. Then delete the temporary certificate as the lesson shows, and run `sudo gitlab-ctl reconfigure`. After a reload, there must be no warning. [Lesson 11](/docs/ci-cd/gitlab-install#code-explained), "Error messages and their fixes"
+
+### server certificate verification failed, SEC_E_UNTRUSTED_ROOT, self-signed certificate, or: x509: certificate signed by unknown authority
+
+**You own the domain?** Then do not trust this certificate. It is the temporary one: use the entry above.
+
+**Why:** Git or the runner does not trust the certificate that you made yourself.
+
+**Fix:** give it the certificate, as the boxes "Git over HTTPS with your own certificate" and "Connect the runner of lesson 10" show. Never set `http.sslVerify` to `false`. [Lesson 11](/docs/ci-cd/gitlab-install#code-explained)
+
+### It is required to upgrade to the latest 19.5.x version first before proceeding.
+
+**Why:** you skipped a required stop. The package refused, and nothing was changed.
+
+**Fix:** make a backup, then install the newest version of the stop that the message names. Wait for the background migrations before you go on. [Lesson 12](/docs/ci-cd/gitlab-backup#upgrade-stop-by-stop)
+
+### GitLab version mismatch
+
+**Why:** the backup has another version than the server on which you restore it.
+
+**Fix:** on the new server, install the version that the message names. It is also at the end of the backup ID. [Lesson 12](/docs/ci-cd/gitlab-backup#restore-on-a-new-server)
+
+### After a restore: gitlab:doctor:secrets counts more than 0, or an access token gets 401 Unauthorized
+
+**Why:** `gitlab-secrets.json` is not the one of the old server.
+
+**Fix:** on the new server, unpack your saved settings, run `sudo gitlab-ctl reconfigure`, then `sudo gitlab-ctl restart`. You do not have to restore the data again. [Lesson 12](/docs/ci-cd/gitlab-backup#prove-the-restore)
+
+## I made a mistake
+
+| What happened | What to do | Lesson |
+|---|---|---|
+| A secret is in a log or a commit | **Revoke it first**, in the system that gave it to you. Make a new one, and replace the secret. Then delete the log: open the run, the menu with the three dots, **Delete all logs**. On GitLab, open the job, and erase its log. In a commit, deleting the line does not help: see lesson 13 of the Git track | [Practice](/docs/ci-cd/practice#part-b-five-messages), [Git 13](/docs/git/secrets-and-hooks#already-pushed-replace-the-password-first) |
+| I merged a broken version | With the workflows of lesson 5: **Actions > Roll back > Run workflow**, with the full id (40 characters) from the page of the last good run of **Deploy**. Then revert the bad commit, or the next push deploys it again. Without these workflows: revert, and push | [5](/docs/ci-cd/deploy#code-explained) |
+| My own runner is on a public repository | Do **not** use `svc.sh`: a stranger's job may have changed it. On the server, run `sudo systemctl stop "actions.runner.*"`, or `sudo systemctl disable --now cafe-runner` for the one-time runner. On GitHub, open **Settings > Actions > Runners**, click the runner, then **Remove**, **Force remove this runner**. If a stranger's job ran, or you are not sure, replace all secrets that its jobs used, and reinstall the server | [9](/docs/ci-cd/safe-runners), box "A job that you do not trust" |
+
+## Still stuck
+
+Collect the link to the run, the error with ten lines above it, and what you changed last. Read these lines first, and remove passwords, tokens and private addresses. Then ask a colleague. Nobody to ask? Search the web for the exact message in quotation marks, or ask in [GitHub Community](https://github.com/orgs/community/discussions) or the [GitLab Forum](https://forum.gitlab.com).

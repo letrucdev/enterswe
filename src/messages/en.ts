@@ -36,7 +36,7 @@ export const en: Messages = {
       angular: { title: 'Angular', summary: 'Components, signals, dependency injection and forms.' },
       docker: { title: 'Docker', summary: 'Images, containers, networks, volumes and Compose.' },
       nginx: { title: 'Nginx and reverse proxies', summary: 'Request forwarding, TLS, load balancing, caching and rate limits.' },
-      'ci-cd': { title: 'CI/CD', summary: 'Automatic tests, packaging, deployment and rollback.' },
+      'ci-cd': { title: 'CI/CD', summary: 'Thirteen lessons on GitHub Actions and GitLab CI: automatic tests, deployment with a rollback, your own runners and your own GitLab server.' },
       kubernetes: { title: 'Kubernetes', summary: 'Run, scale and update applications on many machines.' },
       sdd: { title: 'Spec Driven Development', summary: 'Write the specification first, then the plan, tasks, tests and code.' },
       'ai-agent': { title: 'AI agents in development', summary: 'Give work to an agent, from the requirement and the plan to code, review and tests.' },

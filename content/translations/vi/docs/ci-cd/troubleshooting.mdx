@@ -1,0 +1,335 @@
+---
+title: Xử lý sự cố
+seoTitle: "Lỗi GitHub Actions và GitLab CI thường gặp: trang tra cứu"
+description: "Tra lỗi CI/CD theo thông báo: workflow file không hợp lệ, job bị stuck, npm ci, thiếu secret, deploy lỗi, runner offline. Kèm nguyên nhân và cách sửa."
+icon: LifeBuoy
+---
+
+Tìm trong trang này vài từ của thông báo lỗi (Ctrl+F, hoặc Cmd+F trên macOS). Bỏ qua tên riêng và con số.
+
+## Trước khi sửa bất cứ thứ gì
+
+**Bạn thấy mật khẩu hay token trong log?** Hãy xem [Lỡ tay làm sai](#lỡ-tay-làm-sai) trước.
+
+Mở log:
+
+- **GitHub:** tab **Actions**, lượt chạy màu đỏ, rồi job màu đỏ.
+- **GitLab:** **Build > Pipelines**, số của pipeline, rồi job màu đỏ.
+
+Dòng cuối thường là `Process completed with exit code 1` hoặc `Job failed: exit code 1`. Lý do nằm phía trên, nên hãy đọc ngược từ dưới lên.
+
+**Không có log nào?** Vậy là chưa job nào bắt đầu:
+
+- File không hợp lệ. Trang của lượt chạy hoặc pipeline hiện thông báo.
+- Event không khớp, nên không có lượt chạy. Xem [Không có gì chạy](#không-có-gì-chạy).
+- Chưa runner nào nhận job, hoặc job đang chờ một người. Xem [Job cứ chờ](#job-cứ-chờ).
+
+**Sau khi sửa:**
+
+- **Bạn đã sửa file:** commit rồi push. **Re-run jobs** chỉ test lại commit cũ.
+- **Bạn đã sửa một mục trong Settings, một secret hoặc server:** không có gì để commit. Trên GitHub, bấm **Re-run jobs**, rồi **Re-run failed jobs**. Trên GitLab, bấm **Retry** trong job.
+
+## Không có gì chạy
+
+### Không thấy lượt chạy hay pipeline nào
+
+**Vì sao:** file nằm sai chỗ, hoặc điều kiện trong file loại lần push của bạn.
+
+**Cách sửa trên GitHub:** file phải nằm trong `.github/workflows`. So tên branch dưới `on` với branch của bạn: `master` khác `main`. Pull request báo có conflict? Hãy giải quyết conflict trước: chưa xong thì GitHub không chạy gì cho pull request đó. [Bài 1](/docs/ci-cd/first-workflow)
+
+**Cách sửa trên GitLab:** tên file phải đúng là `.gitlab-ci.yml`, và bạn phải push lên `gitlab`, không phải `origin`. [Bài 6](/docs/ci-cd/gitlab-first-pipeline#pipeline-đầu-tiên) Nếu `workflow: rules` chỉ nhận merge request và `main`, hãy mở merge request. [Bài 7](/docs/ci-cd/gitlab-pipelines#workflow-mỗi-thay-đổi-một-pipeline)
+
+Trên cả hai, chữ `[skip ci]` trong commit message làm cho không gì chạy cả. Hãy push một commit khác không có chữ đó.
+
+### Expected, Waiting for status to be reported: check mãi không tới
+
+**Vì sao:** ruleset đòi một tên mà không job nào có, `paths` đã chặn workflow, file không hợp lệ, hoặc pull request có conflict.
+
+**Cách sửa:** giải quyết conflict trước, và tìm lượt chạy màu đỏ trong **Actions**. Sau đó so check trong ruleset với `name` của job, và thay tên cũ trong ruleset. Khi dùng matrix, tên là `test (24)` và `test (26)`, không phải `test`. Xóa `paths` khỏi workflow có check bắt buộc. [Bài 1](/docs/ci-cd/first-workflow#chặn-merge-khi-test-chưa-đạt)
+
+## File không hợp lệ
+
+### Invalid workflow file, kèm: Unexpected value '...', hoặc: You have an error in your yaml syntax
+
+**Vì sao:** một key viết sai hoặc nằm sai chỗ, số dấu cách phía trước nó sai, hoặc trong file có tab.
+
+**Cách sửa:** tới dòng ghi trong thông báo, và đọc cả các dòng xung quanh, vì con số đó thường lệch một chút. Đặt key lùi vào hai dấu cách so với key chứa nó, và thay tab bằng dấu cách. [Bài 1](/docs/ci-cd/first-workflow#yaml-vừa-đủ-dùng)
+
+### Can't find 'action.yml' ... Did you forget to run actions/checkout
+
+**Vì sao:** action của bạn nằm trong code, mà máy chạy job chưa có code.
+
+**Cách sửa:** đặt `actions/checkout` trước step đó. Nếu đã có, hãy sửa đường dẫn của thư mục. [Bài 4](/docs/ci-cd/reuse-workflows#composite-action-cho-các-step-giống-nhau)
+
+### yaml invalid, kèm: config should implement the script:, run:, or trigger: keyword
+
+**Vì sao:** GitLab không thấy `script` trong job. Thường là do nó chưa được thụt vào.
+
+**Cách sửa:** đặt `script` lùi vào hai dấu cách so với tên job. Nếu thông báo là `chosen stage ... does not exist`, sửa tên sau `stage`, hoặc thêm tên đó vào `stages`. Muốn kiểm tra file trước khi push, mở **Build > Pipeline editor**, tab **Validate**, rồi bấm **Lint CI/CD sample**. [Bài 6](/docs/ci-cd/gitlab-first-pipeline#khi-không-chạy-được)
+
+### '...' job needs '...' job, but '...' does not exist in the pipeline
+
+**Vì sao:** `rules` của job được cần tới khiến nó không có mặt trong pipeline này.
+
+**Cách sửa:** cho cả hai job cùng một `rules`. [Bài 7](/docs/ci-cd/gitlab-pipelines#needs-không-chờ-cả-stage)
+
+## Job cứ chờ
+
+### Queued, và không có gì xảy ra (GitHub)
+
+**Vì sao:** không runner nào có **đủ** các label trong `runs-on`, hoặc runner của bạn đang bận, offline hay quá cũ.
+
+**Cách sửa:**
+
+- **Bạn không có runner riêng?** Kiểm tra chính tả của `runs-on`: `ubuntu-latest`.
+- **Runner của riêng bạn:** mở **Settings > Actions > Runners**, và so các label. Nếu nó **Offline**, xem [bên dưới](#runner-đang-offline). [Bài 8](/docs/ci-cd/github-runner#job-đầu-tiên)
+- **Runner đang Idle, và label đã khớp?** Vậy có thể nó quá cũ. Với runner của [bài 9](/docs/ci-cd/safe-runners), chạy `sudo systemctl restart cafe-runner`: xem khung "Mỗi tháng một lần".
+
+### This job is stuck because no runner can pick it up, hoặc: you don't have any active runners
+
+**Vì sao:** không runner nào có đủ các tag của job, hoặc runner đang offline, bị tạm dừng, là protected, hay từ chối job không có tag. Sau hơn một tiếng, GitLab dừng job với `The job was stuck in pending state with no matching runners available`.
+
+**Cách sửa:** so các tag: `Linux` khác `linux`. Runner đang offline? Xem [bên dưới](#runner-đang-offline). Runner bị tạm dừng? Bấm **Resume accepting jobs**. Nếu job không có `tags`, sửa runner trong **Settings > CI/CD > Runners**, và chọn **Run untagged jobs**. Runner **protected** chỉ nhận job của protected branch: hãy chạy job trên `main`, và đừng tắt lớp bảo vệ này. Nếu GitLab đã dừng job, hãy bấm **Retry** sau khi sửa xong nguyên nhân. [Bài 6](/docs/ci-cd/gitlab-first-pipeline#khi-không-chạy-được), và [bài 10](/docs/ci-cd/gitlab-runner#ai-được-dùng-runner) cho runner protected
+
+### The job was not started because recent account payments have failed or your spending limit needs to be increased
+
+**Vì sao:** bạn đã dùng hết phần miễn phí cho repository private, hoặc một lần thanh toán bị lỗi.
+
+**Cách sửa:** bấm ảnh của bạn, rồi **Settings > Billing & Licensing**. Nếu thanh toán bị lỗi, hãy sửa nó. Nếu hết phần miễn phí, chờ kỳ thanh toán tiếp theo, hoặc thêm phương thức thanh toán và xem **Budgets and alerts**. Repository thuộc một organization? Vậy chủ của organization làm việc này, trong phần Settings của organization.
+
+### Blocked, hoặc có nút Review deployments
+
+**Vì sao:** job đang chờ một người.
+
+**Cách sửa trên GitHub:** bấm **Review deployments**, chọn environment, rồi **Approve and deploy**. [Bài 3](/docs/ci-cd/secrets-and-environments#environment-có-người-duyệt-mới-chạy)
+
+**Cách sửa trên GitLab:** mở pipeline, và bấm **Run** cạnh job. [Bài 7](/docs/ci-cd/gitlab-pipelines#environment-chỉ-deploy-khi-có-người-bấm-nút)
+
+## npm và test
+
+### The npm ci command can only install with an existing package-lock.json
+
+**Vì sao:** file này không có trên máy chạy job.
+
+**Cách sửa:** đặt `actions/checkout` làm step đầu tiên. Nếu đã có, hãy commit `package-lock.json`. [Bài 1](/docs/ci-cd/first-workflow#đọc-một-lượt-chạy-màu-đỏ)
+
+### Dependencies lock file is not found in ...
+
+**Vì sao:** `cache: npm` của `actions/setup-node` cần `package-lock.json`, mà file này không có trong thư mục gốc.
+
+**Cách sửa:** đặt `actions/checkout` trước `actions/setup-node`, và commit file đó. Ứng dụng nằm trong thư mục con? Thêm `cache-dependency-path: app/package-lock.json` dưới `with`, và `working-directory: app` vào các step có `run`. [Bài 2](/docs/ci-cd/test-workflow)
+
+### npm ci can only install packages when your package.json and package-lock.json ... are in sync
+
+**Vì sao:** có người sửa `package.json` mà không cập nhật lock file.
+
+**Cách sửa:** chạy `npm install` trên máy bạn, rồi commit `package-lock.json`. [Bài 1](/docs/ci-cd/first-workflow#đọc-một-lượt-chạy-màu-đỏ)
+
+### Cannot find module, dù trên máy bạn vẫn chạy
+
+**Vì sao:** file chưa từng được commit, hoặc tên file khác một chữ cái. Linux phân biệt chữ hoa và chữ thường trong tên file, còn Windows và macOS thường thì không.
+
+**Cách sửa:** chạy `git ls-files src`. Đó là những gì máy chạy job nhận được. Thiếu file? Hãy commit nó. Khác một chữ cái? Sửa dòng `import`, hoặc đổi tên file bằng `git mv`. Nếu tên đó là một package, không có `./`, chạy `npm install <name>`, và commit cả hai file package. [Thực hành](/docs/ci-cd/practice#phần-a-một-ngày-release)
+
+### Cannot open: No such file or directory, với file của một job khác
+
+**Vì sao:** mỗi job có máy riêng. `needs` xếp thứ tự, nhưng không mang file sang.
+
+**Cách sửa:** gộp hai step vào một job. Hoặc lưu file bằng `actions/upload-artifact`, và lấy về bằng `actions/download-artifact`. [Thực hành](/docs/ci-cd/practice#phần-b-năm-tin-nhắn)
+
+## Secret và quyền
+
+### Secret bị rỗng: ... is missing, Input required and not supplied, hoặc: Username and password required
+
+**Vì sao:** secret sai tên không gây ra lỗi nào, chỉ cho một giá trị rỗng.
+
+**Cách sửa trên GitHub:** so chính tả, và tìm trong **Secrets**, không phải **Variables**. Với secret của một environment, job cần `environment:` với đúng tên của environment đó. Pull request từ fork không nhận được secret nào. Đó là chủ ý của GitHub: đừng chuyển sang `pull_request_target`. [Bài 3](/docs/ci-cd/secrets-and-environments#để-mật-khẩu-ở-đâu)
+
+**Cách sửa trên GitLab:** variable protected chỉ có trên protected branch. Hãy chạy job trên `main`, và đừng tắt lớp bảo vệ này. [Bài 7](/docs/ci-cd/gitlab-pipelines#variable-vì-sao-token-rỗng)
+
+### Resource not accessible by integration, hoặc: Permission to ... denied to github-actions[bot]
+
+**Vì sao:** `GITHUB_TOKEN` của job thiếu một quyền. Thông báo thứ hai xuất hiện khi job muốn push.
+
+**Cách sửa:** chỉ thêm đúng quyền này dưới `permissions` của job đó, ví dụ `issues: write`, hoặc `contents: write` để push. Hãy ghi cả `contents: read` nếu bạn không cần `write`, vì quyền nào không ghi ra thì sẽ mất. Pull request từ fork không bao giờ có quyền ghi. [Bài 3](/docs/ci-cd/secrets-and-environments#github_token-chỉ-những-quyền-bạn-cần)
+
+### Branch "..." is not allowed to deploy to ...
+
+**Vì sao:** environment chỉ nhận một số branch nhất định.
+
+**Cách sửa:** merge vào `main`, và để job chạy ở đó. [Bài 3](/docs/ci-cd/secrets-and-environments#environment-có-người-duyệt-mới-chạy)
+
+## Image và deploy
+
+### repository name must be lowercase, hoặc: repository name (...) must be lowercase
+
+**Vì sao:** tên image có chữ hoa, thường là từ tên GitHub của bạn.
+
+**Cách sửa:** trong step có `run`, dùng `${GITHUB_REPOSITORY,,}`. Dưới `with:` thì cách này không dùng được: hãy tự viết tên bằng chữ thường. [Bài 5](/docs/ci-cd/deploy#push-image-lên-registry)
+
+### installation not allowed to Create organization package, hoặc: denied
+
+**Vì sao:** job push image không có quyền ghi package.
+
+**Cách sửa:** thêm `packages: write` vào `permissions` của job. Nếu lần push đầu tiên của một image vẫn báo `denied`, bấm **Re-run jobs**, rồi **Re-run failed jobs**. [Bài 5](/docs/ci-cd/deploy#push-image-lên-registry)
+
+### Host key verification failed, hoặc: Permission denied (publickey)
+
+**Sau `git push` trên máy của chính bạn?**
+
+- `Permission denied (publickey)`: GitHub hoặc GitLab không biết key của bạn. Xem [bài 8 của mảng Git](/docs/git/gitlab).
+- `Host key verification failed`: server có key khác trước, hoặc bạn chưa từng xác nhận key của nó. Server GitLab của riêng bạn vừa được cài lại? Vậy chạy `ssh-keygen -R <server>`, push lại, và so key trước khi gõ `yes`. Nếu không ai cài lại server, hãy dừng và hỏi: đó có thể là một máy khác.
+
+**Trong job deploy, thông báo thứ nhất:** server không có trong `KNOWN_HOSTS`, hoặc key của nó đã đổi. Nếu không ai cài lại server, hãy hỏi vì sao trước khi làm tiếp. Sau đó in lại dòng đó (khung "Kết nối server thật", bước 3), so sánh, rồi sửa variable. Đừng dùng `StrictHostKeyChecking=no`: khi đó một máy khác có thể giả làm server của bạn.
+
+**Trong job deploy, thông báo thứ hai:** đưa public key vào `authorized_keys` của user `deploy`, và toàn bộ private key đi cùng nó vào secret `SSH_KEY`. Bạn không còn private key? Tạo một cặp key mới theo bước 1, 2 và 5 của khung đó, nhưng bỏ các dòng `useradd` và `mkdir`. [Bài 5](/docs/ci-cd/deploy#giải-thích-code)
+
+### ... is not healthy
+
+**Vì sao:** phiên bản mới không trả lời.
+
+**Cách sửa:** nếu tiếp theo là dòng `Rolled back to ...`, phiên bản cũ đã chạy trở lại. Nếu không có dòng đó, trang web đang ngừng: hãy rollback ngay, xem [Lỡ tay làm sai](#lỡ-tay-làm-sai). Đây là lần deploy đầu tiên? Vậy không có bản cũ để quay về: hãy sửa lỗi rồi push. Để tìm nguyên nhân, đọc các dòng của ứng dụng bên dưới thông báo. Thường là một file chưa có dòng `COPY` trong `Dockerfile`. [Bài 5](/docs/ci-cd/deploy#giải-thích-code)
+
+## Runner của riêng bạn
+
+### Runner đang Offline
+
+**Vì sao:** chương trình runner hoặc server không chạy. Trên GitLab, job khi đó báo `doesn't have any runners online assigned to it`.
+
+**Cách sửa:** khởi động nó. Sau đó trang **Runners** hiện nó là **Idle** trên GitHub, và **Online** trên GitLab.
+
+- **GitHub, runner dùng một lần:** chạy `sudo systemctl start cafe-runner`. `sudo journalctl -u cafe-runner -n 30 -o cat` cho biết vì sao nó dừng, ví dụ `GitHub gave no registration token`. Các tên cũ vẫn **Offline** là vô hại: GitHub gỡ chúng sau một ngày. [Bài 9](/docs/ci-cd/safe-runners), khung "Các thông báo lỗi và cách sửa"
+- **GitHub, bài 8:** trong `/opt/actions-runner`, chạy `sudo ./svc.sh start`, rồi `sudo ./svc.sh status`. [Bài 8](/docs/ci-cd/github-runner#service-tự-chạy-sau-khi-khởi-động-lại)
+- **GitLab, trên máy bạn:** mở Docker, rồi chạy `docker start gitlab-runner`. [Bài 6](/docs/ci-cd/gitlab-first-pipeline#khi-không-chạy-được)
+- **GitLab, trên server:** chạy `sudo systemctl start gitlab-runner`. `sudo systemctl status gitlab-runner` giờ phải báo `active (running)`. Thoát bằng `q`. Vẫn offline? `sudo gitlab-runner verify` cho biết GitLab còn biết runner này không. [Bài 10](/docs/ci-cd/gitlab-runner)
+
+### The runner registration has been deleted from the server, please re-configure
+
+**Vì sao:** có người đã gỡ runner trên GitHub, hoặc runner không liên lạc suốt 14 ngày.
+
+**Cách sửa:** xóa cấu hình cũ trên server, sau đó đăng ký runner và cài service của nó một lần nữa:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo ./svc.sh uninstall
+sudo -u runner ./config.sh remove --local
+```
+
+[Bài 8](/docs/ci-cd/github-runner)
+
+### Killed, sau đó: exit code 137
+
+**Vì sao:** job cần nhiều bộ nhớ hơn giới hạn của nó, nên Linux đã dừng nó.
+
+**Cách sửa:** tìm xem cái gì cần nhiều bộ nhớ như vậy. Nếu job thật sự cần và server có đủ, hãy tăng giới hạn:
+
+- **GitLab:** `memory` **và** `memory_swap` trong `config.toml`. Sau đó `sudo gitlab-runner lint` phải báo `Configuration file is valid.` [Bài 10](/docs/ci-cd/gitlab-runner#giới-hạn-tài-nguyên-của-job)
+- **GitHub, runner dùng một lần:** `--memory` trong `/opt/cafe-runner/one-job.sh`. Khi không có job nào chạy, gõ `sudo systemctl restart cafe-runner`, vì runner đang chờ vẫn giữ giới hạn cũ. [Bài 9](/docs/ci-cd/safe-runners#script-cho-một-job)
+
+### sudo: a password is required, hoặc: The "no new privileges" flag is set
+
+**Vì sao:** job trên runner của bạn không có quyền quản trị.
+
+**Cách sửa:** dùng một action như `actions/setup-node`. Nếu không có action nào phù hợp:
+
+- **Thông báo thứ nhất:** cài chương trình đó trên server, với user của bạn. [Bài 8](/docs/ci-cd/github-runner#server-của-bạn-còn-thiếu-gì)
+- **Thông báo thứ hai:** job chạy trong container, nên hãy tự build một image có sẵn chương trình đó. [Bài 9](/docs/ci-cd/safe-runners)
+
+### permission denied while trying to connect to the docker API at unix:///var/run/docker.sock
+
+**Vì sao:** user này không được dùng Docker.
+
+**Cách sửa:**
+
+- **Bạn tự gõ lệnh trên server:** thêm `sudo` vào trước.
+- **Trong step Deploy của bài 5:** user `deploy` không thuộc group `docker`. Chạy `sudo usermod -aG docker deploy` trên server, rồi chạy lại job. [Bài 5](/docs/ci-cd/deploy)
+- **Trong một job trên runner của bạn:** đừng cho phép, vì khi đó job có thể chiếm cả server. Hãy build image trên máy của GitHub, hoặc dùng executor `docker` trên GitLab. [Bài 9](/docs/ci-cd/safe-runners#có-docker-là-có-quyền-quản-trị)
+
+### Is the docker daemon running? hoặc: failed to connect to the docker API at unix:///var/run/docker.sock
+
+**Vì sao:** Docker không chạy trên máy này, hoặc container của job không có Docker.
+
+**Cách sửa:** trên máy bạn, mở Docker Desktop. Trên server, chạy `sudo systemctl start docker`. Sau đó chạy lại job. [Bài 10](/docs/ci-cd/gitlab-runner)
+
+**Thông báo đến từ một lệnh `docker` do job của bạn chạy, và job đó chạy trong container** (GitLab, hoặc runner của bài 9)? Khi đó khởi động Docker không giúp được gì. Đừng bao giờ cho job `docker.sock`: job có thể chiếm cả server. Trên GitLab, làm theo mục tiếp theo. Trên GitHub, build image trong một job có `runs-on: ubuntu-latest`.
+
+### failed to connect to the docker API at tcp://docker:2375, hoặc: Cannot connect to the Docker daemon at tcp://docker:2375
+
+**Vì sao:** job trên GitLab chạy `docker`, nhưng không có Docker nào để kết nối.
+
+**Cách sửa:** thêm service `docker:29-dind` vào job, và gắn cho job tag của runner chuyên build image. Runner này là protected, nên hãy chạy job trên `main`. [Bài 10](/docs/ci-cd/gitlab-runner#build-image-an-toàn-hơn)
+
+### No space left on device
+
+**Vì sao:** file hoặc image cũ làm đầy ổ đĩa. Xem bằng `df -h`.
+
+**Cách sửa cho GitHub, trên server của bài 8:** khi không có job nào chạy, xóa thư mục chứa mọi job. Runner sẽ tự tạo lại nó:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo rm -r _work
+sudo ./svc.sh start
+```
+
+**Cách sửa cho GitLab, trên server của bài 10:** hãy chọn giờ không có job nào chạy. Lệnh dọn dẹp xóa mọi container đã dừng, **cùng dữ liệu bên trong**, và mọi image không container nào dùng. Hãy xem trước bằng `sudo docker ps -a`, và khởi động những container bạn còn cần. Sau đó:
+
+```bash
+sudo docker system prune --all
+sudo /usr/share/gitlab-runner/clear-docker-cache
+```
+
+[Bài 8](/docs/ci-cd/github-runner), khung "Ổ đĩa và việc cập nhật", và [bài 10](/docs/ci-cd/gitlab-runner#giải-thích-code)
+
+## GitLab của riêng bạn
+
+### HTTP 502: Waiting for GitLab to boot
+
+**Vì sao:** Puma, chương trình đứng sau các trang web, chưa sẵn sàng.
+
+**Cách sửa:** chờ vài phút. Nếu vẫn vậy, `sudo gitlab-ctl tail puma` cho biết lý do, thường là thiếu bộ nhớ. [Bài 11](/docs/ci-cd/gitlab-install)
+
+### Trình duyệt cảnh báo về certificate, dù bạn có tên miền
+
+**Vì sao:** Let's Encrypt không cấp certificate, và GitLab đang dùng một certificate tạm. `gitlab Reconfigured!` vẫn có thể xuất hiện.
+
+**Cách sửa:** đừng nhập bất kỳ mật khẩu nào. `ping` phải hiện địa chỉ server của bạn, và port 80 cùng 443 phải mở. Sau đó xóa certificate tạm như bài học hướng dẫn, rồi chạy `sudo gitlab-ctl reconfigure`. Tải lại trang: không được còn cảnh báo nào. [Bài 11](/docs/ci-cd/gitlab-install#giải-thích-code), khung "Các thông báo lỗi và cách sửa"
+
+### server certificate verification failed, SEC_E_UNTRUSTED_ROOT, self-signed certificate, hoặc: x509: certificate signed by unknown authority
+
+**Bạn có tên miền?** Vậy đừng tin certificate này. Đó là certificate tạm: hãy làm theo mục ngay phía trên.
+
+**Vì sao:** Git hoặc runner không tin certificate do bạn tự tạo.
+
+**Cách sửa:** đưa certificate cho nó, như trong khung "Git qua HTTPS với certificate tự tạo" và "Nối runner của bài 10". Đừng bao giờ đặt `http.sslVerify` thành `false`. [Bài 11](/docs/ci-cd/gitlab-install#giải-thích-code)
+
+### It is required to upgrade to the latest 19.5.x version first before proceeding.
+
+**Vì sao:** bạn đã bỏ qua một required stop. Gói cài đặt từ chối, và chưa có gì bị thay đổi.
+
+**Cách sửa:** tạo một backup, rồi cài phiên bản mới nhất của stop mà thông báo nêu. Chờ các background migration xong rồi hãy làm tiếp. [Bài 12](/docs/ci-cd/gitlab-backup#nâng-cấp-qua-từng-stop)
+
+### GitLab version mismatch
+
+**Vì sao:** backup có phiên bản khác với server mà bạn đang restore.
+
+**Cách sửa:** trên server mới, cài phiên bản mà thông báo nêu. Phiên bản này cũng nằm ở cuối backup ID. [Bài 12](/docs/ci-cd/gitlab-backup#restore-trên-server-mới)
+
+### Sau khi restore: gitlab:doctor:secrets đếm được nhiều hơn 0, hoặc access token nhận 401 Unauthorized
+
+**Vì sao:** `gitlab-secrets.json` không phải là file của server cũ.
+
+**Cách sửa:** trên server mới, giải nén cấu hình bạn đã lưu, chạy `sudo gitlab-ctl reconfigure`, rồi `sudo gitlab-ctl restart`. Bạn không phải restore dữ liệu lần nữa. [Bài 12](/docs/ci-cd/gitlab-backup#chứng-minh-đã-restore-được)
+
+## Lỡ tay làm sai
+
+| Chuyện gì đã xảy ra | Cần làm gì | Bài |
+|---|---|---|
+| Có secret trong log hoặc trong commit | **Thu hồi nó trước tiên**, trong hệ thống đã cấp nó cho bạn. Tạo secret mới, và thay secret cũ. Sau đó xóa log: mở lượt chạy, menu ba chấm, **Delete all logs**. Trên GitLab, mở job và xóa log của nó. Nếu secret nằm trong commit, xóa dòng đó không giúp được gì: xem bài 13 của mảng Git | [Thực hành](/docs/ci-cd/practice#phần-b-năm-tin-nhắn), [Git 13](/docs/git/secrets-and-hooks#đã-push-đổi-mật-khẩu-trước) |
+| Đã merge một phiên bản hỏng | Có các workflow của bài 5: **Actions > Roll back > Run workflow**, với id đầy đủ (40 ký tự) lấy từ trang của lượt chạy **Deploy** gần nhất còn tốt. Sau đó revert commit hỏng, nếu không lần push sau lại deploy nó. Không có các workflow đó: revert, rồi push | [5](/docs/ci-cd/deploy#giải-thích-code) |
+| Runner của bạn đang gắn với một repository public | **Đừng** dùng `svc.sh`: job của người lạ có thể đã sửa nó. Trên server, chạy `sudo systemctl stop "actions.runner.*"`, hoặc `sudo systemctl disable --now cafe-runner` với runner dùng một lần. Trên GitHub, mở **Settings > Actions > Runners**, bấm vào runner, rồi **Remove**, **Force remove this runner**. Nếu job của người lạ đã chạy, hoặc bạn không chắc, hãy thay mọi secret mà các job của runner đã dùng, và cài lại server từ đầu | [9](/docs/ci-cd/safe-runners), khung "Khi có một job bạn không tin" |
+
+## Vẫn chưa được
+
+Hãy gom link tới lượt chạy, lỗi kèm mười dòng phía trên nó, và những gì bạn vừa sửa. Đọc các dòng này trước, và xóa mật khẩu, token và địa chỉ nội bộ. Sau đó hỏi đồng nghiệp. Không có ai để hỏi? Tìm trên web đúng thông báo đó, đặt trong dấu ngoặc kép, hoặc hỏi ở [GitHub Community](https://github.com/orgs/community/discussions) hay [GitLab Forum](https://forum.gitlab.com).

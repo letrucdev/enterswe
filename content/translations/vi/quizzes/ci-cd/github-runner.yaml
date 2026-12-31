@@ -1,0 +1,51 @@
+questions:
+  - question: 'Server của bạn chạy các job của `cafe-private`. Bạn muốn cho mọi người xem project này nên định chuyển repository sang public. Bạn làm gì trước tiên?'
+    options:
+      - text: Đổi label của runner để người lạ không đoán được
+        reason: Label nằm trong các file workflow, và ở repository public thì ai cũng đọc được những file này.
+      - text: Gỡ runner khỏi repository
+      - text: Thêm `timeout-minutes` vào từng job
+        reason: Cách này chỉ giới hạn job chạy bao lâu, không giới hạn job chạy lệnh của ai.
+      - text: Kiểm tra để chắc rằng user `runner` không có `sudo`
+        reason: Không có `sudo`, job vẫn làm được mọi thứ user này làm được, kể cả trong mạng của bạn.
+    explanation: Ở repository public, pull request của người lạ có thể chạy code trên server của bạn. Vì vậy repository public không được có runner của bạn, và dùng máy của GitHub.
+  - question: 'Một job có dòng `runs-on: [self-hosted, kitchen]`. Runner duy nhất của bạn đang online và rảnh, có các label `self-hosted`, `Linux`, `X64` và `cafe`. Sau khi push thì sao?'
+    options:
+      - text: Lượt chạy lỗi ngay, vì không runner nào có label `kitchen`
+        reason: GitHub không coi việc thiếu label là lỗi.
+      - text: Runner của bạn nhận job, vì khớp một trong hai label
+        reason: Danh sách trong `runs-on` không phải để chọn một label trong số đó.
+      - text: Job chuyển sang chạy trên máy của GitHub
+        reason: GitHub không tự đổi loại máy.
+      - text: Job cứ ở trạng thái `Queued`
+    explanation: Runner phải có đủ mọi label trong danh sách. Job chờ, vì một runner có label `kitchen` vẫn có thể xuất hiện. Khi bạn thêm label này cho runner, job sẽ chạy.
+  - question: 'Bạn cài service bằng `sudo ./svc.sh install` và quên chữ `runner` ở cuối. Vấn đề là gì?'
+    options:
+      - text: Job nào cũng có quyền của chính user bạn đang dùng
+      - text: Service không chạy lại sau khi server khởi động lại
+        reason: Thiếu chữ này không làm thay đổi lúc service khởi động.
+      - text: Các job không tìm thấy thư mục `/opt/actions-runner`
+        reason: Service vẫn chạy chương trình trong thư mục này.
+      - text: GitHub hiện runner mà không có label `cafe`
+        reason: Runner nhận label từ `config.sh`, không phải từ `svc.sh`.
+    explanation: Chữ đó cho biết service chạy với user nào. Thiếu nó, service chạy với user của bạn, mà bạn thì dùng được `sudo`. User `runner` được tạo ra chính vì nó có ít quyền.
+  - question: 'Trên runner của riêng bạn, một step chạy `echo "Run $GITHUB_RUN_NUMBER was here" >> ~/visits.txt`, rồi `cat ~/visits.txt`. Đây là lần thứ ba workflow chạy trên server này. Log hiện gì?'
+    options:
+      - text: Một dòng, vì job nào cũng bắt đầu với một máy trống
+        reason: Chỉ máy của GitHub là được tạo mới cho từng job.
+      - text: Một dòng, vì runner dọn sạch thư mục home trước mỗi job
+        reason: Runner chỉ dọn thư mục `$RUNNER_TEMP`, và file này không nằm ở đó.
+      - text: Ba dòng
+      - text: Một lỗi, vì file đã có sẵn
+        reason: '`>>` dùng được với file đã có. Nó ghi vào cuối file.'
+    explanation: Thư mục home của user `runner` nằm lại trên server, nên mỗi lượt chạy thêm một dòng. File chỉ cần trong lúc job chạy thì nên để trong `$RUNNER_TEMP`.
+  - question: 'Một job chạy ổn trên `ubuntu-latest`. Trên server của bạn, `node` dừng vì thiếu thư viện `libatomic1`. Runner được cài như trong bài. Bạn sửa thế nào?'
+    options:
+      - text: Thêm vào job một step có `sudo apt install libatomic1`
+        reason: User `runner` không có `sudo`, nên step này sẽ lỗi.
+      - text: Đăng nhập vào server, cài thư viện ở đó, rồi chạy lại job
+      - text: Bấm `Re-run failed jobs` cho đến khi được
+        reason: Lượt chạy nào cũng trên cùng một máy, nên không có gì thay đổi.
+      - text: Gắn label `ubuntu-latest` cho runner
+        reason: Label chỉ là một cái tên. Nó không cài gì cả.
+    explanation: Trên server của mình, thiếu gì thì bạn tự cài, với user dùng được `sudo`. Chỉ cần cài một lần, vì thư viện nằm lại đó cho mọi job sau.

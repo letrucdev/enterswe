@@ -1,0 +1,320 @@
+---
+title: "Lesson 11: Your own GitLab server"
+seoTitle: "Install GitLab CE on Ubuntu 24.04 with HTTPS, and secure the first login"
+description: "Install GitLab on Ubuntu 24.04 with the Linux package, turn on HTTPS, close the open registration, make the first user and group, and find out why it does not start."
+icon: Server
+---
+
+After this lesson, you can run GitLab on your own server, with HTTPS and without strangers in it, and find the reason when it does not answer.
+
+## Theory
+
+### Do you need your own server?
+
+GitLab.com costs you no work. Your own GitLab needs a server, updates and backups. Choose it when the code must stay in your company. We use **GitLab CE** (Community Edition), which is free.
+
+GitLab recommends 8 processor cores, 16 GB of memory and 40 GB of disk. For about five people, 8 GB of memory can be enough, with the settings below. Use a rented server or a virtual machine with a fresh **Ubuntu 24.04** and nothing else on it. **Without one**, only read this lesson and the next one.
+
+Read more: [GitLab: Installation requirements](https://docs.gitlab.com/install/requirements/#hardware)
+
+### Address and ports
+
+People reach GitLab by a name, such as `gitlab.example.com`. **DNS** is the list that leads from a name to the IP address of a server. Choose your way:
+
+- **You own a domain.** On the website where you bought it, add a record of the type `A`: the name `gitlab`, and the IP address of the server.
+- **You only practice.** Use the name `gitlab.cafe.test`, and write it into the file `hosts` of your computer, which wins over DNS. On Linux and macOS, run `sudo nano /etc/hosts`. On Windows, right-click Notepad, choose **Run as administrator**, and open `C:\Windows\System32\drivers\etc\hosts` (show **All files**):
+
+```text title="One line in hosts, with the IP address of your server"
+203.0.113.10 gitlab.cafe.test
+```
+
+On your computer, `ping` with the name must now show the address of your server. A new DNS record can need an hour: do not install before.
+
+**From here on, we write `gitlab.cafe.test`. If you own a domain, type the name of your server instead, everywhere.**
+
+All commands run **on the server**, unless the text says "on your computer". Log in with `ssh <you>@<server>`. Open only the ports that GitLab needs. **Allow the port of SSH before you type `enable`**, otherwise you lock yourself out. If your SSH uses another port than 22, write that one into the first line:
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+sudo ufw status
+```
+
+`ufw` is the **firewall** of Ubuntu. It refuses every other port. 22 is for SSH, 80 for HTTP and 443 for HTTPS. Answer the question with `y`. `status` must show `active` and the three ports. If your provider has its own firewall, open them there too.
+
+Read more: [GitLab: Enable SSH and open firewall ports](https://docs.gitlab.com/install/package/ubuntu/#enable-ssh-and-open-firewall-ports) and [DNS settings](https://docs.gitlab.com/omnibus/settings/dns/#use-a-name-registrar)
+
+### HTTPS: a certificate first
+
+Without HTTPS, passwords and code travel as plain text. HTTPS needs a **certificate**, a file that proves to the browser which server it talks to.
+
+- **With a public domain**, do nothing now. During the installation, GitLab gets a free certificate from **Let's Encrypt**, and renews it later. This works only when port 80 of your server is open to the internet.
+- **With `gitlab.cafe.test`**, make a certificate yourself. It is **self-signed**: it protects the connection, but browsers and Git do not trust it until you tell them. On your computer, in `work/cafe`:
+
+```bash
+scp ../../examples/gitlab-install/make-certificate.sh <you>@<server>:
+ssh -t <you>@<server> sudo bash make-certificate.sh gitlab.cafe.test
+```
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/gitlab-install/make-certificate.sh#certificate</include>
+
+The `.key` is secret, and everybody may see the `.crt`.
+
+<Advanced title="The options, and a new certificate after one year">
+- GitLab looks for both files in this folder, under exactly the name of the server.
+- `-nodes` leaves the key without a password, because nobody can type one when GitLab starts.
+- `subjectAltName` is the name that programs compare with the address.
+- `-days 365`: after one year you need a new certificate. Delete the old one, run the script again, and let nginx, the web server inside GitLab, read it:
+
+```bash
+sudo rm /etc/gitlab/ssl/gitlab.cafe.test.*
+sudo bash make-certificate.sh gitlab.cafe.test
+sudo gitlab-ctl hup nginx
+```
+
+Then copy the new `.crt` to every computer and runner that trusted the old one.
+</Advanced>
+
+Read more: [GitLab: Enable the Let's Encrypt integration](https://docs.gitlab.com/omnibus/settings/ssl/#enable-the-lets-encrypt-integration) and [Configure HTTPS manually](https://docs.gitlab.com/omnibus/settings/ssl/#configure-https-manually)
+
+### Install
+
+```bash
+curl --location "https://packages.gitlab.com/install/repositories/gitlab/gitlab-ce/script.deb.sh" -o script.deb.sh
+less script.deb.sh
+sudo bash script.deb.sh
+sudo EXTERNAL_URL="https://gitlab.cafe.test" apt install gitlab-ce
+```
+
+- The script tells Ubuntu where the packages of GitLab are.
+- `EXTERNAL_URL` is the address that people type. GitLab puts it into every link. `https://` also turns HTTPS on.
+
+This takes several minutes. At the end you see:
+
+```text title="Output, shortened"
+gitlab Reconfigured!
+Thank you for installing GitLab!
+GitLab should be available at https://gitlab.cafe.test
+```
+
+Open the address on your computer. A page with `502` means that GitLab still starts: wait a few minutes, then reload.
+
+- **With a public domain**, the browser must show no warning. If there is one, or if `gitlab Reconfigured!` did not appear, Let's Encrypt failed. **Type no password**, and see "Error messages and their fixes".
+- **With `gitlab.cafe.test`**, the browser warns you, because you made the certificate yourself. Click **Advanced**, and continue.
+
+Read more: [GitLab: Install the package](https://docs.gitlab.com/install/package/ubuntu/#install-the-package)
+
+### The first login, and close the door
+
+The user `root` is the administrator. The password is in a file on the server, which a `reconfigure` after 24 hours deletes:
+
+```bash
+sudo grep Password: /etc/gitlab/initial_root_password
+```
+
+Log in as `root`. GitLab wants you to create a first project. Do not do it as `root`: open `https://gitlab.cafe.test/admin` instead. Before you tell anybody the address:
+
+1. **Close the registration.** By default, everybody who finds your GitLab can ask for an account. Click **Settings > General**, expand **New user account restrictions**, clear **Allow new user accounts**, and click **Save changes**.
+2. Make a user for your daily work: **Instance overview > Users**, **New user**, then **Create user**. GitLab cannot send e-mails yet, so click **Edit** next to the user, and set a password. It needs 8 characters, without the name or a word like `gitlab`.
+3. Change the password of `root`: click your avatar, **Edit profile**, **Access > Password and authentication**, **Change password**. Then log out.
+4. Log in as the new user. GitLab asks for a new password first. Then click **+** (**Create new**), **New group**, **Create group**, enter a name, and click **Create group** again.
+
+Use `root` only for such settings.
+
+<Advanced title="The password of root is lost">
+On the server, this command asks for a new one. It takes a minute to start:
+
+```bash
+sudo gitlab-rake "gitlab:password:reset[root]"
+```
+
+Read more: [GitLab: Reset a user's password](https://docs.gitlab.com/security/reset_user_password/#use-a-rake-task)
+</Advanced>
+
+Read more: [GitLab: Disable new user account creation](https://docs.gitlab.com/administration/settings/sign_up_restrictions/#disable-new-user-account-creation), [Create a user in the Admin area](https://docs.gitlab.com/user/profile/account/create_accounts/#create-a-user-in-the-admin-area) and [Create a group](https://docs.gitlab.com/user/group/#create-a-group)
+
+## How it works
+
+<Uml kind="deployment" title="One server, many programs" caption="nginx is the only door for browsers. When a program behind it is down, nginx still answers, with the error 502." code={`
+dir LR
+system server "Your GitLab server"
+actor browser "Browser, git over HTTPS"
+actor git "git over SSH"
+component nginx "nginx, ports 80 and 443" @server
+component sshd "SSH, port 22" @server
+component puma "Puma: pages and API" @server
+component sidekiq "Sidekiq: background work" @server
+component gitaly "Gitaly: repositories" @server
+db pg "PostgreSQL: users, issues" @server
+browser -> nginx
+git -> sshd
+nginx -> puma
+sshd -> gitaly
+puma -> gitaly
+puma -> pg
+sidekiq -> pg
+`} />
+
+## Code explained
+
+GitLab consists of many programs with their own settings. You edit only one file, and `reconfigure` writes all the others from it. Open it with `sudo nano /etc/gitlab/gitlab.rb`. For a server with 8 GB, add at the end:
+
+<include cwd lang="ruby">projects/ci-cd-exercises/examples/gitlab-install/gitlab.rb#memory</include>
+
+- **Puma** answers the web pages. `0` means one process instead of several.
+- **Sidekiq** works in the background, for example on e-mails. It now does 10 things at once instead of 20.
+- **Prometheus** measures the server. A small team can do without it.
+
+```bash
+sudo gitlab-ctl reconfigure
+```
+
+The last line must be `gitlab Reconfigured!`.
+
+**Wrong address, or a real domain later?** Change the line `external_url` in this file, then run `reconfigure`. For a new `.test` name, make its certificate first.
+
+Read more: [GitLab: Running in a memory-constrained environment](https://docs.gitlab.com/omnibus/settings/memory_constrained_envs/#configuration-with-all-the-changes)
+
+<Advanced title="Commands to look after GitLab">
+| Command | What it shows or does |
+|---|---|
+| `sudo gitlab-ctl status` | Every program, with `run` or `down` |
+| `sudo gitlab-ctl tail puma` | The log of one program, live. **Ctrl+C** stops it |
+| `sudo gitlab-ctl restart` | Restarts all programs |
+
+Read more: [GitLab: Maintenance commands](https://docs.gitlab.com/omnibus/maintenance/#get-service-status)
+</Advanced>
+
+<Advanced title="Git over HTTPS with your own certificate">
+The browser asks you whether to trust a self-signed certificate. Git does not ask, it stops:
+
+```text title="git push over HTTPS, on Linux"
+fatal: unable to access 'https://gitlab.cafe.test/cafe-team/cafe.git/': server certificate verification failed. CAfile: none CRLfile: none
+```
+
+On Windows, the message ends with `SEC_E_UNTRUSTED_ROOT` and its explanation.
+
+Copy the certificate to your computer, and tell Git to trust it for this address only:
+
+```bash
+scp <you>@<server>:/etc/gitlab/ssl/gitlab.cafe.test.crt ~/
+git config --global http.https://gitlab.cafe.test.sslCAInfo "$HOME/gitlab.cafe.test.crt"
+git config --global http.https://gitlab.cafe.test.schannelUseSSLCAInfo true
+```
+
+The last line is for Windows. Without it, Git there asks only Windows which certificates to trust. On Linux it changes nothing.
+
+Never use `git config http.sslVerify false`, although many websites say so. Then Git accepts every server, also one that only pretends to be yours. With SSH, you need none of this.
+
+Read more: [GitLab: Unable to perform Git operations due to a self-signed certificate](https://docs.gitlab.com/omnibus/settings/ssl/ssl_troubleshooting/#unable-to-perform-git-operations-due-to-an-internal-or-self-signed-certificate)
+</Advanced>
+
+<Advanced title="Connect the runner of lesson 10">
+The runner must trust the certificate too, and it must know the name `gitlab.cafe.test`. On the server of the runner:
+
+1. Add the line with the IP address and the name to `/etc/hosts`.
+2. Copy the certificate from your computer, where "Git over HTTPS" put it, to the server of the runner. The name of the file must be the name of the GitLab server:
+
+```bash title="On your computer"
+scp ~/gitlab.cafe.test.crt <you>@<runner server>:
+```
+
+```bash title="On the server of the runner"
+sudo install -D -m 644 gitlab.cafe.test.crt /etc/gitlab-runner/certs/gitlab.cafe.test.crt
+```
+
+3. Register the runner as in [lesson 10](/docs/ci-cd/gitlab-runner#register-it). It gives the certificate to its jobs by itself.
+4. The containers of the jobs do not read `/etc/hosts`. In `config.toml`, add this line under `[runners.docker]`:
+
+```toml
+extra_hosts = ["gitlab.cafe.test:203.0.113.10"]
+```
+
+Without step 2, registering fails with `x509: certificate signed by unknown authority`. Without step 4, each job fails with `Could not resolve host: gitlab.cafe.test`. With a public domain and Let's Encrypt, you need only step 3.
+
+Read more: [GitLab: Self-signed certificates for the runner](https://docs.gitlab.com/runner/configuration/tls-self-signed/#supported-options-for-self-signed-certificates-targeting-the-gitlab-server)
+</Advanced>
+
+<Advanced title="SSH on another port, and e-mail">
+Git over SSH uses the normal SSH of the server, on port 22. If yours listens on another port, such as 2222, tell GitLab, so that it shows the right address for `git clone`. It does not change the port itself:
+
+```ruby
+gitlab_rails['gitlab_shell_ssh_port'] = 2222
+```
+
+GitLab sends e-mails for forgotten passwords and reviews. It needs a mailbox at your provider:
+
+<include cwd lang="ruby">projects/ci-cd-exercises/examples/gitlab-install/gitlab.rb#mail</include>
+
+After `sudo gitlab-ctl reconfigure`, send a test. `sudo gitlab-rails console` opens a command line inside GitLab, which takes a minute. Type `Notify.test_email('you@example.com', 'Test', 'It works').deliver_now`, then `exit`.
+
+Read more: [GitLab: SMTP settings](https://docs.gitlab.com/omnibus/settings/smtp/#testing-the-smtp-configuration)
+</Advanced>
+
+<Advanced title="Error messages and their fixes">
+| What you see | Cause and fix |
+|---|---|
+| `HTTP 502: Waiting for GitLab to boot`, right after the installation or a restart | Puma needs up to a few minutes to start. Wait, then reload the page |
+| The same page after 10 minutes | Puma cannot start. `sudo gitlab-ctl tail puma` shows why. Often the memory is too small, or the next line of this table |
+| `Address already in use - bind(2) for "127.0.0.1" port 8080` in the log of Puma | Another program uses the port. `sudo ss -ltnp` shows which one. Use a server only for GitLab |
+| `SyntaxError: /etc/gitlab/gitlab.rb:3819: unterminated string meets end of file` | `reconfigure` stops at a missing quotation mark. The number after the file is the line. GitLab goes on with the old settings |
+| `Cannot issue for "gitlab.cafe.test": Domain name does not end with a valid public suffix` | GitLab found no certificate of yours, and asked Let's Encrypt. Delete what it left with `sudo rm -r /etc/gitlab/ssl`, run `make-certificate.sh`, then `sudo gitlab-ctl reconfigure` |
+| A public domain, and `Validation failed for domain`, `unable to request certificate`, or a warning in the browser | Let's Encrypt could not reach your server. `ping` must show its address, and the ports 80 and 443 must be open, also at your provider. Then follow the steps below this table |
+| `forbidden by policy` | Let's Encrypt gives no certificate for this name, for example below `example.com`. Correct `external_url` |
+| `server certificate verification failed`, `SEC_E_UNTRUSTED_ROOT`, or `SSL certificate problem: self-signed certificate` | Git or `curl` does not trust the certificate. See "Git over HTTPS with your own certificate" |
+| `x509: certificate signed by unknown authority` from the runner | See "Connect the runner of lesson 10" |
+
+**After Let's Encrypt failed**, GitLab keeps a temporary certificate. A second `reconfigure` then ends with `gitlab Reconfigured!`, but asks nobody for a real one. Repair the reason first, because Let's Encrypt limits the number of tries. Then delete the temporary certificate, **with the name of your server in the first line**, and try again. Do this only with files that GitLab made, never with a certificate that you bought:
+
+```bash
+sudo rm /etc/gitlab/ssl/gitlab.example.com.*
+sudo gitlab-ctl reconfigure
+```
+
+Afterwards, reload the page: the browser must show no warning.
+
+Read more: [GitLab: Let's Encrypt fails on reconfigure](https://docs.gitlab.com/omnibus/settings/ssl/ssl_troubleshooting/#lets-encrypt-fails-on-reconfigure) and [Troubleshooting the Linux package](https://docs.gitlab.com/omnibus/troubleshooting/#tcp-ports-for-gitlab-services-are-already-taken)
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: see a 502 and its reason">
+On a GitLab that nobody else needs right now:
+
+1. Run `sudo gitlab-ctl stop puma`, and open the login page.
+2. Which line of `sudo gitlab-ctl status` is different?
+3. Run `sudo gitlab-ctl start puma`. How long does the 502 stay?
+
+<Solution>
+nginx still runs, so you get a page, but with `HTTP 502: Waiting for GitLab to boot`. `status` shows `down: puma`. After the start it shows `run: puma` at once, but the 502 stays until Puma has loaded GitLab. So `run` does not mean "ready".
+</Solution>
+</Exercise>
+
+<Exercise title="A GitLab for the team">
+Set up your GitLab:
+
+1. It answers over HTTPS.
+2. Nobody can make an account without you.
+3. There is a user for daily work besides `root`, and a group.
+4. The firewall is on, with only the ports of SSH, 80 and 443.
+
+On your computer, in `work/cafe`, copy the checking script to the server and run it there:
+
+```bash
+scp ../../examples/gitlab-install/check-gitlab.py <you>@<server>:
+ssh -t <you>@<server> sudo python3 check-gitlab.py
+```
+
+5. Then push the cafe: make a blank project `cafe` in your group, without a README. Add your SSH key to the new user. In `work/cafe`, switch to `main`, and get what you merged on gitlab.com with `git pull gitlab main`. Then run `git remote add company git@gitlab.cafe.test:<group>/cafe.git` and `git push company main`.
+
+<Hint title="Hint">When a line stays on `TODO`, do the step again in the browser, and look whether you clicked **Save changes**.</Hint>
+<Solution>
+Each point has its section above. Point 5 works without the certificate, because Git uses SSH. If it asks for the password of `git@...`, or says `Permission denied`, GitLab does not know your key. No password works here: press **Ctrl+C**, and look whether you added the key as the new user, not as `root`.
+</Solution>
+</Exercise>
+
+**You only practice?** After the next lesson, delete the virtual machine, or the server on the website of your provider, otherwise you go on paying. Then remove the line from `hosts`.
+
+**You keep it?** Run `sudo apt-mark hold gitlab-ce`, so that `apt upgrade` leaves GitLab alone. It then gets no security fixes either, until you upgrade it yourself. [Lesson 12](/docs/ci-cd/gitlab-backup) shows this, and the backup. Add no projects that matter before.

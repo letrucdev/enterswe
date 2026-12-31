@@ -1,0 +1,56 @@
+questions:
+  - question: 'A workflow has the jobs `lint` and `test`, and a third job `ready` with `needs: [lint, test]`. The linter finds a mistake, and all tests pass. What do you see?'
+    options:
+      - text: '`lint` is red, `test` and `ready` are skipped'
+        reason: '`test` has no `needs`, so it does not wait for another job.'
+      - text: '`lint` is red, `test` and `ready` are green'
+        reason: '`needs` with two names asks for both jobs, not for one of them.'
+      - text: '`lint` is red, `test` is green, `ready` is skipped'
+        correct: true
+      - text: All three are red, because they are in one workflow
+        reason: A job is red only when one of its own steps fails.
+    explanation: '`lint` and `test` start at the same time on two machines, so each gives its own result. `ready` starts only when both have passed.'
+  - question: 'The workflow uses `cache: npm` in `actions/setup-node`. You add a library and commit `package.json` and `package-lock.json`. What happens in the next run?'
+    options:
+      - text: The job downloads the libraries and saves a new copy
+        correct: true
+      - text: The job uses the old copy, and the new library is missing
+        reason: The name of the saved copy depends on a file that you have changed.
+      - text: The job fails until you delete the old cache by hand
+        reason: A cache that does not fit is not an error. The job must work without it too.
+      - text: GitHub adds the new library to the copy that it already has
+        reason: GitHub does not change a saved copy. It only looks for one by its name.
+    explanation: The cache key contains a code that is calculated from `package-lock.json`. The file changed, so the key is new, and GitHub has no copy with this name yet.
+  - question: 'The matrix has `node: [24, 26]`, and the file does not contain `fail-fast`. `test (24)` fails while `test (26)` is still running. What happens to `test (26)`?'
+    options:
+      - text: It runs to the end, because each job has its own machine
+        reason: Separate machines do not decide this. GitHub controls all jobs of a matrix together.
+      - text: It starts again with Node.js 24
+        reason: A matrix runs each value once. It does not exchange the values.
+      - text: It becomes green, because only the old version has the problem
+        reason: GitHub does not know why the first job failed, and it does not guess a result.
+      - text: GitHub cancels it
+        correct: true
+    explanation: 'The default of `fail-fast` is `true`: the first failure cancels the other jobs of the matrix. Write `fail-fast: false` when you want to know the result for each version.'
+  - question: 'The step `npm test` writes `report.xml`. The next step uploads the file with `actions/upload-artifact` and has no `if`. A test fails. Where do you find the report?'
+    options:
+      - text: Under `Artifacts` on the page of the run
+        reason: This place shows only files that a step has uploaded in this run.
+      - text: Nowhere, because GitHub skips the upload
+        correct: true
+      - text: In your repository, next to `package.json`
+        reason: The machine of the job has only a copy of your repository. A new file there does not come back by itself.
+      - text: On the machine, where the next run can upload it
+        reason: The machine is deleted after the job, and the next run gets a new one.
+    explanation: 'After a failure, GitHub normally skips the next steps. With `if: ${{ !cancelled() }}`, the upload also runs after a failed test, which is when you need the report.'
+  - question: 'A test workflow has a `concurrency` group with the name of the workflow and `github.ref`, and `cancel-in-progress: true`. Which statements are right?'
+    options:
+      - text: Your second push to a branch stops the run of your first push
+        correct: true
+      - text: Your push stops the run of a colleague on another branch
+        reason: '`github.ref` is different for each branch, so the two runs are not in the same group.'
+      - text: The same setting is a good choice for a deployment
+        reason: A deployment that stops in the middle can leave a broken server.
+      - text: Without `cancel-in-progress`, the new run waits for the older one
+        correct: true
+    explanation: Only one run of a group works at a time. `cancel-in-progress` decides whether the older run is stopped or may finish first.

@@ -1,0 +1,260 @@
+---
+title: "Thực hành: một ngày release và năm pipeline bị hỏng"
+seoTitle: "Bài tập CI/CD: release một image và sửa năm pipeline hỏng"
+description: "Bài tập CI/CD: đưa một thay đổi từ pull request đỏ đến Docker image đã release, rồi sửa năm pipeline GitHub và GitLab bị hỏng. Có script chấm bài của bạn."
+icon: FlaskConical
+---
+
+Bạn làm việc một ngày trong team của quán cà phê, rồi giúp các đồng nghiệp sửa năm pipeline bị hỏng. Học xong bài 1 đến bài 7 là đủ cho phần A và B. Phần C dành cho người có server. Trang này chỉ nói cần đạt được gì, không nói làm thế nào: tự tìm ra cách làm chính là bài tập.
+
+## Chuẩn bị
+
+Bạn cần Docker, và `work/cafe` từ [phần mở đầu của mảng này](/docs/ci-cd#repository-dùng-cho-cả-mảng-này), với workflow của [bài 2](/docs/ci-cd/test-workflow) đã nằm trên `main`. Trên Windows, dùng Git Bash.
+
+Commit phần đang làm, rồi cập nhật `main` trên máy bạn:
+
+```bash
+git switch main
+git pull
+```
+
+`main` trên máy bạn có thể có những commit từ GitLab mà GitHub chưa có. Chúng cũng sẽ hiện trong pull request của phần A. Không sao, nhưng hãy merge bằng **Create a merge commit**, đừng squash. Squash tạo commit mới trên GitHub, và `main` trên máy bạn sẽ không còn khớp với `main` ở đó.
+
+Phần nào cũng làm lại từ đầu được: chạy `git switch main`, xóa branch của phần đó bằng `git branch -D <name>` (cả trên GitHub, nếu bạn đã push), rồi chạy lại `start.sh`.
+
+## Phần A: một ngày release
+
+Linh làm một trang hiện menu cho màn hình phía trên quầy. Màn hình này chạy được mọi Docker image, nên team cần một image. Trong thư mục chứa `start.sh`:
+
+```bash
+bash start.sh practice-day
+cd work/cafe
+```
+
+Trên branch mới này có sẵn trang `src/board.js`, test của nó, và `board.Dockerfile`.
+
+| Bước | Việc làm | Vì sao | Xong khi |
+|---|---|---|---|
+| 1. Hỏi GitHub | Push branch và mở pull request | Kết quả trên máy bạn chưa phải là kết quả quyết định | `test (24)` và `test (26)` màu đỏ |
+| 2. Sửa lỗi | Tìm lý do trong log. Sửa code trong `src`, không sửa test | Check còn đỏ thì chưa release được | Mọi check đều xanh |
+| 3. Tự động hóa | Viết `.github/workflows/board.yml` theo các yêu cầu bên dưới | Không ai nên build bản release bằng tay | `check.sh` in `Done` |
+| 4. Thử image | Build `board.Dockerfile` trên máy bạn, rồi chạy nó ở port 8095 | `board.yml` chỉ chạy sau khi merge. Đợi tới lúc đó để phát hiện lỗi thì đã muộn | `http://localhost:8095` hiện menu |
+| 5. Merge | Commit, push, chờ check xanh, merge bằng **Create a merge commit** | Merge chính là release | Lượt chạy của `board.yml` màu xanh |
+| 6. Dùng thử | Xóa container của bạn. Tải image từ `ghcr.io` về và chạy image đó | Bản release chưa ai chạy thử thì chưa chắc đã dùng được | Trang lại hiện menu |
+
+Các yêu cầu cho `board.yml`:
+
+1. Workflow chạy sau mỗi lần push lên `main`, không bao giờ chạy cho pull request.
+2. Một job cài thư viện và chạy test với Node.js 26. Job push image phải chờ job này. Không job nào deploy lên server.
+3. Image được build từ `board.Dockerfile`. Tên của nó là `ghcr.io/<you>/cafe-board`, tag là commit id đầy đủ. Docker chỉ nhận tên này khi viết bằng chữ thường.
+4. Job push image được đọc code và ghi package. Không job nào có thêm quyền ghi nào khác.
+5. Mọi action trong job push image đều được ghim vào một commit id đầy đủ.
+
+Trong thư mục chứa `start.sh`, hãy kiểm tra các file của bạn, bao nhiêu lần cũng được:
+
+```bash
+bash check.sh practice-day
+```
+
+<Hint title="Gợi ý cho bước 2">Từ dòng màu đỏ, đọc ngược lên đến `Cannot find module`. So tên file trong dòng này với các file trong `src`, từng chữ cái một.</Hint>
+<Hint title="Gợi ý cho bước 3">`deploy.yml` của [bài 5](/docs/ci-cd/deploy#push-image-lên-registry) làm gần giống hệt. Lấy job `test` và `image` của nó, bỏ `deploy`, vì image này không lên server. Sau đó đổi tên workflow, Dockerfile và tên image.</Hint>
+<Hint title="Gợi ý cho bước 4">`--file` chỉ định một Dockerfile khác. Ứng dụng trong image dùng port 8080, nên hãy publish `8095:8080`. Nếu chạy với `--detach --name board`, sau này bạn xóa container được bằng `docker rm --force board`.</Hint>
+<Hint title="Gợi ý cho bước 5: push báo denied">Trước hết, xem có `packages: write` chưa. Nếu có rồi, bấm **Re-run jobs**, rồi **Re-run failed jobs**. Lần đầu chúng tôi push image mới này cũng lỗi với `error from registry: denied` (registry từ chối), và lần thứ hai thì được dù không sửa gì.</Hint>
+<Hint title="Gợi ý cho bước 6">Tag là id của commit mới nhất trên `main` ở GitHub, không phải commit cuối trên branch của bạn. Chạy `git fetch`, rồi `git log -1 origin/main` sẽ hiện id đó.</Hint>
+<Solution>
+**Bước 2.** Log ghi:
+
+```text title="Log của test (24), rút gọn"
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '.../src/Bill.js' imported from .../src/board.js
+```
+
+File tên là `bill.js`. Windows và macOS thường không phân biệt chữ hoa với chữ thường trong tên file, nên test ở đó vẫn đạt. Linux thì phân biệt. Hãy viết `./bill.js` trong `src/board.js`.
+
+**Bước 3.**
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/practice-day/solution/.github/workflows/board.yml</include>
+
+**Bước 4.**
+
+```bash
+docker build --file board.Dockerfile --tag board:try .
+docker run --detach --name board --publish 8095:8080 board:try
+```
+
+**Bước 6.** Thay `<you>` bằng tên GitHub của bạn, viết bằng chữ thường:
+
+```bash
+docker rm --force board
+docker pull ghcr.io/<you>/cafe-board:<commit id>
+docker run --detach --name board --publish 8095:8080 ghcr.io/<you>/cafe-board:<commit id>
+```
+
+Trên máy Mac dùng chip Apple, thêm `--platform linux/amd64` sau `docker pull` và sau `docker run`: GitHub build image cho một loại chip khác, và Docker Desktop [giả lập loại chip đó](https://docs.docker.com/desktop/settings-and-maintenance/settings/#general).
+</Solution>
+
+### Dọn dẹp phần A
+
+Lần merge vừa rồi cũng khởi động các workflow cũ của bạn. Trong tab **Actions**, mở lượt chạy **Send the menu** đang chờ, bấm **Review deployments**, chọn `kitchen`, rồi bấm **Reject**. Lượt chạy sẽ chuyển sang đỏ. Không sao, vì menu không có gì thay đổi. Nếu bạn đã kết nối một server ở bài 5, **Deploy** cũng đang chờ. Hãy từ chối nó theo cách tương tự.
+
+Khi trang của pull request ghi "Merged", xóa branch ở đó. Sau đó, trong `work/cafe`:
+
+```bash
+docker rm --force board
+git switch main
+git pull
+git branch -D practice-day
+```
+
+`git pull` báo `divergent branches` (hai branch đã tách nhau)? Vậy là bạn đã merge bằng squash. Mọi thay đổi của bạn đều đã ở trên GitHub, nên hãy chạy `git fetch`, rồi `git reset --hard origin/main`. Lệnh này bỏ những commit chỉ có trong `main` trên máy bạn, vì vậy chỉ chạy nó khi trang đã ghi "Merged".
+
+`board.yml` ở lại trên `main`, nên từ giờ cứ mỗi lần bạn merge là có thêm một image mới.
+
+## Phần B: năm tin nhắn
+
+Sáng hôm sau, có năm tin nhắn đang chờ bạn. Trong thư mục chứa `start.sh`:
+
+```bash
+bash start.sh practice-repair
+cd work/cafe
+```
+
+Mỗi tin nhắn ứng với một file trên branch này. Hãy tìm nguyên nhân trước, và nói nó ra bằng một câu. Sau đó hãy sửa file.
+
+**1. Duc, GitHub, `.github/workflows/pack.yml`:** "Job `pack` tạo file, còn `look` thì chờ `pack` xong. Thế mà vẫn không thấy file đâu. Mình chạy lại ba lần rồi."
+
+```text title="Log của job look"
+tar: cafe-1.0.0.tgz: Cannot open: No such file or directory
+tar: Error is not recoverable: exiting now
+Error: Process completed with exit code 2.
+```
+
+**2. Linh, GitHub, `.github/workflows/menu-check.yml`:** "Mình chỉ sửa README thôi. Ruleset của team bắt buộc check `menu-check`, mà pull request của mình chờ nó từ hôm qua tới giờ. Chẳng có gì đỏ cả."
+
+Mọi pull request đều phải nhận được check này, và nhận lại sau mỗi lần push thêm.
+
+**3. Binh, GitHub, `.github/workflows/kitchen-check.yml`:** "Bếp từ chối token của team, nên mình viết một workflow để xem thử token. Workflow xanh, token cũng đúng. Mình để nó lại trong repository public của team được không?"
+
+```text title="Log của job check, rút gọn"
+KITCHEN_TOKEN: ***
+latt
+e-47
+11-s
+ecre
+t
+Menu sent to http://localhost with a token of 17 characters
+```
+
+`scripts/send-menu.js` vẫn phải chạy. Giữ `environment: kitchen`, vì secret nằm ở đó.
+
+**4. Duc, GitLab, `team/package/.gitlab-ci.yml`:** "Merge request thì ổn. Nhưng merge xong, trên `main` không có job nào chạy."
+
+```text title="Trang của pipeline, nhãn yaml invalid, rút gọn"
+'package' job needs 'lint' job, but 'lint' does not exist in the pipeline.
+```
+
+Trên `main`, `package` phải chạy sau khi `lint` xanh. Các branch khác không tạo package, còn merge request vẫn có `lint`.
+
+**5. Linh, GitLab, `team/release/.gitlab-ci.yml`:** "Tối qua `test` đỏ trên `main`, vậy mà `publish` vẫn gửi phiên bản đó cho khách!"
+
+File 4 và 5 chép từ project khác, nên GitLab không chạy chúng ở đây. Khi kiểm tra, số ở đầu mỗi dòng là số của tin nhắn:
+
+```bash
+cd ../..
+bash check.sh practice-repair
+```
+
+Khi thấy `Done`, quay lại `work/cafe`, commit và push branch lên GitHub: lượt chạy **Pack** phải xanh.
+
+**Dọn dẹp.** Đừng merge branch này, cũng đừng mở pull request: các file chỉ để luyện tập. Trong `work/cafe`, xóa branch ở cả hai nơi:
+
+```bash
+git switch main
+git push origin --delete practice-repair
+git branch -D practice-repair
+```
+
+<Hint title="Gợi ý cho tin nhắn 1">Mỗi job chạy trên máy nào? Xem [bài 2](/docs/ci-cd/test-workflow#các-job-chạy-cùng-lúc).</Hint>
+<Hint title="Gợi ý cho tin nhắn 2">Khi nào workflow này chạy, và Linh đã sửa gì?</Hint>
+<Hint title="Gợi ý cho tin nhắn 3">Đọc liền năm dòng ngắn, bỏ chỗ xuống dòng. Sửa file chỉ là một nửa câu trả lời: xem [bài 3](/docs/ci-cd/secrets-and-environments#giải-thích-code).</Hint>
+<Hint title="Gợi ý cho tin nhắn 4">Trên `main`, GitLab thêm những job nào? Đọc `rules` của cả hai job.</Hint>
+<Hint title="Gợi ý cho tin nhắn 5">Có `needs`, job không còn chờ stage đứng trước nó. Xem [bài 7](/docs/ci-cd/gitlab-pipelines#needs-không-chờ-cả-stage).</Hint>
+<Solution>
+**Tin nhắn 1.** Mỗi job có một máy mới của riêng nó. `needs` xếp thứ tự, nhưng không mang file sang. Chạy lại cũng vô ích, vì lần nào máy của `look` cũng trống. Cách sửa đơn giản nhất là gộp thành một job:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/practice-repair/solution/.github/workflows/pack.yml</include>
+
+Nếu giữ hai job, hãy lưu file trong `pack` bằng `actions/upload-artifact@v7` với `name: package`, như ở bài 2. Sau đó lấy nó về trong `look`, trước `tar`:
+
+```yaml
+- uses: actions/download-artifact@v8
+  with:
+    name: package
+```
+
+**Tin nhắn 2.** `paths` chỉ khởi động workflow khi có thay đổi trong `src`, nên check bắt buộc không bao giờ tới. Hãy xóa `paths`. Thêm `README.md` vào danh sách chỉ giúp được đến khi có người sửa một file khác.
+
+**Tin nhắn 3.** Không, để như thế này thì không được. `fold -w 4` xuống dòng sau mỗi bốn ký tự. GitHub chỉ che khi token còn nguyên vẹn, nên ai cũng đọc được các mảnh. Hãy làm theo thứ tự này:
+
+1. Thu hồi token trong hệ thống của bếp, tạo token mới, rồi thay secret. Việc này phải làm trước, vì có thể ai đó đã chép token lại.
+2. Xóa step đó khỏi file, và chuyển `env` xuống dưới step cuối, để không step nào khác nhận được token. Độ dài ở dòng cuối của log là đủ để biết token có tới nơi.
+3. Xóa log của lượt chạy cũ: trong tab **Actions**, bấm vào workflow ở bên trái, rồi vào lượt chạy. Mở menu ba chấm ở góc trên bên phải, rồi bấm **Delete all logs**.
+
+Sau đó workflow có thể ở lại: nó chỉ chạy khi có người bấm, và phải được duyệt qua `kitchen`.
+
+**Tin nhắn 4.** Rule của `lint` chỉ nhận merge request, nên trên `main` không có job này. Hãy cho nó thêm rule của `package`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/practice-repair/solution/team/package/.gitlab-ci.yml</include>
+
+Đừng xóa `needs`, cũng đừng thêm `optional: true` vào đó như một số câu trả lời trên mạng. Làm vậy thì hết lỗi thật, nhưng trên `main`, package được tạo mà không qua lint.
+
+**Tin nhắn 5.** `needs: [lint]` nghĩa là: chỉ chờ `lint`. Hãy viết `needs: [lint, test]`, hoặc xóa dòng đó để `publish` chờ cả stage `check`. `when: manual` không giúp được gì: vẫn có người bấm được trong khi `test` đang đỏ.
+</Solution>
+
+Đọc kỹ hơn: [GitHub: Deleting logs](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#deleting-logs) và [Passing data between jobs](https://docs.github.com/en/actions/tutorials/store-and-share-data#passing-data-between-jobs-in-a-workflow)
+
+## Phần C: server của riêng bạn (không bắt buộc)
+
+Bạn cần học bài 8 đến bài 12, và có runner hoặc server GitLab của riêng mình. Phần này không có script chấm.
+
+### Job chờ mãi không chạy
+
+Duc: "Từ sáng tới giờ job của mình cứ chờ. Không báo lỗi, cũng chẳng có log." Hãy nhờ một đồng nghiệp chọn một trong ba việc: dừng runner của bạn, đổi một label, hoặc tạm dừng (pause) runner, mà không nói cho bạn biết là việc nào. Hoặc tự chọn một việc rồi để đến hôm sau.
+
+Trước khi mở lời giải, viết ra bốn chỗ cần xem, theo thứ tự của bạn.
+
+<Solution>
+Job đang chờ thì không có log, vì chưa runner nào nhận nó. Bắt đầu từ những chỗ chỉ mất vài giây để xem:
+
+1. **Trang của job.** GitLab ghi lý do, thường kèm các tag.
+2. **Label.** So `runs-on` hoặc `tags` với runner, từng chữ cái một.
+3. **Trang Runners.** Runner có đang offline, bị tạm dừng, hay bận một job bị treo không? Trên GitLab, có phải runner là protected, còn branch của bạn thì không?
+4. **Service trên server.** Dùng `systemctl is-active "actions.runner.*"` với GitHub, `sudo gitlab-runner status` với GitLab. Sau đó đọc log của nó bằng `journalctl`.
+
+[Bài 8](/docs/ci-cd/github-runner) và [bài 10](/docs/ci-cd/gitlab-runner) có các thông báo và cách sửa.
+</Solution>
+
+### Có backup rồi, nhưng có restore được không?
+
+Sếp hỏi bạn câu này vào thứ Sáu, và "chắc là được" không phải là câu trả lời. Hãy viết ra năm câu hỏi mà bạn phải trả lời được là "có". Sau đó chứng minh từng câu trên một server thứ hai, còn trống. Không có server thứ hai thì trả lời ba câu đầu, và ghi lại những gì chưa chứng minh được.
+
+<Solution>
+1. Có bản sao nào nằm trên **một máy khác** không, và nó có phải của đêm qua không? Nếu backup đêm qua bị lỗi, ai sẽ biết?
+2. Team có giữ cả cấu hình cùng `gitlab-secrets.json`, ở một nơi khác với dữ liệu không?
+3. Team có biết chính xác phiên bản GitLab đang dùng, và có cài lại được đúng bản đó không?
+4. Đã có ai restore (khôi phục) bản sao này trên một server trống chưa, và ở đó GitLab có đọc được một CI/CD variable không?
+5. Team có biết việc đó mất bao lâu không?
+
+Các bước nằm ở [bài 12](/docs/ci-cd/gitlab-backup#restore-trên-server-mới). Đừng bao giờ tập trên server mọi người đang dùng: restore sẽ xóa database của nó.
+</Solution>
+
+## Tiêu chí hoàn thành
+
+- `bash check.sh practice-day` và `bash check.sh practice-repair` đều in `Done`.
+- Image từ `ghcr.io` đã chạy trên máy bạn, và bạn nói được trong đó là commit nào.
+- Với mỗi tin nhắn của phần B, bạn nêu được nguyên nhân bằng một câu, và nói được một cách sửa vội sẽ bỏ sót điều gì.
+- Bạn biết phải làm gì đầu tiên khi token bị lộ trong log.
+- Bạn đã làm lại phần B lần nữa mà không xem gợi ý.
+
+## Tiếp theo
+
+Hãy làm những việc này cho một dự án thật: [Docker và CI cho Spring Boot](/docs/spring-boot/junior/docker-ci) hoặc [Docker và CI cho Node.js](/docs/nodejs/junior/docker-ci). Bắt đầu từ việc nhỏ: trước tiên là test ở mọi pull request, sau đó là image, cuối cùng là deploy.
