@@ -37,7 +37,7 @@ Lúc đó chính `send` đợi tối đa `max.block.ms` rồi ném lỗi, chưa 
 
 ### Partition, key và offset
 
-Chỉ một người đọc cuốn sổ thì không thể nhanh hơn người đó. Vì vậy Kafka chia topic thành nhiều **partition**, để nhiều server cùng đọc. Bạn khai báo topic và số partition trong một bean, Spring Boot tạo chúng lúc khởi động:
+Chỉ một người đọc sổ thì việc xử lý bị người đó giới hạn. Vì vậy Kafka chia topic thành nhiều **partition**, để nhiều server cùng đọc. Bạn khai báo topic và số partition trong một bean, Spring Boot tạo chúng lúc khởi động:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/CallTopics.java#topics</include>
 
@@ -154,7 +154,7 @@ Topic `sales` chứa hóa đơn đã trả. Điểm mới so với ví dụ nh�
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/SaleProducer.java#send</include>
 
-`json.writeValueAsString` đổi object thành chuỗi JSON. Trong `application.yml`, `acks: all` nói khi nào thì tính là gửi được. Kafka giữ mỗi partition thành nhiều bản sao trên các server khác nhau, gọi là **replica**, và phải đợi mọi replica đang theo kịp nhận xong.
+`json.writeValueAsString` đổi object thành chuỗi JSON. Trong `application.yml`, `acks: all` nói khi nào thì tính là gửi được. Kafka giữ mỗi partition thành nhiều bản sao trên các server khác nhau, gọi là **replica**. `all` là đợi mọi replica đang theo kịp nhận xong.
 
 Đọc kỹ hơn: [Apache Kafka: acks](https://kafka.apache.org/44/configuration/producer-configs/#acks)
 
@@ -184,12 +184,12 @@ Test gửi một hóa đơn 35.000 hai lần và một hóa đơn 45.000. Tổng
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/KafkaConfig.java#errors</include>
 
-`ExponentialBackOff(100, 2)` nghỉ 100 ms, rồi mỗi lần nghỉ gấp đôi. `setMaxAttempts(3)` cho thử thêm ba lần. Sau đó `DeadLetterPublishingRecoverer` gửi message sang topic có đuôi `-dlt`. Thiếu bean này, Spring thử 10 lần liền, ghi log rồi bỏ qua, và message bị mất. JSON hỏng thì chuyển ngay, vì thử lại cũng vô ích.
+`ExponentialBackOff(100, 2)` nghỉ 100 ms, rồi mỗi lần nghỉ gấp đôi. `setMaxAttempts(3)` cho thử thêm ba lần. Sau đó `DeadLetterPublishingRecoverer` gửi message sang topic có đuôi `-dlt`. JSON hỏng thì chuyển ngay, vì thử lại cũng vô ích. Thiếu bean `errorHandler`, Spring thử 10 lần liền, ghi log rồi bỏ qua message đó.
 
 Đọc kỹ hơn: [Spring Kafka: DefaultErrorHandler](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#default-eh)
 
 <Callout title="Dead letter topic cần người đọc">
-Đặt cảnh báo khi có message mới, nếu không nó chỉ là chỗ giấu lỗi.
+Đặt cảnh báo khi có message mới, nếu không topic này chỉ giấu lỗi.
 </Callout>
 
 <Advanced title="Hai test cho message lặp và message hỏng">
