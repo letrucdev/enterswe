@@ -1,0 +1,54 @@
+questions:
+  - question: There are 20 cups left. Two sellers both read 20, each subtracts 3 in the code and saves the result. Which number is stored?
+    options:
+      - text: '14'
+        reason: This needs the second seller to read the number after the first one has saved.
+      - text: '20'
+        reason: Both writes succeed, so the stored number does change.
+      - text: '17'
+        correct: true
+      - text: '23'
+        reason: Each seller subtracts from the number that was read. Nothing is added.
+    explanation: Both calculate 20 minus 3, and the second write overwrites the first one. This is a lost update.
+  - question: "There is 1 cup left. Two sales run `UPDATE ... SET cups = cups - 1 WHERE id = ... AND cups > 0` at the same time. What happens?"
+    options:
+      - text: Both change one row, and the stock becomes -1
+        reason: The second statement has to wait, and then the database checks its `WHERE` again.
+      - text: One changes a row, and the other changes 0 rows
+        correct: true
+      - text: The second statement fails with a duplicate key error
+        reason: No unique rule is broken here. A condition that is not met is not an error.
+      - text: Both wait for each other, and no cup is sold
+        reason: The second sale waits for the first one, but the first one does not wait for the second.
+    explanation: The second statement waits, then checks `cups > 0` on the new row, where it is false. `affected` tells you which sale succeeded.
+  - question: A row has `@VersionColumn`. You read it twice, change both copies and call `save()` on each. By default, what happens to the second `save()`?
+    options:
+      - text: It overwrites the first change
+        correct: true
+      - text: It fails, because TypeORM sees that the version is old
+        reason: The name of the column suggests a comparison, but `save()` does not compare versions.
+      - text: It changes 0 rows and returns `false`
+        reason: '`save()` puts no condition on the old version, and it returns the entity, not `false`.'
+      - text: It merges the two changes into one row
+        reason: A save writes the values of its copy. Nothing combines the two copies.
+    explanation: The second call writes its values and its old version number. To compare versions, add the version to the condition of an `update` yourself.
+  - question: A manager opens a price screen and saves five minutes later. You use an optimistic lock. Which version number do you compare when saving?
+    options:
+      - text: The one that you read from the database again while saving
+        reason: A number that was read a moment ago almost always matches, so it does not show the change.
+      - text: The one that was on the screen of the manager
+        correct: true
+      - text: The one after you add 1 to the number in the database
+        reason: No row has this number yet, so every save would be refused.
+    explanation: The check must say whether the row changed since the manager saw it, so the client sends the version that it showed.
+  - question: Each table of the cafe may have only one open order. Which statements about a unique index with `WHERE status = 'OPEN'` are true?
+    options:
+      - text: The database rejects a second open order for the same table
+        correct: true
+      - text: A table can never have a second order, also after the first one is paid
+        reason: The index only covers open orders. A paid order is no longer part of it.
+      - text: It also holds for code that is written later
+        correct: true
+      - text: It locks the screen of a user until the order is paid
+        reason: An index does not hold anything while people look at a screen. It acts when a row is written.
+    explanation: The database enforces the rule on every write, but only for the rows that match the `WHERE` of the index.

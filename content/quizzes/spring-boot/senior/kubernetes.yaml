@@ -1,0 +1,56 @@
+questions:
+  - question: 'A Deployment has `replicas: 3`, and three pods are running. You delete one of them. What happens?'
+    options:
+      - text: Two pods stay until you run `kubectl apply` again
+        reason: Kubernetes already has the file. It compares the wanted state with reality all the time.
+      - text: The Deployment creates another pod
+        correct: true
+      - text: The Service starts the deleted pod again
+        reason: A Service only passes requests to pods. It does not create or start them.
+      - text: The same pod comes back with the same address
+        reason: A deleted pod does not come back, and other applications must not depend on the address of a pod.
+    explanation: You write down the state that you want, here three pods, and Kubernetes makes reality match it. The Service in front gives callers a fixed address.
+  - question: The liveness probe points to `/actuator/health`, which also checks the database. The database is down for ten minutes. What does Kubernetes do?
+    options:
+      - text: It only stops sending requests to the pods
+        reason: That is what happens when a readiness probe fails. This is a liveness probe.
+      - text: It restarts the database
+        reason: The probe belongs to the pods of the application. Kubernetes does not know why the answer was bad.
+      - text: It does nothing, because the process is still running
+        reason: A probe asks the application, so a running process is not enough.
+      - text: It restarts all pods of the application
+        correct: true
+    explanation: Every pod gives the same bad answer, and a restart does not fix the database. So liveness must only look at the application itself, with `/actuator/health/liveness`.
+  - question: Which statements about `requests` and `limits` are true?
+    options:
+      - text: Kubernetes uses `requests` to choose a node for the pod
+        correct: true
+      - text: A container that uses more than `limits.cpu` is stopped
+        reason: Too much CPU only makes the container slower. It keeps running.
+      - text: A container that uses more than `limits.memory` is stopped
+        correct: true
+      - text: By default, the heap of the JVM may use all of `limits.memory`
+        reason: By default, the JVM takes only a quarter of it for the heap. Threads and classes need memory too.
+    explanation: '`requests` is the reserved share, and `limits` is the most that a container may use. Set the heap below the memory limit, for example with `-XX:MaxRAMPercentage=60`.'
+  - question: A Secret is mounted at `/etc/secrets`, and Spring Boot imports `configtree:/etc/secrets/`. How does Spring Boot know which setting a value belongs to?
+    options:
+      - text: From the name of the Secret in the manifest
+        reason: That name only tells Kubernetes what to mount. The application does not see it.
+      - text: From the first line of each file
+        reason: The content of a file is only the value, for example the password itself.
+      - text: From the name of each file
+        correct: true
+      - text: From the order of the values in the Secret
+        reason: The values become separate files, so their order means nothing.
+    explanation: Each value in the Secret becomes a file such as `spring.datasource.password`, and the content is the value. The password is not in Git.
+  - question: 'Spring Boot already has graceful shutdown. Why does the pod still get a `preStop` with `sleep: { seconds: 5 }`?'
+    options:
+      - text: Other nodes may still send requests to this pod
+        correct: true
+      - text: Requests in progress need these 5 seconds to finish
+        reason: Graceful shutdown already takes care of them, after `SIGTERM`.
+      - text: The new pod needs 5 seconds to start
+        reason: The readiness probe tells when a new pod can take requests. A fixed time does not.
+      - text: Without it, Kubernetes sends `SIGKILL` at once
+        reason: Kubernetes sends `SIGTERM` first in any case, and waits for the grace period.
+    explanation: Telling the other nodes takes a moment. During the `sleep`, the application still answers, so requests that arrive late are not refused.

@@ -1,0 +1,54 @@
+questions:
+  - question: A chart shows that the order page has become slow. You want to know which step of a request takes the time, the database or the call to another service. What do you open?
+    options:
+      - text: The metric of the response time, with more detail
+        reason: This metric only has numbers for many requests together. It does not show the steps of one request.
+      - text: A trace of a slow request
+        correct: true
+      - text: All log lines of the last hour
+        reason: The log lines of all requests are mixed there, and most lines do not say how long a step took.
+    explanation: A trace shows the path of one request, and each span in it is a step with a start and an end. A metric tells you that there is a problem, and a trace tells you where.
+  - question: You count orders with a metric. Which labels are good tags for it?
+    options:
+      - text: The payment method, cash or card
+        correct: true
+      - text: The id of the customer
+        reason: Each customer adds one more series of numbers, and the metric system runs out of memory.
+      - text: The size of the cup, small or large
+        correct: true
+      - text: The time of the order, to the millisecond
+        reason: Almost every order then has its own value and its own series of numbers.
+    explanation: Each value of a tag is a separate series of numbers, so a tag needs few different values. Values such as an order id belong on a span.
+  - question: You want a metric that shows how many guests are in the cafe right now. What do you use?
+    options:
+      - text: A counter that adds 1 when a guest arrives
+        reason: This shows how many guests have arrived in total, not how many are there now.
+      - text: A counter that adds 1 on arrival and subtracts 1 on departure
+        reason: A counter can only go up, so it cannot follow the guests who leave.
+      - text: A gauge with a function that returns the current number
+        correct: true
+      - text: A timer that measures how long each guest stays
+        reason: A timer counts how many times something ran and how long it took. This is another question.
+    explanation: A gauge can go up and down. Micrometer calls your function each time it needs the value, so you never update the gauge yourself.
+  - question: 'Two log lines begin with `[c4e1...-ab65...]` and `[c4e1...-6688...]`. The first halves are equal, the second halves are different. What does this mean?'
+    options:
+      - text: One request, two steps
+        correct: true
+      - text: One user, two requests
+        reason: These ids say nothing about the user. A second request from the same user gets new ids.
+      - text: One step, logged twice
+        reason: Two log lines from the same step have exactly the same ids.
+      - text: Two requests that ran at the same time
+        reason: Two separate requests do not share the first half, even when they run at the same time.
+    explanation: The first half is the trace id, which is the same for the whole request. The second half is the span id, and each step has its own.
+  - question: Your application sends a message to Kafka, and a worker reads it. Both use Spring Boot with tracing, but the log lines of the worker do not have the trace id of your application. What is the likely cause?
+    options:
+      - text: A Kafka message cannot carry a trace id
+        reason: Kafka messages have headers, just like HTTP requests, so `traceparent` can travel with them.
+      - text: Two applications never share a trace id
+        reason: They can share it when the sender passes the id on. This is called context propagation.
+      - text: Only 10% of the traces are kept
+        reason: Sampling decides which traces are stored. It does not change the ids in the log.
+      - text: '`observation-enabled` is not turned on for Kafka'
+        correct: true
+    explanation: Spring Boot passes the trace id on by itself for HTTP calls with its `RestClient.Builder`. For Kafka, you turn it on for both the sending side and the receiving side.

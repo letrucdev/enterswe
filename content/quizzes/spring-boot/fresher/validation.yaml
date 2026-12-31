@@ -1,0 +1,56 @@
+questions:
+  - question: A cafe takes table reservations and member sign-ups. Which of these checks belong in the service, because looking at the request is not enough?
+    options:
+      - text: The number of guests is at least 1
+        reason: The value of the field alone shows this. No stored data is needed.
+      - text: The table is not already booked at that time
+        correct: true
+      - text: The email address contains `@`
+        reason: You can see this from the text that the client sent, without looking up anything.
+      - text: The phone number is not registered to another member
+        correct: true
+    explanation: A check that needs stored data is a business rule, and it goes in the service. A wrong form that the request itself shows is checked with annotations.
+  - question: 'A record has `@Size(max = 120) String note`, with no other annotation on it. The client does not send `note`. What does validation say?'
+    options:
+      - text: The request is valid
+        correct: true
+      - text: There is a violation, because `null` has no length
+        reason: The missing length is not a reason for a violation here.
+      - text: There is a violation, because every annotated field is required
+        reason: An annotation such as `@Size` does not make a field required.
+      - text: The application does not start
+        reason: A field without a value in a request is a normal case, and nothing is wrong at startup.
+    explanation: '`@Size` and most other constraints treat `null` as valid. A required field also needs `@NotNull` or `@NotBlank`.'
+  - question: A controller has the parameter `@RequestBody TakeawayOrder order`, without `@Valid`. The record has `@NotBlank` on `drink`. The client sends an empty drink. What happens?
+    options:
+      - text: The client gets status code 400
+        reason: Spring does not check every object that it reads from a body.
+      - text: The code does not compile
+        reason: The code is valid Java. An annotation on a record does not require anything from the controller.
+      - text: Spring logs a warning and rejects the request
+        reason: Spring writes no warning to the log in this case.
+      - text: The method runs with the empty drink
+        correct: true
+    explanation: Without `@Valid`, the annotations in the record have no effect. An annotation checks nothing by itself.
+  - question: A service throws `SoldOutException`, which extends `RuntimeException`. No handler for it exists, and it has no annotation. Which status code does the client get?
+    options:
+      - text: '400'
+        reason: Spring does not know that this exception is about the data of the client.
+      - text: '404'
+        reason: The path was found and the method ran. Nothing says that something is missing.
+      - text: '409'
+        reason: Spring does not guess that an exception means a conflict. You must say so.
+      - text: '500'
+        correct: true
+    explanation: An exception that no code handles becomes `500`. An `@ExceptionHandler` can turn it into `409` instead.
+  - question: Why put the handler for `SlotTakenException` in a class with `@RestControllerAdvice`?
+    options:
+      - text: It applies to all controllers, not only one
+        correct: true
+      - text: It makes the service return status codes itself
+        reason: The service only throws an exception with a clear name and knows nothing about HTTP.
+      - text: It checks the request before the controller method runs
+        reason: Checking the request is the job of `@Valid`. A handler reacts after something was thrown.
+      - text: It hides the exception, so that the client gets 200
+        reason: A handler chooses an error response. It does not turn a failure into a success.
+    explanation: A handler in an advice class covers every controller, so you write the response to this error in one place.

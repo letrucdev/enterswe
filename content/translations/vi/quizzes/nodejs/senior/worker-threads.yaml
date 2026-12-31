@@ -1,0 +1,47 @@
+questions:
+  - question: Một endpoint đợi một câu SQL mất 800 ms. Một đồng nghiệp chuyển câu SQL đó vào worker. Khách hàng thấy gì thay đổi?
+    options:
+      - text: Câu SQL nhanh hơn, vì nó có thread riêng
+        reason: PostgreSQL làm phần việc của câu SQL, và nó không biết gì về các thread của bạn.
+      - text: Các khách khác không còn phải đợi câu SQL này
+        reason: Trước đây họ cũng không phải đợi nó. Câu SQL không chặn event loop.
+      - text: Không gì cả, câu trả lời vẫn mất khoảng 800 ms
+    explanation: Worker giúp khi JavaScript phải tính toán. Đợi database không chặn event loop, và thêm một thread cũng không làm nó ngắn lại.
+  - question: Main thread gửi `new Drink('latte')` cho worker bằng `postMessage`. `Drink` có field `name` và method `label()`. Worker làm được gì?
+    options:
+      - text: Đọc `name`
+      - text: Gọi `label()`
+        reason: Worker nhận một plain object. Class không đi cùng nó.
+      - text: Sửa `name` cho main thread
+        reason: Hai thread không dùng chung object được gửi theo cách này.
+      - text: Không làm được gì, vì chỉ gửi được text
+        reason: '`postMessage` nhận cả object, mảng và số.'
+    explanation: '`postMessage` tạo bản sao theo quy tắc của `structuredClone`: dữ liệu tới nơi, class thì không. Vì vậy hãy gửi plain object.'
+  - question: Mỗi đêm, code JavaScript tính một báo cáo mất năm giây rồi gửi qua email. Không ai ngồi đợi kết quả. Bài học khuyên dùng gì?
+    options:
+      - text: Thêm `async` vào hàm đó
+        reason: Phép tính vẫn chạy một mạch trên main thread.
+      - text: Một job trong queue như BullMQ
+      - text: Một worker mới cho mỗi báo cáo
+        reason: Bài học để dành worker cho trường hợp có người cần kết quả ngay.
+      - text: Một pool có số thread bằng số người quản lý
+        reason: Số người không quyết định số thread.
+    explanation: Khi không ai đợi, việc đó không cần chạy trong ứng dụng đang trả lời request. Job trong queue có thể chạy ở process khác, vào lúc vắng.
+  - question: Một server có 4 CPU core. Pool cho việc tính toán nặng được đặt 32 thread thay vì 4. Điều gì xảy ra?
+    options:
+      - text: Công việc xong nhanh hơn khoảng 8 lần
+        reason: Để tính toán, chỉ có thread thôi chưa đủ.
+      - text: 28 thread không khởi động được
+        reason: Hệ thống cho phép tạo nhiều thread hơn số core.
+      - text: Các thread dùng chung bộ nhớ của 4 thread
+        reason: Mỗi worker có heap riêng.
+      - text: Các thread thay phiên nhau trên 4 core
+    explanation: Cùng một lúc chỉ 4 thread tính được. Các thread còn lại tốn bộ nhớ mà không làm gì nhanh hơn.
+  - question: 'Class `Statements` của bài này chạy với `waiting: 10` và `timeoutMs: 5_000`. Những câu nào đúng?'
+    options:
+      - text: Khi đã có 10 task đợi, task tiếp theo nhận lỗi ngay
+      - text: Một task có thể bị kết thúc khi còn trong queue
+      - text: Task bị abort vẫn chạy nốt vòng lặp của nó
+        reason: Vòng lặp có thể không bao giờ kết thúc, nên Piscina không đợi nó.
+      - text: Thread của task đang chạy mà bị abort sẽ được thay mới
+    explanation: Giới hạn của queue và timeout bảo vệ khi có quá nhiều việc. JavaScript đang tính thì không ngắt được, nên Piscina dừng thread đó và tạo thread mới.

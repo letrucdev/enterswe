@@ -1,6 +1,6 @@
 # Clinic API
 
-- `specs/001-appointments/spec.md` decides behaviour. When code and spec disagree, ask before changing either.
+- `specs/001-appointments/spec.md` decides behavior. When code and spec disagree, ask before changing either.
 - Work through `tasks.md` in order. One task, one commit. Run `mvn test` before each commit.
 - Packages follow features: `auth`, `account`, `slot`, `appointment`, `reminder`. Controllers hold no business rule.
 - Role checks sit on controllers with `@PreAuthorize`. Ownership goes through `AppointmentAccess.visibleTo`, never around it.

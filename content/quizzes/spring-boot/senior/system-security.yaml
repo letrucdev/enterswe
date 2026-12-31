@@ -1,0 +1,56 @@
+questions:
+  - question: '`stock-service` is only open on the internal network, so it does not check tokens. An attacker gets into another machine on this network. What can they do?'
+    options:
+      - text: Nothing, because the gateway checks every call
+        reason: A call from inside the network does not have to go through the gateway.
+      - text: Nothing, because `stock-service` runs on another machine
+        reason: The machines are on the same network, and this service answers every call from there.
+      - text: They can only call it with a stolen token
+        reason: This service does not look at tokens, so nobody needs one.
+      - text: They can call it like any other service
+        correct: true
+    explanation: Zero trust means that a place inside the network does not make anyone trustworthy. Every call has to prove who the caller is.
+  - question: '`stock-service` requires the scope `stock.read`. A token has a correct signature, the audience `stock-service` and only the scope `stock.write`. What does the service answer?'
+    options:
+      - text: 200, because the signature is correct
+        reason: The signature shows that the token is real. It does not say that the caller may do this.
+      - text: 403, because the token does not have the required scope
+        correct: true
+      - text: 401, because a scope is wrong
+        reason: This status means that the token does not count at all, for example because it is meant for another service.
+      - text: 200, because writing includes reading
+        reason: A scope is only a name. The service compares it and does not guess what it includes.
+    explanation: The token is valid and meant for this service, but the permission is missing. A wrong audience gives 401, and a missing scope gives 403.
+  - question: A customer opens the tracking page. For this, `tracking-service` has to call the internal API of `dispatch-service`. Which token does it send?
+    options:
+      - text: One that it got with its own id and secret
+        correct: true
+      - text: The token of the customer
+        reason: Then `dispatch-service` cannot tell whether the customer or a service is calling.
+      - text: None, because both are services of the same company
+        reason: Then everyone who reaches the internal network could call it too.
+      - text: The token of an administrator, stored in its configuration
+        reason: The service would act as a person, with far more permissions than it needs.
+    explanation: 'This is client credentials: a service has its own identity and asks only for the scope that it needs, such as `couriers.read`.'
+  - question: Which are good ways to handle the password of the database?
+    options:
+      - text: Put it in the image, because only the team can download it
+        reason: Everyone who gets the image can read the password, and you have to build again to change it.
+      - text: Give it to the application as a file from a store such as Vault
+        correct: true
+      - text: Put it in git, because the repository is private
+        reason: Everyone who can read the code sees it, and it stays in the history.
+      - text: Prepare the system so that you can change it at any time
+        correct: true
+    explanation: A secret lets in anyone who has it. If you can change it without stopping the system, a leak does not force you to shut everything down.
+  - question: A partner sends `2 latte` with an HMAC signature. On the way, someone changes the text to `9 latte`. They do not have the shared key. What happens?
+    options:
+      - text: They calculate a new signature from the new text
+        reason: The text alone is not enough to calculate it. Something else is mixed in.
+      - text: The signature still matches, because only one character is different
+        reason: A single different character already gives a completely different signature.
+      - text: The receiver sees that the signature does not match
+        correct: true
+      - text: This cannot happen, because HMAC encrypts the text
+        reason: HMAC only creates a signature. The text itself can still be read.
+    explanation: The receiver calculates the signature again from the text and the shared key, then compares it. Without the key, nobody can create a correct one.

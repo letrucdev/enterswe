@@ -1,0 +1,50 @@
+questions:
+  - question: 'Một method có `@PreAuthorize("hasRole(''MANAGER'')")`, nhưng ứng dụng không có `@EnableMethodSecurity`. Một người pha chế gọi method này. Điều gì xảy ra?'
+    options:
+      - text: Ứng dụng không khởi động được
+        reason: Một annotation không ai đọc tới thì không làm ứng dụng dừng.
+      - text: Method vẫn chạy
+      - text: Người gọi nhận `AccessDeniedException`
+        reason: Phải có nơi kiểm tra biểu thức thì mới ném được lỗi này. Ở đây không có nơi nào làm việc đó.
+      - text: Method bị bỏ qua mà không có thông báo
+        reason: Method security không bao giờ lặng lẽ bỏ qua method. Kiểm tra không đạt thì nó ném exception.
+    explanation: '`@EnableMethodSecurity` bật method security. Thiếu nó thì `@PreAuthorize` không có tác dụng, và không có cảnh báo nào.'
+  - question: '`readTips` có `@PreAuthorize("#owner == authentication.name")`. Người dùng `an` có role `MANAGER` và gọi `readTips("binh")` qua bean. Method security đã bật. Kết quả là gì?'
+    options:
+      - text: Tip của `binh`, vì quản lý xem được mọi thứ
+        reason: Role chỉ có tác dụng khi biểu thức hỏi tới nó. Hãy đọc lại biểu thức của method này.
+      - text: Tip của `an`, vì người gọi là `an`
+        reason: Việc kiểm tra không đổi giá trị truyền vào. Nó chỉ cho lời gọi chạy hoặc chặn lại.
+      - text: Kết quả rỗng và không có lỗi nào
+        reason: Annotation này được tính trước khi method chạy. Nó không lọc những gì method trả về.
+      - text: '`AccessDeniedException`'
+    explanation: Biểu thức chỉ so `owner` với tên người gọi. `binh` khác `an`, và biểu thức không nhắc gì tới role.
+  - question: 'Khách A xin xem đơn đặt chỗ của khách B theo id. Vì sao API nên trả 404 thay vì 403?'
+    options:
+      - text: Trả 403 là cho người gọi biết đơn đó có thật
+      - text: Mã 403 chỉ dành cho người chưa đăng nhập
+        reason: Người đã đăng nhập vẫn có thể nhận 403, ví dụ khi không đủ role.
+      - text: Trả 404 nhanh hơn vì không phải hỏi database
+        reason: Ứng dụng vẫn phải tìm đơn đó thì mới biết là không có gì để trả.
+      - text: Query lọc theo chủ thì không bao giờ dẫn tới 403
+        reason: Trả mã nào là do ứng dụng chọn. Query không tìm thấy gì thì code vẫn trả 403 được.
+    explanation: Với 403, người gọi biết dữ liệu đó có thật. Khi id là số tăng dần, họ còn đếm được bạn có bao nhiêu khách.
+  - question: 'Trong `PriceBoard`, một method khác gọi `this.changePrices()`. `changePrices` có `@PreAuthorize` và method security đã bật. Việc kiểm tra ra sao?'
+    options:
+      - text: Vẫn chạy như mọi lời gọi khác
+        reason: Việc kiểm tra không nằm trong bản thân method. Hãy nghĩ xem object nào nhận lời gọi này.
+      - text: Chạy sau khi method đã xong
+        reason: '`@PreAuthorize` dùng để kiểm tra trước khi method chạy, không bao giờ kiểm tra sau.'
+      - text: Bị bỏ qua
+      - text: Chạy hai lần, mỗi method một lần
+        reason: Gọi bằng `this` không làm phát sinh thêm lần kiểm tra nào.
+    explanation: Việc kiểm tra do proxy mà Spring đặt trước object thực hiện. Lời gọi bằng `this` không đi qua proxy.
+  - question: 'Bạn viết `GET /gift-cards`. Khách chỉ được thấy thẻ của mình. Những câu nào đúng?'
+    options:
+      - text: Chủ sở hữu nên nằm trong điều kiện của query
+      - text: Chỉ kiểm tra role là đủ, vì khách có role riêng
+        reason: Mọi khách có cùng một role, nên role không cho biết thẻ nào của ai.
+      - text: '`@PreAuthorize` với `hasRole` tự bỏ thẻ của người khác khỏi danh sách'
+        reason: Điều kiện này cho lời gọi chạy hoặc chặn lại. Nó không bỏ bớt dòng trong danh sách.
+      - text: Kiểm tra chủ sở hữu thường cần dữ liệu từ database
+    explanation: Role cho biết người gọi thuộc loại nào, không cho biết dữ liệu nào của họ. Query có chủ sở hữu trong điều kiện chỉ trả các dòng của người đó.

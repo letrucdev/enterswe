@@ -1,0 +1,50 @@
+questions:
+  - question: 'Job duy nhất có hai rule: `if: $CI_PIPELINE_SOURCE == "merge_request_event"` và `if: $CI_COMMIT_BRANCH`. File không có `workflow`. Bạn push một commit lên branch đang có merge request mở. Điều gì xảy ra?'
+    options:
+      - text: Một pipeline, vì GitLab dừng ở rule đúng đầu tiên
+        reason: Rule đúng đầu tiên quyết định về job bên trong một pipeline. Nó không giới hạn số pipeline GitLab tạo ra.
+      - text: Hai pipeline cho cùng một commit
+      - text: Một pipeline, trong đó job chạy hai lần
+        reason: Rule chỉ thêm job vào một pipeline một lần, không bao giờ hai lần.
+      - text: Không có pipeline, vì hai rule mâu thuẫn nhau
+        reason: Chỉ cần một rule đúng là job được thêm. Các rule không cần cùng đúng.
+    explanation: GitLab xét lần push một lần cho branch và một lần cho merge request, và job này nhận cả hai. Rule trong `workflow` cho phép bạn chỉ giữ một.
+  - question: '`workflow` có hai rule: event merge request, và `$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH`. Bạn push branch mới `add-peach-tea`, chưa có merge request. Điều gì xảy ra?'
+    options:
+      - text: Không pipeline nào chạy cho đến khi bạn mở merge request
+      - text: Một pipeline mang nhãn `branch` chạy
+        reason: Muốn có nhãn này, branch phải là default branch, mà `add-peach-tea` thì không.
+      - text: GitLab từ chối lần push
+        reason: Rule chỉ quyết định về pipeline. Branch và các commit của nó vẫn lên tới server.
+      - text: Một pipeline chạy, nhưng mọi job bị bỏ qua
+        reason: GitLab đọc `workflow` trước khi xét tới job nào. Không rule nào đúng thì nó không tạo gì cả.
+    explanation: Với branch chưa có merge request và không phải `main`, không rule nào đúng. Khi bạn mở merge request, rule đầu tiên đúng và pipeline chạy.
+  - question: '`lint` (9 giây) và `slow-test` (35 giây) thuộc stage `check`. `package` ở stage tiếp theo và có `needs: [lint]`. Runner làm được bốn job cùng lúc. Khi nào `package` bắt đầu?'
+    options:
+      - text: Sau khoảng 35 giây, khi stage `check` đã xong
+        reason: Đó là thứ tự khi chỉ có stage. Job này có một dòng làm thay đổi thứ tự đó.
+      - text: Ngay lập tức, cùng lúc với `lint`
+        reason: '`package` có nêu tên một job phải đạt trước nó.'
+      - text: Sau khoảng 44 giây, khi hai job lần lượt chạy xong
+        reason: Runner đủ chỗ để chạy cả hai job của `check` cùng lúc.
+      - text: Sau khoảng 9 giây, khi `slow-test` vẫn đang chạy
+    explanation: Có `needs`, job chỉ chờ những job trong danh sách của nó, không chờ cả stage trước.
+  - question: '`KITCHEN_TOKEN` là CI/CD variable, đã chọn `Masked` và `Protect variable`. Trên branch `variable`, job in ra `KITCHEN_TOKEN is missing`. Câu nào đúng?'
+    options:
+      - text: Job phải khai báo variable trong `.gitlab-ci.yml` trước
+        reason: Job nhận CI/CD variable mà không cần dòng nào trong file.
+      - text: Giá trị có ở đó, nhưng `Masked` giấu nó khỏi script
+        reason: '`Masked` chỉ đổi những gì log hiện ra. Script vẫn nhận giá trị thật.'
+      - text: Job nhận được token khi chạy trên `main`
+      - text: Nên bỏ chọn `Protect variable` để branch nào cũng chạy được
+        reason: Khi đó ai push được branch cũng có thể viết một job gửi token ra ngoài.
+    explanation: Variable protected chỉ có trong pipeline của protected branch, ví dụ `main`. Branch `variable` không được bảo vệ, nên job ở đó không thấy gì.
+  - question: 'Job duy nhất trong file, `send-menu`, có một rule: `if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH` kèm `when: manual`. Bạn mở merge request, sau đó merge vào `main`. Những câu nào đúng?'
+    options:
+      - text: Trước khi merge, merge request hiện nút `Run` cho `send-menu`
+        reason: Trong pipeline của merge request, `$CI_COMMIT_BRANCH` rỗng, nên rule không đúng ở đó.
+      - text: Sau khi merge, pipeline trên `main` ở trạng thái `Blocked`
+      - text: Chính việc merge gửi menu đi
+        reason: 'Điều đó đúng nếu rule này không có `when: manual`.'
+      - text: Menu chỉ được gửi sau khi có người bấm `Run`
+    explanation: 'Điều kiện chỉ thêm job trên `main`, và `when: manual` bắt job chờ một cú bấm. Trước lúc đó, pipeline mang nhãn `Blocked`.'

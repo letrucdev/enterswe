@@ -1,0 +1,332 @@
+---
+title: "Bài 10: GitLab Runner trên server"
+seoTitle: "Cài GitLab Runner trên Ubuntu: đăng ký, config.toml, tag và build image an toàn"
+description: "Cài GitLab Runner thành service trên server Linux, giới hạn tài nguyên của job, chọn ai được dùng runner, build image, dọn ổ đĩa và sửa runner bị lỗi."
+icon: ServerCog
+---
+
+Học xong bài này, bạn chạy được job GitLab của cả team trên server của mình, giới hạn chúng, và sửa được runner không nhận job.
+
+## Lý thuyết
+
+### Vì sao cần server
+
+Ở [bài 6](/docs/ci-cd/gitlab-first-pipeline), runner nằm trên máy bạn. Gập laptop lại là job của cả team phải chờ.
+
+Bạn cần Ubuntu 24.04 có SSH, trên một server **không** chạy GitLab hay trang web của bạn, vì job nặng làm chậm chúng.
+
+**Không có server** thì chỉ đọc bài này, rồi làm phần pipeline của bài tập cuối, bỏ qua `git push`.
+
+Mọi lệnh trước phần "Gửi job cho runner" đều gõ **trên server**. Đăng nhập bằng `ssh <you>@<server>`.
+
+Đọc kỹ hơn: [GitLab: Requirements for a runner](https://docs.gitlab.com/runner/register/#requirements)
+
+### Cài runner thành service
+
+Cài Docker theo bước 1 và 2 của [trang này](https://docs.docker.com/engine/install/ubuntu/#install-using-the-repository). `sudo docker run --rm hello-world` phải in ra `Hello from Docker!`. Rồi cài runner:
+
+```bash
+curl -L "https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh" -o script.deb.sh
+less script.deb.sh
+sudo bash script.deb.sh
+sudo apt install gitlab-runner
+```
+
+- Script cho Ubuntu biết tải các gói của GitLab ở đâu. `less` cho xem script trước, thoát bằng `q`.
+
+```text title="sudo gitlab-runner status, dòng cuối"
+gitlab-runner: Service is running
+```
+
+Đọc kỹ hơn: [GitLab: Install GitLab Runner](https://docs.gitlab.com/runner/install/linux-repository/#install-gitlab-runner)
+
+### Đăng ký runner
+
+Trên website, tạo runner như ở [bài 6](/docs/ci-cd/gitlab-first-pipeline#tạo-và-chạy-runner), nhưng ghi `linux` vào ô **Tags**, và không chọn **Run untagged jobs**. Chép token (`glrt-...`), rồi gõ trên server:
+
+```bash
+sudo gitlab-runner register
+```
+
+| Câu hỏi | Trả lời |
+|---|---|
+| GitLab instance URL | `https://gitlab.com`, hoặc địa chỉ GitLab của riêng bạn. Không phải địa chỉ của project |
+| Registration token | Token bắt đầu bằng `glrt-` |
+| Name for the runner | `linux-docker` |
+| Executor | `docker` |
+| Default Docker image | `node:26-alpine` |
+
+```text title="Kết quả, rút gọn"
+Verifying runner... is valid
+Runner registered successfully. Feel free to start it, but if it's running already the config should be automatically reloaded!
+```
+
+Thiếu `sudo`, câu trả lời nằm trong file mà service không đọc.
+
+Đọc kỹ hơn: [GitLab: Register with a runner authentication token](https://docs.gitlab.com/runner/register/#register-with-a-runner-authentication-token)
+
+### Vì sao không dùng shell
+
+**Executor** quyết định các lệnh của job chạy ở đâu. `shell` chạy chúng ngay trên server, nơi project này đọc được code của project khác. Với `docker`, mỗi job có container mới và chỉ thấy project của mình. Job vẫn tới được mạng của server, nên hãy chọn server không tới được database của bạn.
+
+<Advanced title="Xem thử trên một runner dùng shell">
+Chúng tôi chạy job này trên một runner có executor `shell`. Thư mục trong log chứa code của mọi project đã dùng runner đó:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-runner/where.gitlab-ci.yml</include>
+
+```text title="Log của job, rút gọn"
+$ whoami
+gitlab-runner
+$ ls -d /home/gitlab-runner/builds/*/*/*/*
+/home/gitlab-runner/builds/g8eWAmhHO/0/binh/cafe-ci10
+```
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Usage of Shell executor](https://docs.gitlab.com/runner/security/#usage-of-shell-executor)
+
+### Gửi job cho runner
+
+Runner của bạn chỉ nhận job có tag của nó:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-runner/linux.gitlab-ci.yml</include>
+
+Thử **trên máy bạn**, trong `work/cafe`:
+
+```bash
+git switch -c linux-runner main
+cp ../../examples/gitlab-runner/linux.gitlab-ci.yml .gitlab-ci.yml
+git add .
+git commit -m "Test on the server"
+git push gitlab linux-runner
+```
+
+Log của job giờ ghi tên server:
+
+```text title="Log của job, rút gọn"
+Running on runner-q7lzy47pm-project-5-concurrent-0 via runner-1...
+```
+
+GitLab so tag từng chữ cái.
+
+Đọc kỹ hơn: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners/configure_runners/#how-the-runner-uses-tags)
+
+### Giới hạn tài nguyên của job
+
+Không có giới hạn, một test hỏng có thể chiếm hết bộ nhớ server. **Trên server**, mở `config.toml` bằng `sudo nano /etc/gitlab-runner/config.toml`. File cần các dòng này:
+
+<include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#limits</include>
+
+- `concurrent` đã có sẵn: chỉ sửa con số. Đó là số job chạy cùng lúc trên cả server. Hai job, mỗi job kèm một **service** (container thứ hai chạy cạnh job, ví dụ database), có thể dùng 4 GB. Server có ít hơn thì ghi `1`.
+- Viết các dòng từ `memory` trở đi dưới `[runners.docker]` có sẵn. Giữ nguyên mọi dòng khác.
+
+| Dòng | Ý nghĩa |
+|---|---|
+| `memory`, `memory_swap`, `cpus` | Một job có 1 GB, không có **swap** (bộ nhớ chậm nằm trên ổ đĩa), và một CPU |
+| `service_...` | Giới hạn tương tự cho mỗi service |
+
+Lưu bằng **Ctrl+O**, **Enter**, thoát bằng **Ctrl+X**, rồi kiểm tra file:
+
+```bash
+sudo gitlab-runner lint
+```
+
+```text title="Dòng cuối, khi mọi thứ đều ổn"
+Configuration file is valid.
+```
+
+Nếu không, thông báo nêu rõ lỗi. Hãy sửa trước khi làm tiếp: dòng sai tên không có tác dụng gì. File hợp lệ thì runner tự đọc. Job cần quá 1 GB bộ nhớ sẽ bị dừng:
+
+```text title="Log của một job dùng hết bộ nhớ, rút gọn"
+Killed
+ERROR: Job failed: exit code 137
+```
+
+<Advanced title="Nhanh hơn, nhưng chỉ cho project của riêng bạn: pull_policy">
+Trước mỗi job, runner hỏi registry xem có image mới hơn không. Với `pull_policy = "if-not-present"` dưới `[runners.docker]`, nó dùng image server đã có. Đừng đặt dòng này khi nhiều team dùng chung runner: job của team này có thể dùng image private mà project khác đã tải về.
+
+Đọc kỹ hơn: [GitLab: Usage of private Docker images with if-not-present](https://docs.gitlab.com/runner/security/#usage-of-private-docker-images-with-if-not-present-pull-policy)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: The global section](https://docs.gitlab.com/runner/configuration/advanced-configuration/#the-global-section) và [The `[runners.docker]` section](https://docs.gitlab.com/runner/configuration/advanced-configuration/#the-runnersdocker-section)
+
+### Ai được dùng runner
+
+Runner của bạn là **project runner**, chỉ phục vụ những project bạn chọn. Đừng chọn nhiều project hơn mức cần thiết, vì project nào được chọn cũng chạy được lệnh trên server của bạn.
+
+Runner **protected** chỉ nhận job của protected branch và protected tag, ví dụ `main`. Trong **Settings > CI/CD > Runners**, bấm **Edit** (hình bút chì) cạnh runner, chọn **Protected**, rồi **Save changes**.
+
+<Advanced title="Một runner cho cả group, hoặc cho cả GitLab">
+**Group runner** nhận job của mọi project trong một group. Tạo nó trong group đó, ở **Build > Runners**.
+
+**Instance runner** nhận job của mọi project trên server GitLab của riêng bạn. Quản trị viên tạo nó ở **Admin > CI/CD > Runners**.
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Manage runners](https://docs.gitlab.com/ci/runners/runners_scope/#group-runners) và [Prevent runners from revealing sensitive information](https://docs.gitlab.com/ci/runners/configure_runners/#prevent-runners-from-revealing-sensitive-information)
+
+### Build image an toàn hơn
+
+`docker build` lỗi trên runner này, vì container của job không có Docker bên trong. Đừng đặt `privileged = true` hay thêm `docker.sock` vào `volumes`. Container **privileged** mở được ổ đĩa của server, còn `docker.sock` cho job chạy một container như vậy.
+
+Hãy tạo runner thứ hai chỉ để build image, tốt nhất trên server riêng. Cho nó tag `image`, và chọn **Protected**. **Trên server**, đăng ký nó với tên `image-builder` và image `docker:29-cli`, sửa phần của nó trong `config.toml`, rồi kiểm tra file:
+
+<include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#image</include>
+
+- Việc build diễn ra trong service `docker:29-dind` ("Docker in Docker"). Nó cần quyền cao.
+- `services_privileged` chỉ cấp quyền đó cho service, còn `allowed_privileged_services` chỉ cho image này.
+- `volumes` đã có sẵn: thêm `/certs/client`, nơi chứa certificate cho kết nối giữa hai container.
+- `limit = 1` chỉ cho build một image mỗi lúc.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-runner/build-image.gitlab-ci.yml</include>
+
+Job xong là image mất, trừ khi job push nó lên registry, như ở [bài 5](/docs/ci-cd/deploy#push-image-lên-registry).
+
+Cách này an toàn hơn, chưa phải an toàn hẳn: khi chúng tôi thử, một job thấy được ổ đĩa của server qua Docker này. Nhờ runner là protected, ai không được push hay merge vào `main` thì không dùng được nó.
+
+<Advanced title="Build mà không cần quyền cao nào">
+Buildah và rootless BuildKit build image không cần Docker. Trên runner của chúng tôi, với cài đặt mặc định, cả hai đều lỗi:
+
+```text title="Log của hai job, rút gọn"
+Error during unshare(CLONE_NEWUSER): Operation not permitted
+[rootlesskit:parent] error: failed to start the child: fork/exec /proc/self/exe: operation not permitted
+```
+
+Docker chặn các system call (lời gọi tới Linux) mà chúng cần. Bạn có thể cho phép đúng những lời gọi này bằng `security_opt` và một profile của riêng bạn. Đừng tắt hẳn lớp bảo vệ bằng `seccomp:unconfined`.
+
+Đọc kỹ hơn: [GitLab: Rootless build fails with permission errors](https://docs.gitlab.com/ci/docker/using_buildkit/#rootless-build-fails-with-permission-errors)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Docker-in-Docker with TLS enabled](https://docs.gitlab.com/ci/docker/docker_in_docker/#docker-in-docker-with-tls-enabled-in-the-docker-executor-recommended) và [Usage of Docker executor](https://docs.gitlab.com/runner/security/#usage-of-docker-executor)
+
+## Cơ chế hoạt động
+
+<Uml kind="flow" title="Runner nào nhận job" caption="Chỉ cần một câu trả lời là không, job sẽ chờ. Nó chỉ đỏ sau một tiếng hoặc lâu hơn, nên không ai nhận ra ngay." code={`
+dir TB
+start job "Job mới"
+decision scope "Runner thuộc project, group hoặc instance này?"
+decision tags "Runner có đủ tag của job?"
+decision prot "Branch là protected, hoặc runner không protected?"
+decision free "Online, không tạm dừng, còn chỗ trống?"
+action run "Container mới có giới hạn, rồi chạy script"
+end wait "Job chờ"
+job -> scope
+scope -> tags : có
+tags -> prot : có
+prot -> free : có
+free -> run : có
+scope -> wait : không
+tags -> wait : không
+prot -> wait : không
+free -> wait : không
+`} />
+
+## Giải thích code
+
+Image và cache cũ làm đầy ổ đĩa. **cron** chạy lệnh vào giờ định sẵn. **Trên server**, tạo một file cho nó:
+
+```bash
+echo '0 4 * * 0 root docker system prune --all --force && /usr/share/gitlab-runner/clear-docker-cache' | sudo tee /etc/cron.d/runner-cleanup
+```
+
+- `0 4 * * 0` nghĩa là phút 0, giờ 4, ngày và tháng bất kỳ, Chủ nhật.
+- `docker system prune` xóa container đã dừng và image không dùng, kể cả của chương trình khác.
+- `clear-docker-cache` có sẵn cùng runner, xóa code và cache cũ. Chọn giờ không có job chạy.
+
+Đọc kỹ hơn: [GitLab: Clear the Docker cache](https://docs.gitlab.com/runner/executors/docker/#clear-the-docker-cache) và [Docker: docker system prune](https://docs.docker.com/reference/cli/docker/system/prune/#description)
+
+<Advanced title="Chăm sóc runner: log, cập nhật, gỡ bỏ">
+Các lệnh này gõ trên server:
+
+| Việc | Lệnh hoặc nút bấm |
+|---|---|
+| Xem runner đang làm gì | `sudo journalctl -u gitlab-runner -n 50` |
+| Kiểm tra kết nối | `sudo gitlab-runner verify` |
+| Xem ổ đĩa đầy đến đâu | `sudo docker system df` |
+| Tạm dừng | **Settings > CI/CD > Runners**, **Pause from accepting jobs** |
+| Cập nhật | Tạm dừng runner và chờ đến khi không còn job nào chạy, vì cập nhật sẽ làm chúng dừng. Sau đó `sudo apt update`, `sudo apt install gitlab-runner`, và **Resume accepting jobs** |
+| Gỡ một runner | `sudo gitlab-runner unregister --name linux-docker`, rồi xóa nó cả trên website |
+
+Hãy giữ runner cùng phiên bản với GitLab, ví dụ cả hai là 19.7. `unregister` chỉ thay đổi server. Trên website, runner vẫn còn cho đến khi bạn bấm **Delete runner**.
+
+**Muốn gỡ tất cả**, chạy các lệnh này trên server, rồi xóa các runner trên website:
+
+```bash
+sudo gitlab-runner unregister --all-runners
+sudo rm /etc/cron.d/runner-cleanup
+sudo apt remove gitlab-runner
+```
+
+Đọc kỹ hơn: [GitLab: Upgrade GitLab Runner](https://docs.gitlab.com/runner/install/linux-repository/#upgrade-gitlab-runner) và [gitlab-runner unregister](https://docs.gitlab.com/runner/commands/#gitlab-runner-unregister)
+</Advanced>
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+| Thông báo | Nguyên nhân và cách sửa |
+|---|---|
+| `This job is stuck because no runner can pick it up`, rồi các tag | Không runner nào có đủ các tag này, hoặc runner đang tạm dừng, offline hay là protected. So tag từng chữ cái một |
+| `The job was stuck in pending state with no matching runners available` | Cùng nguyên nhân đó. Job đã chờ hơn một tiếng nên GitLab dừng nó. Sửa nguyên nhân, rồi bấm **Retry** |
+| `lint`: `Key 'concurrent' has already been defined` | Dòng này có hai lần trong `config.toml`. Xóa một dòng |
+| `lint`: `unknown key`, rồi tên | Tên viết sai, hoặc dòng nằm sai mục |
+| `lint`: `at '/runners/1/token': minLength` | Bạn đã dán thêm một `[[runners]]` thứ hai. Xóa nó, và viết các dòng vào phần có sẵn |
+| `lint`: `strings cannot contain newlines` | Thiếu một dấu ngoặc kép ở dòng mà thông báo nêu |
+| `failed to connect to the docker API at tcp://docker:2375` trong log của một job | Job chạy `docker` nhưng không có service `docker:29-dind` |
+| Trạng thái **Offline** trên website | Runner không liên lạc hơn 2 tiếng. Chạy `sudo systemctl start gitlab-runner`. Sau đó `sudo systemctl status gitlab-runner` phải hiện `active (running)`. Vẫn offline? `sudo gitlab-runner verify` cho biết GitLab có còn nhận ra runner này không |
+| `Verifying runner... is not valid` | Token sai, hoặc runner đã bị xóa trên website |
+| `no such host`, `connection refused` | Địa chỉ hoặc port của GitLab sai. Sửa `url` trong `config.toml` |
+| `422 Unprocessable Entity` khi đăng ký | Bạn đã nhập địa chỉ của project. Chỉ dùng `https://gitlab.example.com` |
+| `x509: certificate signed by unknown authority` | Server không tin certificate của GitLab của bạn. Xem [bài 11](/docs/ci-cd/gitlab-install) |
+| `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | Bạn gõ `docker` mà thiếu `sudo`, hoặc job chạy với executor `shell`. Đừng mở socket này cho mọi người: hãy dùng executor `docker` |
+| `Is the docker daemon running?` trong log của job | Docker đã dừng. Chạy `sudo systemctl start docker` |
+| `no space left on device` | Ổ đĩa đầy. Xem bằng `df -h`, rồi chạy cả hai lệnh dọn dẹp ở phần "Giải thích code" với `sudo` |
+
+Đọc kỹ hơn: [GitLab: Runner statuses](https://docs.gitlab.com/ci/runners/runners_scope/#runner-statuses) và [GitLab Runner FAQ](https://docs.gitlab.com/runner/faq/#general-troubleshooting-tips)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: vì sao job chờ">
+1. Trong **Settings > CI/CD > Runners**, bấm **Pause from accepting jobs** cạnh `linux-docker`. Trên máy bạn, chạy `git commit --allow-empty -m "Try again"` và `git push gitlab linux-runner`. Trang của job ghi gì?
+2. Bấm **Resume accepting jobs**. Điều gì xảy ra?
+3. Trên server, dừng Docker bằng `sudo systemctl stop docker.socket docker`, rồi chạy lại hai lệnh Git ở bước 1. Có gì khác? Bật lại Docker bằng `sudo systemctl start docker`, rồi bấm **Retry** trong job.
+
+<Solution>
+1. Job chờ, với thông báo `This job is stuck because no runner can pick it up` (không runner nào nhận được job này) và tag `linux`.
+2. Vài giây sau, job bắt đầu.
+3. Job không chờ mà đỏ, với `Is the docker daemon running?` (Docker có đang chạy không?). Runner đã nhận job, nên lý do nằm trong log.
+</Solution>
+</Exercise>
+
+<Exercise title="Runner cho cả team">
+**Trước hết là server.** Đặt giới hạn như ở phần "Giới hạn tài nguyên của job", và dọn dẹp như ở phần "Giải thích code". Chưa có runner `image-builder` thì tạo nó như ở phần "Build image an toàn hơn".
+
+Trên máy bạn, trong `work/cafe`, chép script kiểm tra lên server rồi chạy ở đó:
+
+```bash
+scp ../../examples/gitlab-runner/check-runner.py <you>@<server>:
+ssh -t <you>@<server> sudo python3 check-runner.py
+```
+
+**Sau đó là pipeline.** Duc viết một pipeline cho các runner của bạn, nhưng job cứ chờ. Commit phần đang làm, rồi lấy `main` mới nhất của GitLab. Nếu không, branch bị conflict ở `.gitlab-ci.yml`:
+
+```bash
+git switch main
+git pull gitlab main
+cd ../..
+bash start.sh broken-gitlab-runner
+```
+
+Sửa `.gitlab-ci.yml` trong `work/cafe`:
+
+1. `test` chạy trên `linux-docker`, ở mọi branch.
+2. `build-image` đòi runner có tag `image`, và chỉ có trong pipeline của `main`.
+3. `build-image` có service `docker:29-dind`, và tag của image là commit id rút gọn, `$CI_COMMIT_SHORT_SHA`.
+
+Kiểm tra bằng `bash check.sh broken-gitlab-runner`, rồi push branch lên `gitlab`. `test` phải xanh. Sau đó merge vào `main` trên GitLab. Giờ `build-image` cũng chạy, và log có `naming to docker.io/library/cafe:` kèm commit id.
+
+<Hint title="Gợi ý">Vì sao `build-image` vẫn chờ khi chạy trên branch khác `main`, dù tag đã đúng? Xem phần "Ai được dùng runner".</Hint>
+<Solution>
+Các dòng cho server nằm ở phía trên. Còn đây là pipeline:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-gitlab-runner/solution/.gitlab-ci.yml</include>
+
+`Linux` khác `linux`. Runner build image là protected, nên nếu thiếu rule, `build-image` sẽ chờ ở mọi branch khác, cho đến khi GitLab dừng nó.
+</Solution>
+</Exercise>

@@ -110,6 +110,59 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Báo lỗi dịch | Nút mở GitHub issue điền sẵn |
 | Mảng mới | Đã viết tiếp được, vì bản Anh lên production ngày 2026-12-29 |
 
+### Git và CI/CD (chốt ngày 2026-12-31)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Mục tiêu | Học xong là làm được ngay. Dễ hiểu, không dài dòng, không hàn lâm |
+| Chia mảng | Dùng hai mảng có sẵn. `git`: Git, làm việc trên GitHub và GitLab, sự cố. `ci-cd`: GitHub Actions, GitLab CI, runner, tự host GitLab |
+| Bài của mảng Git | 14 bài: commit đầu tiên; staging, diff, log, `.gitignore`; branch và merge; conflict; remote và SSH key; pull request trên GitHub; ruleset, CODEOWNERS, issue; merge request, group và quyền trên GitLab; quy trình branch, tag, release; restore, reset, revert, reflog; rebase, squash, cherry-pick; stash, bisect, blame, worktree; lộ secret, file lớn, hook, ký commit; thực hành tổng hợp |
+| Bài của mảng CI/CD | 13 bài: workflow đầu tiên; test, cache, matrix, artifact; secret, permissions, environment; dùng lại workflow và action; build image, deploy, rollback; pipeline GitLab đầu tiên; rules, needs, cache, include; GitHub runner trên Linux; runner an toàn, dùng một lần; GitLab Runner; cài GitLab với domain và HTTPS; backup, restore, nâng cấp; thực hành tổng hợp |
+| Sự cố | Trong từng bài, thêm một trang tra cứu theo thông báo lỗi cho mỗi mảng, và script tạo repo bị hỏng để người học tự sửa |
+| Mẫu bài | Giữ mẫu hiện tại của `write-lesson` |
+| Quy tắc "vì sao" | Mỗi ví dụ nêu vấn đề cần giải quyết, từng phần làm gì, bỏ đi thì sao. Đã thêm vào `write-lesson` |
+| Bài cũ | Rà hơn 90 bài theo quy tắc "vì sao" sau khi xong hai mảng này, mỗi mảng một lần duyệt |
+| Công cụ | Dòng lệnh là chính. VS Code chỉ cho conflict và xem diff |
+| Thực hành cuối mảng | Tình huống như đi làm, không phải dự án có đặc tả. Script tự chấm phần chấm được |
+| GitLab CI | Runner có sẵn của GitLab.com đòi thẻ thanh toán, nên bài đầu cho người học tự chạy runner |
+| Tự host GitLab | Chỉ trên server Linux, cài bằng Linux package trên Ubuntu. Người học dùng VPS hoặc máy ảo từ 8 GB RAM. Docker trên Windows không được GitLab hỗ trợ |
+| Kiểm chứng GitLab | Máy ảo Ubuntu trên máy chủ dự án, dùng cho mọi bài GitLab. HTTPS thử bằng chứng chỉ tự ký, Let's Encrypt viết theo tài liệu và ghi là chưa kiểm tra |
+| Kiểm chứng runner GitHub | Repo riêng tư `letrucdev/runner-lesson-lab` (chủ dự án đồng ý, tạo ngày 2026-12-31), runner trong container. Hỏi trước khi xóa repo. Không gắn runner vào repo công khai như `enterswe` |
+| Deploy | Lên một server Linux bằng Docker, có rollback. Không dùng Kubernetes |
+| Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
+| Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
+
+**Phần 1 đã merge vào `main` ngày 2026-12-31 (`c5c6204`).** Mỗi bài có 5 câu trắc nghiệm. 14 bài và trang tra cứu ở `content/docs/git`, bản Việt ở `content/translations/vi/docs/git`. Ví dụ và bài tập ở `projects/git-exercises` (`bash test.sh` chạy lại mọi ví dụ và lời giải).
+
+- Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Mọi trang tiếng Anh và tiếng Việt đã qua người đọc thử như người mới, và đọc lại sau khi sửa. Đã thử thêm: phím bấm trong Vim, nano trên Ubuntu, `>` của PowerShell 5.1.
+- Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection và câu chữ nó in ra, nhãn Verified, lỗi file quá 100 MB, fork, Git LFS, ký commit, macOS, các bước trong VS Code, vị trí mục "Open Git Bash here" trong menu Windows 11.
+- Không gắn runner vào `git-lesson-sandbox`. Hỏi chủ dự án trước khi xóa repo này.
+- Git mỗi phiên bản in chữ hơi khác nhau, nên `test.sh` có thể báo ví dụ sai khi không dùng Git 2.56. Xem README của dự án bài tập.
+
+**Phần 2 và 3 viết xong trên branch `feat/ci-cd-track` ngày 2026-12-31, đã merge vào `main` cùng ngày.** 13 bài và trang tra cứu ở `content/docs/ci-cd`, bản Việt ở `content/translations/vi/docs/ci-cd`, mỗi bài 5 câu trắc nghiệm. Ví dụ và bài tập ở `projects/ci-cd-exercises`: `bash test.sh` kiểm tra cú pháp workflow, chạy từng bài tập trước và sau lời giải, rồi chạy mọi bài tập theo thứ tự bài học trong cùng một repo.
+
+- Quyết định thêm khi viết: bài 8 dùng user riêng không có quyền quản trị và không thuộc group `docker`; bài 9 chạy mỗi job trong một container mới; bài 10 tách runner build image, để protected; bài 12 không dùng `backup_keep_time`, vì một lần backup hỏng vẫn để lại file trông bình thường rồi GitLab xóa các bản tốt. Trang tra cứu không giới hạn số từ.
+- Đã kiểm chứng: workflow trên `git-lesson-sandbox` bằng máy của GitHub; runner GitHub trong container với `runner-lesson-lab`, gồm việc **Re-run failed jobs** dùng giá trị mới của secret; pipeline và runner trên GitLab CE 19.7; cài GitLab với certificate tự ký; backup, khôi phục trên server trống, nâng cấp 19.4 lên 19.5 rồi quay về, và nâng cấp hỏng giữa chừng, trong container có systemd, dữ liệu khoảng 1 MB.
+- Chưa kiểm chứng: VPS hay server thật (kể cả 8 GB RAM và dữ liệu lớn); Let's Encrypt cấp và gia hạn thành công; bản ghi DNS, firewall của nhà cung cấp, e-mail; thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu); fine-grained token thật cho runner dùng một lần; các mốc 24 giờ, 14 ngày của runner; ARM64, macOS, sửa file `hosts` trên Windows; hai backup cùng lúc; nhiều đêm backup liên tiếp; **Re-run failed jobs** với variable.
+- Không gắn runner vào repo công khai. Hỏi chủ dự án trước khi xóa `git-lesson-sandbox` và `runner-lesson-lab`.
+- Đã dọn: máy WSL `gitlab-lab`, các container và volume `cid-*`, các image chỉ dùng để thử (gitlab-runner, actions-runner, docker dind, actionlint, ubuntu 24.04...), file tạm. `test.sh` tự tải lại `rhysd/actionlint:1.7.12` khi chạy. Muốn thử lại GitLab thì phải cài mới theo bài 11.
+- Còn lại: hai repo thử (0 runner, 0 secret, 0 variable, 0 deploy key). Trên Docker có 7 volume không tên, gần như trống, và các image `gliderlabs/herokuish`, `postgres:9.6.16`, `alpine/git`, `alpine`, `docker:29.1.4`: chưa chứng minh được phiên nào tạo, nên không xóa.
+
+### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
+
+| Chủ đề | Quyết định |
+|---|---|
+| Nơi giữ đáp án | Trong repo, chỉ server đọc. Repo công khai nên ai tìm trên GitHub vẫn thấy, chủ dự án biết và chấp nhận |
+| Câu hỏi | 5 câu mỗi bài, một hoặc nhiều đáp án, chấm ngay sau từng câu |
+| Khi sai | Giải thích các ô đã chọn sai rồi cho làm lại. Chỉ thiếu thì báo còn thiếu, không nói ô nào. Có nút Xem đáp án sau 2 lần sai, đếm ở trình duyệt |
+| Tổng kết | Số câu đúng ngay lần đầu. Không lưu kết quả |
+| Nơi khác | Câu hỏi không có trong tìm kiếm, bản chép Markdown, `llms.txt`, Hỏi AI |
+| Giới hạn số lần gọi | Chưa làm |
+| Thứ tự | Hai bài mẫu (Dependency Injection, TypeORM), duyệt xong mới viết các bài còn lại. Bài Node.js Senior làm cùng branch của level đó, trước khi merge |
+| Model | Sonnet viết Fresher, Junior và mảng ngôn ngữ. Opus viết phần còn lại và rà soát |
+
+Trạng thái: chủ dự án duyệt hai bài mẫu ngày 2026-12-31. Cả 91 bài có phần Thực hành trên `main` đã có câu hỏi, hai ngôn ngữ, chủ dự án cho merge vào `main` cùng ngày. Mỗi nhóm bài do một subagent viết và một subagent Opus khác rà soát. Lỗi hay gặp nhất là lý do sai làm lộ đáp án. Sáu bài Node.js Senior có câu hỏi từ ngày 2026-12-31, viết trên branch của level đó và được một subagent khác rà soát. `pnpm lessons:check` báo bài nào chưa có câu hỏi.
+
 ## 3. Đã xong
 
 - **Khung trang:** trang chủ có `FeatureDemo`, `TrackGrid` và `LessonSteps` (`src/components/home`), trang tổng quan của mảng framework dùng `<Levels>` và `<Level>` (`src/components/levels.tsx`), trang Lộ trình có `Roadmap`, năm trang lĩnh vực dùng `<Roadmap field="..." />`. Trang chủ và blog có `Footer` (`src/components/shell/footer.tsx`), trang bài học không có vì đã có mục lục và link bài trước, bài sau, thanh trên cao 64px (`--shell-header`) là menu theo nhóm (`navigation-menu` của Base UI): `HomeNav` gióng theo cột nội dung trang chủ, cột này có hai đường kẻ dọc (`src/components/home/column.ts`), terminal nối liền hai đường đó. Nền đầu trang là `CharacterField`, tự viết theo ý tưởng Matrix Trail của Aceternity UI: bản gốc thuộc gói trả phí nên không chép mã. Lưới gợn sóng, terminal nghiêng và gạch chéo đã thử rồi bỏ, `DocsNav` gióng theo sidebar, sidebar chỉ hiện mảng đang mở, trên điện thoại có nút đổi mảng trong mục lục. Nút ngôn ngữ và sáng/tối nằm ở chân sidebar (trang bài học) và cột đầu của chân trang (các trang khác), không để trên header cho khỏi chật (chủ dự án chốt 2026-12-29), chữ giao diện tiếng Việt, tìm kiếm tĩnh.
@@ -136,6 +189,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
   - `java` phải đứng trước `spring-boot` trong `content/docs/meta.json`: menu Spring Boot có link tới `/docs/java`, Fumadocs lấy mục tìm thấy đầu tiên nên trang Java từng hiện menu Spring Boot.
 - **Component diagram** `<Uml>` trong `src/components/uml`.
 - **Component bài học** trong `src/components/lesson.tsx`: `Exercise`, `Hint`, `Solution`, `LinkGrid`, `LinkCell`.
+- **Ôn tập:** câu hỏi ở `content/quizzes`, bản Việt ở `content/translations/vi/quizzes`, cùng đường dẫn với bài học. `src/lib/quiz.ts` kiểm tra và chấm, `src/components/quiz` là giao diện, `POST /api/quiz` trả kết quả từng câu. Trang chỉ gửi câu hỏi và lựa chọn cho trình duyệt. `pnpm quizzes:check` chạy cuối `pnpm build`, quét các file trình duyệt tải được để tìm lời giải thích bị lộ.
 - **Trang lộ trình:** `/docs`, `/docs/backend`, `/docs/frontend` trả lời câu hỏi của người mới (là gì, học theo chặng nào, chọn gì, dự án gì). Không ghi số tháng học vì nguồn chính thức không có, dùng mốc "làm được gì". Số liệu lấy từ khảo sát Stack Overflow 2026, cần cập nhật khi có bản mới. Bảng tối đa ba cột để đọc được trên điện thoại.
 - **Nội dung:** Lộ trình (2 trang), SDD (7 trang), và Spring Boot gồm giới thiệu, cài môi trường, Fresher (tổng quan, 9 bài, 11 trang dự án), Junior (tổng quan, 11 bài, 11 trang dự án), Middle và Senior (mỗi level: tổng quan, 12 bài, 11 trang dự án).
 - **Mảng ngôn ngữ:** Java (`content/docs/java`, ví dụ ở `projects/java-exercises`) và JavaScript và TypeScript (`content/docs/javascript`, ví dụ ở `projects/javascript-exercises`), mỗi mảng 6 bài, không cần database.
@@ -258,6 +312,27 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
        - Người bán chỉ hủy được trước giờ mở. Đợi thêm 5 phút cho thông báo thanh toán tới trễ.
        - Người khác chỉ thấy số thứ tự của người trả giá. Theo dõi trực tiếp phải đăng nhập, xem bằng REST thì không cần.
        - Tin báo nằm trong ứng dụng, không gửi email. Tiền của người bán chỉ được ghi nhận, không chuyển.
+   - **Level Senior.** Chủ dự án đã chốt ngày 2026-12-31, làm trên branch `feat/node-senior`, viết và dịch xong cả level rồi mới duyệt. Cùng ngày, chủ dự án giao việc duyệt và merge cho phiên "Điều phối 3 phiên làm việc":
+     - **Bài học**: 6 bài: bộ nhớ và leak; CPU profile; worker threads; streams và backpressure; bảo mật runtime và package npm; module NestJS dùng chung. Kiến trúc và vận hành liên kết sang Senior của Spring Boot.
+     - **Dự án "The release on Friday"**: xử lý sự cố trên bản 1.4 của `node-middle-auction-api`, có ba lỗi thật (giữ lại mọi lượt xem, chặn event loop, nạp hết lượt trả giá vào bộ nhớ). Người học tái hiện, đo, sửa, đo lại và viết postmortem.
+     - Ví dụ và lời giải bài học nằm ở `projects/node-senior-exercises` (45 test, không cần Docker). Đã thử phá năm chỗ trong lời giải: mỗi chỗ đều có test đỏ.
+     - Dự án nằm ở `projects/node-senior-auction-incident`: `release/release-1.4.patch` áp lên `node-middle-auction-api`, `solution/fix.patch` áp tiếp lên trên. **Sửa `node-middle-auction-api` thì phải thử lại hai patch này** (`git apply --check --ignore-whitespace`).
+     - **Kiểm chứng ngày 2026-12-31**, trên Windows với Node.js 26.13:
+       - Ba lỗi tái hiện được trên ứng dụng thật với heap 256 MB: `views` và `export` làm ứng dụng hết bộ nhớ, `leaderboard` làm người khác đợi 619 ms. Sau khi sửa: hai cảnh kia chạy hết, người khác đợi lâu nhất 14 ms.
+       - Bản 1.4 trượt ba trên bốn test nghiệm thu. Bản sửa đạt đủ 94 test của ứng dụng, lint, kiểm tra kiểu và build.
+       - Hai người đọc mới vào vai người học và một lượt review kỹ thuật. Mọi điểm tìm thấy đã sửa.
+       - Đọc thử độc lập lần nữa trên bản Việt: 10 điểm chưa rõ, đã sửa. Số đo bộ nhớ trước và sau bằng `--trace-gc`: bản 1.4 tăng tới 250 MB ở `views` và `export`, bản sửa dưới 75 MB.
+       - Piscina 5.4 không tính task có `signal` vào `maxQueue`. Class `Statements` tự kiểm tra `queueSize` vì lý do này.
+       - Test `AC-10` trong `closing-time.test.ts` của `node-middle-auction-api` thỉnh thoảng trượt, cả trên bản 1.3 gốc: không lượt trả giá nào kịp trong 20 ms cuối. Quy tắc nó bảo vệ vẫn đúng trong mọi lần chạy. Chưa sửa.
+       - Các bước Chrome DevTools đã được làm thử theo bài trong Chrome 159 (2026-12-31): snapshot của `views` và `export`, Comparison ở bài 1, file `.cpuprofile` ở bài 2, profile của `leaderboard`. Các chỗ bài viết khác với DevTools đã được sửa.
+     - Các điều đã đo và phải theo:
+       - `setExtras` của NestJS chỉ bỏ khỏi options những khóa có tên trong tham số đầu. Thiếu tên thì `strictObject` từ chối và ứng dụng không khởi động.
+       - Bản tải CSV chỉ giữ mọi lượt trả giá trong chốc lát, đo heap sau đó sẽ không thấy, nên test đo `process.resourceUsage().maxRSS`. Test này phải chạy đầu tiên vì `maxRSS` không bao giờ giảm.
+       - `v8.queryObjects` của Node.js 26 còn in `ExperimentalWarning`. Chỉ dùng trong test.
+       - Với Zod, `max` không có `abort: true` thì regex phía sau vẫn chạy: 1.969 ms so với 0,13 ms.
+       - npm 11.20 vẫn chạy install script của package phụ thuộc và chỉ cảnh báo, dù trang `npm-install-scripts` ghi là chặn. Muốn chặn phải đặt `strict-allow-scripts=true` (đã chạy thử).
+       - docs.nestjs.com trả về 200 cho cả địa chỉ không tồn tại, nên `lessons:check --links` không thấy link NestJS hỏng nếu link không có `#`.
+       - Icon `Waves` của Lucide đã đổi tên thành `WavesHorizontal`. Tên cũ làm menu mất icon mà build không báo gì.
 
 Deploy: chủ dự án đã chọn chuyển cả site từ GitHub Pages sang Vercel để chạy Ask AI.
 
@@ -298,6 +373,7 @@ Khi làm Senior:
 - `-DskipTests` không bỏ qua integration test ở bản Failsafe đang dùng. Cần thêm `-DskipITs`.
 - Không build lẻ được một module của `senior-delivery-platform`. Luôn thêm `-am`.
 - Không dùng `mvn -T` với `senior-delivery-platform`: các module cùng dùng thư mục `pacts`, contract test có thể hỏng ngẫu nhiên.
+- Test của `tracking-service` mở server gRPC ở cổng 9090. Cổng bận thì đặt `SPRING_GRPC_SERVER_PORT` cho riêng module đó: đặt cho cả dự án sẽ làm `FaultsIT` hỏng, vì các service con cũng nhận biến này.
 - Gateway: bộ lọc `Retry` có `cacheBody` vẫn gửi request rỗng nếu thiếu `AdaptCachedBody` đứng sau nó.
 - `DROP TABLE` và bỏ khóa ngoại khóa cả bảng ở đầu kia của khóa ngoại, nên có thể deadlock với request đang chạy. Chỉ thấy khi test có tải.
 - Pact gửi thống kê sử dụng ra ngoài theo mặc định. Đã tắt bằng `pact_do_not_track`.

@@ -1,0 +1,56 @@
+questions:
+  - question: The class `BestSellers` keeps every sale in a list `sales`, and also a number for each drink in `soldByDrink`. Why does it need `soldByDrink`?
+    options:
+      - text: To check the rules before a sale is stored
+        reason: The rules are checked on the write side. A prepared number for each drink does not check anything.
+      - text: To have a second copy when `sales` is lost
+        reason: You cannot get the single sales back from a total, so it is not a backup.
+      - text: To answer often without counting again
+        correct: true
+      - text: To make adding a sale faster
+        reason: Each sale now has to update two places, so writing does not get faster.
+    explanation: CQRS separates the form for writing from a form prepared for reading. The screen asks every second and gets a number that is already there.
+  - question: A gift card uses event sourcing. By mistake, staff charged 50,000 instead of 45,000 VND, and the event is stored. How do you correct it?
+    options:
+      - text: Add another event that gives 5,000 VND back
+        correct: true
+      - text: Change the amount in the stored event
+        reason: Then the history says something that did not happen. Stored events are facts.
+      - text: Delete the event and store the correct one
+        reason: The charge really happened, and the customer may have seen it. History is not deleted.
+      - text: Add 5,000 VND to the stored balance
+        reason: Event sourcing does not store the balance as the truth. It is calculated from the events.
+    explanation: 'It works like the books of an accountant: nobody erases a line, and a mistake is fixed by another line. The customer can follow every step.'
+  - question: A projection stores its `position` and a `total`. Its formula was wrong, and you have fixed the code. What do you do to get the correct total?
+    options:
+      - text: Run it again, without changing the stored values
+        reason: It would continue after the last position. The wrong part of the total would stay.
+      - text: Set `position` and `total` to 0, then run it again
+        correct: true
+      - text: Set only `total` to 0, then run it again
+        reason: It would skip every event that it has already read, so they would be missing in the total.
+      - text: Correct the events that were calculated wrongly, then run it again
+        reason: The events are correct. Only the calculation from them was wrong.
+    explanation: A projection can always be built again, because the events contain everything. Starting at 0 makes it read every event once with the new formula.
+  - question: Which of these are good reasons for event sourcing?
+    options:
+      - text: A screen where staff add, edit and delete drinks
+        reason: This is an ordinary screen. Nobody asks for the history, but you would pay for it.
+      - text: Money on gift cards, where each change must be explained
+        correct: true
+      - text: You want to know who last changed the opening hours
+        reason: An audit table answers this question, and it costs much less.
+      - text: A stock where every movement matters by law
+        correct: true
+    explanation: Use event sourcing when the history is the business, such as money, stock or legal matters. The price is that old events must be readable forever.
+  - question: The table of events has the primary key `(card, version)`. Two counters read the same card up to version 3, and both try to write version 4. What happens in the code of the lesson?
+    options:
+      - text: The second counter has to wait before it can read the card
+        reason: Reading does not lock the card. Both counters have already read version 3.
+      - text: Both events are stored, and the balance may become negative
+        reason: Two rows with the same card and the same version are not allowed in this table.
+      - text: The event that is written later replaces the earlier one
+        reason: An `INSERT` does not replace an existing row, and events are never overwritten.
+      - text: One write fails, and that counter reads and decides again
+        correct: true
+    explanation: 'This is optimistic locking: nothing is locked in advance, and the conflict shows when you write. The new decision uses the new balance.'

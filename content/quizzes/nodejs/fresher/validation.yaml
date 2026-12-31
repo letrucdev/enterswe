@@ -1,0 +1,56 @@
+questions:
+  - question: 'A schema made with `z.object` declares `drink` and `cups`. A client sends both fields with valid values, and also `isAdmin: true`. What does `parse` do?'
+    options:
+      - text: It throws a `ZodError` about `isAdmin`
+        reason: With `z.object`, a field that is not declared is not an error.
+      - text: It returns all three fields
+        reason: The result holds what the schema describes, not everything that the client sent.
+      - text: It returns only `drink` and `cups`
+        correct: true
+      - text: It returns `undefined`
+        reason: The declared fields are valid, so there is data to return.
+    explanation: '`z.object` removes fields that are not declared, so an extra field from a client does not get in.'
+  - question: 'The data is invalid, and you call `Order.safeParse(data)`. What happens?'
+    options:
+      - text: It returns `success` as `false`, with an `error`
+        correct: true
+      - text: It throws a `ZodError`
+        reason: One of the two parse methods throws. This one does not.
+      - text: It returns the data without the wrong fields
+        reason: Zod does not repair invalid data by dropping the fields that break a rule.
+      - text: It returns `null`
+        reason: A single empty value could not say which field is wrong.
+    explanation: '`safeParse` does not throw. It returns a result that you check, and `error.issues` lists what is wrong.'
+  - question: A form has `open` and `close` times. The closing time must be after the opening time. How do you write this rule?
+    options:
+      - text: With `min` on the `close` field
+        reason: '`min` compares a field with a fixed limit that you write in the schema.'
+      - text: With `trim` on both fields
+        reason: '`trim` only removes spaces at both ends of a string.'
+      - text: With `z.infer` on the whole schema
+        reason: '`z.infer` only takes a type from a schema. It checks nothing.'
+      - text: With `refine` on the whole object
+        correct: true
+    explanation: A rule about two fields needs to see both, so it goes on the object. `path` attaches the error to one field.
+  - question: 'The code has `const Order = z.object({ ... })` and `type Order = z.infer<typeof Order>`. Which statements are true?'
+    options:
+      - text: You do not have to write a second `interface` for an order
+        correct: true
+      - text: When you add a field to the schema, the type gets it too
+        correct: true
+      - text: The type checks the data of a request while the program runs
+        reason: Types are removed before the program runs. Something else has to check the data.
+      - text: A variable of the type `Order` needs no `parse`, even for client data
+        reason: A type is only a description. It does not look at the data that really arrived.
+    explanation: One schema gives both the rules at run time and the type. The check of real data is done by `parse` or `safeParse`.
+  - question: A new book has a valid ISBN with 13 digits, but another book in the database already has it. Where is this checked, and with which status code?
+    options:
+      - text: In the schema of the route, with 400
+        reason: A schema only looks at the data that was sent. It does not know what is stored.
+      - text: In the service, with 409
+        correct: true
+      - text: In the service, with 500
+        reason: 500 means that something failed on the server. Here the server works correctly.
+      - text: In the schema of the route, with 404
+        reason: Nothing that the client asked for is missing, and the schema cannot see stored books.
+    explanation: This rule needs to know the state of the system, so the service checks it. 409 means a conflict with the current state.

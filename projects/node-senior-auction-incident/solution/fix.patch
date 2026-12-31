@@ -1,0 +1,193 @@
+diff --git a/src/auction/auction.controller.ts b/src/auction/auction.controller.ts
+index 9de57c6..0e0785b 100644
+--- a/src/auction/auction.controller.ts
++++ b/src/auction/auction.controller.ts
+@@ -1,5 +1,5 @@
+ import { Public } from '@nestjs/authentication';
+-import { Controller, Get, Headers, Param, Query } from '@nestjs/common';
++import { Controller, Get, Param, Query } from '@nestjs/common';
+ import { IdParam } from '../common/fields.ts';
+ import type { Page } from '../common/page.ts';
+ import { AuctionCatalog } from './auction-catalog.ts';
+@@ -26,12 +26,9 @@ export class AuctionController {
+   }
+ 
+   @Get(':id')
+-  async find(
+-    @Param('id', { schema: IdParam }) id: number,
+-    @Headers('user-agent') userAgent = '',
+-  ): Promise<AuctionResponse> {
++  async find(@Param('id', { schema: IdParam }) id: number): Promise<AuctionResponse> {
+     const auction = await this.catalog.find(id);
+-    this.popular.record(id, userAgent);
++    this.popular.record(id);
+     return auction;
+   }
+ }
+diff --git a/src/auction/popular-auctions.ts b/src/auction/popular-auctions.ts
+index 361dcd0..4a22f0b 100644
+--- a/src/auction/popular-auctions.ts
++++ b/src/auction/popular-auctions.ts
+@@ -1,40 +1,51 @@
+ import { Injectable } from '@nestjs/common';
+-import { HOUR_MS } from '../common/time.ts';
++import { MINUTE_MS } from '../common/time.ts';
+ 
+ const TOP = 10;
++const WINDOW_MINUTES = 60;
+ 
+ export interface PopularAuction {
+   auctionId: number;
+   views: number;
+ }
+ 
+-interface View {
+-  auctionId: number;
+-  userAgent: string;
+-  at: number;
+-}
+-
+-/** Counts the views of the last hour, on this server. */
++/** Counts the views of the last hour, on this server. Keeps one number per auction and minute, never the views. */
+ @Injectable()
+ export class PopularAuctions {
+-  private readonly views: View[] = [];
++  /** The minute since 1970 -> the views of each auction in it. The oldest minute comes first. */
++  private readonly minutes = new Map<number, Map<number, number>>();
+ 
+-  record(auctionId: number, userAgent: string): void {
+-    this.views.push({ auctionId, userAgent, at: Date.now() });
++  record(auctionId: number): void {
++    const minute = Math.floor(Date.now() / MINUTE_MS);
++    let views = this.minutes.get(minute);
++    if (!views) {
++      this.forgetBefore(minute - WINDOW_MINUTES + 1);
++      views = new Map();
++      this.minutes.set(minute, views);
++    }
++    views.set(auctionId, (views.get(auctionId) ?? 0) + 1);
+   }
+ 
+   /** The most viewed auctions of the last hour, the most popular first. */
+   top(): PopularAuction[] {
+-    const since = Date.now() - HOUR_MS;
+-    const counts = new Map<number, number>();
+-    for (const { auctionId, at } of this.views) {
+-      if (at > since) {
+-        counts.set(auctionId, (counts.get(auctionId) ?? 0) + 1);
++    this.forgetBefore(Math.floor(Date.now() / MINUTE_MS) - WINDOW_MINUTES + 1);
++    const totals = new Map<number, number>();
++    for (const views of this.minutes.values()) {
++      for (const [auctionId, count] of views) {
++        totals.set(auctionId, (totals.get(auctionId) ?? 0) + count);
+       }
+     }
+-    return [...counts]
++    return [...totals]
+       .map(([auctionId, views]) => ({ auctionId, views }))
+       .sort((a, b) => b.views - a.views || a.auctionId - b.auctionId)
+       .slice(0, TOP);
+   }
++
++  private forgetBefore(oldest: number): void {
++    for (const minute of this.minutes.keys()) {
++      if (minute < oldest) {
++        this.minutes.delete(minute);
++      }
++    }
++  }
+ }
+diff --git a/src/bidding/bid-report.controller.ts b/src/bidding/bid-report.controller.ts
+index 83373c2..9db3bbb 100644
+--- a/src/bidding/bid-report.controller.ts
++++ b/src/bidding/bid-report.controller.ts
+@@ -1,5 +1,5 @@
+ import { CurrentUser, Public } from '@nestjs/authentication';
+-import { Controller, Get, Header, Param } from '@nestjs/common';
++import { Controller, Get, Param, StreamableFile } from '@nestjs/common';
+ import type { Caller } from '../auth/caller.ts';
+ import { IdParam } from '../common/fields.ts';
+ import { BidReport, type LeaderboardLine } from './bid-report.ts';
+@@ -15,8 +15,7 @@ export class BidReportController {
+   }
+ 
+   @Get('my-auctions/:id/bids.csv')
+-  @Header('Content-Type', 'text/csv; charset=utf-8')
+-  exportCsv(@CurrentUser() caller: Caller, @Param('id', { schema: IdParam }) id: number): Promise<string> {
+-    return this.report.exportCsv(caller, id);
++  async exportCsv(@CurrentUser() caller: Caller, @Param('id', { schema: IdParam }) id: number): Promise<StreamableFile> {
++    return new StreamableFile(await this.report.exportCsv(caller, id), { type: 'text/csv; charset=utf-8' });
+   }
+ }
+diff --git a/src/bidding/bid-report.ts b/src/bidding/bid-report.ts
+index a2564dd..5f9e31d 100644
+--- a/src/bidding/bid-report.ts
++++ b/src/bidding/bid-report.ts
+@@ -1,6 +1,7 @@
++import { Readable } from 'node:stream';
+ import { Injectable } from '@nestjs/common';
+ import { InjectRepository } from '@nestjs/typeorm';
+-import { Repository } from 'typeorm';
++import { MoreThan, Repository } from 'typeorm';
+ import { Auction, AuctionCatalog, requireSeller } from '../auction/index.ts';
+ import type { Caller } from '../auth/caller.ts';
+ import { BusinessError } from '../error/business-error.ts';
+@@ -13,6 +14,7 @@ export interface LeaderboardLine {
+ }
+ 
+ const HEADER = 'bidder_no,amount,placed_at\n';
++const PAGE_SIZE = 1_000;
+ 
+ @Injectable()
+ export class BidReport {
+@@ -21,27 +23,38 @@ export class BidReport {
+     private readonly catalog: AuctionCatalog,
+   ) {}
+ 
+-  /** One line for each bidder, the highest bid first. */
++  /** One line for each bidder, the highest bid first. PostgreSQL groups the bids, so only the result comes here. */
+   async leaderboard(auctionId: number): Promise<LeaderboardLine[]> {
+     await this.catalog.find(auctionId);
+-    const bids = await this.bids.findBy({ auctionId });
+-    const bidders = [...new Set(bids.map(({ bidderNo }) => bidderNo))];
+-    return bidders
+-      .map((bidderNo) => {
+-        const own = bids.filter((bid) => bid.bidderNo === bidderNo);
+-        return { bidderNo, bids: own.length, highest: own.reduce((highest, { amount }) => Math.max(highest, amount), 0) };
+-      })
+-      .sort((a, b) => b.highest - a.highest);
++    return this.bids.query<LeaderboardLine[]>(
++      `SELECT bidder_no AS "bidderNo", count(*)::int AS bids, max(amount) AS highest
++       FROM bid WHERE auction_id = $1 GROUP BY bidder_no ORDER BY max(amount) DESC`,
++      [auctionId],
++    );
+   }
+ 
+   /** All bids of an auction as CSV, the oldest first. Only for its seller. */
+-  async exportCsv(seller: Caller, auctionId: number): Promise<string> {
++  async exportCsv(seller: Caller, auctionId: number): Promise<Readable> {
+     const auction = await this.bids.manager.findOneBy(Auction, { id: auctionId });
+     if (!auction) {
+       throw new BusinessError('AUCTION_NOT_FOUND');
+     }
+     requireSeller(auction, seller);
+-    const bids = await this.bids.find({ where: { auctionId }, order: { id: 'ASC' } });
+-    return HEADER + bids.map(({ bidderNo, amount, placedAt }) => `${bidderNo},${amount},${placedAt.toISOString()}\n`).join('');
++    return Readable.from(this.csvPages(auctionId), { highWaterMark: 1 });
++  }
++
++  /** One page of lines at a time. The next page is read only when the client has taken the last one. */
++  private async *csvPages(auctionId: number): AsyncGenerator<string> {
++    yield HEADER;
++    let lastId = 0;
++    for (;;) {
++      const page = await this.bids.find({ where: { auctionId, id: MoreThan(lastId) }, order: { id: 'ASC' }, take: PAGE_SIZE });
++      const last = page.at(-1);
++      if (!last) {
++        return;
++      }
++      yield page.map(({ bidderNo, amount, placedAt }) => `${bidderNo},${amount},${placedAt.toISOString()}\n`).join('');
++      lastId = last.id;
++    }
+   }
+ }

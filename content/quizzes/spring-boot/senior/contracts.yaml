@@ -1,0 +1,56 @@
+questions:
+  - question: The counter calls the stock service, and the stock service calls the supplier service. Each one waits for the answer, and nobody has a fallback answer. The supplier service is down. What happens?
+    options:
+      - text: Only the stock service has a problem
+        reason: The counter is waiting for the stock service, so it does not stay out of this.
+      - text: The call waits in a queue until the supplier service is back
+        reason: That is how a message in Kafka behaves. A synchronous call is not stored anywhere.
+      - text: The counter works as usual, because it does not call the supplier
+        reason: It does not call the supplier directly, but it needs an answer that depends on the supplier.
+      - text: The call of the counter fails too
+        correct: true
+    explanation: A chain of synchronous calls is up only when every service in it is up. So a synchronous call needs a plan for when no answer arrives.
+  - question: Which of these situations fit an event through Kafka?
+    options:
+      - text: An order was paid, and three services want to know it
+        correct: true
+      - text: A page needs the current location of a courier to show it now
+        reason: This is a question that needs its answer now. The sender of an event does not wait for an answer.
+      - text: A customer opens the menu in a browser
+        reason: The browser asks and waits for the menu. Nothing has happened that others must hear about.
+      - text: A price has changed, and other services keep a copy of it
+        correct: true
+    explanation: Use events for changes of state, and synchronous calls for questions that need an answer now. If a listener is down, the message waits for it.
+  - question: In a `.proto` file, you delete `string name = 1` and add `string size = 1`. A client that still has the old file reads a new message. What does it get?
+    options:
+      - text: An error that says the field `size` is unknown
+        reason: The word `size` is not in the message, so the client cannot complain about it.
+      - text: An empty `name`, because the two names are different
+        reason: The names do not travel over the network, so the client cannot compare them.
+      - text: The size, but in its field `name`
+        correct: true
+      - text: The text `1` in its field `name`
+        reason: The part `= 1` is not a value. It is not the content of the field.
+    explanation: Only the field number travels over the network. A side that has not been updated reads number 1 with its old meaning, so never reuse a number.
+  - question: A message has the fields `drink` and `price`, with the price in VND. Old receivers still read both, and they ignore unknown fields. Which change is safe now?
+    options:
+      - text: Rename `price` to `amount`
+        reason: Old receivers look for `price`. They may get an empty price without any error.
+      - text: Add an optional field `size`
+        correct: true
+      - text: Keep the name `price`, but send the price in USD
+        reason: The shape is the same, but old receivers would read 3 USD as 3 VND.
+      - text: Send `price` as a text such as `"45,000 VND"`
+        reason: This changes the type. Old receivers expect a number and cannot read this text.
+    explanation: Names, types and meanings of fields that someone reads must stay the same. An old receiver simply ignores a new optional field.
+  - question: The message `DrinkOrdered` has `drink`, `quantity` and `customer`. The kitchen is the only receiver, and its contract lists `drink` and `quantity`. What makes the build of the sender fail?
+    options:
+      - text: Renaming `quantity` to `count`
+        correct: true
+      - text: Renaming `customer` to `customerName`
+        reason: The kitchen did not write down `customer`, so the check does not look at this field.
+      - text: Running the build while the kitchen service is down
+        reason: The check only reads what the kitchen wrote down. The kitchen does not have to run.
+      - text: Adding a new field `table` to the message
+        reason: The check looks for fields that are missing. One more field does not remove anything.
+    explanation: In a consumer-driven contract, each receiver writes down what it needs, and the sender checks it in every build. So the sender knows before it deploys.

@@ -1,0 +1,51 @@
+questions:
+  - question: Bạn thêm một job BullMQ với `delay` là 10 phút. Sau 3 phút, server khởi động lại, và một phút sau thì chạy tiếp. Redis vẫn chạy suốt. Job đó ra sao?
+    options:
+      - text: Job bị mất mà không ai thấy lỗi
+        reason: '`setTimeout` mới mất theo kiểu này. BullMQ không giữ job trong bộ nhớ của server.'
+      - text: Job chạy ngay khi server chạy lại
+        reason: Server khởi động lại không có nghĩa là job đang chờ đã tới giờ chạy.
+      - text: Job chạy sau 10 phút tính từ lúc thêm vào
+      - text: Job chờ thêm 10 phút nữa kể từ lúc khởi động lại
+        reason: Server khởi động lại không làm khoảng chờ được tính lại từ đầu.
+    explanation: Redis giữ cả job lẫn giờ hẹn, nên server khởi động lại cũng không ảnh hưởng. Tới giờ thì worker nhận job và làm.
+  - question: Một job được thêm vào mà không có tùy chọn `attempts`. Máy in hết giấy nên `process` ném lỗi. BullMQ làm gì?
+    options:
+      - text: Chạy lại job cho tới khi thành công
+        reason: BullMQ không tự chạy lại một job hết lần này tới lần khác. Phải có người chọn số lần chạy.
+      - text: Chạy lại job sau 500 ms
+        reason: Khoảng chờ như 500 ms là do tùy chọn `backoff`, mà ở đây không ai đặt nó.
+      - text: Coi như job đã làm xong
+        reason: '`process` ném lỗi tức là báo cho BullMQ rằng việc chưa thành công.'
+      - text: Đánh dấu job bị lỗi rồi thôi
+    explanation: Mặc định, một job chỉ chạy một lần. Muốn thử lại thì đặt `attempts`, và dùng `backoff` để chọn khoảng chờ trước mỗi lần thử lại.
+  - question: Hai server, mỗi server chạy một worker cho cùng một queue. Những câu nào đúng?
+    options:
+      - text: Bình thường, mỗi job chỉ được giao cho một worker
+      - text: Worker nào cũng chạy mọi job, nên việc gì cũng bị làm hai lần
+        reason: Các worker của cùng một queue chia nhau job, không phải mỗi bên nhận một bản.
+      - text: Một worker bị treo thì job của nó có thể được giao cho worker kia
+      - text: '`process` nên xem việc đã làm xong chưa trước khi làm'
+      - text: Job không bao giờ chạy hai lần, vì Redis xóa nó khi nó bắt đầu chạy
+        reason: Trong lúc chạy, job vẫn nằm trong Redis. Job bắt đầu chạy không có nghĩa là nó bị xóa.
+    explanation: 'Worker có thể dừng khi mới làm được một nửa, và BullMQ giao job cho worker khác. Vì vậy `process` phải idempotent: chạy hai lần vẫn ra cùng kết quả.'
+  - question: Job có `jobId` là `table-5` đang chờ, với delay 1 phút. Bạn gọi `add` lần nữa với cùng `jobId` và delay 10 phút. Điều gì xảy ra?
+    options:
+      - text: Job chuyển sang chạy sau 10 phút
+        reason: '`add` không sửa một job đã có sẵn.'
+      - text: Có hai job, mỗi job một giờ
+        reason: Trong một queue, hai job không thể có cùng `jobId`.
+      - text: Job vẫn chạy sau 1 phút
+      - text: Lần gọi thứ hai ném lỗi
+        reason: Ở đây không có lỗi nào được ném ra, nên rất khó nhận ra chỗ sai.
+    explanation: Lần `add` thứ hai với cùng `jobId` bị bỏ qua mà không báo lỗi. Vì vậy `jobId` chống trùng được, nhưng không dời giờ được.
+  - question: Trong dự án Đấu giá, một job được hẹn thức dậy lúc 20:00, là giờ kết thúc phiên. Một lượt trả giá phút chót dời giờ kết thúc trong PostgreSQL sang 20:01. Lúc 20:00, job làm gì?
+    options:
+      - text: Đóng phiên, vì job được hẹn lúc 20:00
+        reason: Giờ của job chỉ là giờ thức dậy. Nó không quyết định phiên đã hết giờ hay chưa.
+      - text: Thấy giờ mới và tự dời mình sang 20:01
+      - text: Không thức dậy, vì lượt trả giá đã xóa nó
+        reason: Lượt trả giá chỉ đổi giờ kết thúc trong PostgreSQL, không đụng tới job.
+      - text: Báo lỗi, và BullMQ thử lại cho tới 20:01
+        reason: Thức dậy sớm không phải là lỗi, nên không tốn lần thử nào.
+    explanation: PostgreSQL quyết định, BullMQ chỉ đánh thức. Job hỏi xem phiên đã tới giờ chưa, nếu chưa thì ngủ tiếp.

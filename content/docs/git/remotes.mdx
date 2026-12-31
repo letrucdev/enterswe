@@ -1,0 +1,222 @@
+---
+title: "Lesson 5: Remotes and SSH keys"
+seoTitle: "Git push rejected, fetch vs pull and SSH keys"
+description: "Clone, push, fetch and pull with a remote repository, fix a rejected push without --force, and set up an SSH key for GitHub and GitLab."
+icon: KeyRound
+---
+
+After this lesson, you can share commits through a server, fix a rejected push, and connect to GitHub or GitLab with an SSH key.
+
+## Theory
+
+### Clone and push
+
+Your repository is only on your machine. A **remote** is another copy of the repository that yours knows by a name, usually on a server such as GitHub. Here a folder plays the server, so you need no account:
+
+<include cwd lang="bash">projects/git-exercises/examples/remotes/clone.sh</include>
+
+```text title="Output, from the push; WORK stands for a long folder path"
+$ git push -u origin main
+To WORK/example-remotes-clone/server.git
+ * [new branch]      main -> main
+branch 'main' set up to track 'origin/main'.
+$ git remote -v
+origin	WORK/example-remotes-clone/server.git (fetch)
+origin	WORK/example-remotes-clone/server.git (push)
+$ git status -sb
+## main...origin/main
+```
+
+- `git init --bare` makes a repository without working files, as a server does.
+- `git clone <address> binh` copies a repository into the folder `binh`. The warning about an empty repository is expected here.
+- `origin` is the name that `clone` gives to the address it copied from. `git remote -v` lists the names and addresses.
+- `git push` sends your commits. `origin main` says where to and which branch.
+- `-u` saves `origin/main` as the **upstream** of your `main`, so later `git push` and `git pull` need no names. Without it, a later `git push` on a new branch fails with `has no upstream branch`.
+- `git status -sb` shows the branch and its upstream: `-s` is the short form of `--short`, and `-b` adds the first line. Git also says that your `main` **tracks** `origin/main`.
+
+For a repository that exists already on your machine, connect it with `git remote add origin <address>`, then push with `-u`.
+
+Read more: [Pro Git: Working with Remotes](https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes#_remote_repos) and [Tracking Branches](https://git-scm.com/book/en/v2/Git-Branching-Remote-Branches#_tracking_branches)
+
+### Fetch and pull
+
+Duc pushes a new drink. Your repository does not know it until you ask the server:
+
+<include cwd lang="bash">projects/git-exercises/examples/remotes/fetch-pull.sh</include>
+
+```text title="Output, from git fetch"
+$ git fetch
+From WORK/example-remotes-fetch-pull/server
+   d906de7..b122247  main       -> origin/main
+$ git status -sb
+## main...origin/main [behind 1]
+$ cat menu.txt
+Milk coffee 29000
+$ git log --oneline main..origin/main
+b122247 Add lychee tea
+$ git pull
+Updating d906de7..b122247
+Fast-forward
+```
+
+- `git fetch` downloads commits and updates `origin/main`, your memory of where `main` is on the server. Your files do not change.
+- `behind 1` means that the server has one commit that your `main` lacks. `main..origin/main` lists it.
+- `git pull` is a fetch followed by a merge into your branch. Now the file has lychee tea.
+
+Fetch when you want to look first, pull when you want the changes. Commit your work before you pull.
+
+Read more: [Pro Git: Fetching and Pulling from Your Remotes](https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes#_fetching_and_pulling)
+
+### A rejected push
+
+Duc pushed first, and you committed without seeing it:
+
+<include cwd lang="bash">projects/git-exercises/examples/remotes/rejected.sh</include>
+
+```text title="Output, shortened"
+$ git push
+ ! [rejected]        main -> main (fetch first)
+$ git pull
+hint: You have divergent branches and need to specify how to reconcile them.
+fatal: Need to specify how to reconcile divergent branches.
+$ git push
+ ! [rejected]        main -> main (non-fast-forward)
+$ git merge --no-edit origin/main
+Merge made by the 'ort' strategy.
+$ git push
+   b122247..5655abb  main -> main
+```
+
+On Windows, your output can differ: Git for Windows is usually set to merge at once, so the first `git pull` succeeds and the next push works. If an editor opens with a merge message, save and close it (in Vim: `Esc`, `:wq`, Enter).
+
+- **`(fetch first)`**: the server has commits that you never downloaded. **`(non-fast-forward)`**: you downloaded them, but your branch does not contain them yet. The fix is the same: run `git pull` to bring them into your branch, then `git push` again.
+- **`Need to specify how to reconcile divergent branches`**: both sides have new commits, and Git does not know whether to merge or to rebase ([lesson 11](/docs/git/rewrite-history)). Choose merge with `git config pull.rebase false`, then `git pull` works.
+- The script merges by hand, because the failed pull already fetched.
+
+**Do not answer a rejected push with `git push --force`.** It replaces the branch on the server with yours, and the commit of Duc disappears from it.
+
+Read more: [Git: git push, Note about fast-forwards](https://git-scm.com/docs/git-push#_note_about_fast_forwards) and [git pull, Default behaviour](https://git-scm.com/docs/git-pull#DEFAULT-BEHAVIOUR)
+
+### HTTPS or SSH
+
+GitHub and GitLab give two addresses for each repository:
+
+| Address | How you prove who you are |
+|---|---|
+| `https://github.com/OWNER/REPO.git` | A login in the browser, or a **token**, a long code that you create on the website |
+| `git@github.com:OWNER/REPO.git` (SSH) | A key on your machine |
+
+GitHub stopped accepting your account password for Git over HTTPS in August 2021. A password there ends with `fatal: Authentication failed`. Git for Windows includes Git Credential Manager, which opens the browser for you. SSH needs one setup, and then no login on the website.
+
+Read more: [GitHub: Cloning with HTTPS URLs](https://docs.github.com/en/get-started/git-basics/about-remote-repositories#cloning-with-https-urls)
+
+### Create an SSH key
+
+An SSH key is a pair of files. The **private key** stays on your machine and is never shared. The **public key** (`.pub`) goes to the website.
+
+**1. Look for a key.** Run `ls ~/.ssh`. `~` is your home folder. If the list has `id_ed25519.pub`, use it and go to step 3. `No such file or directory` means that you have no key yet.
+
+**2. Create a key.**
+
+```bash
+ssh-keygen -t ed25519 -C "work-laptop"
+```
+
+`-t ed25519` chooses the key type, and `-C` adds a comment that names the machine. Press Enter to accept the file name. Then type a **passphrase**, a password that protects the private key if someone copies it. Nothing appears on the screen while you type. SSH asks for the passphrase each time, unless a program called `ssh-agent` remembers it: see the last link of this section.
+
+**3. Copy the public key.**
+
+```bash
+cat ~/.ssh/id_ed25519.pub
+```
+
+Copy the whole line, which starts with `ssh-ed25519`.
+
+**4. Add it on the website.**
+
+| Site | Where |
+|---|---|
+| GitHub | Profile picture, **Settings**, **SSH and GPG keys**, **New SSH key** |
+| GitLab | Avatar, **Edit profile**, **Access**, **SSH keys**, **Add new key** |
+
+**5. Test the connection.** Run only the line of the website where you added the key:
+
+```bash
+ssh -T git@github.com
+ssh -T git@gitlab.com
+```
+
+The first time, SSH shows a **fingerprint**, a short code of the server's key, and asks `yes/no`. Compare it with the page of [GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints) or [GitLab](https://docs.gitlab.com/user/gitlab_com/#ssh-host-keys-fingerprints), so that you know it is the real server. If it matches, type the whole word `yes` and press Enter. Success says `Hi USERNAME! You've successfully authenticated` on GitHub and `Welcome to GitLab` on GitLab.
+
+### Permission denied (publickey)
+
+This message means that the server accepted no key of yours. Check that you added the `.pub` line to the right account, and keep `git@` in front, not your user name. `ssh -vT git@github.com` prints which key files SSH tries.
+
+To move an existing clone from HTTPS to SSH:
+
+```bash
+git remote set-url origin git@github.com:OWNER/REPO.git
+```
+
+Read more: [GitHub: Generating a new SSH key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent#generating-a-new-ssh-key), [Permission denied](https://docs.github.com/en/authentication/troubleshooting-ssh/error-permission-denied-publickey), [GitLab: SSH keys](https://docs.gitlab.com/user/ssh/#add-an-ssh-key-to-your-gitlab-account) and [GitHub: Adding your SSH key to the ssh-agent](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/generating-a-new-ssh-key-and-adding-it-to-the-ssh-agent#adding-your-ssh-key-to-the-ssh-agent)
+
+## How it works
+
+The rejected push, step by step:
+
+<Uml kind="sequence" title="A rejected push and its fix" caption="The server accepts a push only when your commits contain everything it already has." code={`
+actor binh "Binh"
+participant server "server.git"
+actor duc "Duc"
+duc -> server : push: Add lychee tea
+binh -> server : push: Add the opening hours
+server --> binh : rejected (fetch first)
+binh -> server : fetch
+server --> binh : Add lychee tea
+binh ->> binh : merge origin/main
+binh -> server : push
+server --> binh : accepted
+`} />
+
+## Code explained
+
+The exercise builds a server and two clones:
+
+<include cwd lang="bash">projects/git-exercises/scenarios/remotes-team/setup.sh</include>
+
+`binh` is your folder. Duc changes `hours.txt` and pushes. You then commit a change to `menu.txt` without knowing it, so your next push is rejected.
+
+## Practice
+
+<Exercise title="Warm-up: a second clone">
+Type the commands of the first example in an empty folder, without the `#` line. Then run `cd ..` and clone `server.git` into a folder `duc`. What does `git log --oneline` show there?
+
+<Solution>
+`git clone server.git duc`, `cd duc`, `git log --oneline`. It shows `Add the menu`: a clone gets the whole history, not only the files.
+</Solution>
+</Exercise>
+
+<Exercise title="Push after your colleague">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh remotes-team
+cd work/remotes-team/binh
+```
+
+1. Get your commit to `main` on the server, and keep the commit of Duc.
+2. Create the branch `summer-menu`, add the line `Peach tea 39000` to the end of `menu.txt` and commit it.
+3. Push the branch so that it tracks `origin/summer-menu`.
+
+```bash
+cd ../../..
+bash check.sh remotes-team
+```
+
+<Hint title="Hint 1">If `git pull` asks how to reconcile, use `git pull --no-rebase`, which means merge. If an editor opens with a merge message, save and close it.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/remotes-team/solution.sh</include>
+
+`--no-edit` accepts the message of the merge commit without opening an editor.
+</Solution>
+</Exercise>

@@ -1,0 +1,48 @@
+questions:
+  - question: Một `Dockerfile` chép toàn bộ file dự án trước, rồi mới chạy `npm ci`. Bạn sửa một dòng code và build lại. Chuyện gì xảy ra?
+    options:
+      - text: Chỉ file đã sửa được chép lại, còn `npm ci` lấy từ cache
+        reason: Docker làm việc theo cả lớp. Nó không chép riêng một file vào lớp cũ.
+      - text: '`npm ci` chạy lại'
+      - text: Mọi lớp đều lấy từ cache, vì `package.json` không đổi
+        reason: Lệnh chép có đầu vào là toàn bộ file dự án, và một file trong đó đã đổi.
+      - text: Build lỗi cho tới khi bạn xoá cache
+        reason: Đầu vào thay đổi là chuyện bình thường. Docker build lại các lớp bị ảnh hưởng.
+    explanation: Lớp bị đổi và mọi lớp sau nó được build lại. Hãy cài thư viện trước khi chép code.
+  - question: Trong một `Dockerfile` hai giai đoạn, giai đoạn `build` chứa trình biên dịch TypeScript và source. Image cuối gồm những gì?
+    options:
+      - text: Mọi thứ của cả hai giai đoạn
+        reason: Mỗi `FROM` mở một giai đoạn mới với image nền riêng.
+      - text: Trình biên dịch, còn source thì Docker tự bỏ đi
+        reason: Docker không biết file nào là công cụ, file nào là source.
+      - text: Image nền của giai đoạn cuối, cộng những gì giai đoạn đó thêm vào
+      - text: Chỉ giai đoạn đầu, vì giai đoạn kia để chạy test
+        reason: Giai đoạn cuối mới là image bạn nhận được. Giai đoạn trước chỉ chuẩn bị file.
+    explanation: Công cụ dùng lúc build nằm lại ở giai đoạn đó, trừ khi bạn chép chúng bằng `COPY --from=build`.
+  - question: Một `Dockerfile` kết thúc bằng `CMD node server.mjs; echo stopped`. Chuyện gì xảy ra khi `docker stop`?
+    options:
+      - text: Node.js nhận `SIGTERM` và thoát ngay với mã 0
+        reason: Ở shell form có thêm lệnh thứ hai, `node` không phải tiến trình chính của container.
+      - text: '`node` không nhận được tín hiệu, và hết giờ chờ thì container bị giết'
+      - text: Container chạy tiếp, vì `docker stop` chỉ có tác dụng với exec form
+        reason: '`docker stop` dừng được mọi container, dù `CMD` viết ở dạng nào.'
+      - text: Không build được image, vì `CMD` bắt buộc là danh sách trong ngoặc vuông
+        reason: Dạng không có ngoặc vuông vẫn hợp lệ. Nó chạy lệnh qua `sh`.
+    explanation: Có lệnh thứ hai thì `sh` ở lại làm tiến trình chính. Exec form, `CMD ["node", "server.mjs"]`, chạy thẳng `node`.
+  - question: Có người chép file `.env` chứa mật khẩu vào image, rồi một lệnh phía sau xoá file đó. Bí mật có an toàn không?
+    options:
+      - text: Có, vì file đã xoá thì không còn trong image
+        reason: Image gồm nhiều lớp, và lớp sau không sửa được lớp trước.
+      - text: Có, nếu container chạy bằng `USER node`
+        reason: Tài khoản chạy tiến trình không bảo vệ được thứ người khác tải về được.
+      - text: Không, ai tải được image vẫn lấy được nó
+    explanation: Lớp trước vẫn giữ file. Hãy ghi `.env` vào `.dockerignore` để nó không bao giờ được gửi vào lúc build.
+  - question: CI phát hiện được những lỗi nào mà máy của bạn có thể che mất?
+    options:
+      - text: Một file code cần tới nhưng chưa được commit
+      - text: Một tính năng mới chưa ai viết test
+        reason: CI chạy các bước kiểm tra đã có. Nó không kiểm tra được thứ không test nào chạm tới.
+      - text: Code chỉ chạy được nhờ một thứ chỉ được cài trên máy bạn
+      - text: Một thay đổi bạn chưa push
+        reason: Máy CI tải code từ repo, nên nó không bao giờ thấy thay đổi này.
+    explanation: Mỗi lần push, một máy sạch tải code về và chạy kiểm tra, không có file và cấu hình riêng trên máy bạn.

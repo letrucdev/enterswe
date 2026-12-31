@@ -1,0 +1,56 @@
+questions:
+  - question: 'A method with `@Transactional` inserts an order, sends a message to Kafka with `send(...).join()`, then runs a last SQL statement. This statement fails, and the transaction is rolled back. There is no outbox. What is left?'
+    options:
+      - text: Neither the order nor the message
+        reason: A database transaction does not include Kafka. It can only undo what happened in the database.
+      - text: The order, but no message
+        reason: The order was inserted in the transaction, so look again at what the rollback does to it.
+      - text: The message, but no order
+        correct: true
+      - text: Both the order and the message
+        reason: One of them was written in the database, inside the transaction that was rolled back.
+    explanation: Kafka has already received the message, and a rollback cannot take it back. The consumer now works on an order that does not exist.
+  - question: The application uses a transactional outbox. Kafka is down, and a customer places an order. What happens?
+    options:
+      - text: The order is saved, and the message waits in a table
+        correct: true
+      - text: The order is refused until Kafka is back
+        reason: Placing an order only writes to the database, so it does not need Kafka.
+      - text: The order is saved, but its message is lost
+        reason: A transactional outbox exists to prevent exactly this.
+      - text: The customer waits until Kafka is back
+        reason: A background job sends the message, and nobody waits for that job.
+    explanation: The order and the message are two rows in one database transaction. The relay sends the message later, when Kafka works again.
+  - question: Why does the relay send a message first and write `sent_at` only after that?
+    options:
+      - text: So that the message is never sent twice
+        reason: With this order a message can be sent twice, if the relay stops between the two steps.
+      - text: So that the message is not lost if the relay stops halfway
+        correct: true
+      - text: So that customers get their answer sooner
+        reason: The relay is a background job, and no customer waits for it.
+      - text: So that the consumer does not have to look for duplicates
+        reason: The consumer still has to skip duplicates. An outbox does not remove this work.
+    explanation: A message that is not marked is sent again the next time. In the other order, a marked message that was never sent is lost, and nobody can bring it back.
+  - question: '`Outbox.add` has `@Transactional(propagation = Propagation.MANDATORY)`. A method inserts an order and then calls `outbox.add`, but `@Transactional` is missing on this method and on its callers. What happens?'
+    options:
+      - text: '`add` opens its own transaction and saves the message'
+        reason: This is what the default propagation does. `MANDATORY` behaves differently.
+      - text: '`add` saves the message without a transaction'
+        reason: '`MANDATORY` does not allow this method to run without a transaction.'
+      - text: '`add` waits until a transaction is opened'
+        reason: Propagation never waits. It decides at once what to do.
+      - text: '`add` throws an exception'
+        correct: true
+    explanation: '`MANDATORY` requires a transaction that the caller has opened. The mistake then shows up in the first test, not as a lost message much later.'
+  - question: The relay of the lesson reads three messages, sends each one and waits for the answer, all in one transaction. The first one is sent, the second one is always refused by Kafka. What is true?
+    options:
+      - text: The first message is marked as sent
+        reason: The mark was written in the transaction, and the error rolls back the whole transaction.
+      - text: The first message is sent again in the next round
+        correct: true
+      - text: The third message is not sent
+        correct: true
+      - text: The second message is removed from the table
+        reason: The relay does not remove messages. It only writes `sent_at` after sending.
+    explanation: The error ends the round, and no message of this round is marked. The next round starts from the first message again, so you need an alert for messages that are stuck.

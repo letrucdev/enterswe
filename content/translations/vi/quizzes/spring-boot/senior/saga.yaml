@@ -1,0 +1,50 @@
+questions:
+  - question: Ba service có database riêng cùng xử lý một đơn, không có saga. Lịch bếp và tiền cọc đã commit. Bước đặt xe ném lỗi, và method `@Transactional` của nó rollback. Kết quả là gì?
+    options:
+      - text: Cả ba bước đều được gỡ
+        reason: '`@Transactional` chỉ với tới một database, mà ở đây có ba.'
+      - text: Chỉ tiền cọc được gỡ, vì đó là bước ngay trước
+        reason: Thứ tự các bước không có ý nghĩa gì ở đây. Tiền cọc nằm ở database khác.
+      - text: Lịch bếp và tiền cọc vẫn còn đó
+      - text: Hai bước đầu đợi tới khi đặt được xe
+        reason: Hai bước đó đã commit rồi. Không còn gì đang đợi nữa.
+    explanation: Rollback chỉ gỡ được việc trong database của nó. Muốn gỡ các bước khác, saga chạy một bước compensation cho từng bước.
+  - question: Một saga giữ lịch bếp, rồi thu cọc. Service xe trả lời `NO_VAN`. Giờ saga làm gì?
+    options:
+      - text: Trả cọc, rồi nhả bếp
+      - text: Nhả bếp, rồi trả cọc
+        reason: Đây là thứ tự lúc làm. Saga không lui theo thứ tự này.
+      - text: Hủy xe, trả cọc, rồi nhả bếp
+        reason: Câu trả lời nói rõ là không đặt được xe, nên ở đó không có gì để hủy.
+      - text: Chỉ trả cọc
+        reason: Khi đó bếp vẫn bị giữ cho một đơn không bao giờ diễn ra.
+    explanation: Việc làm sau được gỡ trước. Mỗi bước compensation gỡ một việc đã thật sự xong.
+  - question: Saga trong bài đang ở trạng thái `BOOKING_VAN`. Service xe không trả lời, và đã quá hạn. Saga gửi lệnh nào tiếp theo?
+    options:
+      - text: '`RETURN_DEPOSIT`, vì không có xe'
+        reason: Không ai nói là không có xe. Im lặng không giống câu trả lời `NO_VAN`.
+      - text: Không gửi lệnh nào, đơn chuyển thẳng sang `REJECTED`
+        reason: Tiền cọc đã thu rồi. Khách sẽ mất tiền.
+      - text: '`RELEASE_KITCHEN`, vì đó là bước đầu tiên'
+        reason: Đường lui không bắt đầu từ bước đầu tiên. Sau nó còn những bước khác đã làm.
+      - text: '`CANCEL_VAN`, vì có thể xe đã được đặt'
+    explanation: 'Im lặng không có nghĩa là thất bại: xe có thể đã được đặt, chỉ câu trả lời bị mất. Vì vậy saga hủy xe trước, rồi mới lui tiếp.'
+  - question: Trong một đơn tiệc, điểm không quay lại là lúc bếp bắt đầu nấu. Những bước nào phải đứng trước nó?
+    options:
+      - text: Gửi email xác nhận
+        reason: Email đã gửi thì không thu về được. Nếu bước sau thất bại, bạn phải xin lỗi khách.
+      - text: Đặt xe
+      - text: Thu cọc
+      - text: Nhắn tin báo đơn đã chắc chắn
+        reason: Lúc đó đơn vẫn có thể thất bại, nên tin nhắn có thể sai.
+    explanation: Trước hết là các bước gỡ được, rồi tới điểm không quay lại, rồi tới các bước thử lại tới khi được, như gửi tin nhắn.
+  - question: Một quy trình có bảy bước ở năm service, có hạn giờ và có compensation. Ai nên quyết định bước tiếp theo?
+    options:
+      - text: Mỗi service tự quyết khi nghe thấy một event
+        reason: Nhiều bước như vậy thì không ai thấy toàn cảnh, và không rõ ai lo hạn giờ.
+      - text: Một service gửi các lệnh và đợi câu trả lời
+      - text: Database, với một transaction cho cả bảy bước
+        reason: Dữ liệu nằm ở năm service có database riêng. Một transaction không với tới hết được.
+      - text: Giao diện, lần lượt gọi từng service
+        reason: Khách đóng trang là quy trình dừng giữa chừng.
+    explanation: Đây là orchestration. Service điều phối nhớ trạng thái, nên lo được hạn giờ và đường lui. Choreography hợp với 2 tới 3 bước.

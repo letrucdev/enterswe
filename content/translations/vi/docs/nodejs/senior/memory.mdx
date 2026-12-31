@@ -1,0 +1,203 @@
+---
+title: "Bài 1: Bộ nhớ và memory leak"
+seoTitle: "Tìm memory leak trong Node.js bằng heap snapshot"
+description: "V8 dùng bộ nhớ ra sao, đọc log garbage collector, tìm memory leak trong Node.js bằng hai heap snapshot, và viết test để leak không quay lại."
+icon: MemoryStick
+---
+
+Ứng dụng chạy tốt hai ngày, rồi dừng với lỗi `JavaScript heap out of memory`. Học xong bài này, bạn biết loại bộ nhớ nào đang phình ra, tìm được object không bao giờ được giải phóng, và viết được test giữ cho leak không quay lại.
+
+Ví dụ nằm trong `src/examples/memory` của [bộ bài tập](/downloads/node-senior-exercises.zip). Chạy `npm ci` một lần ở thư mục gốc. Không cần Docker.
+
+## Lý thuyết
+
+### Heap, buffer và RSS
+
+**V8** là engine chạy JavaScript bên trong Node.js. Nó giữ object, mảng và chuỗi của bạn trong **heap**. Byte của một `Buffer` thì nằm ngoài heap. **RSS** (resident set size) là toàn bộ bộ nhớ mà process đang giữ, và là con số mà container giới hạn.
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/kinds.ts#kinds</include>
+
+`show` in ba con số của `process.memoryUsage()`, tính bằng megabyte. Chạy bằng `node src/examples/memory/kinds.ts`:
+
+```text title="Kết quả, bỏ dòng cuối"
+start { heap: 8, buffers: 3, rss: 60 }
+objects { heap: 47, buffers: 0, rss: 105 }
+buffer { heap: 47, buffers: 100, rss: 205 }
+```
+
+Số trên máy bạn sẽ khác một chút. 3 MB buffer lúc đầu là của chính Node.js. Một triệu object nhỏ làm heap lớn lên. Tấm ảnh 100 MB không đổi heap chút nào, nhưng làm RSS tăng. Vì vậy hãy xem cả ba số: khi chỉ `buffers` tăng, giới hạn heap không giúp được gì.
+
+Đọc kỹ hơn: [Node.js: Monitoring Memory Usage](https://nodejs.org/learn/diagnostics/memory/understanding-and-tuning-memory#monitoring-memory-usage)
+
+### Garbage collector
+
+Bạn không bao giờ tự xóa object. **Garbage collector** (GC) dọn mọi object mà chương trình không còn đi tới được. Quán này pha 20.000 ly và chỉ giữ 20 ly:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/pour.ts#pour</include>
+
+```bash
+node --trace-gc src/examples/memory/pour.ts
+```
+
+`--trace-gc` in một dòng cho mỗi lần dọn:
+
+```text title="Một dòng kết quả, rút gọn"
+48 ms: Scavenge 9.2 (10.7) -> 8.2 (10.7) MB, 0.01 / 0.00 ms
+```
+
+- `9.2 -> 8.2`: heap dùng 9,2 MB trước khi dọn và 8,2 MB sau đó. `(10.7)` là dung lượng V8 đã giữ chỗ.
+- `0.01` là thời gian tính bằng mili giây. JavaScript của bạn phải đợi trong lúc đó. Bỏ qua số sau dấu gạch chéo.
+- `Scavenge` chỉ dọn vùng chứa object mới. Phần lớn object chết sớm, nên nó nhanh và chạy thường xuyên.
+- `Mark-Compact` dọn cả heap, gồm cả object đã sống sót, và lâu hơn. Chương trình nhỏ này không cần tới, nhưng `leak.ts` cùng thư mục thì có.
+
+Đọc kỹ hơn: [Node.js: Tracing garbage collection](https://nodejs.org/learn/diagnostics/memory/using-gc-traces#-trace-gc)
+
+### Event và listener
+
+`EventEmitter` gửi event bên trong một chương trình, giống socket của Socket.IO nhưng không qua mạng:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/events.ts#events</include>
+
+```text title="Kết quả"
+latte is ready
+0 listeners
+```
+
+- `on` thêm một hàm được gọi mỗi khi có event tên đó. Hàm ấy gọi là **listener**.
+- `emit` gọi mọi listener kèm giá trị.
+- `off` gỡ một listener, nên không ai nghe tin về ly mocha.
+
+Chừng nào listener chưa bị gỡ, emitter còn giữ nó, cùng mọi thứ hàm đó dùng.
+
+Đọc kỹ hơn: [Node.js: Events](https://nodejs.org/api/events.html#events)
+
+### Leak là thứ bạn vẫn đang giữ
+
+**Memory leak** trong JavaScript không phải là bộ nhớ bị bỏ quên. Đó là object chương trình vẫn đi tới được, dù không ai cần nữa. Chỗ hay gặp nhất là `Map` hay mảng chỉ có tăng:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/leak.ts#leak</include>
+
+`queryObjects` của `node:v8` dọn rác toàn bộ, rồi tìm các object của một class còn sống. Với `format: 'count'`, nó chỉ trả về số lượng:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/leak.ts#count</include>
+
+```text title="Kết quả"
+1000 served, 1000 in memory
+2000 served, 2000 in memory
+3000 served, 3000 in memory
+```
+
+Đơn nào cũng đã phục vụ xong từ lâu, nhưng `lastOrders` vẫn giữ tất cả. Con số đáng xem là số sau khi dọn: heap tăng rồi tụt xuống là khỏe mạnh.
+
+Trong Node.js, ba thứ này gây leak lặp đi lặp lại:
+
+| Thứ đang giữ object | Cách làm |
+|---|---|
+| Cache hay danh sách không giới hạn | Đặt kích thước tối đa |
+| Listener thêm bằng `on` mà không gỡ | Gọi `off` khi chủ của nó không còn |
+| `setInterval(fn, 50)`, gọi `fn` mỗi 50 ms không dứt | Gọi `clearInterval` với giá trị nó trả về |
+
+Node.js 26 in `ExperimentalWarning` cho `queryObjects`. Chỉ dùng nó trong test, không dùng trong code ứng dụng.
+
+Đọc kỹ hơn: [Node.js: v8.queryObjects()](https://nodejs.org/api/v8.html#v8queryobjectsctor-options)
+
+### Cache có giới hạn
+
+`lru-cache` là một `Map` có kích thước tối đa. Khi đầy, nó bỏ mục lâu nhất chưa được dùng. **LRU** nghĩa là "least recently used":
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/bounded.ts#bounded</include>
+
+```text title="Kết quả"
+[ 3, 1 ]
+```
+
+Đơn 1 được đọc ngay trước khi đơn 3 vào, nên đơn 2 bị bỏ. `keys()` bắt đầu từ mục được dùng gần nhất.
+
+Đọc kỹ hơn: [lru-cache: README](https://github.com/isaacs/node-lru-cache)
+
+### Hai heap snapshot
+
+Với ứng dụng thật, bạn không biết nên đếm class nào. **Heap snapshot** là file ghi mọi object trong heap và ai đang giữ nó. Chụp một lần, để ứng dụng làm việc, chụp lần nữa, rồi so sánh:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/memory/snapshots.ts#snapshots</include>
+
+Chạy file, rồi mở Chrome và vào `chrome://inspect`:
+
+1. Bấm "Open dedicated DevTools for Node", chọn tab **Memory**.
+2. Bấm "Load profile" và chọn `before.heapsnapshot`. Làm lại với `after.heapsnapshot`.
+3. Bấm `after` trong danh sách bên trái, đổi "Summary" thành **Comparison**.
+4. Bấm **# Delta** hai lần để số lớn nhất lên đầu. Đó là số object mới trừ số bị xóa. `Order` có +1000.
+5. Mở dòng `Order` bằng mũi tên, rồi bấm vào một object. **Retainers** ở dưới cho biết ai giữ nó: một `Map` tên `lastOrders`.
+
+Ghi snapshot làm ứng dụng đứng lại, và có thể cần bộ nhớ gấp khoảng hai lần heap. File còn chứa mọi chuỗi trong bộ nhớ, kể cả token và dữ liệu cá nhân. Trên production, hãy chụp ở một server không nhận traffic, và coi file là bí mật.
+
+Đọc kỹ hơn: [Node.js: Using Heap Snapshot](https://nodejs.org/learn/diagnostics/memory/using-heap-snapshot#how-to-find-a-memory-leak-with-heap-snapshots), và [Chrome DevTools: Record heap snapshots](https://developer.chrome.com/docs/devtools/memory-problems/heap-snapshots) về các chế độ xem
+
+## Cơ chế hoạt động
+
+Vì sao GC không giúp được `lastOrders`:
+
+<Uml kind="component" title="Garbage collector đi tới được những gì" caption="GC bắt đầu từ root và đi theo mọi tham chiếu. Nó chỉ xóa thứ không đi tới được." code={`
+dir LR
+component root "Root"
+| biến global, hàm đang chạy
+component map "lastOrders : Map"
+component o1 "Order 1"
+component o2 "Order 2"
+component cup "Đơn của hàm đã xong"
+| không ai trỏ tới: bị xóa
+root -> map
+map -> o1
+map -> o2
+`} />
+
+## Giải thích code
+
+Màn hình trên mỗi bàn báo món nào đã xong. Đây là class hoàn chỉnh. Bạn sẽ tự viết nó ở bài thực hành, nên hãy đọc để thấy hai quyết định về bộ nhớ:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/table-display/table-display.ts</include>
+
+- `open` trả về một hàm gỡ listener. Người gọi không cần biết `ready` hay `onReady`, nên không thể quên một nửa.
+- `off` cần **đúng hàm** mà `on` đã nhận. `off('ready', () => ...)` với arrow function mới không gỡ gì cả, cũng không báo lỗi.
+- Key của `labels` chứa ghi chú của khách, nên số key khác nhau là vô hạn. Vì vậy nó cần giới hạn.
+
+<Advanced title="Giới hạn của heap, và container">
+V8 dừng process khi heap chạm một giới hạn tùy theo bộ nhớ của máy. `node -p "v8.getHeapStatistics().heap_size_limit / 1048576"` in ra giới hạn đó, tính bằng megabyte. Bạn đặt được nó:
+
+```bash
+node --max-old-space-size=300 dist/main.js
+```
+
+Trong container 512 MB, hãy chừa chỗ cho buffer, thread và chính code. Nếu heap được lấy hết, hệ điều hành giết process trước khi V8 kịp báo gì. Có giới hạn thì bạn nhận được thông báo `JavaScript heap out of memory`, và `--heapsnapshot-near-heap-limit=1` còn ghi một snapshot ngay trước đó.
+
+Nâng giới hạn không sửa được leak. Nó chỉ làm ứng dụng lâu chết hơn.
+
+Đọc kỹ hơn: [Node.js: --max-old-space-size](https://nodejs.org/learn/diagnostics/memory/understanding-and-tuning-memory#--max-old-space-size) và [--heapsnapshot-near-heap-limit](https://nodejs.org/api/cli.html#--heapsnapshot-near-heap-limitmax_count)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Màn hình không bao giờ đóng">
+Mỗi bàn có màn hình báo các món đã xong. Khách về thì màn hình đóng. Sau một tuần, server hết bộ nhớ.
+
+Trong `src/table-display/table-display.ts`, giữ phần import, `OrderReady`, `Label` và `MAX_LABELS`. Xóa class `TableDisplays` rồi viết lại:
+
+- `new TableDisplays(orders)` nhận một `EventEmitter`. Nó gửi event `ready` kèm một `OrderReady`.
+- `open(table, show)` gọi `show` kèm một `Label` cho mỗi món của bàn đó, chỉ bàn đó. Hàm trả về một hàm để đóng màn hình.
+- `label(drink)` trả về `Label` của món, chữ viết hoa. Hỏi hai lần cùng một món thì nhận cùng một object, chừng nào label của nó còn trong bộ nhớ.
+- Màn hình đóng rồi thì không còn sót lại gì của nó. Bộ nhớ không bao giờ có quá 500 label.
+
+```bash
+npx vitest run test/table-display.test.ts
+```
+
+<Hint title="Gợi ý 1">`orders.listenerCount('ready')` cho biết đang có bao nhiêu listener. Khi mọi người đã về, con số đó nên là bao nhiêu?</Hint>
+<Hint title="Gợi ý 2">Giữ listener trong một biến, để `on` và `off` nhận cùng một hàm.</Hint>
+<Solution>
+Lời giải là class ở phần "Giải thích code" bên trên. Đây là các test về bộ nhớ:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/table-display.test.ts#leaks</include>
+
+Test đầu mở và đóng 1.000 màn hình, trong khi một màn hình vẫn mở. Nó chứng minh đóng một màn hình không đóng luôn màn hình khác cùng bàn. Test thứ hai đếm object thật bằng `queryObjects`, nên bạn giới hạn cache bằng cách nào cũng được.
+</Solution>
+</Exercise>

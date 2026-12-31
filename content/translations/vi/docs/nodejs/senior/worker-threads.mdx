@@ -1,0 +1,171 @@
+---
+title: "Bài 3: Worker thread"
+seoTitle: "Worker thread trong Node.js và pool với Piscina"
+description: "Đưa JavaScript nặng ra khỏi event loop bằng worker_threads, hiểu chi phí của message, dùng pool Piscina có giới hạn queue và timeout."
+icon: Cpu
+---
+
+Có lúc công việc đã nhanh hết mức mà vẫn mất nửa giây. Học xong bài này, bạn chạy được nó trên thread khác, và biết cách chặn lại khi việc dồn tới quá nhiều.
+
+Ví dụ nằm trong `src/examples/workers` của [bộ bài tập](/downloads/node-senior-exercises.zip).
+
+## Lý thuyết
+
+### Event loop thứ hai
+
+**Worker** là một thread có event loop và heap riêng. JavaScript nặng chạy trong worker không làm các request ở main thread bị đứng. Đây là file worker:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/roast.worker.ts#worker</include>
+
+- `workerData` là giá trị main thread đưa vào khi khởi động worker.
+- `parentPort` là đường nối về main thread. `postMessage` gửi giá trị qua đó. Dấu `!` báo cho TypeScript rằng nó không phải `null`, vì file này luôn chạy trong worker.
+
+Main thread khởi động worker rồi đợi một message:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/one-worker.ts#main</include>
+
+`new URL(name, import.meta.url)` là địa chỉ của file nằm cạnh file này. `once` đợi event `message` kế tiếp và trả về các giá trị của nó trong một mảng. Trong lúc đó, timer cho thấy main thread vẫn rảnh:
+
+```text title="Kết quả"
+Serving other customers
+Serving other customers
+Serving other customers
+Serving other customers
+Roasted, heat 1885618076093
+```
+
+Nếu gọi `roast` ngay trong main thread, bốn dòng đầu không bao giờ xuất hiện. Số dòng tùy vào máy của bạn.
+
+Đọc kỹ hơn: [Node.js: new Worker()](https://nodejs.org/api/worker_threads.html#new-workerfilename-options)
+
+### Khi worker không giúp được
+
+Worker dành cho JavaScript phải **tính toán**. Nó không làm việc chờ đợi nhanh hơn: câu SQL hay lời gọi HTTP vốn đã không chặn event loop. Hãy thử các cách sau trước, theo thứ tự:
+
+1. Làm ít đi: thuật toán tốt hơn ([bài 2](/docs/nodejs/senior/cpu-profiling)), hoặc để PostgreSQL tính.
+2. Dùng hàm bất đồng bộ của Node.js, như `pbkdf2` hay `gzip`. Nó vốn chạy trên thread khác.
+3. Dùng job queue như [BullMQ](/docs/nodejs/middle/bullmq), khi không ai đợi kết quả.
+4. Dùng worker, khi có người đợi kết quả và công việc là JavaScript.
+
+Đọc kỹ hơn: [Node.js: Worker threads](https://nodejs.org/api/worker_threads.html#worker-threads)
+
+### Message nào cũng là bản sao
+
+Hai thread không dùng chung object. `postMessage` tạo bản sao, theo cùng quy tắc với hàm `structuredClone`:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/copies.ts#copies</include>
+
+```text title="Kết quả"
+{ name: 'latte' } false
+```
+
+Dữ liệu tới nơi, nhưng class thì không: `copy.label()` sẽ lỗi. Vì vậy hãy gửi plain object. Bản sao được tạo trên main thread, nên message quá lớn lại chặn event loop.
+
+`ArrayBuffer` là một khối byte thô, ví dụ của một tấm ảnh. Nó có thể được **transfer**: chuyển sang bên kia mà không sao chép, và bên gửi mất nó:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/copies.ts#transfer</include>
+
+```text title="Kết quả"
+0 8
+```
+
+Biến cũ giờ có 0 byte, còn buffer được chuyển đi có đủ 8.
+
+Đọc kỹ hơn: [Node.js: port.postMessage()](https://nodejs.org/api/worker_threads.html#portpostmessagevalue-transferlist), và [Considerations when cloning objects](https://nodejs.org/api/worker_threads.html#considerations-when-cloning-objects-with-prototypes-classes-and-accessors) về class
+
+### Pool
+
+Khởi động worker tốn thời gian, và mỗi worker cần bộ nhớ riêng. **Pool** khởi động sẵn vài worker một lần, rồi giao cho chúng hết việc này tới việc khác. Node.js khuyên dùng pool, nhưng không có sẵn. **Piscina** là thư viện làm việc đó. Một task là hàm mà file export dưới tên `default`:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/roast-task.ts#task</include>
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/workers/pool.ts#pool</include>
+
+Trong `Piscina<number, number>`, kiểu đầu là thứ task nhận vào, kiểu sau là thứ nó trả về. `filename` là file của task, và `.href` đổi địa chỉ của file thành chuỗi. `run` gửi một task và trả về promise. File này còn đo 100 task nhỏ, một lần dùng pool và một lần tạo worker mới cho mỗi task:
+
+```text title="Kết quả"
+[ 21066, 59606, 109517 ] 2 threads
+pool: 0.05 ms per task
+new worker: 16.37 ms per task
+```
+
+Số thread không nên vượt số CPU core máy dành cho bạn. Nhiều hơn thì các thread chỉ thay phiên nhau trên cùng các core. `os.availableParallelism()` trả về mức tối đa hợp lý.
+
+Đọc kỹ hơn: [Piscina: Constructor](https://github.com/piscinajs/piscina#constructor-new-piscinaoptions)
+
+### Quá nhiều việc
+
+Pool hai thread mỗi giây nhận mười task mà chỉ xong bốn thì queue dài ra mãi. Đó là memory leak, và khách sau đợi lâu hơn khách trước. Hai thiết lập bảo vệ bạn:
+
+- `maxQueue`: số task được phép đợi. Task tiếp theo nhận lỗi ngay, và API có thể trả 503.
+- `signal`: một `AbortSignal` để kết thúc task. `AbortSignal.timeout(5_000)` kết thúc nó sau năm giây.
+
+Bạn không ngắt ngang được JavaScript đang tính toán. Vì vậy khi task đang chạy bị abort, Piscina dừng hẳn thread đó và khởi động thread mới.
+
+Hai thiết lập này không tự phối hợp với nhau: Piscina 5.4 không tính task có `signal` vào `maxQueue`, nên nhận tất cả. Khi dùng cả hai, hãy tự so `pool.queueSize` với giới hạn trước khi gọi `run`.
+
+Đọc kỹ hơn: [Piscina: Backpressure](https://github.com/piscinajs/piscina#backpressure) về queue, và [Cancelable Tasks](https://github.com/piscinajs/piscina#cancelable-tasks)
+
+## Cơ chế hoạt động
+
+Ba task cho một thread, queue chứa được một:
+
+<Uml kind="sequence" title="Pool đã đầy" caption="Từ chối ngay task thứ ba tốt hơn là để mọi người cùng đợi." code={`
+participant m "Main thread"
+control p "Pool"
+participant w "Worker"
+m ->> p : task 1
+p ->> w : task 1
+m ->> p : task 2
+note p : task 2 đợi
+m ->> p : task 3
+p --> m : lỗi, queue đầy
+w --> p : kết quả 1
+p --> m : kết quả 1
+p ->> w : task 2
+`} />
+
+## Giải thích code
+
+Thành viên của quán tải được bảng kê điểm của mình. Class này giấu pool khỏi phần còn lại của ứng dụng:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/statement/statements.ts</include>
+
+- `minThreads` bằng `maxThreads`, nên các thread sẵn sàng trước request đầu tiên.
+- `waiting` phải ít nhất là 1. Với 0, phép so sánh `queueSize >= maxQueue` luôn đúng, nên mọi bảng kê đều bị từ chối.
+- `create` tự kiểm tra queue, vì task nào cũng có `signal`. Queue đầy thì thành `TooBusyError`, nên nơi gọi nhận ra lỗi này qua class của nó.
+- `close` đợi các task đang chạy. Trong NestJS, hãy gọi nó trong method tên `onApplicationShutdown` của service. NestJS gọi method này khi ứng dụng dừng, nếu `main.ts` có `enableShutdownHooks` ([Junior, bài 11](/docs/nodejs/junior/observability)).
+- `task` có mặt là để phục vụ test. Test thay task bằng một task không bao giờ kết thúc.
+
+## Thực hành
+
+<Exercise title="Bảng kê cho thành viên">
+Viết `Statements` và task của nó.
+
+Trong `src/statement/statement.task.ts`, giữ `Visit` và `Statement`, viết lại hàm default. Hàm nhận `{ memberId, visits }` và trả về `Statement` của thành viên đó: số lần ghé, và số điểm. **Mỗi lần ghé** được một điểm cho mỗi 10.000 VND tròn: 45.000 được 4 và 19.000 được 1. Số tiền âm của thành viên này thì ném `Error` với message `Amount must not be negative` (số tiền không được âm).
+
+Trong `src/statement/statements.ts`, giữ mọi thứ tới hết `TASK`, rồi viết lại class:
+
+- `create` trả về bảng kê được tính trong worker. Lỗi trong task tới được người gọi, và bảng kê tiếp theo vẫn chạy.
+- Khi mọi thread đều bận và đã có `waiting` bảng kê đang đợi, `create` reject với `TooBusyError`. `waiting` ít nhất là 1.
+- Bảng kê mất hơn `timeoutMs`, tính cả thời gian trong queue, bị reject với lỗi tên `AbortError`.
+- `close` đợi công việc xong rồi dừng các thread.
+
+```bash
+npx vitest run test/statements.test.ts
+```
+
+<Hint title="Gợi ý 1">`pool.queueSize` là số task đang đợi, còn `pool.options.maxQueue` là giới hạn.</Hint>
+<Hint title="Gợi ý 2">`run` nhận tham số thứ hai có `signal`.</Hint>
+<Solution>
+Class nằm ở phần "Giải thích code" bên trên. Đây là task:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/statement/statement.task.ts</include>
+
+Và đây là các test. `ENDLESS` là task có vòng lặp không bao giờ dứt, chỉ dừng thread mới kết thúc được nó:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/statements.test.ts#tests</include>
+
+`visits` bị sao chép cho mỗi bảng kê. Với danh sách rất dài, chỉ gửi các lần ghé của thành viên này, hoặc để worker tự đọc.
+</Solution>
+</Exercise>

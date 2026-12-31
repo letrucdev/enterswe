@@ -1,0 +1,52 @@
+questions:
+  - question: '`of` has `@Cacheable` and `change` has `@CacheEvict`, both with `key = "#drink"`. The cache is empty. The code calls `of("Tea")`, `of("Latte")`, `change("Tea", 30000)`, `of("Tea")`, `of("Latte")`. How many times does the method `of` really run?'
+    options:
+      - text: '2'
+        reason: This would be correct if `change` did not touch the cache.
+      - text: '3'
+        correct: true
+      - text: '4'
+        reason: This counts every call. `@Cacheable` does not run the method when the entry is in the cache.
+    explanation: The first two calls find nothing in the cache. `change` deletes only the entry of `Tea`, so `Tea` is read again, while `Latte` still comes from the cache.
+  - question: An application runs on servers A and B, and each server keeps its cache in its own memory. Server A changes a price and deletes the entry from its cache. What can a user of server B see?
+    options:
+      - text: The old price
+        correct: true
+      - text: An error, because the entry was deleted
+        reason: A missing entry is not an error. The application then asks the database.
+      - text: Always the new price
+        reason: The database has the new price, but server B looks in its cache before it asks the database.
+    explanation: Each server has its own copy, so deleting on A does not touch the copy of B. With Redis, all servers share one cache.
+  - question: The cache is in memory, and the method has `@Cacheable` with `sync = true`. An entry expires, then 10 threads read it at the same time. What happens?
+    options:
+      - text: All 10 threads ask the database
+        reason: This is what happens without `sync`. It is called a cache stampede.
+      - text: One thread asks the database, the others get the expired value
+        reason: The expired entry is gone, so there is no old value to return.
+      - text: One thread asks the database, the others get an error
+        reason: A thread that finds no entry does not fail because of `sync`.
+      - text: One thread asks the database, the others wait for its result
+        correct: true
+    explanation: With `sync`, one caller loads the value for everyone. The database gets one query, even when many callers miss the entry together.
+  - question: The code deletes the entry from the cache first, and only later commits the transaction that changes the price. What can go wrong?
+    options:
+      - text: The transaction is rolled back
+        reason: Deleting an entry from the cache does not cancel a database transaction.
+      - text: The new price is never saved in the database
+        reason: The commit still saves the new price in the database.
+      - text: Another request puts the old price back in the cache
+        correct: true
+      - text: The cache returns `null` until the entry expires
+        reason: When an entry is missing, `@Cacheable` runs the method. It does not return `null`.
+    explanation: Before the commit, other requests still read the old price in the database, and they store it in the cache. Delete the entry after the commit instead.
+  - question: The application uses `LoggingCacheErrorHandler` and a short timeout for Redis. Redis stops. What is true?
+    options:
+      - text: Reading a price still works
+        correct: true
+      - text: The user gets the error from Redis
+        reason: This is the default behavior. This handler changes it.
+      - text: The database receives more queries
+        correct: true
+      - text: Spring moves the cache to the memory of the application
+        reason: This handler does not create another cache. It only decides what to do with the error.
+    explanation: The handler only logs the error, then the application asks the database as if there were no cache. The short timeout keeps a Redis that hangs from making every page hang.

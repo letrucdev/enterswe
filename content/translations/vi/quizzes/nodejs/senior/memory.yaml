@@ -1,0 +1,45 @@
+questions:
+  - question: Trong một container 512 MB, heap cả ngày giữ ở 40 MB, còn `buffers` và RSS cứ tăng. Bạn đặt giới hạn heap là 300 MB. Điều gì xảy ra?
+    options:
+      - text: Node.js dừng khi RSS chạm 300 MB
+        reason: RSS là toàn bộ bộ nhớ của process. Giới hạn này không xét tới nó.
+      - text: Container vẫn có thể hết bộ nhớ
+      - text: Buffer được dọn khi chạm 300 MB
+        reason: Không giới hạn nào khiến garbage collector xóa những byte mà chương trình còn giữ.
+    explanation: Các byte của `Buffer` nằm ngoài heap, nên giới hạn heap không tính tới chúng. Hãy so cả ba số heap, buffers và RSS trước khi chọn cách sửa.
+  - question: Mỗi đơn đã phục vụ được đưa vào `const lastOrders = new Map()`. Không ai đọc lại các đơn cũ. Vì sao garbage collector vẫn giữ chúng?
+    options:
+      - text: Chương trình vẫn tới được chúng
+      - text: Heap vẫn chưa đầy
+        reason: Garbage collector cũng chạy từ rất lâu trước khi heap đầy. Các đơn này qua được mọi lần chạy.
+      - text: Chưa ai gọi garbage collector
+        reason: Garbage collector tự chạy. Nó đã chạy nhiều lần rồi.
+      - text: Gần đây không ai đọc chúng
+        reason: Garbage collector không biết object được dùng lần cuối khi nào.
+    explanation: Garbage collector đi từ các root và lần theo mọi tham chiếu. `lastOrders` là biến ở root và trỏ tới từng đơn, dù không ai cần chúng nữa.
+  - question: Bạn ghi lại heap của ba ứng dụng ngay sau bốn lần dọn toàn bộ. Ứng dụng nào có lẽ đang bị leak?
+    options:
+      - text: 200, 198, 201, 199 MB
+        reason: Heap lớn, nhưng hãy xem nó thay đổi thế nào giữa các lần dọn.
+      - text: 90, 60, 75, 62 MB
+        reason: Heap lên xuống theo công việc. Hãy so số đầu với số cuối.
+      - text: 40, 55, 70, 85 MB
+    explanation: Những gì còn lại sau lần dọn toàn bộ là thứ chương trình vẫn đang giữ. Số này lần nào cũng tăng thì có thứ không bao giờ được giải phóng, dù nó còn nhỏ.
+  - question: Một màn hình bắt đầu bằng `orders.on('ready', (d) => show(d))`. Khi đóng, nó gọi `orders.off('ready', (d) => show(d))`. Điều gì xảy ra?
+    options:
+      - text: Listener bị gỡ, vì code giống hệt nhau
+        reason: JavaScript không so nội dung code của hai hàm.
+      - text: '`off` ném lỗi'
+        reason: '`off` nhận hàm nào cũng được, kể cả hàm nó không biết.'
+      - text: Mọi listener của `ready` bị gỡ
+        reason: '`off` chỉ tìm một hàm. Nó không đụng tới các hàm khác.'
+      - text: Listener vẫn còn, và không có lỗi
+    explanation: Hai arrow function là hai object khác nhau. Hãy giữ listener trong một biến để `on` và `off` nhận cùng một hàm.
+  - question: Bạn muốn lấy heap snapshot của một server trên production. Những câu nào đúng?
+    options:
+      - text: File chỉ chứa các object bị leak
+        reason: Node.js không biết bạn còn cần object nào, nên nó ghi tất cả.
+      - text: Server không trả lời ai trong lúc ghi file
+      - text: File có thể chứa token của người dùng
+      - text: Việc ghi có thể cần thêm nhiều bộ nhớ
+    explanation: Snapshot có mọi object và mọi chuỗi trong heap. Hãy lấy nó từ server không nhận traffic, coi file là bí mật, và so hai file để tìm leak.

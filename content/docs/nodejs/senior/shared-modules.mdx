@@ -1,0 +1,175 @@
+---
+title: "Lesson 6: Shared NestJS modules"
+seoTitle: "Write a configurable NestJS module for a company"
+description: "Package shared code as a configurable NestJS module with ConfigurableModuleBuilder, safe options, replaceable parts, tests and peer dependencies."
+icon: Package
+---
+
+Ten services of your company log slow requests, each in its own way. After this lesson, you can write one module that every service adds with one line, configures, and can partly replace.
+
+The examples are in `src/examples/modules` of the [exercise project](/downloads/node-senior-exercises.zip).
+
+## Theory
+
+### Options for a module
+
+Receipt numbers start with the code of the branch: `HN-1` in Hanoi, `DN-1` in Da Nang. The module is the same everywhere, only the code differs. A **dynamic module** is a module that gets options when you import it, like `TypeOrmModule.forRoot({ ... })`, which you have used before.
+
+`ConfigurableModuleBuilder` writes the repeated part for you:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/modules/receipt-number/receipt-number.options.ts#options</include>
+
+- `MODULE_OPTIONS_TOKEN` is the name under which NestJS keeps the options.
+- `ConfigurableModuleClass` is a class that already has the methods `forRoot` and `forRootAsync`. Without `setClassMethodName`, they are called `register` and `registerAsync`.
+
+The service asks for the options with that token:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/modules/receipt-number/receipt-numbers.ts#service</include>
+
+And the module extends the class:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/modules/receipt-number/receipt-number.module.ts#module</include>
+
+An application writes `ReceiptNumberModule.forRoot({ branch: 'HN' })`:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/receipt-number.test.ts#sync</include>
+
+Read more: [NestJS: Configurable module builder](https://docs.nestjs.com/fundamentals/dynamic-modules#configurable-module-builder)
+
+### Options that come later
+
+`forRoot` needs the value while the file is loaded. Often the value comes from another provider, such as `ConfigService`. `forRootAsync` takes a function that NestJS calls during startup:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/receipt-number.test.ts#async</include>
+
+Add `inject: [ConfigService]` to get other providers as parameters of `useFactory`. You wrote nothing extra for this: the builder made both methods.
+
+Read more: [NestJS: Dynamic modules, Module configuration](https://docs.nestjs.com/fundamentals/dynamic-modules#module-configuration), and [Custom method key](https://docs.nestjs.com/fundamentals/dynamic-modules#custom-method-key) about `forRoot`
+
+### What others may rely on
+
+As soon as another team uses your module, everything they can import is a promise. Changing it breaks them. So keep the promise small:
+
+- One `index.ts` exports the module, the type of the options, and the parts that may be replaced. Everything else is private.
+- Every option has a default, so that `forRoot({})` works.
+- Wrong options stop the application **at startup**, not at the first request.
+- Follow **semantic versioning**: a change that breaks somebody needs a new major version, `2.0.0`.
+
+Read more: [Semantic Versioning: Summary](https://semver.org/#summary)
+
+### Peer dependencies
+
+A shared package must not bring its own copy of NestJS. With two copies, there are two different classes with the name `Reflector`, and NestJS does not find the provider that is clearly there. In the `package.json` of the shared package, NestJS is a **peer dependency**: "the application already has this, and I use the same copy".
+
+```json title="package.json of the shared package"
+{
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "rxjs": "^7.8.0"
+  }
+}
+```
+
+Also list them in `devDependencies`, so that the tests of the package itself can run.
+
+`npm publish` puts the package into a registry, and every service installs it from there with `npm install`. Write the address of your company's private registry into the `package.json`, so that the package does not go to the public npm registry by mistake:
+
+```json
+"publishConfig": { "registry": "https://npm.example.com" }
+```
+
+Read more: [npm: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#peerdependencies) and [publishConfig](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#publishconfig)
+
+## How it works
+
+<Uml kind="sequence" title="From forRootAsync to the first receipt" caption="The service does not know where the options come from." code={`
+participant a "Application"
+participant m "ReceiptNumberModule"
+participant n "NestJS"
+participant s "ReceiptNumbers"
+a -> m : forRootAsync(useFactory)
+m --> n : module with a provider for the options
+n ->> n : call useFactory
+n -> s : new ReceiptNumbers(options)
+a -> s : next()
+s --> a : DN-1
+`} />
+
+## Code explained
+
+`SlowRequestModule` reports every request that takes too long. Its options have a schema:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.options.ts#schema</include>
+
+`z.input` is the type **before** the defaults, so `thresholdMs` is optional for the caller. An **interceptor** runs around each controller method:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.interceptor.ts</include>
+
+- The constructor checks the options. NestJS creates the interceptor during startup, so a wrong value stops the application right there.
+- `next.handle()` starts the controller method. `finalize` runs at the end, also when the method failed. A slow error is as interesting as a slow success.
+- `route.path` is the pattern `/drinks/:name`, not the real address. An address can contain personal data, and it would give a new name to every request.
+- `getType()` is `http` only for HTTP. The same interceptor also sees messages from Kafka or Socket.IO.
+
+What happens with the report is a separate class:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.reporter.ts</include>
+
+An application may want to send the reports somewhere else. A provider in its own `AppModule` would not help, because the interceptor gets the provider of **its** module. So the module offers a way to replace the class:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.options.ts#builder</include>
+
+`setExtras` adds options that change the module itself, such as its list of providers. It has two arguments:
+
+- **The extra options**, each with its default. NestJS takes exactly these keys out before your schema sees the options. That is why `reporter: undefined` must be there: with `{}`, the schema would refuse `reporter` as an unknown key.
+- **A function** that gets the finished module and the extra options. It returns the module with one more provider, the reporter.
+
+Two types describe the class that an application may pass in:
+
+- `Type<X>` of NestJS means "a class that creates an `X`".
+- `Pick<SlowRequestReporter, 'report'>` is a type with only the method `report`, so the class needs nothing else.
+
+An application then replaces the reporter with one option:
+
+```ts
+SlowRequestModule.forRoot({ thresholdMs: 500, reporter: MyReporter })
+```
+
+The module puts everything together. `APP_INTERCEPTOR` turns the interceptor on for the whole application, although it was registered in a library:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.module.ts</include>
+
+Read more: [NestJS: Extending auto-generated methods](https://docs.nestjs.com/fundamentals/dynamic-modules#extending-auto-generated-methods) about `setExtras`, and [Binding interceptors](https://docs.nestjs.com/interceptors#binding-interceptors)
+
+<Callout title="Shared code has a price">
+Every bug in it is a bug in ten services. It needs an owner, versions and a list of changes. Share technical code: logging, tokens, health checks. Do not share business classes, or all services have to be deployed together. When only two services need thirty lines, copying is still cheaper.
+</Callout>
+
+## Practice
+
+<Exercise title="Slow requests">
+Write the module of "Code explained" without looking at it. In `src/slow-request`, keep `slow-request.reporter.ts` and `index.ts`. Delete the other three files and write them again. `index.ts` shows the names that it expects from `slow-request.module.ts` and `slow-request.options.ts`:
+
+- `SlowRequestModule.forRoot(options)` and `forRootAsync(...)` turn it on for all controllers.
+- `thresholdMs` is optional, and its default is 1,000. The application does not start with 0, a negative number or `NaN`.
+- A request that takes at least `thresholdMs` calls `report` of `SlowRequestReporter` with the method (`GET`), the pattern of the route (`/drinks/:name`) and the time in milliseconds. This includes requests that fail.
+- `reporter` is an optional class with a method `report`. When it is given, it gets the reports instead of `SlowRequestReporter`. Both methods of the module accept it.
+
+```bash
+npx vitest run test/slow-request.test.ts
+```
+
+<Hint title="Hint 1">`performance.now()` before and after. Which RxJS operator runs in both cases, success and error?</Hint>
+<Hint title="Hint 2">Express keeps the pattern in `request.route.path`.</Hint>
+<Hint title="Hint 3">A provider is created during startup, so its constructor is a good place to check the options.</Hint>
+<Hint title="Hint 4">`reporter` is a class, not a value, so it does not belong in the Zod schema. Use `setExtras` before `build()`, and name `reporter` in its first argument.</Hint>
+<Solution>
+The three files are in "Code explained" above. The tests start a small application with your module and a reporter that collects the reports in a list:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/slow-request.test.ts#start</include>
+
+<include cwd lang="ts">projects/node-senior-exercises/test/slow-request.test.ts#tests</include>
+
+A limit of this version: an interceptor starts after the guards. The time that a guard needs, for example to check a token, is not included.
+</Solution>
+</Exercise>

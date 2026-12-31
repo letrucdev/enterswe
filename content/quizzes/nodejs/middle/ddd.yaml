@@ -1,0 +1,56 @@
+questions:
+  - question: A cafe application contains the things below. Which ones are value objects?
+    options:
+      - text: The amount 45,000 VND
+        correct: true
+      - text: An order with its own number
+        reason: Two orders with the same drinks are still two different orders, so their identity matters.
+      - text: The period from 9:00 to 10:30
+        correct: true
+      - text: A customer who can change their address
+        reason: After the change this is still the same customer, so something other than the values identifies them.
+    explanation: 'A value object has no identity: two of them are equal when their values are equal. An entity has an identity and changes over time.'
+  - question: '`Money` is the value object of this lesson. After `const coffee = new Money(45_000);` the code calls `coffee.plus(new Money(10_000));` and does not use the result. What is `coffee.amount`?'
+    options:
+      - text: '`55000`'
+        reason: This would mean that `plus` changes the object it is called on. Look at what the method returns.
+      - text: '`10000`'
+        reason: The argument of `plus` does not replace the amount of `coffee`.
+      - text: '`45000`'
+        correct: true
+      - text: There is no value, because `readonly` makes the call fail
+        reason: '`readonly` prevents a new assignment to `amount`. Calling `plus` is allowed.'
+    explanation: 'A value object does not change. `plus` returns a new `Money`, and the code has to keep it: `const total = coffee.plus(...)`.'
+  - question: In this lesson, `Order` allows at most 10 cups. An unpaid order has 8 cups. A service forgets to check the limit and calls `order.add(3)`. What happens?
+    options:
+      - text: The order has 11 cups, because the service did not check
+        reason: The rule does not depend on the service. The caller is not the one that protects it.
+      - text: '`add` throws an error, and the order keeps 8 cups'
+        correct: true
+      - text: The order has 10 cups, and one cup is left out
+        reason: '`add` never takes only a part of the cups.'
+      - text: TypeScript reports an error before the code runs
+        reason: The compiler sees a correct call with a number. It does not know how many cups the order has.
+    explanation: '`Order` is the aggregate root, so every change goes through its methods, and they check the rules before they change the data. No caller can forget the rule.'
+  - question: Each order belongs to a customer, but no rule of the order needs the data of the customer. What should `Order` keep?
+    options:
+      - text: The whole `Customer` object
+        reason: Then changing an order also loads and locks the row of the customer, although no rule needs it.
+      - text: The `Customer` object, but `private`
+        reason: '`private` only hides the object from other code. The aggregate is still larger than its rules need.'
+      - text: The list of all orders of this customer
+        reason: Then many orders have to be loaded and locked in order to change one of them.
+      - text: The `customerId`
+        correct: true
+    explanation: An aggregate should be as small as its rules allow. It refers to data outside the group by id.
+  - question: The method `accept(bidder, amount, now)` of `Auction` receives the time as a parameter and does not call `new Date()` itself. What becomes easier?
+    options:
+      - text: Rejecting two bids that arrive at the same time
+        reason: Concurrent bids are handled by the lock on the row, not by this parameter.
+      - text: Testing a bid exactly 2 minutes before the end
+        correct: true
+      - text: Saving the end time in the right time zone
+        reason: The parameter is only a moment to compare with. It does not change how a time is saved.
+      - text: Calling `accept` without a service
+        reason: The service still has to open the transaction, ask for the time and save the result.
+    explanation: The test passes in any time it wants, without a wait and without a database. In real use, the service asks for the time and passes it in.

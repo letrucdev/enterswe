@@ -1,0 +1,313 @@
+---
+title: "Bài 12: Stash, bisect, blame và worktree"
+seoTitle: "Git stash, worktree, blame, log -S và bisect"
+description: "Cất việc làm dở bằng git stash hoặc worktree, tìm ai đã sửa một dòng và vì sao, tìm commit gây lỗi bằng git bisect."
+icon: SearchCode
+---
+
+Học xong, bạn biết chuyển việc khi đang làm dở, tìm ai sửa một dòng, vì sao, và commit nào gây lỗi.
+
+## Lý thuyết
+
+### Cất việc đang làm dở
+
+Bạn đang thêm trà vào menu thì có người phát hiện giá sai. Sửa giá thuộc branch khác, mà việc của bạn chưa đủ để commit. Nếu cứ switch, Git có thể từ chối:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/stash.sh</include>
+
+```text title="Kết quả từ lệnh switch đầu tiên, rút gọn"
+$ git switch fix-price
+error: Your local changes to the following files would be overwritten by checkout:
+	menu.txt
+Please commit your changes or stash them before you switch branches.
+Aborting
+$ git stash push -m "Lychee tea, half done"
+Saved working directory and index state On main: Lychee tea, half done
+$ git switch fix-price
+Switched to branch 'fix-price'
+$ git switch -q main
+$ git stash list
+stash@{0}: On main: Lychee tea, half done
+$ git stash pop
+On branch main
+Changes not staged for commit:
+	modified:   menu.txt
+
+Dropped refs/stash@{0} (a3bd3575c06b3667f798c93ef1e0d0b7f14996d8)
+```
+
+Lỗi nghĩa là: thay đổi sẽ bị ghi đè, hãy commit hoặc stash trước. Lý do: `menu.txt` khác nhau giữa hai branch. **Stash** là chỗ cất các thay đổi chưa commit:
+
+- `git stash push` cất thay đổi vào đó và làm thư mục sạch như sau commit cuối.
+- `-m` ghi một message. Thiếu nó, danh sách chỉ hiện commit cuối, tuần sau bạn không biết bên trong có gì.
+- `git stash list` liệt kê những gì đã cất. `stash@{0}` là mục mới nhất.
+- `git stash pop` đưa thay đổi mới nhất về thư mục và xóa nó khỏi danh sách.
+
+Về đúng branch rồi mới `pop`: lệnh này áp dụng vào branch bạn đang đứng.
+
+Đọc kỹ hơn: [Pro Git: Stashing Your Work](https://git-scm.com/book/en/v2/Git-Tools-Stashing-and-Cleaning#_stashing_your_work)
+
+### File mới cần -u
+
+Mặc định, stash chỉ lấy file Git đã biết:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/stash-untracked.sh</include>
+
+```text title="Kết quả từ lần stash đầu tiên"
+$ git stash push -q -m "Without -u"
+$ git status --short
+?? hours.txt
+$ git stash pop -q
+$ git stash push -q -u -m "With -u"
+$ git status --short
+$ git stash list
+stash@{0}: On main: With -u
+```
+
+Không có `-u`, file mới `hours.txt` ở lại và theo sang branch kia, dễ bị commit nhầm. `-u` nghĩa là "cả file untracked", tức file Git chưa theo dõi.
+
+Đọc kỹ hơn: [Git: git stash --include-untracked](https://git-scm.com/docs/git-stash#Documentation/git-stash.txt---include-untracked)
+
+### Conflict khi pop
+
+Trong lúc thay đổi nằm trong stash, dòng đó cũng đổi trên branch:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/stash-conflict.sh</include>
+
+```text title="Kết quả từ lệnh pop, rút gọn"
+$ git stash pop
+CONFLICT (content): Merge conflict in menu.txt
+The stash entry is kept in case you need it again.
+$ cat menu.txt
+<<<<<<< Updated upstream
+Milk coffee 25000
+=======
+Milk coffee 32000
+>>>>>>> Stashed changes
+$ echo "Milk coffee 32000" > menu.txt
+$ git restore --staged menu.txt
+$ git stash list
+stash@{0}: On main: Raise the price
+$ git stash drop
+Dropped refs/stash@{0} (c500fe980aa66e90081f2398562531c15f9c3aa6)
+$ git status --short
+ M menu.txt
+```
+
+1. Sửa file như ở [bài 4](/docs/git/conflicts). "Updated upstream" là branch, "Stashed changes" là phần bạn làm.
+2. `git restore --staged` kết thúc conflict và để thay đổi ở trạng thái chưa commit. `git add` cũng kết thúc conflict, nhưng đưa file vào staging area.
+3. Sau conflict, `pop` **không** xóa mục đã cất. File đúng rồi thì xóa mục đó bằng `git stash drop`, kẻo một tháng sau lại gặp.
+
+Stash dễ bị quên và chỉ có trên máy bạn. Cần cất quá vài giờ thì hãy commit lên branch.
+
+Đọc kỹ hơn: [Git: git stash pop](https://git-scm.com/docs/git-stash#Documentation/git-stash.txt-pop--index-q--quietstash)
+
+### Hai thư mục với worktree
+
+Nếu việc dở nhiều file, hoặc có chương trình đang chạy trong thư mục, đừng đụng vào. **Worktree** là thư mục thứ hai của cùng repository, ở một branch khác:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/worktree.sh</include>
+
+```text title="Kết quả từ phần worktree, rút gọn"
+$ git worktree add -b fix-price ../cafe-fix main
+Preparing worktree (new branch 'fix-price')
+HEAD is now at af6d122 Add the menu
+...
+$ git worktree list
+.../cafe     af6d122 [main]
+.../cafe-fix 8611b88 [fix-price]
+$ git status --short
+ M menu.txt
+$ git switch fix-price
+fatal: 'fix-price' is already used by worktree at '.../cafe-fix'
+$ git worktree remove ../cafe-fix
+$ git log --oneline --all
+8611b88 Fix the price of milk coffee
+af6d122 Add the menu
+```
+
+- `-b fix-price ../cafe-fix main`: tạo branch mới `fix-price`, trong thư mục mới `../cafe-fix`, bắt đầu từ `main`. Thư mục nằm **cạnh** repository, để Git không coi nó là file mới.
+- Hai thư mục dùng chung commit. Xóa thư mục rồi, bản sửa vẫn còn trong lịch sử.
+- Một branch chỉ mở được ở một thư mục. Vì thế có dòng `fatal` (worktree khác đang dùng branch).
+- Xóa thư mục bằng `git worktree remove`. Còn việc chưa commit thì lệnh từ chối.
+
+Worktree mới chỉ có các file đã commit. Hãy cài lại package của dự án ở đó.
+
+Đọc kỹ hơn: [Git: git worktree, Description](https://git-scm.com/docs/git-worktree#_description)
+
+### Ai sửa dòng này, và vì sao
+
+Không rõ vì sao cà phê sữa giá 32000? Hỏi lịch sử trước khi sửa:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/blame.sh</include>
+
+```text title="Kết quả từ phần blame, rút gọn"
+$ git blame menu.txt
+d8b277c (Duc  2026-01-05 08:00:00 +0700 1) Milk coffee 32000
+a4bf2b8 (Binh 2026-01-05 08:00:00 +0700 2) Lychee tea 42000
+$ git show -s HEAD~1
+commit d8b277c0a5f3813427668c0b7fdc33b560bce0a3
+Author: Duc <duc@cafe.example>
+
+    Raise the price: milk costs more since January
+$ git log --oneline -S "Peach tea" -- menu.txt
+a4bf2b8 Update the menu
+42e5f54 Add the menu
+$ git log --oneline -L 1,1:menu.txt
+d8b277c Raise the price: milk costs more since January
+...
+-Milk coffee 29000
++Milk coffee 32000
+```
+
+Duc viết: tăng giá vì sữa đắt hơn từ tháng 1. Trong script, `--author` chỉ giả làm Duc tạo commit, để `blame` có hai tên.
+
+| Câu hỏi | Lệnh |
+|---|---|
+| Ai sửa từng dòng lần cuối? | `git blame menu.txt`: commit, người, ngày và dòng thứ mấy |
+| Vì sao? | `git show <id>` in message và thay đổi. `-s` ẩn thay đổi |
+| Một đoạn chữ xuất hiện hay biến mất khi nào? | `git log -S "Peach tea"`: các commit làm số lần xuất hiện của nó thay đổi |
+| Dòng này đã thay đổi ra sao? | `git log -L 1,1:menu.txt`: từ dòng 1 đến dòng 1 của file |
+
+`blame` không cho thấy dòng đã bị xóa. Việc đó dành cho `-S`: nó tìm ra commit đã bỏ trà đào, dù message chỉ ghi "Update the menu" (cập nhật menu). `blame` nghĩa là đổ lỗi, nhưng hãy dùng để tìm lý do, không phải thủ phạm.
+
+Đọc kỹ hơn: [Pro Git: File Annotation](https://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git#_file_annotation) và [Log Searching](https://git-scm.com/book/en/v2/Git-Tools-Searching#_git_log_searching)
+
+### Commit nào gây lỗi
+
+Menu đúng ở commit đầu, giờ ghi 2900. Đọc từng commit quá lâu. `git bisect` đưa bạn đến một commit ở giữa, bạn nói nó tốt hay xấu, và một nửa số commit bị loại:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/bisect.sh</include>
+
+```text title="Kết quả từ lúc bắt đầu, rút gọn"
+$ git bisect start
+$ git bisect bad
+$ git bisect good HEAD~8
+Bisecting: 3 revisions left to test after this (roughly 2 steps)
+[5cdf2130c068582b46954b36206c55bb15e40598] Diary, day 4
+$ cat menu.txt
+Milk coffee 29000
+$ git bisect good
+[42a6cc2bcf0a7823ef33033a406c58b32f0d4403] Diary, day 5
+$ cat menu.txt
+Milk coffee 2900
+$ git bisect bad
+[74041063867a46637620f4dfc45da6f6b294c037] Tidy the menu
+$ cat menu.txt
+Milk coffee 2900
+$ git bisect bad
+74041063867a46637620f4dfc45da6f6b294c037 is the first 'bad' commit
+$ git bisect reset
+Switched to branch 'main'
+```
+
+Hai dòng `for` chỉ tạo commit để có cái tìm.
+
+1. `git bisect start`, rồi `bad` cho commit đang đứng, và `good` kèm một commit còn chạy đúng.
+2. Git đổi file trong thư mục về một commit ở giữa. Kiểm tra, rồi trả lời `git bisect good` hoặc `git bisect bad`. Lặp lại đến khi Git nêu tên commit xấu đầu tiên.
+3. **`git bisect reset`** đưa bạn về branch của mình. Quên lệnh này là bạn vẫn đứng ở commit cũ.
+
+Commit hoặc stash việc đang làm trước khi bắt đầu, vì Git đổi file ở mỗi bước.
+
+Đọc kỹ hơn: [Pro Git: Binary Search](https://git-scm.com/book/en/v2/Git-Tools-Debugging-with-Git#_binary_search)
+
+## Cơ chế hoạt động
+
+Mỗi câu trả lời loại một nửa commit, nên 1.000 commit chỉ cần khoảng 10 lần kiểm tra:
+
+<Uml kind="flow" title="git bisect tìm commit như thế nào" caption="Cách này đúng khi mọi thứ trước commit sai đều tốt và mọi thứ sau nó đều xấu." code={`
+dir TB
+start s "Một commit tốt và một commit xấu"
+decision left "Còn commit ở giữa?"
+action middle "Đến commit ở giữa"
+decision test "Chạy đúng?"
+action good "Đây là commit tốt mới"
+action bad "Đây là commit xấu mới"
+end e "Commit xấu hiện tại là commit xấu đầu tiên"
+s -> left
+left -> middle : có
+middle -> test
+test -> good : đúng
+test -> bad : sai
+good -> left
+bad -> left
+left -> e : không
+`} />
+
+## Giải thích code
+
+Nếu có lệnh kiểm tra được, Git tự chạy mọi bước:
+
+<include cwd lang="bash">projects/git-exercises/examples/find-and-switch/bisect-run.sh</include>
+
+```text title="Kết quả từ lúc bắt đầu, rút gọn"
+$ git bisect start HEAD HEAD~8
+$ git bisect run grep "Milk coffee 29000" menu.txt
+running 'grep' 'Milk coffee 29000' 'menu.txt'
+Milk coffee 29000
+running 'grep' 'Milk coffee 29000' 'menu.txt'
+running 'grep' 'Milk coffee 29000' 'menu.txt'
+74041063867a46637620f4dfc45da6f6b294c037 is the first 'bad' commit
+$ git bisect reset
+Switched to branch 'main'
+```
+
+- `git bisect start HEAD HEAD~8` đưa **commit xấu trước**, commit tốt sau. Sai thứ tự, Git hỏi `Maybe you mistook 'good' and 'bad' revs?` (bạn có đảo `good` và `bad` không?).
+- `git bisect run` chạy lệnh đứng sau nó ở mỗi bước. Lệnh nào cũng kết thúc bằng một số, gọi là **exit code**: 0 là thành công, tức "good". Từ 1 đến 127 là "bad", trừ 125, nghĩa là "không kiểm tra được commit này, bỏ qua".
+- `grep` tìm một đoạn chữ, trả về 0 khi thấy và 1 khi không. Trong dự án của bạn, hãy dùng test, như `npm test` hay `mvn test`.
+
+<Advanced title="Khi git bisect run dừng với exit code 127">
+Nếu commit cũ chưa có script test, lệnh kết thúc bằng 127, nghĩa là không tìm thấy script. Git bèn chạy thử lệnh ở commit bạn đã nói là tốt. Ở đó cũng ra 127, tức là chính lệnh kiểm tra bị hỏng, nên Git dừng với `error: bogus exit code 127 for 'good' revision` (exit code bất thường). Hãy chạy `git bisect reset`, chép script ra ngoài repository, bắt đầu lại và chạy bản chép, ví dụ `git bisect run bash ../check-bill.sh`.
+</Advanced>
+
+Đọc kỹ hơn: [Git: git bisect, Bisect run](https://git-scm.com/docs/git-bisect#_bisect_run)
+
+## Thực hành
+
+<Exercise title="Khởi động: đổi branch khi đang làm dở">
+Trong một thư mục trống, tạo repository và commit một file `menu.txt`. Thêm một dòng vào `menu.txt` và tạo file mới `hours.txt`, chưa commit.
+
+1. Cất cả hai thay đổi bằng một lệnh có message. `git status --short` không được in gì.
+2. Tạo và commit file `notes.txt`, rồi lấy lại thay đổi.
+3. Commit nào đã tạo `notes.txt`? Tìm bằng `git log -S` với một từ trong file.
+
+<Solution>
+1. `git stash push -u -m "New drink and hours"`. Không có `-u`, status vẫn hiện `?? hours.txt`.
+2. `git add notes.txt`, `git commit -m "Add notes"`, rồi `git stash pop`.
+3. `git log --oneline -S "<your word>"` in ra commit `Add notes`.
+</Solution>
+</Exercise>
+
+<Exercise title="Tìm commit làm sai hóa đơn">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh breaking-commit
+cd work/breaking-commit
+```
+
+`bash bill.sh 5` in giá của 5 ly cà phê sữa. Từ 5 ly được giảm 10 phần trăm, nên 130500 mới đúng. Giờ nó in 145000. Tại tag `v1.0` (**tag** là tên cố định cho một commit) giá còn đúng, và từ đó đã có 28 commit. `bash check-bill.sh` thành công khi giá đúng.
+
+1. Tìm commit gây lỗi bằng `git bisect`.
+2. Kết thúc bisect để trở về `main`.
+3. Hoàn tác commit đó bằng `git revert`. Giữ message Git tự viết, và giữ mọi commit cũ.
+
+Sau đó kiểm tra:
+
+```bash
+cd ../..
+bash check.sh breaking-commit
+```
+
+<Hint title="Gợi ý 1">Chỗ nào Git cần một commit thì dùng tag được: `git bisect start HEAD v1.0`.</Hint>
+<Hint title="Gợi ý 2">Chép id của commit xấu đầu tiên trước khi reset. Bạn cần nó để revert.</Hint>
+<Solution>
+```bash
+git bisect start HEAD v1.0
+git bisect run bash check-bill.sh
+git bisect reset
+```
+
+Sau 5 lần kiểm tra, Git nêu `Make the bill easier to read` (làm cho hóa đơn dễ đọc hơn). `git show <id>` cho thấy lý do: `-ge` (từ 5 trở lên) đã thành `-gt` (lớn hơn 5). Rồi chạy `git revert --no-edit <id>`. Sao không dùng `reset`? Nó gỡ luôn 10 commit tốt phía sau.
+</Solution>
+</Exercise>

@@ -1,0 +1,49 @@
+questions:
+  - question: 'Bạn thêm file pipeline trên branch `first-pipeline`, commit rồi push. `Build > Pipelines` trên GitLab vẫn trống. `origin` là GitHub, `gitlab` là GitLab. Nguyên nhân có thể là gì?'
+    options:
+      - text: File có tên `.gitlab-ci.yaml`
+      - text: File không có `on` với event `push`
+        reason: '`on` là của GitHub Actions. File của GitLab không cần nó.'
+      - text: Bạn đã push bằng `git push origin first-pipeline`
+      - text: Runner của bạn đang dừng
+        reason: Runner dừng không làm pipeline biến mất. Bạn vẫn thấy pipeline, với một job đang chờ.
+    explanation: GitLab tạo pipeline khi nhận một lần push có file tên đúng là `.gitlab-ci.yml`. Việc đó không cần runner. Runner chỉ cần để chạy các job.
+  - question: 'File có hai stage `check` và `test`, theo thứ tự này. Job `lint` thuộc `check`, job `test` thuộc `test`. `npm run lint` tìm thấy một lỗi. Bạn thấy gì?'
+    options:
+      - text: Cả hai job đều đỏ
+        reason: Job chỉ đỏ khi một lệnh của chính nó bị lỗi.
+      - text: '`lint` đỏ, `test` xanh'
+        reason: Điều đó có thể xảy ra với hai job cùng stage. Hai job này ở hai stage khác nhau.
+      - text: '`lint` đỏ, `test` chờ bạn bấm vào'
+        reason: Trong file này không có gì yêu cầu một cú bấm.
+      - text: '`lint` đỏ, `test` bị bỏ qua (skipped)'
+    explanation: Stage sau chỉ bắt đầu khi mọi job của stage trước đều đạt. `lint` không đạt, nên GitLab không chạy `test`.
+  - question: 'Runner duy nhất của bạn không có tag và nhận job không có tag. Một job cứ pending với `This job is stuck because no runner can pick it up`, rồi từ `linux`. Bạn sửa gì?'
+    options:
+      - text: Xóa `tags` khỏi job
+      - text: Thêm `image` có giá trị `linux` vào job
+        reason: '`image` là tên image cho container của job. Nó không quyết định runner nào được nhận job.'
+      - text: Chạy lại runner bằng `docker start gitlab-runner`
+        reason: Runner đang tắt thì thông báo sẽ khác.
+      - text: Chuyển job lên stage đầu tiên
+        reason: Job đã được phép chạy rồi. Nó đang chờ một máy, không phải chờ job khác.
+    explanation: Job có `tags` chờ một runner có đủ các tag đó. Ở đây job đòi `linux`, mà runner của bạn không có tag này.
+  - question: 'Trong một file có nhiều job, `lint` và `test` đều chạy `npm ci`, dù `lint` chạy trước. Vì sao `test` phải chạy lại lệnh đó?'
+    options:
+      - text: '`lint` xóa `node_modules` khi chạy xong'
+        reason: '`npm run lint` chỉ kiểm tra code. Nó không xóa thư viện.'
+      - text: Mỗi job bắt đầu trong một container mới
+      - text: GitLab dừng job nào không có `npm ci`
+        reason: GitLab không bắt buộc lệnh cụ thể nào trong `script`.
+      - text: Hai job dùng hai phiên bản Node.js khác nhau
+        reason: Hai job dùng cùng một image, nên cùng phiên bản.
+    explanation: Runner tạo container mới cho mỗi job, nên thư viện mà `lint` đã cài không có ở đó. Với `before_script` trong `default`, bạn chỉ cần viết `npm ci` một lần.
+  - question: 'Runner của bạn chạy trong Docker trên laptop, phục vụ project `cafe`. Những câu nào đúng?'
+    options:
+      - text: Router của bạn phải cho phép GitLab kết nối tới laptop
+        reason: Kết nối đi theo chiều ngược lại, nên không phải mở cổng nào ở nhà.
+      - text: Ai push được vào `cafe` đều chạy được lệnh trên laptop của bạn
+      - text: Trong project public, merge request của người lạ là vô hại
+        reason: Người lạ có thể sửa `.gitlab-ci.yml` trong đó. Khi bạn cho chạy pipeline của nó trong project của mình, các lệnh mới chạy trên máy bạn.
+      - text: Sau `docker stop gitlab-runner`, job mới sẽ chờ
+    explanation: Runner hỏi GitLab có việc không, rồi chạy các dòng của `script` trên máy bạn. Hãy để project private, và chỉ thêm người bạn tin.

@@ -1,0 +1,175 @@
+---
+title: "Bài 6: Module NestJS dùng chung"
+seoTitle: "Viết module NestJS cấu hình được cho cả công ty"
+description: "Đóng gói code dùng chung thành module NestJS cấu hình được: ConfigurableModuleBuilder, option an toàn, phần thay được, test và peer dependency."
+icon: Package
+---
+
+Mười service của công ty bạn ghi log request chậm, mỗi nơi một kiểu. Học xong bài này, bạn viết được một module mà service nào cũng thêm bằng một dòng, cấu hình được, và thay được một phần.
+
+Các ví dụ nằm trong `src/examples/modules` của [bộ bài tập](/downloads/node-senior-exercises.zip).
+
+## Lý thuyết
+
+### Option cho một module
+
+Số hóa đơn bắt đầu bằng mã chi nhánh: `HN-1` ở Hà Nội, `DN-1` ở Đà Nẵng. Module ở đâu cũng giống nhau, chỉ mã là khác. **Dynamic module** là module nhận option khi bạn import, như `TypeOrmModule.forRoot({ ... })` bạn đã dùng.
+
+`ConfigurableModuleBuilder` viết giúp bạn phần lặp đi lặp lại:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/modules/receipt-number/receipt-number.options.ts#options</include>
+
+- `MODULE_OPTIONS_TOKEN` là tên mà NestJS dùng để giữ các option.
+- `ConfigurableModuleClass` là class đã có sẵn method `forRoot` và `forRootAsync`. Không có `setClassMethodName` thì chúng tên là `register` và `registerAsync`.
+
+Service xin các option bằng token đó:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/modules/receipt-number/receipt-numbers.ts#service</include>
+
+Còn module thì kế thừa class kia:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/modules/receipt-number/receipt-number.module.ts#module</include>
+
+Ứng dụng viết `ReceiptNumberModule.forRoot({ branch: 'HN' })`:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/receipt-number.test.ts#sync</include>
+
+Đọc kỹ hơn: [NestJS: Configurable module builder](https://docs.nestjs.com/fundamentals/dynamic-modules#configurable-module-builder)
+
+### Option đến sau
+
+`forRoot` cần giá trị ngay lúc file được nạp. Nhưng giá trị thường đến từ một provider khác, như `ConfigService`. `forRootAsync` nhận một hàm, NestJS gọi nó khi khởi động:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/receipt-number.test.ts#async</include>
+
+Thêm `inject: [ConfigService]` để nhận provider khác làm tham số của `useFactory`. Bạn không phải viết thêm gì: builder đã tạo cả hai method.
+
+Đọc kỹ hơn: [NestJS: Dynamic modules, Module configuration](https://docs.nestjs.com/fundamentals/dynamic-modules#module-configuration), và [Custom method key](https://docs.nestjs.com/fundamentals/dynamic-modules#custom-method-key) về `forRoot`
+
+### Những gì người khác được dựa vào
+
+Khi một team khác dùng module của bạn, mọi thứ họ import được đều là một lời hứa. Đổi nó là làm hỏng code của họ. Vậy hãy hứa ít thôi:
+
+- Một file `index.ts` export module, type của các option, và những phần được phép thay. Mọi thứ khác là private.
+- Option nào cũng có giá trị mặc định, để `forRoot({})` chạy được.
+- Option sai thì ứng dụng dừng **ngay khi khởi động**, không đợi tới request đầu tiên.
+- Theo **semantic versioning**: thay đổi làm hỏng code của ai đó thì cần một major version mới, `2.0.0`.
+
+Đọc kỹ hơn: [Semantic Versioning: Summary](https://semver.org/#summary)
+
+### Peer dependency
+
+Package dùng chung không được mang theo bản NestJS riêng. Có hai bản thì có hai class khác nhau cùng tên `Reflector`, và NestJS không tìm thấy provider dù nó rõ ràng ở đó. Trong `package.json` của package dùng chung, NestJS là **peer dependency**: "ứng dụng đã có cái này, tôi dùng chung đúng bản đó".
+
+```json title="package.json của package dùng chung"
+{
+  "peerDependencies": {
+    "@nestjs/common": "^12.0.0",
+    "@nestjs/core": "^12.0.0",
+    "rxjs": "^7.8.0"
+  }
+}
+```
+
+Liệt kê chúng cả trong `devDependencies`, để test của chính package chạy được.
+
+`npm publish` đưa package lên một registry, và mỗi service cài nó từ đó bằng `npm install`. Hãy ghi địa chỉ registry riêng của công ty vào `package.json`, để package không bị đưa nhầm lên registry công khai của npm:
+
+```json
+"publishConfig": { "registry": "https://npm.example.com" }
+```
+
+Đọc kỹ hơn: [npm: peerDependencies](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#peerdependencies) và [publishConfig](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#publishconfig)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Từ forRootAsync tới hóa đơn đầu tiên" caption="Service không biết option đến từ đâu." code={`
+participant a "Ứng dụng"
+participant m "ReceiptNumberModule"
+participant n "NestJS"
+participant s "ReceiptNumbers"
+a -> m : forRootAsync(useFactory)
+m --> n : module kèm provider cho các option
+n ->> n : gọi useFactory
+n -> s : new ReceiptNumbers(options)
+a -> s : next()
+s --> a : DN-1
+`} />
+
+## Giải thích code
+
+`SlowRequestModule` báo cáo mọi request chạy quá lâu. Option của nó có schema:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.options.ts#schema</include>
+
+`z.input` là type **trước khi** điền giá trị mặc định, nên người gọi không bắt buộc truyền `thresholdMs`. **Interceptor** chạy bao quanh mỗi method của controller:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.interceptor.ts</include>
+
+- Constructor kiểm tra option. NestJS tạo interceptor khi khởi động, nên giá trị sai làm ứng dụng dừng ngay tại đó.
+- `next.handle()` chạy method của controller. `finalize` chạy lúc kết thúc, kể cả khi method lỗi. Một lỗi chậm cũng đáng quan tâm như một thành công chậm.
+- `route.path` là mẫu `/drinks/:name`, không phải địa chỉ thật. Địa chỉ thật có thể chứa dữ liệu cá nhân, và làm mỗi request mang một tên mới.
+- `getType()` chỉ trả về `http` với HTTP. Interceptor này cũng thấy message từ Kafka hay Socket.IO.
+
+Làm gì với báo cáo là việc của một class riêng:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.reporter.ts</include>
+
+Một ứng dụng có thể muốn gửi báo cáo đi nơi khác. Khai báo provider trong `AppModule` của nó không có tác dụng, vì interceptor nhận provider của **module chứa nó**. Vậy nên module đưa ra một cách để thay class:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.options.ts#builder</include>
+
+`setExtras` thêm các option làm thay đổi chính module, ví dụ danh sách provider của nó. Nó có hai tham số:
+
+- **Các option thêm**, mỗi cái kèm giá trị mặc định. NestJS lấy đúng các key này ra trước khi schema thấy option. Vì vậy phải có `reporter: undefined`: nếu viết `{}`, schema sẽ từ chối `reporter` vì là key lạ.
+- **Một hàm** nhận module đã dựng xong cùng các option thêm. Nó trả về module có thêm một provider, chính là reporter.
+
+Hai type mô tả class mà ứng dụng được truyền vào:
+
+- `Type<X>` của NestJS nghĩa là "một class tạo ra `X`".
+- `Pick<SlowRequestReporter, 'report'>` là type chỉ có method `report`, nên class đó không cần gì khác.
+
+Khi đó, ứng dụng thay reporter bằng một option:
+
+```ts
+SlowRequestModule.forRoot({ thresholdMs: 500, reporter: MyReporter })
+```
+
+Module ghép mọi thứ lại. `APP_INTERCEPTOR` bật interceptor cho cả ứng dụng, dù nó được đăng ký trong một thư viện:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/slow-request/slow-request.module.ts</include>
+
+Đọc kỹ hơn: [NestJS: Extending auto-generated methods](https://docs.nestjs.com/fundamentals/dynamic-modules#extending-auto-generated-methods) về `setExtras`, và [Binding interceptors](https://docs.nestjs.com/interceptors#binding-interceptors)
+
+<Callout title="Code dùng chung có giá của nó">
+Mỗi bug trong đó là bug ở mười service. Nó cần người chịu trách nhiệm, phiên bản và danh sách thay đổi. Hãy dùng chung code kỹ thuật: logging, token, health check. Đừng dùng chung class nghiệp vụ, nếu không mọi service phải deploy cùng nhau. Khi chỉ hai service cần ba mươi dòng code, copy vẫn rẻ hơn.
+</Callout>
+
+## Thực hành
+
+<Exercise title="Request chậm">
+Viết lại module ở mục "Giải thích code" mà không nhìn vào nó. Trong `src/slow-request`, giữ `slow-request.reporter.ts` và `index.ts`. Xóa ba file còn lại rồi viết lại. `index.ts` cho biết những tên nó chờ từ `slow-request.module.ts` và `slow-request.options.ts`:
+
+- `SlowRequestModule.forRoot(options)` và `forRootAsync(...)` bật nó cho mọi controller.
+- `thresholdMs` không bắt buộc, mặc định là 1.000. Ứng dụng không khởi động khi nó là 0, số âm hoặc `NaN`.
+- Request mất ít nhất `thresholdMs` thì gọi `report` của `SlowRequestReporter` với method (`GET`), mẫu của route (`/drinks/:name`) và thời gian tính bằng mili giây. Kể cả request bị lỗi.
+- `reporter` là class không bắt buộc, có method `report`. Khi được truyền vào, nó nhận báo cáo thay cho `SlowRequestReporter`. Cả hai method của module đều nhận nó.
+
+```bash
+npx vitest run test/slow-request.test.ts
+```
+
+<Hint title="Gợi ý 1">`performance.now()` trước và sau. Operator nào của RxJS chạy trong cả hai trường hợp, thành công và lỗi?</Hint>
+<Hint title="Gợi ý 2">Express giữ mẫu đó trong `request.route.path`.</Hint>
+<Hint title="Gợi ý 3">Provider được tạo khi khởi động, nên constructor của nó là chỗ tốt để kiểm tra option.</Hint>
+<Hint title="Gợi ý 4">`reporter` là class, không phải giá trị, nên không thuộc về schema Zod. Dùng `setExtras` trước `build()`, và nêu tên `reporter` trong tham số đầu của nó.</Hint>
+<Solution>
+Ba file đó nằm ở mục "Giải thích code" phía trên. Test khởi động một ứng dụng nhỏ với module của bạn và một reporter gom báo cáo vào một danh sách:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/slow-request.test.ts#start</include>
+
+<include cwd lang="ts">projects/node-senior-exercises/test/slow-request.test.ts#tests</include>
+
+Một hạn chế của bản này: interceptor bắt đầu sau các guard. Thời gian guard cần, ví dụ để kiểm tra token, không được tính.
+</Solution>
+</Exercise>

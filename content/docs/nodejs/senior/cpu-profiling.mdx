@@ -1,0 +1,172 @@
+---
+title: "Lesson 2: CPU profiling"
+seoTitle: "Node.js CPU profiling: --cpu-prof and flame graphs"
+description: "Record a CPU profile of a Node.js application, read self time and total time in a flame graph, and fix the function that blocks the event loop."
+icon: Flame
+---
+
+Load testing told you that the event loop is blocked. It did not tell you by **which function**. After this lesson, you can record a CPU profile, read it, and prove that your fix works for more data too.
+
+The examples are in `src/examples/cpu` of the [exercise project](/downloads/node-senior-exercises.zip).
+
+## Theory
+
+### A profile is many samples
+
+A **CPU profiler** looks at the program about a thousand times per second and writes down which function is running, and which functions called it. This list of functions is the **call stack**. A function that appears in half of the samples used about half of the time.
+
+This cafe opens slowly in the morning:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/cpu/morning.ts#morning</include>
+
+`uniqueDrinks` removes double names from 8,000 drinks. `signMenu` calculates one expensive hash. Which one would you fix? Do not guess, record it:
+
+```bash
+node --cpu-prof --cpu-prof-dir=profiles src/examples/cpu/morning.ts
+```
+
+When the program ends, there is a file in `profiles` that ends in `.cpuprofile`.
+
+Read more: [Node.js: --cpu-prof](https://nodejs.org/api/cli.html#--cpu-prof)
+
+### Self time and total time
+
+There are two ways to count the time of a function:
+
+- **Self time**: only the samples in which this function itself was running.
+- **Total time**: also the samples in which it was waiting for a function that it called.
+
+`openCafe` has a large total time, because everything happens inside it. Its self time is almost zero. **Self time shows where the work is. Total time shows who asked for it.**
+
+The exercise project has a small script that adds up the self time. Give it the name of your file:
+
+```bash
+node src/cpu-report/self-time.ts profiles/<your file>.cpuprofile
+```
+
+```text title="Output, two lines left out"
+   344 ms  uniqueDrinks
+    56 ms  pbkdf2Sync
+     9 ms  (idle)
+```
+
+The hash that looks expensive takes 56 ms. The harmless loop takes six times as long. Your numbers will be different, but the order should be the same.
+
+Read more: [Chrome DevTools: The Bottom-up tab](https://developer.chrome.com/docs/devtools/performance/reference#bottom-up)
+
+### Flame graph
+
+A **flame graph** draws the same samples as a picture. Open `chrome://inspect` in Chrome, click "Open dedicated DevTools for Node", go to the **Performance** tab, click the arrow that points up ("Load trace") and choose the file.
+
+- Each bar is a function. The bars **below** it are the functions that it called.
+- The **width** is the time. The colors mean nothing for speed.
+- Look for a wide bar with nothing below it. It has a large self time.
+
+A deep, narrow tower looks dramatic but costs little. Read the width, not the depth.
+
+The tab **Bottom-up** below the picture is a list of the same functions, with the largest self time first, like the output of the script above. Next to each function are its file and line.
+
+Read more: [Chrome DevTools: Read the flame chart](https://developer.chrome.com/docs/devtools/performance/reference#flame-chart)
+
+### Work that grows faster than the data
+
+Why is `uniqueDrinks` so slow? For every name, `includes` walks through the list again. With twice as many drinks, there are twice as many walks, and each one is twice as long: **four times** the work. This is called **quadratic** growth.
+
+| Drinks | `includes` in a loop | `new Set(names)` |
+|---|---|---|
+| 1,000 | up to 1 million steps | 1,000 steps |
+| 10,000 | up to 100 million steps | 10,000 steps |
+
+That is why such code passes every test and fails in production: a test has ten rows. In a profile, look for `includes`, `indexOf`, `find` or `filter` inside a loop. A `Map` or a `Set` finds a value in one step.
+
+Read more: [Node.js: Blocking the Event Loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#dont-block-the-event-loop) about how the cost grows with the input
+
+## How it works
+
+<Uml kind="activity" title="From a slow application to a fix" caption="The second profile is part of the work. Without it, you only hope that it is faster." code={`
+dir TB
+start s
+action load "Create the slow situation"
+action prof "Record a profile"
+action self "Find the largest self time"
+action who "Look up: who calls it?"
+action fix "Change one thing"
+decision d "Better in a new profile?"
+end e
+s -> load
+load -> prof
+prof -> self
+self -> who
+who -> fix
+fix -> d
+d -> e : yes
+d -> load : no
+`} />
+
+## Code explained
+
+A `.cpuprofile` file is JSON, so you can read it with a few lines. `nodes` are the functions with an id. `samples` is the list of ids that were running, one for each look. `timeDeltas` is the time between two looks, in microseconds:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/cpu-report/self-time.ts#self-time</include>
+
+- A function that was called from two places has two nodes. The `Map` uses the name, so both are added together.
+- Dividing by 1,000 turns microseconds into milliseconds.
+
+The entry `(idle)` in the output is time in which Node.js had nothing to do. If `(idle)` is the largest line of a slow request, the CPU is not your problem. The application is waiting for the database or for another service. Go back to the [traces](/docs/nodejs/middle/observability).
+
+<Advanced title="Profiling an application that is already running">
+`--cpu-prof` writes its file when the process ends. For a server, connect DevTools instead:
+
+```bash
+node --inspect dist/main.js
+```
+
+In `chrome://inspect`, click "inspect" under your application, open the **Performance** tab, press record, send the slow request, and stop. DevTools can need half a minute to show the result. Then drag across the yellow block at the top, so that you see only that part.
+
+If another program uses port 9229, start with `--inspect=9230`, and add `localhost:9230` under "Configure..." in `chrome://inspect`.
+
+Never make the inspector port reachable from another machine. Whoever reaches it can run any code in your process. It listens on `127.0.0.1` by default, so leave it like that, and use an SSH tunnel for a server.
+
+Read more: [Node.js: Debugging, Security implications](https://nodejs.org/learn/getting-started/debugging#security-implications)
+</Advanced>
+
+## Practice
+
+<Exercise title="The receipts of a busy day">
+At the end of the day, `toReceipts` puts all sold drinks into receipts. In a small cafe it is instant. The cafe at the station sells 30,000 drinks, and there everything stops for more than a second. This is the slow version:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/receipt/slow-receipts.ts#slow</include>
+
+1. In `src/receipt/end-of-day.ts`, replace the import with these two lines:
+
+   ```ts
+   import type { Line } from './receipts.ts';
+   import { toReceipts } from './slow-receipts.ts';
+   ```
+
+   Delete the folder `profiles`, so that you do not open an old file. Record a profile with `node --cpu-prof --cpu-prof-dir=profiles src/receipt/end-of-day.ts`, and find the lines that cost the most.
+2. In `src/receipt/receipts.ts`, keep the two interfaces. Delete the body of `toReceipts` and write it again. The result must be the same: the receipts are in the order of their first line, each one with its lines and its total.
+3. Change the import back to `import { type Line, toReceipts } from './receipts.ts';`, delete `profiles` again, and record a second profile.
+
+```bash
+npx vitest run test/receipts.test.ts
+```
+
+One test counts how often you read `receiptId`. With twice as many lines, you may read it at most 2.5 times as often.
+
+<Hint title="Hint 1">The two arrow functions have no name of their own in the profile. Click them in DevTools to see the line.</Hint>
+<Hint title="Hint 2">How can you find the receipt of a line without searching? A `Map` also remembers the order in which the keys came in.</Hint>
+<Solution>
+Almost all the time is in two functions without a name: the one inside `ids.map` and the one inside `lines.filter`. For each receipt, `filter` walks through all lines. The first line of the function, with `indexOf`, has the same problem.
+
+<include cwd lang="ts">projects/node-senior-exercises/src/receipt/receipts.ts</include>
+
+On our machine, 30,000 lines went from about 1,300 ms to 3 ms.
+
+Measuring a few milliseconds in a test is not reliable, because a busy CI machine makes it fail for no reason. So the first test counts reads. The slow version needs about four times as many reads for twice as many lines:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/receipts.test.ts#reads</include>
+
+The second test measures time, but with a very large day and a generous limit. It finds a search in a **copy** of the ids, which the counter cannot see.
+</Solution>
+</Exercise>

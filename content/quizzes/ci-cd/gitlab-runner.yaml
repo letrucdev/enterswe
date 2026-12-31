@@ -1,0 +1,56 @@
+questions:
+  - question: 'The job `build-image` has the tag `image`, exactly as on your runner `image-builder`. This runner is protected, online and free. On your new branch `add-tea`, the job waits. Why?'
+    options:
+      - text: The runner does not have `Run untagged jobs` selected
+        reason: This setting is about jobs without a tag. The job here has one.
+      - text: The job has no service `docker:29-dind`
+        reason: A missing service makes a job fail after its start. This job has not started.
+      - text: The branch `add-tea` is not protected
+        correct: true
+      - text: The branch has no merge request yet
+        reason: The job is already in a pipeline. It waits for a machine, not for a merge request.
+    explanation: A protected runner takes only jobs of protected branches and tags, such as `main`. So give the job a rule for `main`. Then it does not appear on other branches, where it could only wait.
+  - question: 'You set the limits of the lesson for `linux-docker`. The tests worked yesterday. Today, the log of the job ends with `Killed` and `ERROR: Job failed: exit code 137`. What is the most likely cause?'
+    options:
+      - text: The job needs more than 1 GB of memory
+        correct: true
+      - text: The runner has a mistake in `config.toml`
+        reason: A mistake there shows up when you run `sudo gitlab-runner lint`, not as `Killed` in a job.
+      - text: One of the tests found a wrong price
+        reason: Then the log would name this test, and the test program would end by itself.
+      - text: Two other jobs are running on the server
+        reason: Then this job would wait for a free place. It would not start and then end.
+    explanation: Linux stops a job that wants more memory than its limit. The other programs on the server go on working. Repair the job, or give it a higher limit if the server has enough memory.
+  - question: 'One server has both runners. `config.toml` says `concurrent = 2`, and `limit = 1` for `image-builder`. Three jobs for `linux-docker` and two for `image-builder` arrive together. What can run at the same time?'
+    options:
+      - text: Five jobs, because each job has its own container
+        reason: Each container needs memory, so the file limits how many jobs run at once.
+      - text: Three jobs, two tests and one image
+        reason: '`concurrent` does not count for each runner alone.'
+      - text: Two jobs, also two images together
+        reason: The runner for images has a line of its own in the file.
+      - text: Two jobs, with one image at most
+        correct: true
+    explanation: '`concurrent` counts the jobs of the whole server, and `limit` those of one runner. Both must fit. The other jobs wait for a free place.'
+  - question: 'On the server, you typed `gitlab-runner register` without `sudo`. The output says `Runner registered successfully`, but the runner takes no jobs. What went wrong?'
+    options:
+      - text: The token was wrong
+        reason: With a wrong token, the output would not say that it worked.
+      - text: The answers are in a file that the service does not read
+        correct: true
+      - text: The service must be started again after each new runner
+        reason: The service notices a change of its file by itself.
+      - text: The name of the runner is not the same as its tag
+        reason: The name only helps people. A job asks for tags.
+    explanation: The service reads `/etc/gitlab-runner/config.toml`, and only an administrator may write there. Register again with `sudo`.
+  - question: 'A job runs `docker build` on `linux-docker` and fails, because its container has no Docker. The team needs the image. What do you do?'
+    options:
+      - text: Set `privileged = true` for `linux-docker`
+        reason: Then every job on this runner could open the disks of the server.
+      - text: Add `docker.sock` to the `volumes` of `linux-docker`
+        reason: With it, a job can start a container that opens the disks of the server.
+      - text: Make a second, protected runner only for images
+        correct: true
+      - text: Change the executor of `linux-docker` to `shell`
+        reason: Then commands run directly on the server, where one project can read the code of another.
+    explanation: Building needs privileges. On the second runner, only the service `docker:29-dind` gets them, and only people who may push or merge to a protected branch can use it. That is safer, but not perfectly safe.

@@ -1,0 +1,48 @@
+questions:
+  - question: Vì sao bài học dùng Testcontainers thay cho database giả trong bộ nhớ?
+    options:
+      - text: Test với Testcontainers chạy nhanh hơn test trong bộ nhớ
+        reason: Container phải khởi động trước. Nhanh mới là điểm mạnh của database giả.
+      - text: Nó cho một database thật, có constraint và lock thật
+      - text: Testcontainers cho phép chạy test mà không cần Docker
+        reason: Testcontainers khởi động container, nên nó cần Docker.
+      - text: Database trong bộ nhớ giữ lại dữ liệu cũ cho lần chạy sau
+        reason: Dữ liệu trong bộ nhớ mất khi tiến trình kết thúc. Dữ liệu cũ là rủi ro của database chạy sẵn.
+    explanation: Database giả thiếu một số tính năng, nên test có thể đạt trong khi chạy thật lại lỗi.
+  - question: Trong integration test, những lý do nào là hợp lý để thay một provider bằng đồ giả?
+    options:
+      - text: Nó cho biết giờ hiện tại
+      - text: Nó là guard do chính ứng dụng của bạn viết
+        reason: Guard là một phần hành vi bạn muốn test, và bạn điều khiển được nó.
+      - text: Nó gọi service của người khác
+      - text: Nó chứa một quy tắc nghiệp vụ bạn vừa viết
+        reason: Thay đoạn code này đi thì test không còn kiểm tra quy tắc của bạn nữa.
+    explanation: Chỉ thay thứ bạn không điều khiển được hoặc cố ý chậm. Thay càng nhiều thì test càng xa thực tế.
+  - question: Một test thay `Clock` bằng đồng hồ giả, gọi `testingModule.get(Greeter).greet()` rồi kiểm tra chuỗi nó trả về. Test này không kiểm tra điều gì?
+    options:
+      - text: Route `GET /greeting`
+      - text: Code của `Greeter`
+        reason: Test gọi đúng object Nest đã tạo, nên đoạn code này có chạy.
+      - text: Việc thay `Clock` bằng đồng hồ giả
+        reason: '`Greeter` nhận đồng hồ đã được thay, nên kết quả phụ thuộc vào nó.'
+    explanation: Gọi thẳng vào class thì không đi qua route nào. Muốn test route thì tạo ứng dụng từ module rồi gửi request HTTP.
+  - question: Một test cần chứng minh request thứ hai phải đợi row lock rồi mới thấy chủ mới. Trình tự nào đáng tin?
+    options:
+      - text: Gửi cả hai bằng `Promise.all` rồi kiểm tra kết quả
+        reason: Hai bên có thể chạy lần lượt, nên test vẫn đạt dù thiếu lock.
+      - text: Giữ lock, gửi bên thứ hai, `sleep` một giây, rồi commit
+        reason: Nghỉ một khoảng cố định chỉ là hy vọng. Máy chậm thì bên thứ hai có thể chưa kịp đứng chờ.
+      - text: Giữ lock, commit bên thứ nhất, rồi mới gửi bên thứ hai và kiểm tra nó bị từ chối
+        reason: Bên thứ hai bắt đầu sau khi đã commit, nên hai bên không chồng lên nhau.
+      - text: Giữ lock, gửi bên thứ hai, đợi PostgreSQL cho thấy nó đang chờ, rồi commit
+    explanation: '`pg_stat_activity` cho thấy một kết nối đang chờ lock, nên bạn biết chắc hai bên đã chồng lên nhau trước khi commit.'
+  - question: Các file test chạy song song và xoá chung các bảng. Dự án muốn giữ đúng một container. Làm cách nào?
+    options:
+      - text: Khởi động một container mới trong từng test
+        reason: Cách này chậm, và dự án chỉ muốn một container.
+      - text: Truyền địa chỉ database cho mọi file test bằng `provide` và `inject`
+        reason: Cách này chỉ cho các file biết database ở đâu. Chúng vẫn xoá chung các bảng.
+      - text: Cho mỗi file một database riêng, sao chép từ database mẫu (template)
+      - text: Chạy các test trong mỗi file bằng `Promise.all`
+        reason: Cách này đổi thứ tự bên trong một file. Các file vẫn dùng chung bảng.
+    explanation: PostgreSQL tạo được database bằng cách sao chép một template cùng các bảng, nên các file không đụng nhau.

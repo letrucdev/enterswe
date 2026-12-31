@@ -1,0 +1,359 @@
+---
+title: "Bài 12: Backup, restore và nâng cấp GitLab"
+seoTitle: "Backup GitLab, restore trên server mới và nâng cấp qua từng required stop"
+description: "Backup server GitLab cùng file secrets, chép backup sang máy khác mỗi đêm, chứng minh restore được trên server mới, và nâng cấp mà không bỏ qua stop nào."
+icon: DatabaseBackup
+---
+
+Sau bài này, bạn lấy lại được server GitLab đã mất, và nâng cấp nó an toàn.
+
+Các lệnh chạy **trên server của [bài 11](/docs/ci-cd/gitlab-install)**, trừ khi bài nêu máy khác.
+
+## Lý thuyết
+
+### Hai phần, và phần nhỏ hay bị quên
+
+GitLab cần hai lệnh tạo **backup**, bản sao cho ngày server hỏng:
+
+| Phần | Nội dung | Lệnh |
+|---|---|---|
+| Dữ liệu | Repository, issue, user, file tải lên, log job | `sudo gitlab-backup create` |
+| Cấu hình | `/etc/gitlab`: `gitlab.rb`, `gitlab-secrets.json`, certificate | `sudo gitlab-ctl backup-etc` |
+
+`gitlab-secrets.json` giữ các key để đọc CI/CD variable, token của runner và xác thực hai lớp. Thiếu file này, sau khi restore không ai đọc được chúng. Hãy cất hai phần ở hai nơi, để kẻ trộm không lấy được cả hai.
+
+Đọc kỹ hơn: [GitLab: Data not included in a backup](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#data-not-included-in-a-backup) và [Storing configuration files](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#storing-configuration-files)
+
+### Tạo backup
+
+```bash
+sudo gitlab-backup create
+sudo gitlab-ctl backup-etc
+```
+
+```text title="Kết quả, rút gọn"
+Backup 1798677337_2026_12_31_19.4.13 is done.
+Configuration backup archive complete: /etc/gitlab/config_backup/gitlab_config_1798677341_2026_12_31.tar
+```
+
+Dòng đầu có **backup ID**, với phiên bản GitLab ở cuối. File nằm ở `/var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar`.
+
+Hãy chép cấu hình về máy bạn. Sau mỗi lần sửa `gitlab.rb` hay nâng cấp, hãy chạy `backup-etc` rồi chép lại. Chỉ `root` đọc được nó, nên trước hết:
+
+```bash
+sudo install -m 600 -o $USER /etc/gitlab/config_backup/gitlab_config_<time>.tar ~
+```
+
+Trên máy bạn, lưu trong thư mục home, **đừng bao giờ trong `work/cafe`**, vì repository đó là public:
+
+```bash
+scp <you>@<server>:gitlab_config_<time>.tar ~/
+```
+
+Hãy giữ kín file này như mật khẩu, và xóa bản sao trên server: `rm ~/gitlab_config_<time>.tar`.
+
+Đọc kỹ hơn: [GitLab: Backup command](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#backup-command) và [Backup and restore the configuration](https://docs.gitlab.com/omnibus/settings/backups/#backup-and-restore-configuration-on-a-linux-package-installation)
+
+### Mỗi đêm, sang máy khác
+
+Backup cùng ổ đĩa sẽ mất theo server. Script này chép nó sang một máy Ubuntu khác. **Đừng dùng server của runner**, vì job có thể đọc backup ở đó:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/gitlab-backup/backup.sh#backup</include>
+
+- `rsync` chép những backup máy kia chưa có.
+- Dòng có `rm` giữ lại 7 backup gần nhất ở đây. Nó chỉ chạy khi các lệnh trên thành công.
+- `no_backup` và `no_copy` ghi `FAILED` vào log hệ thống.
+
+Trên server GitLab, tạo key và in public key:
+
+```bash
+sudo ssh-keygen -t ed25519 -N "" -f /root/.ssh/gitlab_backup
+sudo cat /root/.ssh/gitlab_backup.pub
+```
+
+Trên máy thứ hai, tạo user nhận backup:
+
+```bash
+sudo adduser --disabled-password --comment "" gitlab-backup
+sudo install -d -m 700 -o gitlab-backup -g gitlab-backup /home/gitlab-backup/.ssh
+sudo nano /home/gitlab-backup/.ssh/authorized_keys
+```
+
+Dán public key vào đó. Trên server GitLab, tạo thư mục chứa bản sao, và trả lời `yes`:
+
+```bash
+sudo ssh -i /root/.ssh/gitlab_backup gitlab-backup@<second machine> mkdir gitlab-backups
+```
+
+Trên máy bạn, trong `work/cafe`:
+
+```bash
+scp ../../examples/gitlab-backup/backup.sh ../../examples/gitlab-backup/gitlab-backup.cron <you>@<server>:
+```
+
+Trên server GitLab, sửa địa chỉ trong `gitlab-backup.cron` bằng `nano`. Rồi:
+
+```bash
+sudo install -m 755 backup.sh /usr/local/sbin/backup.sh
+sudo install -m 644 gitlab-backup.cron /etc/cron.d/gitlab-backup
+```
+
+<include cwd lang="text">projects/ci-cd-exercises/examples/gitlab-backup/gitlab-backup.cron</include>
+
+Dòng này nghĩa là 2:30 mỗi ngày. Chạy thử script, dòng cuối phải có `OK`:
+
+```bash
+sudo /usr/local/sbin/backup.sh gitlab-backup@<second machine>
+```
+
+**Không ai báo bạn khi một đêm bị lỗi**, nên hãy xem log mỗi tuần:
+
+```bash
+sudo journalctl -t gitlab-backup -n 7
+```
+
+```text title="Hai đêm, rút gọn"
+gitlab-backup: OK: the backup is on gitlab-backup@backup.example.com
+gitlab-backup: FAILED: no backup. See /var/log/gitlab/gitlab-rails/backup_json.log
+```
+
+Không có dòng của đêm qua cũng là lỗi.
+
+<Advanced title="Không có máy thứ hai, hoặc không có rsync">
+**Không có máy thứ hai?** Mỗi tuần hãy chép dữ liệu về máy bạn, bằng những lệnh như với cấu hình. Khi đó hãy cất cấu hình ở nơi khác, ví dụ trên một USB.
+
+**`rsync: command not found`?** Chạy `sudo apt install rsync` trên cả hai máy.
+</Advanced>
+
+<Advanced title="Trước khi ổ đĩa đầy">
+`df -h /var/opt/gitlab` cho biết server GitLab còn trống bao nhiêu. Máy thứ hai giữ mọi bản sao. Trên máy đó, lệnh này chỉ giữ 30 bản gần nhất, xóa các bản còn lại, và không đụng tới file nào khác:
+
+```bash
+sudo -iu gitlab-backup sh -c 'cd gitlab-backups && ls -1 *_gitlab_backup.tar | sort -r | tail -n +31 | xargs -r -d "\n" rm --'
+```
+
+Đừng bao giờ chạy backup thứ hai khi một backup khác còn đang chạy: script có thể xóa file chưa xong của backup kia.
+
+Đừng xóa theo tuổi của file. Nếu backup mỗi đêm ngừng chạy, cách đó sẽ xóa cả những bản tốt cuối cùng.
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Configuring cron to make daily backups](https://docs.gitlab.com/administration/backup_restore/backup_gitlab/#configuring-cron-to-make-daily-backups)
+
+### Restore trên server mới
+
+**Chỉ làm việc này trên server mới, còn trống.** Bước 3 ghi đè cấu hình, bước 5 xóa database của server đó. Trước mỗi bước, hãy nhìn tên máy trước dấu `$`. Server cần chỗ trống cho ba backup.
+
+1. **Trên máy thứ hai**, lấy backup gần nhất, dòng cuối danh sách:
+
+   ```bash
+   sudo ls -l /home/gitlab-backup/gitlab-backups
+   sudo install -m 600 -o $USER /home/gitlab-backup/gitlab-backups/<backup ID>_gitlab_backup.tar ~
+   ```
+
+   **Trên máy bạn**, gửi nó đi cùng cấu hình:
+
+   ```bash
+   cd ~
+   scp <you>@<second machine>:<backup ID>_gitlab_backup.tar .
+   scp <backup ID>_gitlab_backup.tar gitlab_config_<time>.tar <you>@<new server>:
+   ```
+
+2. **Trên server mới**, từ đây đến hết, mở các port và chạy script tải gói như ở bài 11. Cài **đúng phiên bản trong backup ID**, không kèm `EXTERNAL_URL`, vì cấu hình đã có địa chỉ: `sudo apt install gitlab-ce=19.4.13-ce.0`. `GitLab has not been configured yet` ở đây là đúng.
+3. Giải nén cấu hình. Dòng cuối phải là `gitlab Reconfigured!`:
+
+   ```bash
+   sudo tar -xf gitlab_config_<time>.tar -C /
+   sudo gitlab-ctl reconfigure
+   ```
+
+4. Giao dữ liệu cho user `git` của GitLab:
+
+   ```bash
+   sudo cp <backup ID>_gitlab_backup.tar /var/opt/gitlab/backups/
+   sudo chown git:git /var/opt/gitlab/backups/<backup ID>_gitlab_backup.tar
+   ```
+
+5. Dừng hai chương trình ghi vào database, rồi restore. Trả lời `yes` hai lần:
+
+   ```bash
+   sudo gitlab-ctl stop puma
+   sudo gitlab-ctl stop sidekiq
+   sudo gitlab-backup restore BACKUP=<backup ID>
+   ```
+
+   Cuối cùng có `Restore task is done.` Nếu không thấy, hoặc phía trên có `gitaly-backup exit status`, hãy xử lý nguyên nhân, rồi chạy lại lệnh cuối.
+
+6. `ANALYZE` giúp database chạy nhanh. Rồi khởi động mọi thứ:
+
+   ```bash
+   sudo gitlab-psql -c "SET statement_timeout = 0" -c "ANALYZE"
+   sudo gitlab-ctl reconfigure
+   sudo gitlab-ctl start
+   ```
+
+Rồi chạy `rm ~/<backup ID>_gitlab_backup.tar` trên cả ba máy, và `rm ~/gitlab_config_<time>.tar` chỉ trên server mới.
+
+Đọc kỹ hơn: [GitLab: Restore for Linux package installations](https://docs.gitlab.com/administration/backup_restore/restore_gitlab/#restore-for-linux-package-installations)
+
+### Chứng minh đã restore được
+
+Xem GitLab có đọc được các giá trị mã hóa không:
+
+```bash
+sudo gitlab-rake gitlab:check SANITIZE=true
+sudo gitlab-rake gitlab:doctor:secrets
+```
+
+```text title="Dòng cuối của lệnh thứ hai: khi có cấu hình của bạn, và khi thiếu nó"
+Total: 0 row(s) affected
+Total: 9 row(s) affected
+```
+
+Bạn cần thấy `0`.
+
+Sau đó đăng nhập, mở một issue, một CI/CD variable, và clone một project. Khi tập, sửa địa chỉ IP trong file `hosts` trên máy bạn. Khi mất thật, sửa record `A` của tên miền.
+
+Đọc kỹ hơn: [GitLab: Verify that values can be decrypted](https://docs.gitlab.com/administration/raketasks/check/#verify-database-values-can-be-decrypted-using-the-current-secrets)
+
+### Nâng cấp qua từng stop
+
+**Required stop** là phiên bản không được bỏ qua: `x.2`, `x.5`, `x.8` và `x.11`. Từ 19.4 lên 19.7, phải cài 19.5 trước. Nếu không, gói cài đặt từ chối, và không đổi gì:
+
+```text title="sudo apt install gitlab-ce, rút gọn"
+It seems you are upgrading from 19.4 to 19.7.
+It is required to upgrade to the latest 19.5.x version first before proceeding.
+```
+
+`sudo apt upgrade` cũng nâng cấp GitLab, khi bạn chưa backup. Hãy chặn nó bằng `sudo apt-mark hold gitlab-ce`. **Lệnh này chặn cả bản vá bảo mật**, nên hãy tự nâng cấp, ví dụ mỗi tháng.
+
+GitLab sẽ ngừng khi nâng cấp. Trước đó, đọc [upgrade notes](https://docs.gitlab.com/update/versions/). Với mỗi stop:
+
+1. Chạy script backup, rồi `sudo gitlab-ctl backup-etc`, và chép cấu hình về máy bạn. Ghi lại backup ID, tên cuối trong `sudo ls /var/opt/gitlab/backups`. Gói GitLab cũng tạo backup, nhưng **không có repository**, với tên gần giống.
+2. Cài phiên bản mới nhất của stop, dòng đầu có `19.5` trong danh sách:
+
+   ```bash
+   sudo apt update
+   apt-cache madison gitlab-ce
+   sudo apt-mark unhold gitlab-ce
+   sudo apt install gitlab-ce=19.5.11-ce.0
+   sudo apt-mark hold gitlab-ce
+   ```
+
+3. GitLab chuyển đổi dữ liệu cũ ở chế độ nền, có thể hơn 20 phút. Chờ bằng `sudo gitlab-rake gitlab:background_migrations:wait`. Chỉ làm tiếp khi dòng cuối là `All batched background migrations have finished.`
+4. Kiểm tra như phần "Chứng minh đã restore được".
+
+Đọc kỹ hơn: [GitLab: Required upgrade stops](https://docs.gitlab.com/update/upgrade_paths/#required-upgrade-stops) và [Wait for all migrations to finish](https://docs.gitlab.com/update/background_migrations/#wait-for-all-migrations-to-finish)
+
+## Cơ chế hoạt động
+
+<Uml kind="flow" title="Nâng cấp mà vẫn có đường lui" caption="Backup tạo trước khi nâng cấp là đường lui duy nhất, vì phiên bản cũ không đọc được database đã thay đổi." code={`
+dir TB
+start s "Phiên bản 19.4"
+action backup "Backup dữ liệu và cấu hình"
+action install "Cài required stop tiếp theo"
+decision ok "Cài đặt và kiểm tra đều ổn?"
+action wait "Chờ các background migration"
+decision last "Đã tới phiên bản mới nhất?"
+end done "Xong"
+action old "Cài lại phiên bản cũ"
+end restore "Restore backup"
+s -> backup
+backup -> install
+install -> ok
+ok -> wait : có
+ok -> old : không, và không sửa được
+old -> restore
+wait -> last
+last -> backup : chưa
+last -> done : rồi
+`} />
+
+## Giải thích code
+
+Khi nâng cấp dừng giữa chừng:
+
+1. Đọc lỗi đầu tiên, không phải dòng cuối. `df -h` cho biết ổ đĩa có đầy không.
+2. Xử lý nguyên nhân, rồi chạy lại đúng lệnh `apt install` đó. Nó làm tiếp phần dở.
+3. Chạy `sudo gitlab-ctl start`, rồi `sudo gitlab-ctl status`. Puma và Sidekiq có thể `down` cả sau `Upgrade complete!`.
+4. Đọc log của từng chương trình `down`. Nếu vẫn không được, hãy quay về phiên bản cũ theo khung bên dưới.
+
+<Advanced title="Quay về phiên bản cũ">
+**Mọi thứ mọi người làm sau backup trước khi nâng cấp sẽ mất.** Vì vậy bạn phải tạo nó ngay trước khi nâng cấp.
+
+```bash
+sudo gitlab-ctl stop puma
+sudo gitlab-ctl stop sidekiq
+sudo apt-mark unhold gitlab-ce
+sudo dpkg -r gitlab-ce
+sudo apt install gitlab-ce=19.4.13-ce.0
+sudo apt-mark hold gitlab-ce
+```
+
+`dpkg -r` chỉ xóa các chương trình, không xóa dữ liệu của bạn. `puma` và `sidekiq` vẫn `down`, và không được khởi động trước khi bạn restore xong backup. Sau đó làm theo phần "Restore trên server mới" **ngay trên server này**, từ bước 3, với backup ID bạn đã ghi lại, và hai điểm khác. Cảnh báo ở phần đó nói về các server khác: ở đây, cấu hình cũ và database cũ chính là thứ bạn cần.
+
+- Bước 3: cấu hình vẫn còn trên server, nên lệnh đầu tiên là `sudo tar -xf /etc/gitlab/config_backup/gitlab_config_<time>.tar -C /`. Hãy lấy file tạo trước khi nâng cấp. Sau đó chạy `sudo gitlab-ctl reconfigure`, như ở phần đó.
+- Bỏ qua bước 4, vì backup vẫn nằm trong `/var/opt/gitlab/backups`.
+
+Đọc kỹ hơn: [GitLab: Roll back a Linux package instance](https://docs.gitlab.com/update/package/downgrade/#roll-back-a-linux-package-instance)
+</Advanced>
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+| Thông báo | Nguyên nhân và cách sửa |
+|---|---|
+| `GitLab version mismatch` | Backup có phiên bản khác với server này. Cài phiên bản mà thông báo nêu |
+| `The backup file ... does not exist!` | ID sai. Bỏ phần đuôi `_gitlab_backup.tar` |
+| `Cannot open: Permission denied`, rồi `Unpacking backup failed` | File không thuộc về user `git`. Chạy lệnh `chown` ở bước 4 |
+| `Insufficient disk space in /var/opt/gitlab/backups` | Restore cần chỗ trống gấp ba lần kích thước backup. Chưa có gì bị thay đổi. Xóa file cũ, hoặc dùng ổ đĩa lớn hơn |
+| `FAILED: no backup` trong log | Dòng phía trên nó, hoặc `backup_json.log`, nêu lý do, thường là ổ đĩa đầy. Script đã xóa file chưa hoàn chỉnh |
+| `FAILED: the backup is only on this server` | Máy thứ hai đang tắt, bị đầy, hoặc không biết key. Chạy lại lệnh `ssh` ở phần "Mỗi đêm, sang máy khác". `File exists` nghĩa là kết nối được. Khi đó hãy xem ổ đĩa trên máy đó bằng `df -h` |
+| `could not load /opt/gitlab/etc/gitlab-rails-rc` | Bạn chưa chạy `sudo gitlab-ctl reconfigure` trên server mới |
+| `unable to request certificate` khi restore | Lỗi này có thể xảy ra khi certificate Let's Encrypt bạn đã lưu quá cũ, và tên miền vẫn dẫn tới server đã mất. Làm tiếp với `sudo gitlab-ctl start`. Sửa record `A`, rồi chạy lại `sudo gitlab-ctl reconfigure` |
+| `REMOTE HOST IDENTIFICATION HAS CHANGED!` từ `scp` hoặc `ssh` | Server mới có địa chỉ IP của server đã mất, nhưng SSH key khác. Nếu chính bạn vừa tạo server này, chạy `ssh-keygen -R <IP address>` trên máy bạn |
+| `ERROR: must be owner of extension pg_trgm` khi restore | Vô hại. Lần restore của chúng tôi vẫn đầy đủ dù có các dòng này |
+| `gitlab:doctor:secrets` đếm được nhiều hơn 0, hoặc access token nhận `401 Unauthorized` | `gitlab-secrets.json` không phải là file của server cũ. Giải nén cấu hình, chạy `sudo gitlab-ctl reconfigure`, rồi `sudo gitlab-ctl restart`. Bạn không phải restore dữ liệu lần nữa |
+| `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!` từ Git, trên máy bạn | Server mới có SSH key khác, vì key không nằm trong backup nào. Nếu chính bạn vừa chuyển server, chạy `ssh-keygen -R gitlab.cafe.test` |
+| `It is required to upgrade to the latest 19.5.x version first` | Bạn đã bỏ qua một required stop. Chưa có gì bị thay đổi |
+| `Held packages were changed and -y was used` | Bạn dùng `apt install -y` khi gói đang bị hold. Hãy bỏ hold trước, như ở phần "Nâng cấp qua từng stop". Không có `-y`, `apt install` chỉ hỏi lại |
+| `gitlab:background_migrations:wait` chạy mãi không xong | Sidekiq làm việc này. Xem nó có `down` không, và chạy `sudo gitlab-ctl start` |
+| `Some batched background migrations are in a failed state` | Đừng nâng cấp tiếp. Mở **Admin**, **Monitoring > Background migrations**, tab **Failed**, và làm theo [trang của GitLab](https://docs.gitlab.com/update/background_migrations/) |
+| `gitlab:background_migrations:wait` không tồn tại | Lệnh này có từ 19.5. Với phiên bản trước đó, xem ở **Admin**, **Monitoring > Background migrations** |
+
+Nếu file secrets mất thật, bạn chỉ còn cách đặt lại các giá trị: từng variable, từng runner và xác thực hai lớp của từng người. Trang bên dưới hướng dẫn cách làm.
+
+Đọc kỹ hơn: [GitLab: When the secrets file is lost](https://docs.gitlab.com/administration/backup_restore/troubleshooting_backup_gitlab/#when-the-secrets-file-is-lost)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: vạch đường nâng cấp">
+Công ty mới vẫn dùng GitLab 18.6, và muốn lên 19.7.
+
+1. Viết ra mọi phiên bản bạn cài, theo thứ tự.
+2. Giữa hai phiên bản, làm gì?
+
+<Solution>
+1. 18.8, 18.11, 19.2, 19.5, 19.7. Bạn đã qua 18.5 rồi. Với mỗi phiên bản, lấy bản mới nhất của nó.
+2. Chờ đến khi các background migration xong, kiểm tra GitLab, và tạo một backup khác.
+</Solution>
+</Exercise>
+
+<Exercise title="Server đã mất">
+Bạn cần ba máy: GitLab, máy chứa bản sao, server mới.
+
+1. Tạo project có một issue và CI/CD variable `KITCHEN_TOKEN` với giá trị bịa ra.
+2. Đặt backup mỗi đêm, chạy nó một lần. Lưu cả cấu hình.
+3. Trên máy bạn, `ls ~/gitlab_config_*` phải hiện file cấu hình. Sau đó, trong `work/cafe`, kiểm tra phần còn lại:
+
+   ```bash
+   scp ../../examples/gitlab-backup/check-backup.py <you>@<server>:
+   ssh -t <you>@<server> sudo python3 check-backup.py
+   ```
+
+4. Tắt server GitLab. Restore trên server mới, chỉ từ hai bản sao.
+5. Chứng minh: issue và giá trị variable vẫn còn, và `gitlab:doctor:secrets` đếm 0.
+
+<Hint title="Gợi ý">Nếu script kiểm tra báo cấu hình đã lưu khác với hiện tại, hãy chạy lại `backup-etc`, và chép file vừa tạo.</Hint>
+<Solution>
+Các lệnh nằm ở phần "Restore trên server mới". Server mới chưa có backup mỗi đêm và chưa có `hold`, nên hãy đặt cả hai. Sau đó xóa những server bạn không cần nữa.
+</Solution>
+</Exercise>

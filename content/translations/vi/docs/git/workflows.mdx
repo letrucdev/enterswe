@@ -1,0 +1,215 @@
+---
+title: "Bài 9: Workflow và release"
+seoTitle: "Git workflow, tag, semantic versioning và release"
+description: "Làm việc với branch ngắn ngày, đặt tên branch và commit, gắn tag cho phiên bản, publish GitHub Release và sửa phiên bản đã phát hành."
+icon: Tag
+---
+
+Sau bài này, bạn chọn được cách làm việc đơn giản cho team, phát hành phiên bản, và sửa bản khách đang dùng.
+
+## Lý thuyết
+
+### Một main, các branch ngắn
+
+Việc mới nằm ở đâu, khi nào vào `main`? Câu trả lời là **workflow** (quy trình làm việc). Hãy bắt đầu từ cách đơn giản nhất, **GitHub flow**:
+
+1. `main` luôn chạy được, phát hành lúc nào cũng được.
+2. Mỗi thay đổi, tạo branch từ `main` mới nhất.
+3. Mở pull request sớm, merge sau khi review.
+4. Xóa branch.
+
+Branch chỉ sống vài giờ hoặc vài ngày. Sống càng lâu, `main` càng đi xa và càng nhiều [conflict](/docs/git/conflicts). Thay đổi lớn thì chia nhỏ, mỗi phần xong `main` vẫn chạy được.
+
+**Trunk-based development** cũng vậy, branch còn ngắn hơn. "Trunk" là tên khác của `main`.
+
+Đọc kỹ hơn: [GitHub: Following GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow#following-github-flow) và [Pro Git: Topic Branches](https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows#_topic_branch)
+
+### Đặt tên có nghĩa
+
+`git branch` hiện `test2`, `binh`, `new`. Cái nào xóa được? Hãy thống nhất mẫu:
+
+| Cái gì | Ví dụ | Lý do |
+|---|---|---|
+| Branch | `feature/peach-tea`, `fix/coffee-price` | Từ đầu là loại việc, phần sau là việc nào |
+| Branch kèm số issue | `fix/12-coffee-price` | Lý do nằm ở issue 12 |
+| Commit message | `Fix the price of milk coffee` | Nó hoàn thành câu "This commit will ..." (commit này sẽ ...). Dòng đầu khoảng 50 ký tự |
+
+Dòng đầu chưa rõ lý do thì chừa một dòng trống, viết bên dưới. Diff cho thấy đổi gì, chỉ bạn biết vì sao.
+
+Có team dùng **Conventional Commits**: `fix: correct the price of milk coffee`, `feat: add peach tea`. Từ đầu cố định giúp chương trình viết danh sách thay đổi cho release. Team dùng thì theo, đừng trộn hai kiểu.
+
+Đọc kỹ hơn: [Pro Git: Commit Guidelines](https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project#_commit_guidelines) và [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+
+### Đánh dấu phiên bản bằng tag
+
+Khách báo sai giá trong menu "bản tháng Một". Commit nào? `main` dời sau mỗi merge nên không trả lời được. **Tag** là tên đứng yên của một commit:
+
+<include cwd lang="bash">projects/git-exercises/examples/workflows/tags.sh</include>
+
+```text title="Kết quả từ lệnh ls-remote đầu tiên, rút gọn"
+$ git ls-remote --tags origin
+$ git push origin v1.0.0
+ * [new tag]         v1.0.0 -> v1.0.0
+$ git ls-remote --tags origin
+74721cca4b9ce5e6f9c59cf011d20f8f329814f1	refs/tags/v1.0.0
+d906de7948fb420073bed415445551787b088381	refs/tags/v1.0.0^{}
+$ git show --stat v1.0.0
+tag v1.0.0
+Tagger: Binh <binh@cafe.example>
+Date:   Mon Jan 5 08:00:00 2026 +0700
+
+First menu of 2026
+```
+
+- `git tag -a v1.0.0 -m "..."` tạo **annotated** tag: lưu người tạo, thời điểm, message. Dùng cho phiên bản.
+- `git tag try-1` tạo **lightweight** tag: chỉ có tên, để đánh dấu riêng trên máy.
+- `git ls-remote --tags origin` hỏi tag trên server. Lần đầu không in gì: **`git push` không gửi tag.** Push từng tag bằng tên.
+- Lần `ls-remote` thứ hai in hai dòng: chính tag đó, và commit của nó (dòng `^{}`).
+
+`git push --tags` gửi mọi tag, kể cả `try-1`, nên hãy ghi tên tag cần gửi.
+
+Đọc kỹ hơn: [Pro Git: Creating Tags](https://git-scm.com/book/en/v2/Git-Basics-Tagging#_creating_tags) và [Sharing Tags](https://git-scm.com/book/en/v2/Git-Basics-Tagging#_sharing_tags)
+
+### Không dời tag đã công bố
+
+Đã phát hành `v1.0.0`, mới thấy quên trà đào. Dời tag được không?
+
+<include cwd lang="bash">projects/git-exercises/examples/workflows/move-tag.sh#move</include>
+
+```text title="Kết quả của bash run.sh workflows/move-tag, rút gọn"
+$ git tag -a v1.0.0 -m "First menu, now with peach tea"
+fatal: tag 'v1.0.0' already exists
+$ git tag -f -a v1.0.0 -m "First menu, now with peach tea"
+Updated tag 'v1.0.0' (was 74721cc)
+$ git push origin v1.0.0
+ ! [rejected]        v1.0.0 -> v1.0.0 (already exists)
+```
+
+`already exists`: tag đã có. `-f` dời tag trên máy bạn, may là server từ chối. Nếu không, hai chương trình khác nhau có thể cùng tên `v1.0.0`. Hãy tạo bản mới, `v1.0.1`.
+
+Ai có tag khác server sẽ thấy `(would clobber existing tag)` (sẽ ghi đè tag đang có) khi chạy `git fetch --tags`. `git fetch --tags --force` lấy tag của server.
+
+Đọc kỹ hơn: [Git: git tag, On Re-tagging](https://git-scm.com/docs/git-tag#_on_re_tagging)
+
+### Số tiếp theo là gì
+
+**Semantic versioning** gán nghĩa cho ba số `MAJOR.MINOR.PATCH`, để biết cập nhật có an toàn không. Sau `1.4.2`:
+
+| Thay đổi | Phiên bản tiếp theo |
+|---|---|
+| Chỉ sửa lỗi, không đổi gì khác | `1.4.3` (PATCH) |
+| Có cái mới, mọi thứ cũ vẫn chạy | `1.5.0` (MINOR) |
+| Có cái cũ không chạy nữa, ví dụ field của API đổi tên | `2.0.0` (MAJOR) |
+
+Các số đứng bên phải quay về 0. Bản `0.x` cho giai đoạn đầu, mọi thứ còn đổi được. Chữ `v` ở tag chỉ là thói quen.
+
+Đọc kỹ hơn: [Semantic Versioning: Summary](https://semver.org/#summary) và, về `0.x`, [Specification](https://semver.org/#semantic-versioning-specification-semver)
+
+### Publish release trên GitHub
+
+Tag chỉ là tên. Người dùng muốn biết có gì mới và tải về. **Release** là trang GitHub cho một tag, có ghi chú và file:
+
+1. Ở trang repository, bên phải danh sách file, bấm **Releases**, rồi **Draft a new release**.
+2. Ở **Choose a tag**, chọn tag bạn đã push.
+3. Viết title, rồi bấm **Generate release notes**. GitHub liệt kê pull request đã merge, nên title tốt càng có ích.
+4. Bấm **Publish release**.
+
+Với lệnh `gh` của [bài 6](/docs/git/pull-requests):
+
+```bash
+gh release create v1.0.0 --verify-tag --title "v1.0.0" --generate-notes
+```
+
+`--verify-tag` dừng nếu tag chưa có trên GitHub, báo `tag v1.0.0 doesn't exist in the repo`. Thiếu nó, `gh` tự tạo tag ở commit mới nhất của default branch, có thể không phải commit bạn đã test.
+
+Đọc kỹ hơn: [GitHub: Creating a release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository#creating-a-release)
+
+### Khi một main không đủ
+
+| Tình huống | Branch |
+|---|---|
+| Website, service: chỉ bản mới nhất chạy | `main` và các branch ngắn |
+| Khách vẫn dùng bản cũ, như thư viện, phần mềm cài đặt | Thêm **release branch** cho mỗi bản còn hỗ trợ, như `release/1.4`, chỉ nhận bản sửa |
+| Ngày phát hành cố định, test lâu trước mỗi bản | **Git Flow**: `develop` cho việc hằng ngày, `main` cho bản phát hành, cùng branch `release` và `hotfix` (**hotfix**: sửa nhanh bản đã phát hành) |
+
+Branch sống lâu nào cũng tốn công, vì branch nào cũng phải nhận đủ bản sửa. Năm 2020, tác giả Git Flow khuyên team phát hành ngay từng thay đổi nhỏ chọn workflow đơn giản hơn. Có vấn đề mới thêm branch.
+
+Đọc kỹ hơn: [Pro Git: Long-Running Branches](https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows#_long_running_branches) và [Git Flow: Note of reflection](https://nvie.com/posts/a-successful-git-branching-model/#note-of-reflection-march-5-2020)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Từ thay đổi đến release" caption="Release luôn trỏ tới một tag, và tag trỏ tới một commit." code={`
+actor binh "Binh"
+participant github "GitHub"
+actor guest "Người dùng"
+binh ->> github : pull request, merge vào main
+binh ->> binh : git switch main, git pull
+binh ->> binh : git tag -a v1.0.0
+binh ->> github : git push origin v1.0.0
+binh ->> github : publish release cho v1.0.0
+guest ->> github : tải v1.0.0
+`} />
+
+`git pull` trước khi gắn tag, nếu không tag nằm ở commit cũ và release thiếu lần merge cuối.
+
+## Giải thích code
+
+Bản `v1.0.0` bán cà phê sữa giá 2900. Phải sửa hôm nay, nhưng `main` có giờ mở cửa mới chưa được phát hành. Việc này gọi là **hotfix**:
+
+<include cwd lang="bash">projects/git-exercises/examples/workflows/hotfix.sh#hotfix</include>
+
+```text title="Kết quả của bash run.sh workflows/hotfix, từ git log"
+$ git log --oneline --graph
+*   820aa3e Merge branch 'fix-coffee-price'
+|\  
+| * 8611b88 Fix the price of milk coffee
+* | f27acec Add the opening hours
+|/  
+* af6d122 Add the menu
+```
+
+1. **`git switch -c fix-coffee-price v1.0.0`** tạo branch từ bản đã phát hành, không từ `main`. Bước này quan trọng: từ `main` thì phát hành luôn cả giờ mở cửa mới.
+2. Tag `v1.0.1` nằm trên bản sửa, gồm `v1.0.0` và một thay đổi.
+3. `git push` gửi cả branch lẫn tag một lần.
+4. **Merge vào `main`** để `main` cũng được sửa, không thì bản sau lại có giá cũ. Nếu `main` được bảo vệ, mở pull request cho branch này, và merge bằng merge commit. Squash tạo commit mới, nên commit của `v1.0.1` không nằm trong `main`.
+
+Bản sửa đã có trong `main` và bản cũ chỉ cần commit đó? Chép bằng [cherry-pick](/docs/git/rewrite-history#chép-một-commit-với-cherry-pick).
+
+## Thực hành
+
+<Exercise title="Khởi động: phiên bản nào, lệnh nào">
+1. Phiên bản cuối là `2.3.1`. Bạn thêm bộ lọc đồ uống, cái cũ không đổi. Số tiếp theo là gì? Sau đó đổi tên field `price` mà chương trình khác đang đọc thì sao?
+2. Dùng repository ở [bài 6](/docs/git/pull-requests#thực-hành), hoặc repository GitHub bất kỳ. Gắn tag `v1.0.0` cho `main` mới nhất, push tag và publish release với ghi chú tự sinh.
+
+<Solution>
+1. `2.4.0`, vì là cái mới và tương thích. Sau đó là `3.0.0`, vì chương trình của người khác ngừng chạy.
+2. `git switch main`, `git pull`, `git tag -a v1.0.0 -m "First menu"`, `git push origin v1.0.0`. Rồi **Releases**, **Draft a new release**, chọn `v1.0.0`, **Generate release notes**, **Publish release**. Nếu tag không có trong danh sách thì bạn chưa push nó.
+</Solution>
+</Exercise>
+
+<Exercise title="Hotfix cho bản tháng Một">
+Trong [bộ bài tập](/downloads/git-exercises.zip), chạy:
+
+```bash
+bash start.sh hotfix
+cd work/hotfix/cafe
+```
+
+`server.git` đóng vai GitHub. Khách đang dùng `v1.2.0`. Menu của bản này bán trà đào giá 3900 thay vì 39000. `main` đã có giờ mở cửa mới chưa được phát hành.
+
+1. Phát hành `v1.2.1`: là `v1.2.0` chỉ sửa giá. Dùng annotated tag, rồi push.
+2. Đưa bản sửa vào cả `main`, và push `main`. Giữ giờ mở cửa mới ở đó.
+
+```bash
+cd ../../..
+bash check.sh hotfix
+```
+
+<Hint title="Gợi ý 1">`git show v1.2.0:menu.txt` in file đúng như trong phiên bản đó, không cần chuyển sang.</Hint>
+<Hint title="Gợi ý 2">Gắn tag nhầm commit mà chưa push? `git tag -d v1.2.1` xóa tag trên máy bạn.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/hotfix/solution.sh</include>
+
+`printf` đóng vai trình soạn thảo của bạn.
+</Solution>
+</Exercise>

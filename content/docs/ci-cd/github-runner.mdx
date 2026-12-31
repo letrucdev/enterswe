@@ -1,0 +1,340 @@
+---
+title: "Lesson 8: Your own GitHub Actions runner"
+seoTitle: "Self-hosted GitHub Actions runner on a Linux server"
+description: "Install your own GitHub Actions runner on Ubuntu: a user without sudo, a checksum, labels, a service that survives a restart, disk space and removal."
+icon: Server
+---
+
+After this lesson, you can let your own Linux server run the jobs of GitHub Actions, keep the runner working after a restart, and remove it.
+
+## Theory
+
+### When your own runner is worth it
+
+The kitchen of the cafe has a screen with the address `192.168.1.20`. This is a **private address**: it works only inside the network of the cafe, so a machine of GitHub cannot send the menu there.
+
+A **self-hosted runner** is a program from GitHub that runs jobs on your own machine.
+
+| | Machine of GitHub | Your own runner |
+|---|---|---|
+| Private network | Cannot reach it | Reaches what the server reaches |
+| Cost | Free minutes, then paid in private repositories | You pay for the server |
+| Work | None | Updates and security are your task |
+| After a job | Deleted | Everything stays |
+
+Read more: [GitHub: Self-hosted runners](https://docs.github.com/en/actions/concepts/runners/self-hosted-runners)
+
+### First, a private repository
+
+**Never add your own runner to a public repository.** There, the pull request of a stranger could run code on your server ([lesson 9](/docs/ci-cd/safe-runners)). And never make a repository public while it has a runner. Your `cafe` is public, so make a second one:
+
+1. On GitHub, click **+**, then **New repository**. Name it `cafe-private`, choose **Private**, add no README, and click **Create repository**.
+2. On your computer, in `work/cafe`, give it the name `private` and push. Replace `<you>` with your GitHub name:
+
+   ```bash
+   git remote add private git@github.com:<you>/cafe-private.git
+   git push private main
+   ```
+
+Workflows of earlier lessons may run there too. Ignore them.
+
+Read more: [GitHub: Hardening for self-hosted runners](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners)
+
+### A user with few rights
+
+You need a server with Ubuntu 24.04: a rented one (VPS), or a virtual machine on your computer. The practice server of lesson 5 is not enough. Use a server without other important programs or data.
+
+**Without a server**, only read this lesson and the next one. Then do the last exercise of each page without `git push`: `check.sh` needs no server.
+
+Log in with SSH, as a user who may use `sudo`, which runs a command as administrator. **Type these commands on the server:**
+
+```bash
+sudo useradd --create-home --shell /bin/bash runner
+sudo mkdir /opt/actions-runner
+sudo chown runner: /opt/actions-runner
+sudo -iu runner
+```
+
+- `useradd` creates the user `runner`. A job can do everything that this user can do. The user has no `sudo`, so a job cannot change the system.
+- `chown` makes `runner` the owner of this folder.
+- `sudo -iu runner` opens a terminal as this user, until you type `exit`.
+
+### Download, check, register
+
+Still as `runner` on the server:
+
+```bash
+cd /opt/actions-runner
+curl -LO https://github.com/actions/runner/releases/download/v2.339.1/actions-runner-linux-x64-2.339.1.tar.gz
+echo "54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f  actions-runner-linux-x64-2.339.1.tar.gz" | sha256sum -c
+tar xzf actions-runner-linux-x64-2.339.1.tar.gz
+```
+
+The long number is the **checksum**, calculated from the content of the file. `sha256sum -c` must say `OK`. With `FAILED`, the file is damaged or was replaced: delete it. These commands are for the processor `x86_64`, which `uname -m` shows. For `aarch64` (ARM64) or a newer version, take the file **and its checksum** from the [release page](https://github.com/actions/runner/releases/latest).
+
+Now **register** the runner, so that GitHub knows it:
+
+1. On GitHub, in `cafe-private`, click **Settings**, then **Actions** in the left sidebar, then **Runners**, then **New self-hosted runner**. Choose **Linux** and **x64**.
+2. Copy only the token at the end of the command `./config.sh`. It works for one hour.
+3. On the server, run this, and paste the token when it asks. Press Enter at the other questions:
+
+   ```bash
+   ./config.sh --url https://github.com/<you>/cafe-private --name cafe-server --labels cafe
+   ```
+
+A **label** says what a runner can do. GitHub adds `self-hosted`, `Linux` and `X64`, and `cafe` is your own. Start the program:
+
+```bash
+./run.sh
+```
+
+```text title="Output"
+√ Connected to GitHub
+
+Current runner version: '2.339.1'
+2026-12-30 23:51:40Z: Listening for Jobs
+```
+
+Read more: [GitHub: Adding a self-hosted runner to a repository](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/add-runners#adding-a-self-hosted-runner-to-a-repository)
+
+### The first job
+
+Let `run.sh` work. On your computer, in `work/cafe`:
+
+```bash
+git switch -c first-job main
+mkdir -p .github/workflows
+cp ../../examples/github-runner/first-job.yml .github/workflows/first-job.yml
+git add .github
+git commit -m "Try our own runner"
+git push private first-job
+```
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/github-runner/first-job.yml</include>
+
+`runs-on` is now a list: the job needs a runner that has **all** these labels. In `cafe-private`, open the tab **Actions** and the run **Where am I**:
+
+```text title="Log of the step Show the machine, with our repository name"
+I am runner on cafe-server, in /opt/actions-runner/_work/runner-lesson-lab/runner-lesson-lab
+```
+
+Read more: [GitHub: Using custom labels to route jobs](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/use-in-a-workflow#using-custom-labels-to-route-jobs)
+
+### A service that survives a restart
+
+When you close the terminal, `run.sh` ends. A **service** is a program that Linux starts by itself. On the server, press `Ctrl+C`, then type `exit` to be your own user again:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh install runner
+sudo ./svc.sh start
+```
+
+Without the word `runner` after `install`, the service runs as you, and every job gets your rights.
+
+Test it with `sudo reboot`. Log in again after a minute:
+
+```bash
+systemctl is-active "actions.runner.*"
+sudo journalctl -u "actions.runner.*" -n 2 -o cat
+```
+
+```text title="Output after the restart"
+active
+Current runner version: '2.339.1'
+2026-12-30 23:52:23Z: Listening for Jobs
+```
+
+`journalctl` prints the log of a service.
+
+**To pause the runner**, type `sudo ./svc.sh stop` in `/opt/actions-runner`. Its jobs then wait until `sudo ./svc.sh start`, or until the next restart of the server.
+
+Read more: [GitHub: Installing the service](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/configure-the-application#installing-the-service) and [Using journalctl](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/monitor-and-troubleshoot#using-journalctl-to-check-the-self-hosted-runner-application-service)
+
+### What is missing on your server
+
+GitHub's machines have hundreds of programs, your server almost none. `actions/setup-node` brings Node.js, but on a new Ubuntu our job failed:
+
+```text title="Log of the step setup-node, shortened"
+Node installation failed. Node may not be installed or not on PATH: The process '.../node' failed with exit code 127
+```
+
+Node.js 26 needs a small library. Install it once on the server, with `sudo apt install libatomic1`. Then click **Re-run jobs**, **Re-run failed jobs** on GitHub.
+
+Read more: [GitHub: Preinstalled software](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners#preinstalled-software-for-github-owned-images)
+
+### Files that stay
+
+The second step of the first job writes into the home folder, `~`. Push again, with `git commit --allow-empty -m "Again"` and `git push private first-job`. The log now says:
+
+```text title="Log of the second run"
+Run 1 was here
+Run 2 was here
+```
+
+An old file can make a test green or red. So write temporary files to `$RUNNER_TEMP`, a folder that the runner empties before and after each job.
+
+Read more: [GitHub: Default environment variables](https://docs.github.com/en/actions/reference/workflows-and-actions/variables#default-environment-variables)
+
+## How it works
+
+<Uml kind="sequence" title="How a job reaches your server" caption="Your server always asks first. So you open no port for GitHub, and the server may stand behind a firewall." code={`
+participant server "Runner on your server"
+participant github "GitHub"
+actor you "You"
+server -> github : is there a job for my labels?
+you -> github : git push
+github --> server : yes, the job look
+server ->> server : run the steps as the user runner
+server -> github : log and result
+server -> github : is there a job for my labels?
+`} />
+
+One runner does one job at a time.
+
+## Code explained
+
+`send-menu.yml` tests on `ubuntu-latest`, as before. Only its second job needs your network:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/github-runner/send-menu.yml#send</include>
+
+- `needs: test` keeps broken code away from your server.
+- `timeout-minutes: 10` stops a job that hangs. Otherwise it blocks your only runner for up to 6 hours.
+- The actions are pinned, because this job has a secret ([lesson 3](/docs/ci-cd/secrets-and-environments#pin-an-action-to-a-commit)).
+
+```text title="Log of the last step"
+Menu sent to http://192.168.1.20 with a token of 17 characters
+```
+
+Our script only prints this line.
+
+### Remove the runner
+
+**Do not do this yet.** The practice below and lesson 9 still need this runner. When lesson 9 tells you, type on the server, as your own user:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo ./svc.sh uninstall
+sudo -u runner ./config.sh remove
+```
+
+The last command asks for a token. On GitHub, on the page **Runners**, click the name of the runner, then **Remove**, and copy the token. Then delete the user and the folder: `sudo userdel --remove runner` and `sudo rm -r /opt/actions-runner`.
+
+Read more: [GitHub: Removing a runner from a repository](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/remove-runners#removing-a-runner-from-a-repository)
+
+<Advanced title="How we found the missing library">
+Start the program of the failed step by hand on the server. Its own message is clearer:
+
+```bash
+sudo -u runner bash -c "/opt/actions-runner/_work/_tool/node/26*/x64/bin/node --version"
+```
+
+```text title="Output, shortened"
+error while loading shared libraries: libatomic.so.1: cannot open shared object file
+```
+
+The same trick helps with every program that works on GitHub's machine and not on yours.
+</Advanced>
+
+<Advanced title="Disk space and updates">
+Files that stay also fill the disk, and then jobs fail with `No space left on device`. Look at it once a month:
+
+```bash
+df -h /
+sudo du -sh /opt/actions-runner/_work
+```
+
+`df` shows the free space, `du` the size of the folder of all jobs. When the disk is full and no job runs, delete this folder. The runner makes it again:
+
+```bash
+cd /opt/actions-runner
+sudo ./svc.sh stop
+sudo rm -r _work
+sudo ./svc.sh start
+```
+
+The runner updates itself, at the latest a week after a new version. Everything else on the server is your task: `sudo apt update`, then `sudo apt upgrade`, best when no job runs.
+
+Read more: [GitHub: Communication](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#communication)
+</Advanced>
+
+<Advanced title="Try send-menu.yml">
+Create the secret `KITCHEN_TOKEN` in `cafe-private` as in lesson 3, with an invented value. Then, in `work/cafe`:
+
+```bash
+git switch -c send-from-server main
+mkdir -p .github/workflows
+cp ../../examples/github-runner/send-menu.yml .github/workflows/send-menu.yml
+git add .github
+git commit -m "Send the menu from our server"
+git push private send-from-server
+```
+
+</Advanced>
+
+<Advanced title="Error messages and their fixes">
+| Message | Cause and fix |
+|---|---|
+| `Must not run with sudo` | You started `config.sh` as administrator. Use `sudo -iu runner` first |
+| `Libicu's dependencies is missing for Dotnet Core 6.0` | `config.sh` needs a library. Type `exit`, then `cd /opt/actions-runner` and `sudo ./bin/installdependencies.sh`. Do this only before the first job, because a job can change this file. Go back with `sudo -iu runner` |
+| `404 (Not Found)` after `runner-registration` | The token is wrong or older than one hour, or the address in `--url` is wrong. Copy a new token |
+| The job stays **Queued** | No runner has all labels of `runs-on`, or the runner is **Offline** or busy. Compare the labels on the page **Runners**. After 24 hours the job fails |
+| The runner is **Offline** | The service does not run. `sudo ./svc.sh status`, then `sudo ./svc.sh start` |
+| `A session for this runner already exists.` | You started `run.sh` while the service runs. Press `Ctrl+C` |
+| `The runner registration has been deleted from the server, please re-configure.` | Somebody removed the runner on GitHub, or it had no contact for 14 days. In `/opt/actions-runner`, run `sudo ./svc.sh stop`, `sudo ./svc.sh uninstall` and `sudo -u runner ./config.sh remove --local`, which needs no token. Then register again, and install the service again |
+| `Uninstall service first` | `config.sh remove` came too early. Run `sudo ./svc.sh stop` and `sudo ./svc.sh uninstall` |
+| `sudo: a password is required` in a job | A job has no `sudo`. Install the program yourself on the server |
+| `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | The user `runner` may not use Docker, and that is right: with Docker, every job can become administrator of the server ([lesson 9](/docs/ci-cd/safe-runners#docker-means-administrator)). Build the image in a job with `runs-on: ubuntu-latest` |
+| `userdel: user runner is currently used by process 1410` | A program of this user still runs. Stop it with `sudo pkill -u runner`, and repeat `userdel` |
+| `userdel: runner mail spool (/var/mail/runner) not found` | This is harmless. The user is deleted |
+| The server no longer exists, but GitHub still shows its runner | On the page **Runners**, click its name, then **Remove**, **Force remove this runner**. GitHub also removes a runner after 14 days without contact |
+
+More details are in the folder `/opt/actions-runner/_diag`: the files `Runner_...` for the program, and `Worker_...` for each job.
+</Advanced>
+
+## Practice
+
+<Exercise title="Warm-up: a job that waits for ever">
+1. In `work/cafe`, on the branch `first-job`, change `cafe` in `runs-on` to `kitchen`. Commit, and run `git push private first-job`. What does the run show after a minute?
+2. Do not change the file. Make the job start: in `cafe-private`, open **Settings**, **Actions**, **Runners**, and click `cafe-server`. In the section **Labels**, click the gear, type `kitchen`, and click **Create new label**.
+
+<Solution>
+1. The run is **Queued**. There is no error, because a runner with this label could still come.
+2. In our test, the job started within six seconds after the runner had the label.
+</Solution>
+</Exercise>
+
+<Exercise title="A job that moved to your server">
+Duc moved a job to your server, and now it fails. Commit your own changes first. Then, in the folder of `start.sh`, run:
+
+```bash
+bash start.sh broken-server-job
+cd work/cafe
+git push private broken-server-job
+```
+
+Repair `.github/workflows/price-list.yml`. Keep `on: push` and the script `scripts/price-list.js`.
+
+1. The job starts on your runner, which has the label `cafe`.
+2. The job gets Node.js 26 without `sudo`.
+3. The log shows each drink once, also in the second run, and no file stays in the home folder of the server.
+4. A job that hangs stops after 10 minutes at the latest.
+
+Commit and push after each repair. To see a second run, click **Re-run jobs**, then **Re-run all jobs**. Then check in the folder of `start.sh`:
+
+```bash
+bash check.sh broken-server-job
+```
+
+<Hint title="Hint 1">Repair the label first. Until then the job only waits, and you see no other error.</Hint>
+<Hint title="Hint 2">`>>` adds to a file, and `~` is the same folder in every run.</Hint>
+<Solution>
+1. The label `coffee` belongs to no runner, so the job was queued. Cancel this old run with **Cancel workflow**.
+2. `sudo: a password is required`: `actions/setup-node` installs Node.js without `sudo`.
+3. The second run showed every drink twice. `$RUNNER_TEMP` is empty at the start of each job. On the server, delete the old file: `sudo rm /home/runner/price-list.txt`.
+4. `timeout-minutes` was missing.
+
+<include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-server-job/solution/.github/workflows/price-list.yml</include>
+</Solution>
+</Exercise>

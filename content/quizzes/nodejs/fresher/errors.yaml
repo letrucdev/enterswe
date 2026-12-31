@@ -1,0 +1,56 @@
+questions:
+  - question: 'An error handler is written as `(error, _req, res, next)` and is registered after all the routes. Its body does not use `next`, so you delete `next` from the parameters. What happens?'
+    options:
+      - text: Express no longer treats it as an error handler
+        correct: true
+      - text: It still gets errors, but it cannot answer them
+        reason: The answer is sent with `res`, which the function still has in its list.
+      - text: Nothing changes, because `next` was not used
+        reason: Express looks at how the function is declared, not only at what its body uses.
+      - text: Every request now ends with a status 500
+        reason: A route that answers without an error still sends its own status code.
+    explanation: Express recognizes an error handler by its four parameters. With three, it is a normal middleware and receives no errors.
+  - question: The connection to the database is lost, and the error message contains the address of the database server. What should the client receive?
+    options:
+      - text: 500 with the original message of the error
+        reason: That message would show an internal address to everyone who calls the API.
+      - text: 500 with a general text, and the details in the log
+        correct: true
+      - text: 400 with a general text, and nothing in the log
+        reason: The client did nothing wrong, and without a log nobody can find the cause.
+      - text: 409 with the address removed from the message
+        reason: No business rule was broken. This failure is not a conflict with the data.
+    explanation: This is an unexpected error. The client cannot fix it, and the original message may leak a server address, SQL or a password.
+  - question: A program calls your API and must react in a special way when a drink is sold out. Which part of the Problem Details body should it check?
+    options:
+      - text: The text in `detail`
+        reason: This text explains one occurrence to a person, and its wording may change.
+      - text: The number in `status`
+        reason: Several kinds of errors can share one status code, so the number is not enough.
+      - text: The value of `code`
+        correct: true
+      - text: The path in `instance`
+        reason: This field points to one occurrence. It does not name the kind of problem.
+    explanation: '`code` is a stable name for the kind of error, while the wording of `detail` may change.'
+  - question: With the `errorHandler` of the sample project, which errors give a status from 400 to 499?
+    options:
+      - text: A `ZodError` for a request with a missing field
+        correct: true
+      - text: A `TypeError` that comes from a bug in a service
+        reason: The handler does not recognize this error, and the client did nothing wrong.
+      - text: A `BusinessError` with the code `BOOK_NOT_FOUND`
+        correct: true
+      - text: A lost connection to the database
+        reason: This is an unexpected failure on the server side.
+    explanation: Invalid data gives 400, and a business error gives 404 or 409. An error that is not recognized is always a 500.
+  - question: 'A service runs `await saveReceipt()` inside `try`, followed by an empty `catch {}`. The save fails. What happens?'
+    options:
+      - text: The error handler receives the error and answers 500
+        reason: An error that was caught does not travel any further.
+      - text: Express catches the error again after the `catch` block
+        reason: Express only sees errors that leave your function.
+      - text: The server process stops and writes the stack trace
+        reason: A caught error does not stop the process, and an empty block writes nothing.
+      - text: The code goes on as if the receipt had been saved
+        correct: true
+    explanation: An empty `catch` hides the failure. Catch an error only when you have something specific to do with it.

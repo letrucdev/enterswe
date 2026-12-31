@@ -1,0 +1,365 @@
+---
+title: "Bài 9: Runner an toàn, chỉ làm một job"
+seoTitle: "Bảo mật self-hosted runner của GitHub: container dùng một lần"
+description: "Xem job đọc được gì trên server, rồi chạy mỗi job GitHub Actions trong một container mới, xóa ngay sau đó, không có Docker và không tới được mạng nội bộ."
+icon: ShieldCheck
+---
+
+Học xong bài này, bạn nói được job làm được gì trên server, và cho mỗi job một runner mới.
+
+## Lý thuyết
+
+### Code của người lạ trên server của bạn
+
+Giả sử repository public `cafe` có runner của riêng bạn. Một người lạ mở pull request có dòng này trong file workflow, và bên dưới là lệnh bất kỳ:
+
+```yaml
+runs-on: [self-hosted, cafe]
+```
+
+Với event `pull_request`, GitHub dùng file workflow **của pull request**, nên lệnh đó chạy trên server của bạn. Mặc định, GitHub chỉ chờ bạn duyệt ở lần đầu. Ai từng sửa giúp bạn một lỗi chính tả thì không cần duyệt nữa.
+
+Vì vậy: **chỉ dùng runner của bạn cho repository private.** Repository public dùng máy của GitHub, vốn miễn phí ở đó. Hãy gỡ runner **trước khi** chuyển repository sang public.
+
+Trong repository private, ai push được thì vẫn chạy được lệnh, và `npm ci` có thể chạy code của người lạ, nằm trong các thư viện. Ở **Settings**, **Actions**, **General**, hãy để **Run workflows from fork pull requests** tắt. Nếu không, người chỉ có quyền đọc cũng chạy được lệnh.
+
+Đọc kỹ hơn: [GitHub: Hardening for self-hosted runners](https://docs.github.com/en/actions/reference/security/secure-use#hardening-for-self-hosted-runners), [Controlling changes from forks](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#controlling-changes-from-forks-to-workflows-in-public-repositories) và [Private forks](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#enabling-workflows-for-forks-of-private-repositories)
+
+### Job thấy gì và để lại gì
+
+Script này xem user `runner`, tức mọi job, làm được gì:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/look-around.sh</include>
+
+Chép thư mục của nó lên server có runner của [bài 8](/docs/ci-cd/github-runner). Trên máy bạn, trong `work/cafe`:
+
+```bash
+scp -r ../../examples/safe-runners <user>@<address>:
+```
+
+Trên server, chạy script với user `runner`:
+
+```bash
+cd ~/safe-runners
+sudo -u runner -H bash < look-around.sh
+```
+
+```text title="Kết quả"
+I am runner on cafe-server
+I see the file of an earlier job: yes
+I can read the key of the runner: yes
+I can change svc.sh: yes
+I can start a program every night: yes
+I can use Docker: no
+```
+
+- Có **key của runner**, một máy khác giả làm được runner của bạn, và nhận job của nó cùng các secret.
+- Nếu job sửa **`svc.sh`**, lần tới bạn gõ `sudo ./svc.sh stop`, code của job chạy với quyền quản trị.
+- **`crontab`** chạy chương trình vào giờ định sẵn.
+
+### Mỗi job một runner
+
+Với option `--ephemeral`, runner chỉ nhận một job, sau đó GitHub quên nó.
+
+Option này không dọn máy, nên chúng ta chạy mỗi runner trong một container mới, rồi xóa container sau job.
+
+Container vẫn dùng chung phần lõi Linux với server. Với code bạn không tin, hãy dùng một máy ảo mới cho mỗi job.
+
+Đọc kỹ hơn: [GitHub: Ephemeral runners](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#ephemeral-runners-for-autoscaling)
+
+### Có Docker là có quyền quản trị
+
+Với job build image, nhiều bài hướng dẫn đưa cho container `/var/run/docker.sock`, cửa vào Docker của server, hoặc thêm user `runner` vào group `docker`. Chúng tôi đã thử với một file chỉ quản trị viên đọc được. Đừng gõ các lệnh này vội:
+
+```bash
+cat /etc/cafe-runner/header
+docker run --rm --volume /:/server alpine cat /server/etc/cafe-runner/header
+```
+
+```text title="Kết quả, với token bịa ra"
+cat: /etc/cafe-runner/header: Permission denied
+Authorization: Bearer invented-value
+```
+
+Docker chạy với quyền quản trị: `--volume /:/server` đưa cả ổ đĩa vào container. Đừng bao giờ cho job dùng Docker của bạn. Hãy build image trên máy của GitHub, như ở [bài 5](/docs/ci-cd/deploy#push-image-lên-registry).
+
+Đọc kỹ hơn: [Docker: Docker daemon attack surface](https://docs.docker.com/engine/security/#docker-daemon-attack-surface)
+
+### Hai loại token
+
+- **Registration token** của bài 8 chỉ thêm được runner, và dùng được trong một giờ.
+- **Access token** của bạn đổi được cài đặt của repository, thậm chí xóa được nó, cho đến ngày hết hạn.
+
+Nhờ access token, script trên server lấy một registration token cho mỗi runner mới. Container không bao giờ được nhận access token.
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Vòng đời của runner dùng một lần" caption="Khi job bắt đầu, container không giữ token nào trong hai token." code={`
+participant service "Service trên server"
+participant github "GitHub"
+participant box "Container mới"
+service -> github : access token
+github --> service : registration token
+service -> box : khởi động, kèm registration token
+box -> github : đăng ký, chỉ cho một job
+github -> box : job
+box --> github : kết quả
+github ->> github : quên runner
+box --> service : container đã bị xóa
+service ->> service : chạy lại sau 5 giây
+`} />
+
+## Giải thích code
+
+### Script cho một job
+
+`one-job.sh` lấy registration token:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#token</include>
+
+`--header "@$HEADER_FILE"` đọc access token từ file.
+
+Nếu GitHub từ chối, ví dụ vì access token hết hạn, script chờ 5 phút. Không chờ thì cứ 5 giây nó lại hỏi, và sau nhiều lần sai, GitHub chặn cả token đúng.
+
+Container chạy các lệnh này:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#inside</include>
+
+- `read` nhận registration token từ **standard input**, tức những gì dấu `|` gửi vào. Nếu truyền bằng `--env`, job vẫn đọc được nó.
+- `$1` là địa chỉ ở cuối lệnh tiếp theo. Có `--disableupdate` vì image mới đã mang theo bản cập nhật.
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#container</include>
+
+- `--rm` xóa container khi xong. `--interactive` cho nó đọc từ dấu `|`.
+- `--pull always` lấy image mới nhất, vì GitHub không giao job cho runner quá cũ. Vì vậy hãy khởi động lại service mỗi tháng (xem bên dưới).
+- `--cap-drop ALL` và `no-new-privileges` bỏ các quyền quản trị, kể cả `sudo`.
+
+### Chặn đường vào mạng nội bộ
+
+Job cần Internet, nhưng không cần database của bạn. `limit-network.sh` tạo mạng Docker `cafe-jobs`, rồi đặt rule cho **firewall**, phần của Linux quyết định kết nối nào được đi qua:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/limit-network.sh#rules</include>
+
+`DOCKER-USER` là danh sách rule cho container, `INPUT` cho chính server. `DROP` chặn mọi thứ gửi tới các địa chỉ nội bộ này.
+
+### Chạy lại sau mỗi job
+
+`cafe-runner.service` chạy cả hai script:
+
+<include cwd lang="ini">projects/ci-cd-exercises/examples/safe-runners/cafe-runner.service#service</include>
+
+`Restart=always` tạo ra vòng lặp: script kết thúc sau một job, 5 giây sau Linux chạy lại nó. Server khởi động lại thì mất các rule của firewall, nên `ExecStartPre` đặt lại chúng trước mỗi lần chạy.
+
+### Cài đặt
+
+Server cần [Docker](https://docs.docker.com/engine/install/ubuntu/) và `jq` để đọc token trong câu trả lời của GitHub (`sudo apt install jq`). Trước hết, [gỡ runner của bài 8](/docs/ci-cd/github-runner#gỡ-runner), vì nó có cùng label.
+
+1. Trên GitHub, mở trang [tạo fine-grained token](https://github.com/settings/personal-access-tokens/new). Nhập tên, ví dụ `cafe-runner`, và chọn ngày hết hạn. Ở **Repository access**, chọn **Only select repositories** và `cafe-private`. Ở **Permissions**, cho **Administration** quyền **Read and write**. Bấm **Generate token** và chép token ngay: GitHub chỉ hiện nó một lần.
+2. Trên server, tạo một thư mục chỉ quản trị viên mở được, và một file có một dòng, `Authorization: Bearer <token>`. Trong `nano`, `Ctrl+O` rồi Enter để lưu, `Ctrl+X` để thoát:
+
+   ```bash
+   sudo mkdir -m 700 /etc/cafe-runner
+   sudo nano /etc/cafe-runner/header
+   ```
+
+3. Cài các file. Khi `nano` mở file service, thay `you/cafe-private` bằng repository của bạn:
+
+   ```bash
+   cd ~/safe-runners
+   sudo install -D -t /opt/cafe-runner one-job.sh limit-network.sh
+   sudo cp cafe-runner.service /etc/systemd/system/
+   sudo nano /etc/systemd/system/cafe-runner.service
+   sudo systemctl enable --now cafe-runner
+   ```
+
+Một phút sau, trang **Runners** hiện runner tên ngẫu nhiên, **Idle** (đang rảnh).
+
+Đọc kỹ hơn: [GitHub: Creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
+
+Khi không cần runner nữa, làm theo khung tiếp theo. Để yên thì một token có quyền rất lớn sẽ nằm lại trên server.
+
+<Advanced title="Tạm dừng hoặc gỡ runner">
+**Tạm dừng:** trên server, `sudo systemctl disable --now cafe-runner` dừng service, và nó vẫn tắt sau khi server khởi động lại. Job đang chạy cũng dừng theo. `sudo systemctl enable --now cafe-runner` chạy lại nó.
+
+**Gỡ tất cả:** trên server, với user của bạn:
+
+```bash
+sudo systemctl disable --now cafe-runner
+sudo rm -r /etc/cafe-runner /opt/cafe-runner /etc/systemd/system/cafe-runner.service
+sudo systemctl daemon-reload
+sudo docker network rm cafe-jobs
+sudo docker image rm ghcr.io/actions/actions-runner
+rm -r ~/safe-runners
+```
+
+Các rule của firewall chỉ dành cho mạng `cafe-jobs`. Mạng này không còn nữa, nên chúng không có tác dụng gì, và sẽ mất khi server khởi động lại.
+
+Trên GitHub:
+
+1. **Xóa access token:** bấm ảnh của bạn, rồi **Settings**, **Developer settings**, **Personal access tokens**, **Fine-grained tokens**, và **Delete** cạnh token.
+2. **Gỡ runner:** trong `cafe-private`, mở **Settings**, **Actions**, **Runners**. Thường thì runner cuối cùng vẫn còn ở đó. Bấm tên nó, rồi **Remove**, **Force remove this runner**.
+
+Đọc kỹ hơn: [GitHub: Deleting a personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#deleting-a-personal-access-token)
+</Advanced>
+
+<Advanced title="Mỗi tháng một lần">
+Runner chờ nhiều tuần thì vẫn ở trong container cũ. GitHub không giao job cho nó nữa khi phiên bản mới hơn đã ra được 63 ngày, hoặc ngay lập tức sau một bản cập nhật bảo mật quan trọng. Khi không có job nào chạy, gõ trên server:
+
+```bash
+sudo systemctl restart cafe-runner
+```
+
+Lệnh này lấy image mới nhất. Image cũ mất tên nhưng vẫn chiếm ổ đĩa: khi chúng tôi thử là 403 MB. Khi runner mới ở trạng thái **Idle**, xóa mọi image không có tên:
+
+```bash
+sudo docker image prune
+```
+
+Đọc kỹ hơn: [GitHub: Runner software updates](https://docs.github.com/en/actions/reference/runners/self-hosted-runners#runner-software-updates-on-self-hosted-runners)
+</Advanced>
+
+<Advanced title="Just-in-time configuration: không để access token trên server">
+GitHub cũng có thể chuẩn bị sẵn việc đăng ký cho một runner. Kết quả là một đoạn text gọi là **just-in-time configuration**, dùng được cho một runner với một job. Bạn tạo nó trên máy mình và chỉ gửi đoạn text này lên server, nên server không cần access token.
+
+**Chuẩn bị server một lần.** Trước hết, dừng service, vì runner của nó có cùng label: `sudo systemctl disable --now cafe-runner`.
+
+Bạn không cần access token nữa, mà user `deploy` lại có thể đọc được nó. Hãy xóa token trên GitHub, như trong khung "Tạm dừng hoặc gỡ runner", và trên server bằng `sudo rm -r /etc/cafe-runner`.
+
+Sau đó cho user `deploy` của [bài 5](/docs/ci-cd/deploy) khởi động runner. Key duy nhất của user này nằm trên GitHub, nên hãy thêm key của bạn. `<public key>` là dòng trong một file như `~/.ssh/id_ed25519.pub` trên máy bạn. Gõ trên server:
+
+```bash
+echo "<public key>" | sudo -u deploy tee -a /home/deploy/.ssh/authorized_keys
+cd ~/safe-runners
+sudo install -D -t /opt/cafe-runner limit-network.sh jit-job.sh
+echo "deploy ALL=(root) NOPASSWD: /opt/cafe-runner/limit-network.sh" | sudo tee /etc/sudoers.d/cafe-runner
+```
+
+Dòng cuối cho phép `deploy` chạy riêng script này bằng `sudo` mà không cần mật khẩu.
+
+**Với mỗi job**, chạy lệnh này trên máy bạn, nơi [GitHub CLI](https://cli.github.com) đã đăng nhập:
+
+```bash
+gh api -X POST repos/<you>/cafe-private/actions/runners/generate-jitconfig \
+  -f name=once-1 -F runner_group_id=1 -f 'labels[]=self-hosted' -f 'labels[]=cafe' \
+  --jq .encoded_jit_config | ssh deploy@<address> /opt/cafe-runner/jit-job.sh
+```
+
+- `runner_group_id=1` là group mặc định. Mỗi runner cần một `name` mới.
+- `jit-job.sh` chạy `limit-network.sh` trước. Sau khi server khởi động lại, mạng `cafe-jobs` vẫn còn, nhưng các rule của firewall thì không. Nếu script không đặt lại được chúng, không runner nào được khởi động.
+- Sau đó nó chạy cùng container như trên, với `./run.sh --jitconfig`.
+- `deploy` dùng được Docker, nên có thể chiếm quyền quản trị. Hãy giữ key của bạn trên máy của chính bạn.
+
+Muốn bỏ cách này, xóa `/etc/sudoers.d/cafe-runner` và dòng của bạn trong `authorized_keys`. Sau đó làm theo khung "Tạm dừng hoặc gỡ runner".
+
+Ở công ty, việc này thường giao cho một server nhỏ riêng, làm cho từng job đang chờ.
+
+Đọc kỹ hơn: [GitHub: Using just-in-time runners](https://docs.github.com/en/actions/reference/security/secure-use#using-just-in-time-runners)
+</Advanced>
+
+<Advanced title="Khi có một job bạn không tin">
+Trên runner của bài 8, job như vậy có thể đã sửa những file mà bạn chạy với quyền quản trị. Đừng dùng `svc.sh` hay `installdependencies.sh` nữa. Trên server, dừng runner:
+
+```bash
+sudo systemctl stop "actions.runner.*"
+```
+
+Sau đó bấm **Force remove this runner** trên GitHub, thay mọi secret mà các job của nó đã dùng, và cài lại server từ đầu.
+</Advanced>
+
+<Advanced title="Cho phép một địa chỉ nội bộ">
+Job `send` của bài 8 cần tới bếp, `192.168.1.20`. Trên server, thêm dòng này vào cuối `/opt/cafe-runner/limit-network.sh`. Rule thêm sau được đặt lên đầu danh sách, và rule khớp đầu tiên được áp dụng:
+
+```bash
+rule DOCKER-USER --in-interface cafe-jobs --destination 192.168.1.20 --protocol tcp --dport 80 --jump ACCEPT
+```
+
+Khi không có job nào chạy, gõ `sudo systemctl restart cafe-runner`. Muốn chặn lại địa chỉ này, xóa dòng đó và khởi động lại server: trước lúc đó, rule vẫn còn.
+
+Đọc kỹ hơn: [Docker: Add iptables policies](https://docs.docker.com/engine/network/firewall-iptables/#add-iptables-policies-before-dockers-rules)
+</Advanced>
+
+<Advanced title="Runner group trong một organization">
+Một organization có thể có runner cho nhiều repository. **Runner group** quy định repository nào được dùng runner nào. Organization nào cũng có một group mặc định. Muốn có thêm group thì cần gói GitHub Team. Repository public không dùng được group, trừ khi bạn cho phép. Hãy cứ để như vậy.
+
+Đọc kỹ hơn: [GitHub: About runner groups](https://docs.github.com/en/actions/concepts/runners/runner-groups#about-runner-groups)
+</Advanced>
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+Đọc chúng trên server bằng `sudo journalctl -u cafe-runner -n 30 -o cat`.
+
+| Thông báo | Nguyên nhân và cách sửa |
+|---|---|
+| `curl: (22) The requested URL returned error: 401` | Access token sai hoặc hết hạn. Ghi token mới vào `/etc/cafe-runner/header`, rồi chạy `sudo systemctl restart cafe-runner` |
+| `GitHub gave no registration token. The next try is in 5 minutes.` | Dòng phía trên nó cho biết lý do. Nếu không có dòng nào như vậy, câu trả lời của GitHub bị rỗng |
+| `curl: (22) The requested URL returned error: 403` hoặc `404` | Token thiếu quyền **Administration** hoặc không dành cho repository này, hoặc `REPO` sai. GitHub thường trả lời 404, để không ai biết có những repository private nào. Sửa `REPO` bằng `sudo nano /etc/systemd/system/cafe-runner.service`, rồi chạy `sudo systemctl daemon-reload` và `sudo systemctl restart cafe-runner` |
+| `403`, nhưng token mới và đúng | Sau nhiều lần thử với token sai, GitHub từ chối cả token đúng trong một thời gian. Chạy `sudo systemctl stop cafe-runner`, chờ, rồi `sudo systemctl start cafe-runner` |
+| `The private network is not closed, so no runner starts.` | `deploy` không được phép chạy `limit-network.sh`, hoặc script này lỗi. Dòng phía trên nó cho biết lý do. Xem khung "Just-in-time configuration" |
+| `curl: (28)` và `timed out` | GitHub không trả lời trong 30 giây. Script tự thử lại |
+| Job cứ **Queued**, dù runner đang **Idle** | So các label trước. Nếu label khớp, có thể runner đã quá cũ: xem khung "Mỗi tháng một lần" |
+| `sudo: The "no new privileges" flag is set` | Job dùng `sudo`. Hãy dùng một action như `setup-node`, hoặc tự build một image có sẵn chương trình đó |
+| `Connection timed out` trong một job | Đây là địa chỉ nội bộ. Xem khung "Cho phép một địa chỉ nội bộ" |
+
+Trang **Runners** có thể hiện runner cũ là **Offline**, ví dụ sau khi server khởi động lại. GitHub tự gỡ runner dùng một lần sau một ngày không liên lạc.
+
+Đọc kỹ hơn: [GitHub: 404 Not Found for an existing resource](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api#404-not-found-for-an-existing-resource) và [Failed login limit](https://docs.github.com/en/rest/authentication/authenticating-to-the-rest-api#failed-login-limit)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: không còn lại gì">
+1. Trên server, xem bên trong container đang chờ job. Câu trả lời nào đã đổi?
+
+   ```bash
+   cd ~/safe-runners
+   sudo docker exec -i cafe-runner bash -s /home/runner < look-around.sh
+   ```
+
+2. Trên máy bạn, trong `work/cafe`, cho một job chạy:
+
+   ```bash
+   git switch -c one-time main
+   mkdir -p .github/workflows
+   cp ../../examples/safe-runners/test-once.yml .github/workflows/test-once.yml
+   git add .github
+   git commit -m "Test on a one-time runner"
+   git push private one-time
+   ```
+
+3. Ở lượt chạy trên GitHub, bấm **Re-run jobs**, rồi **Re-run all jobs**. `cat ~/visits.txt` in ra mấy dòng?
+
+<Solution>
+1. File của job trước không còn, và không có `crontab`. Job vẫn đọc được key và sửa được `svc.sh`, nhưng cả hai bị xóa cùng container, và GitHub đã quên key này.
+2. Log trên server, `sudo journalctl -u cafe-runner --grep '^20' -o cat`, cho thấy các job. Chưa đầy 20 giây sau, runner tiếp theo đã chờ sẵn:
+
+   ```text title="Kết quả, rút gọn"
+   2026-12-31 00:12:24Z: Running job: test
+   2026-12-31 00:12:52Z: Job test completed with result: Succeeded
+   2026-12-31 00:13:10Z: Listening for Jobs
+   ```
+
+3. Lần nào cũng một dòng. Trên runner của bài 8, bạn đã thấy hai dòng.
+</Solution>
+</Exercise>
+
+<Exercise title="Sửa một runner nguy hiểm">
+Commit phần đang làm trước. Trong thư mục chứa `start.sh`, chạy `bash start.sh broken-one-time-runner`. Trong `work/cafe`, sửa `runner/one-job.sh` và `runner/cafe-runner.service`:
+
+1. Access token trong `HEADER_FILE` không bao giờ vào container. Container chỉ nhận registration token, qua standard input.
+2. Runner chỉ làm một job. Sau đó container của nó bị xóa.
+3. Container không nhận thư mục, thiết bị hay Docker nào của server, và không có nhiều quyền hơn hiện tại.
+4. Job dùng mạng `cafe-jobs`, và service chạy `/opt/cafe-runner/limit-network.sh` trước mỗi lần khởi động.
+5. Service khởi động runner mới 5 giây sau mỗi job.
+6. Khi GitHub từ chối access token, script chờ 5 phút và không chạy container nào.
+
+Giữ các tên `REPO`, `HEADER_FILE` và `cafe-runner`, cùng label `cafe`. Kiểm tra bằng `bash check.sh broken-one-time-runner`, rồi commit.
+
+<Hint title="Gợi ý 1">Trong một job của container này, `env` in ra gì?</Hint>
+<Hint title="Gợi ý 2">Đưa lệnh `curl` ra khỏi đoạn text `inside`. Sau đó `echo "$token" | docker run --interactive ...` và `read` đưa kết quả vào trong.</Hint>
+<Solution>
+Một đồng nghiệp tìm thấy script này trên một website. Nó truyền access token vào container bằng `--env`, nên job nào cũng in ra được. `docker.sock` cho mỗi job quyền quản trị server. Thiếu `--ephemeral` và `--rm`, một container nhận hết mọi job.
+
+<include cwd lang="bash">projects/ci-cd-exercises/scenarios/broken-one-time-runner/solution/runner/one-job.sh</include>
+
+Trong service, thêm `ExecStartPre=/opt/cafe-runner/limit-network.sh` và `RestartSec=5`, và đổi `Restart=no` thành `Restart=always`. Thiếu `RestartSec`, Linux chỉ chờ một phần mười giây, và bỏ cuộc sau năm lần lỗi liền nhau trong vài giây.
+</Solution>
+</Exercise>

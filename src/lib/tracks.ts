@@ -31,7 +31,7 @@ const entries = [
       { id: 'javascript', icon: Braces, stack: ['Node.js 26', 'TypeScript 6'] },
       { id: 'linux', icon: Terminal },
       { id: 'network', icon: Network },
-      { id: 'git', icon: GitBranch },
+      { id: 'git', icon: GitBranch, stack: ['Git 2.56', 'GitLab 19.7'] },
       { id: 'sql', icon: Database },
     ],
   },
@@ -59,7 +59,7 @@ const entries = [
     tracks: [
       { id: 'docker', icon: Container },
       { id: 'nginx', icon: Route },
-      { id: 'ci-cd', icon: Workflow },
+      { id: 'ci-cd', icon: Workflow, stack: ['GitHub Actions', 'GitLab 19.7'] },
       { id: 'kubernetes', icon: Boxes },
     ],
   },

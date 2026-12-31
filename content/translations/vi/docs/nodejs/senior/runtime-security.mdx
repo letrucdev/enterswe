@@ -1,0 +1,176 @@
+---
+title: "Bài 5: Bảo mật runtime và package"
+seoTitle: "Bảo mật Node.js: supply chain npm và prototype pollution"
+description: "Bảo vệ ứng dụng Node.js khỏi chính các package và input của nó: install script, lock file, prototype pollution, ReDoS, permission model."
+icon: ShieldCheck
+---
+
+Trên production, code của bạn chỉ là phần nhỏ. Còn lại là hàng trăm package bạn chưa từng đọc. Học xong bài này, bạn biết hạn chế tác hại của package xấu, và hai kiểu tấn công đặc trưng của JavaScript.
+
+Threat model và bảo mật giữa các service không phụ thuộc ngôn ngữ, xem bài [System security](/docs/spring-boot/senior/system-security) của mảng Spring Boot. Bài này chỉ nói phần riêng của Node.js.
+
+Ví dụ nằm trong `src/examples/security` của [bộ bài tập](/downloads/node-senior-exercises.zip).
+
+## Lý thuyết
+
+### Package tấn công bạn
+
+Kẻ tấn công chiếm tài khoản của tác giả một package, rồi phát hành bản mới chứa code xấu. Đó là **supply chain attack**: bạn bị tấn công qua thứ bạn đang dùng. Có ba thời điểm cần bảo vệ.
+
+**Khi cài đặt.** Package có thể có **install script**: chương trình chạy khi `npm install`, với mọi quyền của bạn. npm 11.20, bản dùng cho bài này, vẫn chạy script của dependency. Nó chỉ cảnh báo về package bạn chưa xem xét. Dòng sau trong file `.npmrc` của dự án biến cảnh báo thành lỗi, và không có gì được cài:
+
+```ini title=".npmrc"
+strict-allow-scripts=true
+```
+
+Lỗi sẽ nêu tên các package. Để quyết định, cài một lần không chạy script, rồi xem danh sách:
+
+```bash
+npm ci --ignore-scripts
+npm install-scripts ls
+npm install-scripts approve <package>
+npm install-scripts deny <package>
+npm ci
+```
+
+`approve` cho phép chạy script của package, `deny` cài package mà không chạy script. Hai lệnh này chỉ biết package đã cài, nên cần dòng đầu tiên. Dòng cuối chạy những script bạn đã duyệt.
+
+Quyết định được lưu trong `allowScripts` của `package.json`, nên cả team dùng chung. Bản npm cũ không có các lệnh này. Khi đó dùng `npm ci --ignore-scripts`.
+
+**Khi cập nhật.** Phần lớn phiên bản xấu bị phát hiện trong vài ngày. Dòng thứ hai trong `.npmrc` bảo npm bỏ qua phiên bản mới phát hành chưa đủ ba ngày:
+
+```ini title=".npmrc"
+min-release-age=3
+```
+
+**Khi build.** Trong CI và Dockerfile, dùng `npm ci`, đừng bao giờ dùng `npm install`. Nó cài đúng những gì ghi trong `package-lock.json`, và dừng khi lock file không khớp `package.json`. Khi review, đọc thay đổi của lock file: một thay đổi nhỏ mà thêm hai mươi package thì phải có lý do.
+
+Đọc kỹ hơn: [npm: strict-allow-scripts](https://docs.npmjs.com/cli/v11/using-npm/config#strict-allow-scripts), [npm: min-release-age](https://docs.npmjs.com/cli/v11/using-npm/config#min-release-age), [Node.js: Supply chain attacks](https://nodejs.org/learn/getting-started/security-best-practices#supply-chain-attacks)
+
+### Lỗ hổng đã biết
+
+`npm audit` so các package của bạn với danh sách lỗ hổng đã biết. Không phải dòng nào cũng nguy hiểm. Hãy hỏi: package có chạy trên production không, code của bạn có gọi hàm bị lỗi không, người lạ có điều khiển được input của nó không? `npm audit --omit=dev` bỏ qua các công cụ không bao giờ lên production.
+
+`npm audit signatures` kiểm tra việc khác: package đã tải có đúng là bản registry đã ký không.
+
+Đọc kỹ hơn: [npm: audit](https://docs.npmjs.com/cli/v11/commands/npm-audit#audit-signatures)
+
+### Prototype pollution
+
+Trong JavaScript, gần như mọi object đều kế thừa từ một object chung, `Object.prototype`. Kẻ tấn công ghi được vào đó thì **mọi** object trong process đều thay đổi. Hàm sau gộp các setting, trông vô hại:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/security/pollution.ts#merge</include>
+
+Giờ setting đến từ một request:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/security/pollution.ts#attack</include>
+
+```text title="Kết quả"
+true
+```
+
+`guest` không liên quan gì tới request, vậy mà giờ là admin. `JSON.parse` tạo một key bình thường tên `__proto__`. Nhưng `target['__proto__']` không đọc key: nó trả về prototype chung của `target`, và `merge` ghi vào đó. Đây là **prototype pollution**.
+
+- Đừng gộp dữ liệu từ bên ngoài vào object. Hãy **validate trước** bằng một schema liệt kê các key được phép. Đây là cách bảo vệ mạnh nhất.
+- Dùng `Map` khi key do người dùng gửi lên.
+
+Đọc kỹ hơn: [OWASP: Prototype Pollution Prevention](https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html)
+
+### Regular expression không bao giờ chạy xong
+
+Biểu thức sau kiểm tra tên gồm nhiều từ. `\w` là chữ cái, chữ số hoặc `_`, `\s` là khoảng trắng, `?` là không hoặc một lần, `+` là một lần trở lên, `*` là không lần trở lên. Ở đây, có một `+` nằm trong `*`:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/examples/security/slow-regex.ts#regex</include>
+
+```text title="Kết quả"
+20 letters: 31 ms
+24 letters: 60 ms
+28 letters: 932 ms
+```
+
+Chuỗi kết thúc bằng `!` nên không khớp. Nhưng engine thử mọi cách chia chữ cái thành từ rồi mới bỏ cuộc. Thêm một chữ cái, số cách có thể gấp đôi. Lần đầu còn gồm cả thời gian engine khởi động, nên hãy so hai lần cuối. Với 40 chữ cái, event loop đứng rất lâu, và chỉ cần một request. Kiểu này gọi là **ReDoS**: từ chối dịch vụ (denial of service) bằng regular expression.
+
+- Giới hạn độ dài **trước khi** biểu thức chạy. Trong Zod, chỉ `z.string().max(100).regex(...)` là chưa đủ, vì một check phía sau vẫn có thể chạy sau khi check trước đã thất bại. Hãy viết `z.string().max(100, { abort: true }).regex(...)`.
+- Đừng đặt phép lặp trong phép lặp khi cả hai khớp được cùng các chữ cái. `/^\w+( \w+)*$/` nhận các từ cách nhau một khoảng trắng, và chỉ có một cách chia. Khác biểu thức đầu, nó từ chối chuỗi rỗng và khoảng trắng ở cuối.
+
+Đọc kỹ hơn: [OWASP: Regular expression Denial of Service](https://owasp.org/www-community/attacks/Regular_expression_Denial_of_Service_-_ReDoS), và [Node.js: Blocking the Event Loop: REDOS](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop#blocking-the-event-loop-redos)
+
+### Permission model
+
+Mặc định, process Node.js được làm mọi thứ mà user của bạn được làm. Với `--permission`, nó không được dùng file, mạng, process khác hay worker cho tới khi bạn cho phép. Nó vẫn đọc được biến môi trường, nơi thường chứa secret. Script này đọc `package.json`:
+
+```bash
+node --permission --allow-fs-read=src/ src/examples/security/read-menu.ts
+```
+
+```text title="Kết quả, rút gọn"
+Error: Access to this API has been restricted. Use --allow-fs-read to manage permissions.
+  code: 'ERR_ACCESS_DENIED',
+  permission: 'FileSystemRead',
+```
+
+Bản thân script nằm trong `src/` nên Node.js được nạp nó, nhưng nó không được đọc file ở ngoài. Thêm `--allow-fs-read=package.json`, nó in `read package.json` (đã đọc file). Còn có các switch khác như `--allow-fs-write`, `--allow-net` và `--allow-child-process`.
+
+Node.js gọi đây là **dây an toàn** (seat belt). Nó giúp khi code tin cậy mắc lỗi. Tài liệu nói rõ là nó **không** chặn được code độc hại. Muốn chặn, vẫn cần container chạy bằng user ít quyền.
+
+Đọc kỹ hơn: [Node.js: Permission Model](https://nodejs.org/api/permissions.html#permission-model)
+
+## Cơ chế hoạt động
+
+<Uml kind="sequence" title="Một request thay đổi mọi object ra sao" caption="Không có schema, một request là đủ để đổi mọi object. Đặt schema trước bước gộp thì mũi tên đầu tiên bị chặn." code={`
+actor a "Kẻ tấn công"
+control m "merge"
+entity p "Object.prototype"
+entity g "guest"
+a -> m : __proto__ có isAdmin true
+m -> p : isAdmin = true
+note p : mọi object dùng chung
+g -> p : isAdmin?
+p --> g : true
+`} />
+
+## Giải thích code
+
+Đây là cách quán cà phê thay đổi setting cho các màn hình:
+
+<include cwd lang="ts">projects/node-senior-exercises/src/settings/merge-settings.ts</include>
+
+- `z.strictObject` từ chối key không có trong schema. `z.object` thường thì lặng lẽ bỏ chúng đi, ở đây cũng an toàn. Nhưng báo lỗi còn giúp khách thấy `gretting` là gõ nhầm.
+- `Theme.partial()` cho phép bỏ trống mọi key của theme.
+- Kết quả là một object mới với các key do **bạn** viết. Không vòng lặp nào chép key đến từ bên ngoài.
+
+<Advanced title="Phát hành package của bạn một cách an toàn">
+Nếu công ty bạn phát hành package lên npm thì token sống lâu trong CI là thứ kẻ tấn công muốn nhất. Với **trusted publishing**, npm tin một workflow của một repository, và workflow đó nhận một danh tính ngắn hạn bằng OIDC. Không còn token nào để lấy trộm. Với package công khai từ repository công khai, npm còn công bố **provenance**: bằng chứng commit nào và workflow nào đã build nó.
+
+Chạy `npm pack --dry-run` trước khi phát hành. Nó liệt kê mọi file trong package, và cho bạn thấy file `.env` không nên có ở đó. Allowlist trong `files` của `package.json` an toàn hơn danh sách file cần loại ra.
+
+Đọc kỹ hơn: [npm: Trusted publishing](https://docs.npmjs.com/trusted-publishers)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Setting do người lạ gửi">
+Mỗi chi nhánh đổi được lời chào và theme cho màn hình của mình bằng cách gửi JSON. Trong `src/settings/merge-settings.ts`, giữ phần import, `Theme` và interface `Settings`. Xóa `SettingsChange` và `changeSettings`, rồi viết lại.
+
+`changeSettings(current, json)` trả về setting mới và không sửa `current`:
+
+- Mọi thứ đều không bắt buộc: `greeting` (tối đa 100 ký tự), và `theme` gồm `color` (`light` hoặc `dark`) và `fontSize` (số nguyên từ 10 đến 40). Gì không được gửi thì giữ giá trị cũ, kể cả bên trong `theme`.
+- Key lạ, giá trị sai, hoặc thứ không phải object thì ném lỗi.
+- Không input nào thay đổi được `Object.prototype`.
+
+```bash
+npx vitest run test/settings.test.ts
+```
+
+Sau đó xem một dự án thật. Chạy `npm ci --ignore-scripts` trước, vì `npm install-scripts ls` chỉ thấy package đã cài. Chạy `npm audit --omit=dev` và `npm install-scripts ls`, rồi trả lời ba câu hỏi ở mục "Lỗ hổng đã biết" cho dòng đầu tiên của kết quả. Hai danh sách đều trống thì không cần làm gì. Bản npm cũ không có lệnh `install-scripts`.
+
+<Hint title="Gợi ý 1">`{ ...current, ...change }` làm gì với `theme` khi chỉ có `color` được gửi?</Hint>
+<Hint title="Gợi ý 2">Validate trước, và chỉ dựng kết quả từ object đã được validate.</Hint>
+<Solution>
+Lời giải ở mục "Giải thích code". Test thử ba cách chạm tới prototype:
+
+<include cwd lang="ts">projects/node-senior-exercises/test/settings.test.ts#tests</include>
+
+Cách thứ hai đi qua `constructor.prototype`, cũng chính là object chung đó. Bộ lọc chỉ biết chữ `__proto__` sẽ để lọt. Danh sách key được phép thì không cần biết kiểu tấn công nào.
+</Solution>
+</Exercise>

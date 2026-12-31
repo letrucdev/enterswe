@@ -1,0 +1,56 @@
+questions:
+  - question: 'A file runs `setTimeout(() => console.log("A"), 0)`, then `Promise.resolve().then(() => console.log("B"))`, then `console.log("C")`. In what order are the letters printed?'
+    options:
+      - text: A, B, C
+        reason: A timer of 0 ms still does not run at the line that creates it. The running code goes on first.
+      - text: C, B, A
+        correct: true
+      - text: C, A, B
+        reason: Check which waiting code the event loop runs first, the timer or the code after a resolved promise.
+      - text: B, C, A
+        reason: The code in `.then` cannot interrupt the code that is still running.
+    explanation: The running code finishes first. Then comes the code that waits on a resolved promise, and only then the timer.
+  - question: In a Node.js server, which work holds the thread, so that other requests must wait?
+    options:
+      - text: A loop that adds up millions of numbers
+        correct: true
+      - text: An `await` on a database query that takes one second
+        reason: This is waiting. The function pauses and gives the thread back.
+      - text: '`JSON.parse` on a very big file that is already in memory'
+        correct: true
+      - text: A `setTimeout` that is set to run after one second
+        reason: Scheduling a timer moves on at once. Nothing is held during that second.
+    explanation: Waiting gives up the thread, but computing holds it until the work is done. This is called blocking.
+  - question: 'With one process, you change `sellLastCup` so that `cupsLeft -= 1` comes right after `if (cupsLeft > 0)`, before the `await`. One cup is left, and An and Binh order together. What happens?'
+    options:
+      - text: Both get a cup, and the count ends at minus one
+        reason: Look at what the second call reads at its `if`. The first call has already run up to its `await`.
+      - text: Both are told that they are too late
+        reason: The first call checks while one cup is still there, so it can go on.
+      - text: Only one of the two gets the cup
+        correct: true
+      - text: The second call waits at the `if` until the first one ends
+        reason: An `if` never waits. It reads the value that the variable has at that moment.
+    explanation: Code between two `await`s runs without interruption, so no other call can get in between the check and the subtraction.
+  - question: Three tasks run in one `Promise.all`. One of them fails after 10 ms, and the other two need 100 ms. What happens?
+    options:
+      - text: The error is reported at once, and the others run on
+        correct: true
+      - text: The error is reported at once, and the other two tasks are stopped
+        reason: A promise that fails does not cancel work that has already started.
+      - text: The error is reported after all three tasks have finished
+        reason: This is how a method that collects the outcome of every task behaves. `Promise.all` does not wait.
+      - text: You get two results, and the failed one is left out
+        reason: '`Promise.all` does not return a part of the results. One failure makes the whole call fail.'
+    explanation: '`Promise.all` reports the first error immediately. Use `Promise.allSettled` when you need the result or the error of each task.'
+  - question: 'Two workers each run `for (const [index, item] of queue)` with an `await` inside, where `queue` is one shared `entries()` iterator. Why does no item get taken twice?'
+    options:
+      - text: Each worker runs on its own thread and locks the item that it takes
+        reason: The JavaScript code of both workers runs on one thread, and no lock is used here.
+      - text: '`Promise.all` gives half of the items to each worker before they start'
+        reason: '`Promise.all` only waits for the two promises. It does not see the items.'
+      - text: The second worker only starts after the first one has finished
+        reason: The two workers take turns, because each `await` gives up the thread.
+      - text: The iterator is shared and remembers how far it has gone
+        correct: true
+    explanation: An iterator hands out each pair once. Both loops ask the same iterator, so an item that was taken does not appear again.

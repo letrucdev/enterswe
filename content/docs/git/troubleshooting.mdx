@@ -1,0 +1,195 @@
+---
+title: Troubleshooting
+seoTitle: "Git errors and how to fix them: a lookup page"
+description: "Common Git errors by message: rejected push, conflict, detached HEAD, permission denied, protected branch, lost commits. Each with its cause and fix."
+icon: LifeBuoy
+---
+
+Search this page for a few words of your error message (Ctrl+F, or Cmd+F on macOS). Every entry says why it happens and what to type. The lesson behind the link explains more.
+
+## Before you repair anything
+
+These three commands change nothing and answer most questions:
+
+```bash
+git status
+git log --oneline --graph --all
+git reflog
+```
+
+`--all` shows every branch, and `git reflog` every place where you were.
+
+`git status` also tells you when you are in the middle of a merge or a rebase, and how to finish or cancel it.
+
+If you are afraid to break more, copy the whole folder first, with its hidden folder `.git`. Then you can always start again.
+
+## Commit
+
+### fatal: not a git repository
+
+**Why:** the folder where you are is not inside a repository.
+
+**Fix:** `cd` into the folder of your project. Run `git init` only to start a new project. [Lesson 1](/docs/git/first-commit)
+
+### Please tell me who you are
+
+**Why:** every commit needs an author, and this machine has none.
+
+**Fix:** `git config --global user.name "Your Name"` and `git config --global user.email "you@example.com"`, then commit again. [Lesson 1](/docs/git/first-commit)
+
+### nothing added to commit, or: no changes added to commit
+
+**Why:** you changed files, but you put nothing on the list for this commit.
+
+**Fix:** `git add <file>`, then `git commit`. [Lesson 1](/docs/git/first-commit)
+
+### An editor opened and I cannot leave it
+
+**Why:** you ran a command that needs a message, such as `git commit` without `-m`. The editor is usually Vim, or nano on Ubuntu. Nano shows a menu with `^X Exit` at the bottom.
+
+**Fix in Vim:** choose one of these.
+
+- **Save and leave:** if the first line is empty, press `i` and type your message. Then press `Esc`, type `:wq` and press Enter.
+- **Leave without saving:** press `Esc`, type `:cq` and press Enter. After `git commit`, nothing was committed. A merge or a rebase is then half done: cancel it with `git merge --abort` or `git rebase --abort`. If Git answers `no rebase in progress`, the rebase never started and there is nothing to cancel. After `git revert`, the change is already in the staging area: run `git commit` to finish, or drop it with `git restore --staged --worktree <file>` for each file that `git status` lists there.
+
+**Fix in nano:** type your message if there is none, then press `Ctrl+X`. If nano asks to save, press `Y` and Enter to save, or `N` not to save. A `git commit` without a message is cancelled. A merge or a revert already has a message, so it finishes with that one.
+
+To use VS Code from now on: `git config --global core.editor "code --wait"`. [Lesson 1](/docs/git/first-commit)
+
+### .gitignore does not work for a file
+
+**Why:** Git already tracks the file. `.gitignore` only counts for files that were never added.
+
+**Fix:** `git rm --cached <file>`, then commit. The file stays on your disk. [Lesson 2](/docs/git/history)
+
+### LF will be replaced by CRLF
+
+**Why:** Windows and Linux end a line in different ways, and Git converts it. This is a warning, not an error.
+
+**Fix:** nothing. If the team sees whole files as changed, add a `.gitattributes`. [Lesson 2](/docs/git/history)
+
+## Switch and merge
+
+### The branch '...' is not fully merged
+
+**Why:** `git branch -d` found commits that are not in the branch you are on. After **Squash and merge** this is normal, because the squash made a new commit.
+
+**Fix:** if the page of the pull request says "Merged", delete with `git branch -D <branch>`. Otherwise merge the branch first. [Lesson 6](/docs/git/pull-requests)
+
+### Your local changes to the following files would be overwritten by checkout, or: by merge
+
+**Why:** the other branch, or the commit that you pull, has a different version of a file that you changed and did not commit.
+
+**Fix:** commit the change, or put it aside with `git stash push -m "..."`. Then switch or pull again. Bring the change back with `git stash pop`. [Lesson 12](/docs/git/find-and-switch)
+
+If the message says **untracked** files, the other branch already has a file with the same name as your new file. Rename yours, for example `mv hours.txt my-hours.txt`, then switch or pull again. Do not use stash here: `git stash pop` cannot bring your file back while that name is taken.
+
+### CONFLICT (content): Merge conflict in ...
+
+**Why:** two people changed the same place in a file. Nothing is lost.
+
+**Fix:** edit the file until it is right and has no `<<<<<<<`, `=======` and `>>>>>>>`. Then run `git add <file>`. Finish with `git commit` in a merge, or `git rebase --continue` in a rebase. To cancel, use `git merge --abort` or `git rebase --abort`. [Lesson 4](/docs/git/conflicts), and [lesson 11](/docs/git/rewrite-history) for a rebase
+
+### HEAD detached at ...
+
+**Why:** you opened an old commit or a tag, not a branch. Commits that you make here belong to no branch.
+
+**Fix:** if you made commits, keep them with `git switch -c <new-branch>`. If you only looked, go back with `git switch main`. If `git status` says `You are currently bisecting`, run `git bisect reset` instead. [Lesson 3](/docs/git/branches), and [lesson 12](/docs/git/find-and-switch) for bisect
+
+### The stash entry is kept in case you need it again
+
+**Why:** `git stash pop` hit a conflict, so Git did not delete the saved copy.
+
+**Fix:** solve the conflict, then delete the copy with `git stash drop`. [Lesson 12](/docs/git/find-and-switch)
+
+## Push and pull
+
+### [rejected] ... (fetch first), or: (non-fast-forward)
+
+The last line is often `error: failed to push some refs`. That line only says that the push failed. The reason is above it.
+
+**Why:** the server has commits that your branch does not contain.
+
+**Fix:** `git pull`, solve a conflict if there is one, then `git push`. Do not use `--force`: it removes the commits of your colleague. [Lesson 5](/docs/git/remotes)
+
+The exception: you have just rewritten **your own** branch with rebase or amend. Then use `git push --force-with-lease`. [Lesson 11](/docs/git/rewrite-history)
+
+### [rejected] ... (stale info)
+
+**Why:** you used `--force-with-lease`, and somebody pushed to your branch in the meantime. It just saved their work.
+
+**Fix:** `git fetch`, then look at `git log HEAD..origin/<branch>`. It shows the commits of your colleague, and maybe the old version of commits that you rewrote. Copy only those of your colleague with `git cherry-pick <id>`, then run `git push --force-with-lease`. [Lesson 11](/docs/git/rewrite-history)
+
+### Need to specify how to reconcile divergent branches
+
+**Why:** both you and the server have new commits, and Git wants to know how to join them.
+
+**Fix:** `git pull --no-rebase` makes a merge, and `git pull --rebase` puts your commits on top. Either is right. To answer once and for all: `git config --global pull.rebase false`, or `true`. [Lesson 5](/docs/git/remotes) for a merge, [lesson 11](/docs/git/rewrite-history#pull-without-a-merge-commit) for a rebase
+
+### The current branch has no upstream branch
+
+**Why:** Git does not know yet where this new branch belongs on the server.
+
+**Fix:** `git push -u origin <branch>`, once for each branch. [Lesson 5](/docs/git/remotes)
+
+### Permission denied (publickey)
+
+**Why:** the server got no SSH key that it knows.
+
+**Fix:** check with `ssh -T git@github.com`. Add your public key, the file that ends in `.pub`, to your account on the website. [Lesson 5](/docs/git/remotes)
+
+### Authentication failed
+
+**Why:** you used HTTPS with your account password. GitHub does not accept it.
+
+**Fix:** log in through the browser window that Git opens, use a token, or change to SSH. [Lesson 5](/docs/git/remotes)
+
+### You are not allowed to push code to protected branches, or: GH013: Repository rule violations found
+
+**Why:** `main` is protected, and changes must come through a merge request (GitLab, the first message) or a pull request (GitHub, the second).
+
+**Fix:** your commit is safe on your machine. Run `git switch -c <new-branch>` and `git push -u origin <new-branch>`, then open a merge request or a pull request. The commit is still on your local `main` too: move that back with `git branch -f main origin/main`. [Lesson 7](/docs/git/github-rules) for GitHub, [lesson 8](/docs/git/gitlab) for GitLab
+
+If the lines below the message speak of a secret, such as an access key, the reason is not the branch. A new branch does not help, because the secret is still in the commit. [Lesson 13](/docs/git/secrets-and-hooks)
+
+### Can not approve your own pull request
+
+**Why:** GitHub wants another person to approve.
+
+**Fix:** ask a colleague. If you work alone, set the required approvals in the ruleset to 0. [Lesson 7](/docs/git/github-rules)
+
+### the base branch policy prohibits the merge
+
+**Why:** a rule is not fulfilled yet: an approval or a check is missing.
+
+**Fix:** open the page of the pull request. The merge box names what is missing. [Lesson 7](/docs/git/github-rules)
+
+### tag '...' already exists, or: [rejected] ... (already exists)
+
+**Why:** the version was tagged before, on your machine or on the server.
+
+**Fix:** do not move a published tag. Tag the new commit with the next version, such as `v1.0.1`. [Lesson 9](/docs/git/workflows)
+
+### This exceeds GitHub's file size limit of 100.00 MB
+
+**Why:** one of the commits that you push contains a file that is too large. Deleting it in a new commit does not help, because the old commit is sent too.
+
+**Fix:** take the file out of the unpushed commit, and use Git LFS if the project needs it. [Lesson 13](/docs/git/secrets-and-hooks)
+
+## I made a mistake
+
+| What happened | What to do | Lesson |
+|---|---|---|
+| Wrong message, or a file is missing in the last commit, not pushed | `git commit --amend` | [10](/docs/git/undo) |
+| I committed to `main` instead of a branch, not pushed | `git branch <new-branch>`, then `git reset --hard origin/main`, or `HEAD~1` if there is no server | [10](/docs/git/undo) |
+| I pushed a bad commit | `git revert <id>`, then push | [10](/docs/git/undo) |
+| I ran `git reset --hard` and commits are gone | Find the id with `git reflog`, then `git reset --hard <id>` | [10](/docs/git/undo) |
+| I deleted a branch | Find the id with `git reflog`, then `git branch <name> <id>` | [10](/docs/git/undo) |
+| I pushed a password | Make the password stop working **first**, then read the lesson | [13](/docs/git/secrets-and-hooks) |
+| I threw away changes that I never committed | Git cannot help. Look in the local history of your editor: VS Code has **Timeline** in the Explorer | [10](/docs/git/undo) |
+
+`git reset --hard` also destroys every uncommitted change in files that Git knows. Run `git status` before it.
+
+## Still stuck
+
+Ask a colleague, and send the exact command, the whole output and the result of `git status`. Do not send only "Git does not work". Often you find the answer while you write it down.

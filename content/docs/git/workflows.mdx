@@ -1,0 +1,215 @@
+---
+title: "Lesson 9: Workflows and releases"
+seoTitle: "Git workflow, tags, semantic versioning and releases"
+description: "Work with short-lived branches, name branches and commits well, tag a version, publish a GitHub Release, and fix a version that is already released."
+icon: Tag
+---
+
+After this lesson, you can choose a simple way of working for a team, publish a version, and fix a version that customers already use.
+
+## Theory
+
+### One main, short branches
+
+A team needs an answer to one question: where does new work go, and when does it reach `main`? The answer is called a **workflow**. Start with the simplest one, **GitHub flow**:
+
+1. `main` always works. You could release it at any time.
+2. For each change, create a branch from the newest `main`.
+3. Open a pull request early, and merge it after the review.
+4. Delete the branch.
+
+The branch lives for hours or a few days. The longer it lives, the more `main` changes without you, and the more [conflicts](/docs/git/conflicts) you get. If a change is large, split it into parts that each leave `main` working.
+
+**Trunk-based development** is the same idea with even shorter branches. "Trunk" is another word for `main`.
+
+Read more: [GitHub: Following GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow#following-github-flow) and [Pro Git: Topic Branches](https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows#_topic_branch)
+
+### Names that tell something
+
+`git branch` shows `test2`, `binh` and `new`. Nobody knows which one can be deleted. Agree on one form:
+
+| What | Example | Why |
+|---|---|---|
+| Branch | `feature/peach-tea`, `fix/coffee-price` | The first word says the kind of work, the rest says which work |
+| Branch with an issue number | `fix/12-coffee-price` | You find the reason in issue 12 |
+| Commit message | `Fix the price of milk coffee` | It completes the sentence "This commit will ...". Keep the first line to about 50 characters |
+
+If the reason is not clear from the first line, leave one empty line and write it below. The diff shows what changed, but only you know why.
+
+Some teams use **Conventional Commits**: `fix: correct the price of milk coffee`, `feat: add peach tea`. The fixed first word lets a program write the list of changes for a release. Use it if your team does, and do not mix two styles.
+
+Read more: [Pro Git: Commit Guidelines](https://git-scm.com/book/en/v2/Distributed-Git-Contributing-to-a-Project#_commit_guidelines) and [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)
+
+### Mark a version with a tag
+
+A customer reports a wrong price in the menu "from January". Which commit was that? `main` moves with every merge, so it cannot answer. A **tag** is a name for one commit that stays where it is:
+
+<include cwd lang="bash">projects/git-exercises/examples/workflows/tags.sh</include>
+
+```text title="Output, from the first ls-remote, shortened"
+$ git ls-remote --tags origin
+$ git push origin v1.0.0
+ * [new tag]         v1.0.0 -> v1.0.0
+$ git ls-remote --tags origin
+74721cca4b9ce5e6f9c59cf011d20f8f329814f1	refs/tags/v1.0.0
+d906de7948fb420073bed415445551787b088381	refs/tags/v1.0.0^{}
+$ git show --stat v1.0.0
+tag v1.0.0
+Tagger: Binh <binh@cafe.example>
+Date:   Mon Jan 5 08:00:00 2026 +0700
+
+First menu of 2026
+```
+
+- `git tag -a v1.0.0 -m "..."` creates an **annotated** tag: it stores who made it, when, and a message. Use it for versions.
+- `git tag try-1` creates a **lightweight** tag: only a name. Use it for a private mark on your machine.
+- `git ls-remote --tags origin` asks the server for its tags. The first time it prints nothing: **`git push` does not send tags.** You push each tag by its name.
+- The second `ls-remote` prints two lines: the tag itself and, with `^{}`, the commit that it names.
+
+`git push --tags` sends all tags, also `try-1`, so name the one that you want.
+
+Read more: [Pro Git: Creating Tags](https://git-scm.com/book/en/v2/Git-Basics-Tagging#_creating_tags) and [Sharing Tags](https://git-scm.com/book/en/v2/Git-Basics-Tagging#_sharing_tags)
+
+### Never move a published tag
+
+You released `v1.0.0` and then see that peach tea was forgotten. Can the tag move to the new commit?
+
+<include cwd lang="bash">projects/git-exercises/examples/workflows/move-tag.sh#move</include>
+
+```text title="Output of bash run.sh workflows/move-tag, shortened"
+$ git tag -a v1.0.0 -m "First menu, now with peach tea"
+fatal: tag 'v1.0.0' already exists
+$ git tag -f -a v1.0.0 -m "First menu, now with peach tea"
+Updated tag 'v1.0.0' (was 74721cc)
+$ git push origin v1.0.0
+ ! [rejected]        v1.0.0 -> v1.0.0 (already exists)
+```
+
+`-f` moves the tag on your machine, but the server refuses it, and that is good. Otherwise two people could have two different programs that are both called `v1.0.0`. Make a new version, `v1.0.1`, instead.
+
+A colleague whose own tag differs from the server sees `(would clobber existing tag)` in `git fetch --tags`. `git fetch --tags --force` takes the tags of the server.
+
+Read more: [Git: git tag, On Re-tagging](https://git-scm.com/docs/git-tag#_on_re_tagging)
+
+### Which number comes next
+
+**Semantic versioning** gives the three numbers of `MAJOR.MINOR.PATCH` a meaning, so that users know whether an update is safe. After `1.4.2`:
+
+| Change | Next version |
+|---|---|
+| A bug is fixed, and nothing else changes for users | `1.4.3` (PATCH) |
+| Something new, and everything old still works | `1.5.0` (MINOR) |
+| Something old no longer works, for example a renamed field in an API | `2.0.0` (MAJOR) |
+
+The numbers to the right start again at 0. Versions `0.x` are for the first development, when anything may still change. The `v` in the tag name is only a habit.
+
+Read more: [Semantic Versioning: Summary](https://semver.org/#summary) and, for `0.x`, [Specification](https://semver.org/#semantic-versioning-specification-semver)
+
+### Publish a release on GitHub
+
+A tag is only a name. Users want to know what is new, and to download it. A **release** is a page on GitHub for one tag, with notes and files:
+
+1. On the page of the repository, to the right of the list of files, click **Releases**, then **Draft a new release**.
+2. In **Choose a tag**, select the tag that you pushed.
+3. Write a title, and click **Generate release notes**. GitHub lists the merged pull requests, which is one more reason for good titles.
+4. Click **Publish release**.
+
+With the `gh` command of [lesson 6](/docs/git/pull-requests):
+
+```bash
+gh release create v1.0.0 --verify-tag --title "v1.0.0" --generate-notes
+```
+
+`--verify-tag` stops if the tag is not on GitHub, with a message that starts with `tag v1.0.0 doesn't exist in the repo`. Without it, `gh` creates the tag itself on the newest commit of the default branch, which may not be the commit that you tested.
+
+Read more: [GitHub: Creating a release](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository#creating-a-release)
+
+### When one main is not enough
+
+| Situation | Branches |
+|---|---|
+| A website or service: only the newest version runs | `main` and short branches |
+| Customers stay on old versions, for example a library or an installed program | Also a **release branch** for each supported version, such as `release/1.4`, which receives only fixes |
+| Fixed release dates and a long test before each release | **Git Flow**: `develop` for daily work, `main` for releases, and `release` and `hotfix` branches (a **hotfix** is a quick repair of a released version) |
+
+Each branch that lives long costs work, because every fix must reach all of them. The author of Git Flow wrote in 2020 that teams that release every small change at once should choose a simpler workflow. Add a branch when you have the problem, not before.
+
+Read more: [Pro Git: Long-Running Branches](https://git-scm.com/book/en/v2/Git-Branching-Branching-Workflows#_long_running_branches) and [Git Flow: Note of reflection](https://nvie.com/posts/a-successful-git-branching-model/#note-of-reflection-march-5-2020)
+
+## How it works
+
+<Uml kind="sequence" title="From a change to a release" caption="A release always points to a tag, and a tag to one commit." code={`
+actor binh "Binh"
+participant github "GitHub"
+actor guest "User"
+binh ->> github : pull request, merge into main
+binh ->> binh : git switch main, git pull
+binh ->> binh : git tag -a v1.0.0
+binh ->> github : git push origin v1.0.0
+binh ->> github : publish a release for v1.0.0
+guest ->> github : download v1.0.0
+`} />
+
+Run `git pull` before you tag. Otherwise you tag an old commit, and the last merge is missing from the release.
+
+## Code explained
+
+Version `v1.0.0` sells milk coffee for 2900. This must be fixed today, but `main` already has new opening hours that may not be released yet. A quick repair of a released version is a **hotfix**:
+
+<include cwd lang="bash">projects/git-exercises/examples/workflows/hotfix.sh#hotfix</include>
+
+```text title="Output of bash run.sh workflows/hotfix, from git log"
+$ git log --oneline --graph
+*   820aa3e Merge branch 'fix-coffee-price'
+|\  
+| * 8611b88 Fix the price of milk coffee
+* | f27acec Add the opening hours
+|/  
+* af6d122 Add the menu
+```
+
+1. **`git switch -c fix-coffee-price v1.0.0`** starts the branch at the released version, not at `main`. This is the important step: from `main`, the hotfix would also release the opening hours.
+2. The tag `v1.0.1` is on the fix. It contains `v1.0.0` and one change.
+3. `git push` sends the branch and the tag in one command.
+4. **The merge into `main`** brings the fix there too. Without it, the next version has the old price again. If `main` is protected, open a pull request for the branch, and merge it with a merge commit. A squash makes a new commit, so the commit tagged `v1.0.1` would not be part of `main`.
+
+If a fix is already in `main` and you need only that commit in an old version, copy it with [cherry-pick](/docs/git/rewrite-history#copy-one-commit-with-cherry-pick).
+
+## Practice
+
+<Exercise title="Warm-up: which version, which command">
+1. The last version is `2.3.1`. You add a drink filter, and nothing old changes. Which number comes next? And if you then rename the field `price` that other programs read?
+2. Use your repository from [lesson 6](/docs/git/pull-requests#practice), or any repository on GitHub. Tag the newest `main` as `v1.0.0`, push the tag and publish a release with generated notes.
+
+<Solution>
+1. `2.4.0`, because it is new and compatible. Then `3.0.0`, because the programs of others stop working.
+2. `git switch main`, `git pull`, `git tag -a v1.0.0 -m "First menu"`, `git push origin v1.0.0`. Then **Releases**, **Draft a new release**, choose `v1.0.0`, **Generate release notes**, **Publish release**. If the tag is not in the list, you did not push it.
+</Solution>
+</Exercise>
+
+<Exercise title="A hotfix for January">
+In the [exercise project](/downloads/git-exercises.zip), run:
+
+```bash
+bash start.sh hotfix
+cd work/hotfix/cafe
+```
+
+`server.git` plays GitHub. Customers use `v1.2.0`. Its menu sells peach tea for 3900 instead of 39000. `main` already has new opening hours that must not be released yet.
+
+1. Release `v1.2.1`: `v1.2.0` with only the price fixed. Use an annotated tag, and push it.
+2. Bring the fix to `main` as well, and push `main`. Keep the new opening hours there.
+
+```bash
+cd ../../..
+bash check.sh hotfix
+```
+
+<Hint title="Hint 1">`git show v1.2.0:menu.txt` prints the file as it is in that version, without switching.</Hint>
+<Hint title="Hint 2">You tagged the wrong commit and did not push yet? `git tag -d v1.2.1` deletes the tag on your machine.</Hint>
+<Solution>
+<include cwd lang="bash">projects/git-exercises/scenarios/hotfix/solution.sh</include>
+
+`printf` stands in for your editor.
+</Solution>
+</Exercise>

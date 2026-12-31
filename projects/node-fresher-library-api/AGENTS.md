@@ -1,6 +1,6 @@
 # Library API (Express)
 
-- `specs/001-library-loans/spec.md` decides behaviour. When code and spec disagree, ask before changing either.
+- `specs/001-library-loans/spec.md` decides behavior. When code and spec disagree, ask before changing either.
 - Work through `tasks.md` in order. One task, one commit. Run `npm test` before each commit, `npm run verify` before a pull request.
 - Layers: `web` -> `service` -> `domain`. Routes parse the input and hold no business rule.
 - Tables and columns use `snake_case`. Date-times are `TIMESTAMPTZ`; the current time comes from the injected `Clock`.

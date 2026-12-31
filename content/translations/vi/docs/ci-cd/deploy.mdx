@@ -1,0 +1,337 @@
+---
+title: "Bài 5: Build, deploy và rollback"
+seoTitle: "GitHub Actions: deploy bằng Docker qua SSH, và rollback"
+description: "Build một Docker image cho mỗi commit, push lên ghcr.io, deploy qua SSH, kiểm tra ứng dụng có chạy ổn không, và quay lại phiên bản cũ nếu bản mới bị hỏng."
+icon: Rocket
+---
+
+Sau bài này, bạn tự động đưa được từng commit đã test lên server, và quay lại phiên bản cũ chỉ trong một phút.
+
+## Lý thuyết
+
+### Một gói cho mọi máy
+
+Bạn chép các file lên server và ứng dụng bị lỗi: server dùng phiên bản Node.js khác, hoặc thiếu một file.
+
+**Image** là một gói chứa ứng dụng, Node.js và mọi thứ khác nó cần. **Container** là một image đang chạy. Chương trình **Docker** tạo và chạy cả hai. File `Dockerfile` ghi cách tạo image:
+
+<include cwd lang="dockerfile">projects/ci-cd-exercises/examples/deploy/Dockerfile</include>
+
+- `FROM` là image để bắt đầu: Node.js 26 trên một bản Linux rất nhỏ. Docker tải nó từ Docker Hub, kho image công khai.
+- `COPY` chép từ thư mục của bạn vào image. Những file khác không có trong image.
+
+<Advanced title="Các phần khác của Dockerfile">
+- Trong `node:26-alpine`, `node` là tên image, còn `26-alpine` là phiên bản của nó. Alpine chính là bản Linux nhỏ kia.
+- `WORKDIR` là thư mục trong image, nơi các dòng sau làm việc.
+- `CMD` là lệnh khởi động ứng dụng.
+- `USER node` chạy ứng dụng không có quyền quản trị, nên kẻ tấn công lọt vào được cũng làm được ít hơn.
+- `EXPOSE` chỉ ghi lại cho người đọc biết port của ứng dụng, tức con số mà ứng dụng nhận request qua đó.
+</Advanced>
+
+Mở Docker, rồi tạo branch và build image trong `work/cafe`:
+
+```bash
+git switch main
+git pull
+git switch -c deploy
+cp ../../examples/deploy/Dockerfile .
+cp -R ../../examples/deploy/deploy .
+docker build --tag cafe:v1 .
+```
+
+Dấu chấm ở cuối nghĩa là "các file nằm trong thư mục này".
+
+Đọc kỹ hơn: [Docker: What an image is](https://docs.docker.com/learn/content/what-is-a-container/#what-an-image-is)
+
+### Tag không bao giờ đổi chỗ
+
+`v1` trong `cafe:v1` là **tag**, tên của phiên bản. Không ghi thì Docker dùng `latest`, một tag chuyển sang image mới sau mỗi lần build. Khi đó bạn không biết code nào đang chạy, và phiên bản cũ không còn tên để quay lại.
+
+Vì vậy workflow lấy commit id làm tag. Nhờ thế, bạn quay lại đúng image đã chạy trước đó.
+
+Đọc kỹ hơn: [Docker: Read an image name](https://docs.docker.com/learn/content/share-your-image-on-docker-hub/#step-1-read-an-image-name)
+
+### Server để tập
+
+**Server** là một máy tính luôn bật và trả lời request từ máy khác. Bạn làm việc với nó từ máy mình qua **SSH**: `ssh <server> <command>` chạy lệnh trên server và hiện kết quả ở máy bạn.
+
+Bạn có thể chưa có server, nên bài này dùng một server để tập chạy ngay trên máy bạn: một container hoạt động như một server Linux nhỏ, có SSH và Docker riêng. Lần đầu phải tải một image lớn.
+
+```bash
+bash ../../examples/deploy/practice-server/run.sh
+```
+
+Script chạy container với `--privileged`, cho nó gần như toàn quyền trên máy bạn. Chỉ dùng cách này để tập, và xóa container khi học xong.
+
+Script còn tạo một SSH key, và file `../server/config` chứa địa chỉ, port và key. **Port** là con số cho biết chương trình nào trên máy nhận request. Đưa image lên server:
+
+```bash
+docker save cafe:v1 | ssh -F ../server/config cafe-server docker load
+```
+
+`-F` bảo SSH dùng file này, và `cafe-server` là tên ghi trong đó. `docker save` xuất image ra, còn `docker load` trên server đọc vào.
+
+### Script deploy
+
+`deploy/deploy.sh` chạy trên server. Mở đầu là hai function, tức những lệnh do script tự đặt ra:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/deploy/deploy/deploy.sh#functions</include>
+
+- `start` dừng và xóa container cũ, rồi chạy image bạn nêu tên. `$1` là giá trị đầu tiên sau `start`, tức tên image.
+- `--publish 80:8080` nối port 80 của server với port 8080 của ứng dụng.
+- `healthy` hỏi trang `/health` tối đa mười lần bằng `curl`, chương trình mở địa chỉ web trong terminal. Thiếu `--fail`, một trang báo lỗi cũng được tính là thành công.
+
+<Advanced title="Các option khác của function start">
+- `> /dev/null` giấu kết quả in ra. `|| true` nghĩa là "cứ chạy tiếp, kể cả khi không có container cũ".
+- `docker run --detach` chạy container ở chế độ nền. `--restart unless-stopped` chạy lại nó sau khi bị sập.
+- `--env` truyền phiên bản cho ứng dụng: `${1##*:}` là phần đứng sau dấu `:` cuối cùng.
+
+Đọc kỹ hơn: [Docker: Restart policies](https://docs.docker.com/reference/cli/docker/container/run/#restart)
+</Advanced>
+
+Container đã chạy chưa chứng minh được gì, vì một giây sau ứng dụng có thể dừng. Chỉ khi ứng dụng trả lời được request, bạn mới biết chắc là nó chạy. Đây là phần chính:
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/deploy/deploy/deploy.sh#main</include>
+
+1. Lấy image về nếu server chưa có. Nếu bước này lỗi, script dừng, và phiên bản cũ vẫn chạy.
+2. Hỏi Docker xem image nào đang chạy, **trước khi** thay nó.
+3. Chạy phiên bản mới. Nếu nó chạy ổn, kết thúc bằng `exit 0`.
+4. Nếu không, in log của nó, chạy lại phiên bản trước, và kết thúc bằng `exit 1`. Trang web đã trở lại, nhưng lượt chạy phải đỏ.
+
+Giờ hãy deploy. `<` gửi script tới chương trình `bash` trên server, và `-s --` truyền tên image cho script:
+
+```bash
+ssh -F ../server/config cafe-server bash -s -- cafe:v1 < deploy/deploy.sh
+```
+
+```text title="Kết quả"
+Attempt 1: no answer yet
+{"status":"ok","version":"v1"}
+Deployed cafe:v1
+```
+
+Mở `http://localhost:8088/menu`: ứng dụng đang chạy.
+
+Đọc kỹ hơn: [Docker: Publish or expose port](https://docs.docker.com/reference/cli/docker/container/run/#publish)
+
+### Push image lên registry
+
+**Registry** là kho chứa image. GitHub có sẵn một registry, `ghcr.io`. Job này của `deploy.yml` chạy sau khi test xong:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy.yml#image</include>
+
+- `packages: write` cho phép `GITHUB_TOKEN` của job này push image, nên `actions/checkout` được ghim vào một commit.
+- `$GITHUB_SHA` là commit id, dùng làm tag.
+
+<Advanced title="Thêm về job này">
+- `${GITHUB_REPOSITORY,,}` là `you/cafe` viết bằng chữ thường, vì Docker không nhận chữ hoa.
+- `--password-stdin` đọc token từ dấu `|`, nên token không nằm trong lệnh.
+- Token hết hiệu lực khi job kết thúc.
+</Advanced>
+
+Đọc kỹ hơn: [GitHub: Pushing container images](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry#pushing-container-images)
+
+## Cơ chế hoạt động
+
+<Uml kind="activity" title="deploy.sh trên server" caption="Đi đường nào qua script thì cuối cùng cũng có một phiên bản đang chạy, hoặc một lượt chạy đỏ báo cho bạn biết." code={`
+dir TB
+start s "Tên image"
+action pull "Lấy image về"
+action note "Ghi lại phiên bản trước"
+action run "Dừng bản cũ, chạy bản mới"
+decision ok "/health có trả lời?"
+end good "exit 0, lượt chạy xanh"
+action back "Chạy lại phiên bản trước"
+end bad "exit 1, lượt chạy đỏ"
+s -> pull
+pull -> note
+note -> run
+run -> ok
+ok -> good : có
+ok -> back : không, sau 10 lần thử
+back -> bad
+`} />
+
+## Giải thích code
+
+Deploy và rollback làm cùng một việc, chỉ khác phiên bản, nên các step nằm trong một reusable workflow, `deploy-version.yml`:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy-version.yml#steps</include>
+
+- **Prepare SSH** ghi key của job, và `known_hosts`, danh sách những server bạn tin.
+- **Let the server read the image** đăng nhập registry trên server, vì image của repository private đòi đăng nhập. Repository của bài là public, ai cũng tải được image, nên đừng bao giờ để mật khẩu trong image.
+- **Deploy** là lệnh bạn vừa tự gõ.
+
+Sau mỗi lần push lên `main`, job cuối của `deploy.yml` gọi workflow này với commit id mới.
+
+<Advanced title="deploy.yml truyền key thế nào">
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/deploy.yml#deploy</include>
+
+- `packages: read` cho phép token của job này tải image.
+- `secrets` phải nêu tên `SSH_KEY`, dù key chỉ nằm trong environment `production`. Giá trị được lấy từ đó, vì job trong `deploy-version.yml` có `environment: production`.
+
+Đọc kỹ hơn: [GitHub: Using inputs and secrets in a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#using-inputs-and-secrets-in-a-reusable-workflow)
+</Advanced>
+
+<Advanced title="SSH key của job, và known_hosts">
+Job cần một SSH key để vào server. Đừng dùng key của chính bạn, vì nó mở được mọi thứ bạn mở được. Hãy tạo key mới, và lưu nó thành secret của environment `production` ([bài 3](/docs/ci-cd/secrets-and-environments)).
+
+SSH từ chối key mà người khác đọc được, nên `chmod 600` chỉ cho phép mình bạn.
+
+SSH cũng kiểm tra phía bên kia. `known_hosts` chứa public key của từng server bạn tin. Trên máy mới, danh sách này rỗng, và SSH dừng với `Host key verification failed` (không xác minh được key của server). Nhiều ví dụ tắt bước kiểm tra này bằng `StrictHostKeyChecking=no`. Khi đó một máy khác có thể giả làm server của bạn. Thay vào đó, hãy lưu public key của server trong một variable.
+
+Đọc kỹ hơn: [GitHub: Creating an environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments#creating-an-environment)
+</Advanced>
+
+Đây là một lần deploy bị lỗi. Test đã đạt, nhưng file mới `hours.json` chưa có dòng `COPY` trong `Dockerfile`:
+
+```text title="Log của step Deploy, rút gọn, commit id viết ngắn"
+Attempt 10: no answer yet
+ghcr.io/letrucdev/git-lesson-sandbox:5024a4b is not healthy. Its last log lines:
+  syscall: 'open',
+  path: '/app/hours.json'
+Attempt 1: no answer yet
+{"status":"ok","version":"245dd81"}
+Rolled back to ghcr.io/letrucdev/git-lesson-sandbox:245dd81
+Error: Process completed with exit code 1.
+```
+
+Phía trên các step, `environment: production` cấp secret và các variable, còn `concurrency: production` chỉ cho một lần deploy chạy mỗi lúc.
+
+Để tự tay quay lại bản cũ, `rollback.yml` gọi cùng workflow đó:
+
+<include cwd lang="yaml">projects/ci-cd-exercises/examples/deploy/workflows/rollback.yml</include>
+
+<Advanced title="Chạy rollback trên GitHub">
+Trên GitHub, bấm **Actions**, chọn **Roll back** ở bên trái, rồi bấm **Run workflow**. Dán commit id đầy đủ và bấm **Run workflow** lần nữa. Bạn tìm thấy id trên trang của một lượt chạy xanh cũ của **Deploy**, hoặc trong `git log --first-parent main`, lệnh chỉ liệt kê những gì đã được push lên `main`. Các commit khác không có image.
+
+Step **Check the version** chỉ nhận commit id đầy đủ: 40 ký tự, gồm `0` đến `9` và `a` đến `f`.
+</Advanced>
+
+Sau khi rollback, lỗi vẫn còn trong `main`, và lần push sau lại deploy nó. Vì vậy hãy revert cả commit đó, như ở [bài 10 của mảng Git](/docs/git/undo).
+
+**GitHub không kết nối được tới server để tập**, vì nó chỉ có trên máy bạn. Hãy chọn:
+
+- **Có server**, ví dụ server đi thuê (VPS): làm theo khung "Kết nối server thật".
+- **Không có server**: test, build và push vẫn chạy thật. Làm theo khung "Khi không có server".
+
+<Advanced title="Khi không có server">
+Chép một file:
+
+```bash
+cp ../../examples/deploy/workflows/deploy.yml .github/workflows/
+```
+
+Mở file, xóa hết từ dòng `deploy:` dưới `jobs` đến cuối file. Sau đó commit, mở pull request và merge:
+
+```bash
+git add Dockerfile deploy .github
+git commit -m "Build an image for each commit"
+git push -u origin deploy
+```
+
+Merge xong, mở job `image` của lượt chạy. Dòng cuối của step **Build and push the image** bắt đầu bằng commit id: image đã nằm trong registry.
+</Advanced>
+
+<Advanced title="Kết nối server thật">
+Bạn cần một server Linux có [Docker](https://docs.docker.com/engine/install/) và `curl`, và port 80 chưa có chương trình nào dùng.
+
+1. Trên máy bạn, ở ngoài repository, tạo key: `ssh-keygen -t ed25519 -N "" -C "cafe deploy" -f cafe_deploy`. `-N ""` nghĩa là không có passphrase, vì trong job không ai gõ được nó.
+2. Trên server, tạo một user để deploy. Thay `<public key>` bằng dòng trong `cafe_deploy.pub`:
+
+   ```bash
+   sudo useradd --create-home --shell /bin/bash --groups docker deploy
+   sudo -u deploy mkdir -m 700 /home/deploy/.ssh
+   echo "<public key>" | sudo -u deploy tee /home/deploy/.ssh/authorized_keys
+   ```
+
+3. Vẫn trên server, in ra dòng dành cho `known_hosts`. Thay `<address>` bằng địa chỉ IP hoặc tên của server:
+
+   ```bash
+   echo "<address> $(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"
+   ```
+
+4. Trên GitHub, tạo environment `production` như ở [bài 3](/docs/ci-cd/secrets-and-environments#environment-có-người-duyệt-mới-chạy), có người duyệt bắt buộc (required reviewer), và chỉ cho deploy từ branch `main`. Làm việc này **trước khi** thêm key: ai dùng được Docker thì có thể chiếm quyền quản trị server, nên key này quan trọng như mật khẩu của server.
+5. Trong environment này, thêm secret `SSH_KEY` (toàn bộ file `cafe_deploy`), và các variable `SERVER_HOST` (địa chỉ) và `KNOWN_HOSTS` (dòng ở bước 3). Sau đó xóa `cafe_deploy` khỏi máy bạn. Lúc nào bạn cũng có thể tạo key mới.
+6. Trong `work/cafe`, trên branch `deploy`, chép cả ba file: `cp ../../examples/deploy/workflows/*.yml .github/workflows/`. Sau đó chạy `git add Dockerfile deploy .github`, commit, push, mở pull request và merge. Duyệt lần deploy trong tab **Actions**.
+
+Đọc kỹ hơn: [Docker: Manage Docker as a non-root user](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user)
+</Advanced>
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+| Thông báo | Nguyên nhân và cách sửa |
+|---|---|
+| `run.sh` dừng, vì port 8088 đã có chương trình khác dùng | Chạy bằng `SITE_PORT=8089 bash ../../examples/deploy/practice-server/run.sh`, và dùng 8089 trong các địa chỉ của bài này |
+| `Host key verification failed.` | Server không có trong `KNOWN_HOSTS`, hoặc key của nó đã đổi. In lại dòng đó trên server rồi so sánh |
+| `Permission denied (publickey).` | Public key không có trong `authorized_keys` của user `deploy`, hoặc `SSH_KEY` không phải private key đi cùng nó |
+| `repository name must be lowercase` | Tên image có chữ hoa. Dùng `${GITHUB_REPOSITORY,,}` |
+| `Bind for 0.0.0.0:80 failed: port is already allocated` | Một container khác trên server đang dùng port 80. Tìm nó bằng `docker ps` |
+| `pull access denied for cafe` | Image không có trên server để tập. Chạy lại `docker save` cùng `docker load` |
+| `installation not allowed to Create organization package`, về sau là `... to Write organization package` | Job push image không có `packages: write` |
+| `Not a full commit id: 4a3b2fa` | Bạn đưa cho **Roll back** một id ngắn. Chép đủ 40 ký tự |
+</Advanced>
+
+<Advanced title="Trang web ngừng bao lâu, và cách rút ngắn">
+Trang web có ngừng một lúc, vì container cũ dừng trước khi container mới chạy. Khi chúng tôi thử, việc này mất 0,4 giây với phiên bản tốt, và 11 giây với phiên bản hỏng phải rollback.
+
+- Chạy phiên bản mới trên một port khác, kiểm tra nó ở đó, rồi mới dừng bản cũ. Khi đó phiên bản hỏng không bao giờ thay chỗ phiên bản tốt.
+- Muốn không ngừng chút nào, cần một chương trình đứng phía trước, gọi là reverse proxy, ví dụ nginx. Nó đưa khách tới container mới trong lúc container cũ làm nốt việc của mình.
+
+Thay đổi trong database làm rollback khó hơn: code cũ vẫn phải chạy được với các bảng mới.
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: tiến rồi lùi">
+Dùng server để tập đã có `cafe:v1`. Làm trong `work/cafe`.
+
+1. Thêm `'Salt coffee': 35000` vào menu trong `src/bill.js`. Build `cafe:v2`, đưa nó lên server rồi deploy. Xem `http://localhost:8088/menu`.
+2. Quay lại `v1` bằng một lệnh.
+3. Deploy `cafe:v3`, image không tồn tại. Trang web còn chạy không?
+
+<Solution>
+1. `docker build --tag cafe:v2 .`, rồi `docker save cafe:v2 | ssh -F ../server/config cafe-server docker load`, rồi `ssh -F ../server/config cafe-server bash -s -- cafe:v2 < deploy/deploy.sh`.
+2. Vẫn lệnh cuối đó, với `cafe:v1`. Server còn giữ image này, nên bạn không phải build gì.
+3. Còn. Script dừng với `pull access denied for cafe` (không được phép tải image `cafe`), trước khi đụng tới container cũ.
+</Solution>
+</Exercise>
+
+<Exercise title="Lượt chạy xanh mà trang web không chạy">
+Trước hết, hãy commit phần đang làm. Trong thư mục chứa `start.sh`, chạy `bash start.sh broken-deploy`. Script và workflow ở đây báo thành công trong khi trang web không chạy. Hãy tự xem, trong `work/cafe`:
+
+```bash
+docker build --tag cafe:v1 .
+docker build --tag cafe:broken --file deploy/broken.Dockerfile .
+docker save cafe:v1 cafe:broken | ssh -F ../server/config cafe-server docker load
+ssh -F ../server/config cafe-server bash -s -- cafe:v1 < deploy/deploy.sh
+ssh -F ../server/config cafe-server bash -s -- cafe:broken < deploy/deploy.sh
+echo $?
+```
+
+`--file` chỉ định một Dockerfile khác, để tạo một phiên bản dừng ngay khi vừa chạy. `echo $?` in exit code của lệnh trước. Bạn thấy `Deployed cafe:broken` và 0, nhưng `http://localhost:8088` không trả lời.
+
+Sửa `deploy/deploy.sh`:
+
+1. Phiên bản mới chỉ được coi là chạy ổn khi `http://localhost/health` trả lời không lỗi. Thử tối đa 10 lần.
+2. Nếu nó không ổn, phiên bản chạy trước đó được chạy lại.
+3. Sau đó script kết thúc với exit code 1, kể cả khi không có phiên bản nào để quay lại.
+
+Sửa `.github/workflows/deploy-version.yml`:
+
+4. Step **Deploy** phải lỗi khi script lỗi. `| tee deploy.log` vừa hiện kết quả, vừa ghi vào một file. Vậy dòng đó có exit code nào?
+
+Kiểm tra trong thư mục chứa `start.sh` bằng `bash check.sh broken-deploy`. Sau đó deploy lại cả hai phiên bản. Bạn phải thấy `Rolled back to cafe:v1`, exit code 1, và trang web có trả lời.
+
+<Hint title="Gợi ý 1">`A || echo "..."` luôn thành công, vì `echo` thành công. Function kết thúc bằng dòng như vậy cũng thế.</Hint>
+<Hint title="Gợi ý 2">Đặt sau `start`, `docker inspect` thấy container mới, nên "phiên bản trước" lại chính là phiên bản hỏng.</Hint>
+<Hint title="Gợi ý 3">Dòng `a | b` có exit code của `b`. Mặc định GitHub không xét tới `a`. Step có `shell: bash` thì có xét.</Hint>
+<Solution>
+Script có ba lỗi: `healthy` không bao giờ thất bại, `previous` được đọc quá muộn, và thiếu `exit 1` ở cuối. Bản đã sửa chính là script của bài học:
+
+<include cwd lang="bash">projects/ci-cd-exercises/scenarios/broken-deploy/solution/deploy/deploy.sh</include>
+
+Trong workflow, bỏ `| tee deploy.log`, vì đằng nào GitHub cũng giữ log. Hoặc thêm `shell: bash` vào step: khi đó GitHub dùng option `pipefail`, và lỗi ở bất cứ đâu trong dòng đều được tính.
+</Solution>
+</Exercise>
+
+Đừng merge branch này. Cuối cùng, commit phần bạn đã sửa, chạy `git switch main`, và xóa server để tập bằng `docker rm --force --volumes practice-server`.

@@ -1,0 +1,48 @@
+questions:
+  - question: Một barista đăng nhập rồi gọi route chỉ dành cho quản lý. Mã trả về nào phù hợp?
+    options:
+      - text: '401'
+        reason: Mã này nghĩa là server chưa biết người gọi là ai.
+      - text: '404'
+        reason: Route này không giấu dữ liệu của người khác. Người gọi chỉ không đúng role.
+      - text: '403'
+      - text: '400'
+        reason: Bản thân request hợp lệ. Vấn đề nằm ở người gửi nó.
+    explanation: Server biết người gọi là ai, nhưng người này không được dùng route đó.
+  - question: Trong ví dụ có `RolesGuard`, bạn thêm một route mới cho quản lý nhưng quên `@Roles`. Chuyện gì xảy ra?
+    options:
+      - text: Ai đã đăng nhập cũng gọi được
+      - text: Không ai gọi được, lần gọi nào cũng nhận 403
+        reason: Route không có danh sách role thì guard không có gì để từ chối.
+      - text: Ai cũng gọi được, kể cả khi không có token
+        reason: Guard authentication của `LoginModule` vẫn bảo vệ mọi route.
+      - text: Ứng dụng không khởi động được
+        reason: Route không có role là hợp lệ, nên Nest không báo gì.
+    explanation: Route không ghi `@Roles` thì mở cho mọi người đã đăng nhập, nên hãy test rằng mỗi route cần giới hạn trả 403.
+  - question: "Barista chỉ được đọc phiếu của mình. Route chạy `findOneBy({ id })` sau guard authentication. Một barista đã đăng nhập làm được gì?"
+    options:
+      - text: Không làm được gì thêm, vì token đã giới hạn query vào phiếu của họ
+        reason: Token cho biết ai đang gọi. Nó không tự thêm điều gì vào query.
+      - text: Đọc phiếu của người khác bằng cách đổi mã trong URL
+      - text: Chỉ đọc được phiếu khác sau khi sửa tên bên trong token
+        reason: Không cần sửa gì trong token. Query hoàn toàn không xét người gọi.
+      - text: Không đọc được gì, vì query không có chủ sở hữu thì không trả dòng nào
+        reason: Tìm chỉ theo `id` thì phiếu nào có mã đó cũng được trả về.
+    explanation: Đây là lỗi IDOR. Hãy đưa chủ sở hữu vào query, với tên lấy từ token.
+  - question: Một barista xin phiếu của người khác. Vì sao ứng dụng trả 404 chứ không trả 403?
+    options:
+      - text: Response 404 nhanh hơn, vì không phải hỏi database
+        reason: Database vẫn được hỏi. Query có chủ sở hữu không tìm thấy dòng nào.
+      - text: Response 403 sẽ làm barista bị đăng xuất
+        reason: Mã này không kết thúc phiên đăng nhập. Nó chỉ nói hành động không được phép.
+      - text: Response 403 sẽ cho thấy phiếu đó có thật
+    explanation: Câu trả lời phải giống hệt trường hợp phiếu không tồn tại, để không ai dò được mã nào đang được dùng.
+  - question: Những cách nào an toàn để khách chỉ thấy thẻ quà tặng của mình?
+    options:
+      - text: Lấy tên khách từ token rồi thêm vào điều kiện `where`
+      - text: Đọc tên khách từ `?owner=` trên URL
+        reason: Thứ client gửi được thì client cũng sửa được.
+      - text: Tải mọi thẻ rồi để trang web chỉ hiển thị thẻ của khách đó
+        reason: Dữ liệu của người khác đã rời server và có thể bị đọc.
+      - text: Tạo điều kiện chủ sở hữu trong một hàm mà mọi thao tác đọc đều dùng
+    explanation: Người gọi lấy từ token, và điều kiện nằm trong query. Dùng chung một hàm thì không method nào quên được.

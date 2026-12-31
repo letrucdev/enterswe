@@ -1,0 +1,56 @@
+questions:
+  - question: 'Your server runs the jobs of `cafe-private`. You want to show this project to everybody and make the repository public. What do you do first?'
+    options:
+      - text: Give the runner another label, so that strangers cannot guess it
+        reason: The labels stand in the workflow files, and everybody can read these in a public repository.
+      - text: Remove the runner from the repository
+        correct: true
+      - text: Add `timeout-minutes` to each job
+        reason: This limits only how long a job runs, not whose commands it runs.
+      - text: Check that the user `runner` has no `sudo`
+        reason: Without `sudo`, a job can still do everything that this user can do, also on your network.
+    explanation: In a public repository, the pull request of a stranger could run code on your server. So a public repository has no runner of yours, and uses the machines of GitHub.
+  - question: 'A job has the line `runs-on: [self-hosted, kitchen]`. Your only runner is online and free, and has the labels `self-hosted`, `Linux`, `X64` and `cafe`. What happens after the push?'
+    options:
+      - text: The run fails at once, because no runner has the label `kitchen`
+        reason: GitHub does not treat a missing label as an error.
+      - text: Your runner takes the job, because one of the two labels fits
+        reason: The list in `runs-on` is not a choice between labels.
+      - text: The job starts on a machine of GitHub instead
+        reason: GitHub does not change the kind of machine by itself.
+      - text: The job stays `Queued`
+        correct: true
+    explanation: A runner needs all labels of the list. The job waits, because a runner with the label `kitchen` could still come. When you add this label to your runner, the job starts.
+  - question: 'You installed the service with `sudo ./svc.sh install`, and forgot the word `runner` at the end. What is the problem?'
+    options:
+      - text: Every job has the rights of your own user
+        correct: true
+      - text: The service does not start after a restart of the server
+        reason: The missing word does not change when the service starts.
+      - text: The jobs cannot find the folder `/opt/actions-runner`
+        reason: The service still starts the program in this folder.
+      - text: GitHub shows the runner without its label `cafe`
+        reason: The runner got its labels from `config.sh`, not from `svc.sh`.
+    explanation: The word says which user runs the service. Without it, this is you, and you may use `sudo`. The user `runner` was made because it has few rights.
+  - question: 'On your own runner, a step runs `echo "Run $GITHUB_RUN_NUMBER was here" >> ~/visits.txt` and then `cat ~/visits.txt`. The workflow runs for the third time on this server. What does the log show?'
+    options:
+      - text: One line, because each job starts with an empty machine
+        reason: Only a machine of GitHub is new for each job.
+      - text: One line, because the runner empties the home folder before each job
+        reason: The runner empties only the folder `$RUNNER_TEMP`, and this file is not there.
+      - text: Three lines
+        correct: true
+      - text: An error, because the file exists already
+        reason: '`>>` works with a file that exists. It writes at the end.'
+    explanation: The home folder of the user `runner` stays on the server, so each run adds one line. Files that you need only during a job belong in `$RUNNER_TEMP`.
+  - question: 'A job worked on `ubuntu-latest`. On your server, `node` stops, because the library `libatomic1` is missing. The runner is installed as in the lesson. How do you repair this?'
+    options:
+      - text: Add a step with `sudo apt install libatomic1` to the job
+        reason: The user `runner` has no `sudo`, so this step fails.
+      - text: Log in to the server and install the library there, then run the job again
+        correct: true
+      - text: Click `Re-run failed jobs` until it works
+        reason: The machine is the same in each run, so nothing changes.
+      - text: Give the runner the label `ubuntu-latest`
+        reason: A label is only a name. It installs nothing.
+    explanation: On your own server, you install what is missing, as a user who may use `sudo`. You do it once, because the library stays there for all later jobs.

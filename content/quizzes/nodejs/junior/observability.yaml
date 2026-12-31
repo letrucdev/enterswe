@@ -1,0 +1,54 @@
+questions:
+  - question: An insert fails because the email of a member already exists. Which is the safe way to log this error?
+    options:
+      - text: Log the whole error object, so that nothing is missing
+        reason: The error object of a database can carry the duplicate row, with the email in it.
+      - text: Log the body of the request next to the message of the error
+        reason: The body holds what the user has sent, such as the email and maybe a password.
+      - text: Log only the fields that you need, such as `name` and `message`
+        correct: true
+      - text: Log the error with the level `debug`, which may contain personal data
+        reason: No level may contain personal data. A debug log can be turned on and copied like the others.
+    explanation: Logs are copied, kept for a long time and read by many people, so choose the fields that are written.
+  - question: Many requests run at the same time and their log lines are mixed. What does `AsyncLocalStorage` give you?
+    options:
+      - text: Code inside `run`, also after an `await`, can read the id of its own request
+        correct: true
+      - text: It runs the requests one after another, so their lines are not mixed
+        reason: The requests still run interleaved. It does not decide when each one runs.
+      - text: A global variable that all requests share and overwrite
+        reason: With one shared variable, a request could read the id of another one.
+      - text: It saves the log lines of one request in the database
+        reason: It keeps a value in memory along a chain of calls. It does not write logs.
+    explanation: Each call of `run` has its own value, so every log line can carry the right id without passing it through all functions.
+  - question: The database is down. Which path of the health check should report 503, and why?
+    options:
+      - text: '`/health/live`, so that the platform restarts the application'
+        reason: A restart does not repair the database. All servers would only restart again and again.
+      - text: '`/health/ready`, so that no requests are sent to the server'
+        correct: true
+      - text: Both paths, so that the platform knows about the problem twice
+        reason: The two paths are not two copies of one report. Each of them leads to a different action.
+      - text: Neither path, because the application itself is still running
+        reason: The server cannot do its work without the database, so it should say so.
+    explanation: 503 on `ready` stops the traffic to a server that cannot serve it. `live` must not depend on the database.
+  - question: What does `app.enableShutdownHooks()` change when a new version is deployed?
+    options:
+      - text: The application ignores `SIGTERM` and keeps running
+        reason: The application listens for this signal in order to stop in a clean way.
+      - text: Running requests are cancelled at once, so that the stop is fast
+        reason: This would interrupt exactly the requests that you want to protect.
+      - text: Running requests are finished before the database connections are closed
+        correct: true
+    explanation: On `SIGTERM`, the application stops accepting new requests, finishes the running ones and then closes its connections.
+  - question: Which of these ways to use the log levels follow the advice of the lesson?
+    options:
+      - text: '`error` when a person has to act'
+        correct: true
+      - text: '`info` with the password of a user who has just logged in'
+        reason: A password must never be logged, at any level.
+      - text: '`warn` for something unusual that the application can handle'
+        correct: true
+      - text: '`debug` turned on all the time, for every detail'
+        reason: These details are for finding a bug. This level is normally turned off.
+    explanation: The level says how important a line is, and no level may contain passwords, tokens or personal data.

@@ -1,0 +1,47 @@
+questions:
+  - question: Bảng đang trống. Một method lưu hai món cùng tên `Pudding`. Cả method lẫn nơi gọi nó đều không có `@Transactional`. Tên món là `UNIQUE` nên lần `save` thứ hai lỗi. Còn lại mấy dòng `Pudding`?
+    options:
+      - text: '0'
+        reason: Ở đây không có gì gộp hai lần gọi thành một khối, nên chúng không chung số phận.
+      - text: '1'
+      - text: '2'
+        reason: Database từ chối dòng thứ hai có cùng tên.
+    explanation: Không có `@Transactional` thì mỗi `save` tự là một transaction. Lần đầu đã commit trước khi lần hai lỗi.
+  - question: Một method có `@Transactional` lưu một món, rồi ném một checked exception. Không có `rollbackFor`. Món đó ra sao?
+    options:
+      - text: Bị rollback, vì exception nào cũng gây rollback
+        reason: Mặc định Spring không đối xử mọi exception như nhau.
+      - text: Được lưu, vì transaction vẫn commit
+      - text: Chỉ được lưu sau khi bạn gọi `save` thêm lần nữa
+        reason: Gọi `save` lần nữa không phải là điều quyết định ở đây.
+      - text: Ứng dụng dừng hẳn
+        reason: Exception trong một lần gọi method không làm ứng dụng dừng.
+    explanation: Mặc định chỉ `RuntimeException` và `Error` gây rollback. Muốn checked exception cũng rollback thì dùng `rollbackFor`.
+  - question: Một method có `@Transactional` lưu một món, rồi code của chính nó ném `RuntimeException`. Cũng method đó bắt exception lại và không ném tiếp. Điều gì xảy ra?
+    options:
+      - text: Món bị rollback, vì đã có exception được ném ra
+        reason: Ném exception ra chưa chắc đã đủ để gây rollback.
+      - text: '`UnexpectedRollbackException` bị ném ra'
+        reason: Muốn vậy thì exception phải đi ra khỏi một method có transaction khác trước. Exception này đến từ code của chính method.
+      - text: Món vẫn được lưu
+      - text: Code không biên dịch được nếu thiếu `throws`
+        reason: '`RuntimeException` là unchecked, nên compiler không đòi gì.'
+    explanation: Spring chỉ thấy exception bay ra khỏi method. Exception này đã bị nuốt, nên transaction commit.
+  - question: '`addPairThroughThis` không có annotation. Nó gọi `this.addPair(...)`, method này có `@Transactional`. Nơi gọi `addPairThroughThis` không có transaction, và lần `save` thứ hai lỗi. Những câu nào đúng?'
+    options:
+      - text: Dòng đầu vẫn nằm lại trong database
+      - text: Lời gọi `addPair` không đi qua proxy
+      - text: Spring rollback cả hai dòng, vì `addPair` có annotation
+        reason: Chỉ có annotation thì chưa đủ. Cách gọi method cũng quan trọng.
+      - text: Đặt `@Transactional` lên `addPairThroughThis` thì cả hai dòng bị rollback
+    explanation: '`this` là object thật, nên không có gì mở transaction cho `addPair`. Lời gọi từ bên ngoài thì đi qua proxy, nên hãy đặt annotation ở method được gọi từ ngoài.'
+  - question: Một method có `@Transactional` bắt exception của một lần `toppings.save` bị lỗi, rồi trả về bình thường. Bên gọi nhận được gì?
+    options:
+      - text: Trả về bình thường, và chỉ thiếu dòng bị lỗi
+        reason: Transaction là một khối. Ở đây nó không commit riêng một phần được.
+      - text: Trả về bình thường, và không dòng nào được lưu
+        reason: Bản thân method kết thúc bình thường, nhưng bên gọi không gọi thẳng vào nó.
+      - text: '`UnexpectedRollbackException`, và không dòng nào được lưu'
+      - text: Lại đúng exception đó, dù nó đã bị bắt
+        reason: Exception đã bị bắt thì không tự bay ra lần nữa.
+    explanation: Exception đã đi ra khỏi `save`, nên transaction bị đánh dấu rollback-only. Cuối cùng nó chỉ còn được rollback, và Spring báo điều đó.

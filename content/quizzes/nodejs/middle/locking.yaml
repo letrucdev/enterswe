@@ -1,0 +1,54 @@
+questions:
+  - question: A transaction runs at the default isolation level of PostgreSQL. It reads that 500 g of beans are left. Then another transaction sets the amount to 300 g and commits. The first transaction reads the row again. What does it see?
+    options:
+      - text: 500 g
+        reason: This would need one snapshot for the whole transaction. The default level does not work in this way.
+      - text: 300 g
+        correct: true
+      - text: An error, because the row has changed
+        reason: Reading a row that somebody else has changed is not an error at this level.
+      - text: Nothing, it waits until the other transaction ends
+        reason: The other transaction has already committed. Also, a normal `SELECT` does not wait for a row lock.
+    explanation: 'The default level is `READ COMMITTED`: each statement takes a new snapshot when it starts. With `REPEATABLE READ`, both reads would give 500 g.'
+  - question: At the default level, one statement locks the `branch` row and also reads the last number from `ticket`. Two customers who press at the same time get the same number. How do you fix this?
+    options:
+      - text: Read the last number first, then lock the row
+        reason: The number can then be old before the lock is even requested.
+      - text: Use `REPEATABLE READ` for the transaction
+        reason: Then the snapshot is kept even longer, so the old number stays visible.
+      - text: Lock the row in one statement, then read in the next
+        correct: true
+      - text: Remove the lock, because it has no effect
+        reason: Without a lock, nothing makes the customers go one after another.
+    explanation: A statement takes its snapshot before it waits for the lock. A separate statement after the lock has a new snapshot, so it sees the number that the first customer got.
+  - question: An auction ends at 20:00:00. The transaction of a bid starts at 19:59:59, and gets the lock at 20:00:01. Then the code compares `now()` with the end time. What happens to the bid?
+    options:
+      - text: It is accepted, although the auction is over
+        correct: true
+      - text: It is rejected, because it is already 20:00:01
+        reason: Check which moment `now()` returns inside a transaction.
+      - text: PostgreSQL rolls it back, because it waited too long
+        reason: Waiting for a lock does not make PostgreSQL compare any time of your auction.
+    explanation: '`now()` is the time at which the transaction started. Ask for the time with `clock_timestamp()`, after you have the lock.'
+  - question: At least 1,000 g of beans must be left in total. There are 1,000 g of Robusta and 1,000 g of Arabica. At the same time, one transaction takes 800 g of Robusta and another takes 800 g of Arabica. Each one checks the total first. Which statements are true?
+    options:
+      - text: With `REPEATABLE READ`, both can commit, and 400 g are left
+        correct: true
+      - text: With `REPEATABLE READ`, the second one waits for the first
+        reason: They change different rows, so neither has to wait for the other.
+      - text: With `SERIALIZABLE`, one of them is rolled back
+        correct: true
+      - text: It is enough that each one locks the row that it changes
+        reason: The two locks are on different rows, so they do not stop each other.
+    explanation: 'This is write skew: each transaction is right alone, but the two together break the rule. `SERIALIZABLE` detects it.'
+  - question: A `SERIALIZABLE` transaction ends with the error code `40001`. What should your code do?
+    options:
+      - text: Tell the user that the data they sent is wrong
+        reason: The error does not come from the data. It comes from another transaction at the same time.
+      - text: Run only the last statement again
+        reason: PostgreSQL has rolled back everything, and the values that you read before may be old now.
+      - text: Continue, because the changes are already saved
+        reason: The transaction was rolled back, so none of its changes are in the database.
+      - text: Run the whole transaction again
+        correct: true
+    explanation: The code `40001` means that two transactions could not both be right. The new attempt reads the current data and decides again.

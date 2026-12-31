@@ -1,0 +1,54 @@
+questions:
+  - question: A `GET` request to an external service failed. For which of these results is it right to send it again?
+    options:
+      - text: Status 503
+        correct: true
+      - text: Status 400
+        reason: This code says that your request is wrong. The same request is still wrong the next time.
+      - text: The wait timed out
+        correct: true
+      - text: Status 404
+        reason: What you asked for is not there. Sending the same request again does not change that.
+    explanation: Retry errors that can go away by themselves, such as a temporary failure or an unstable network.
+  - question: With the default configuration of `HttpClient`, a `POST /orders` without an idempotency key gets 503. What happens?
+    options:
+      - text: The library sends it again up to 3 times in total
+        reason: By default, the library does this for methods such as `GET` and `PUT`, not for this one.
+      - text: The call fails after one request
+        correct: true
+      - text: The library adds an idempotency key by itself and tries again
+        reason: The key is yours to create, and the other service has to support it.
+      - text: The call waits until the service answers with 200
+        reason: A 503 is an answer. The library does not wait for a different one.
+    explanation: The first attempt may have created the order already, so the library does not repeat a `POST` by itself.
+  - question: A `GET` call has a timeout of 3 seconds and `attempts` 3. The service never answers. About how long can the call take?
+    options:
+      - text: 3 seconds
+        reason: The timeout does not cover the whole call with all its attempts.
+      - text: 1 second, because the 3 seconds are shared by the attempts
+        reason: The library does not divide the timeout by the number of attempts.
+      - text: 9 seconds, plus the pauses between the attempts
+        correct: true
+      - text: It never ends, because a retry starts the timeout again and again
+        reason: '`attempts` limits the total number of attempts, so the call ends.'
+    explanation: The timeout applies to each attempt, and the library also pauses between two attempts.
+  - question: The code calls `http.get<Quote>()`. The other service stops sending the field `unit`. What happens without any other check?
+    options:
+      - text: '`get` throws, because the answer does not match `Quote`'
+        reason: The type `Quote` only exists for TypeScript. Nothing compares the answer with it at runtime.
+      - text: The code no longer compiles
+        reason: The compiler cannot see what another service sends while the application runs.
+      - text: The missing value goes on as `undefined`
+        correct: true
+    explanation: '`get<Quote>()` is only a promise to TypeScript. Check the answer with a schema before you use it.'
+  - question: Why does a retry add a random part (jitter) to the pause?
+    options:
+      - text: So that many clients do not all retry at the same moment
+        correct: true
+      - text: So that a wrong request can succeed on a later attempt
+        reason: A pause does not change the request, so a wrong request stays wrong.
+      - text: So that each attempt gets a longer timeout
+        reason: The pause happens between two attempts. The timeout is a separate setting.
+      - text: So that the service can recognize a repeated `POST`
+        reason: The time of a request says nothing about which operation it repeats.
+    explanation: If a thousand clients retry together, they can bring down a service that has just come back.

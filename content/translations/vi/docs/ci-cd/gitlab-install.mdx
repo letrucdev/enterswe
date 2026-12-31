@@ -1,0 +1,320 @@
+---
+title: "Bài 11: Server GitLab của riêng bạn"
+seoTitle: "Cài GitLab CE trên Ubuntu 24.04 có HTTPS, và bảo vệ lần đăng nhập đầu tiên"
+description: "Cài GitLab trên Ubuntu 24.04, bật HTTPS, không cho người lạ đăng ký, tạo user và group đầu tiên, và tìm ra vì sao GitLab không khởi động được."
+icon: Server
+---
+
+Học xong bài này, bạn có GitLab trên server riêng, với HTTPS và không có người lạ, và biết tìm lý do khi nó không trả lời.
+
+## Lý thuyết
+
+### Có cần server riêng không
+
+GitLab.com không tốn công. GitLab riêng cần server, cập nhật và backup. Hãy chọn nó khi code phải ở trong công ty. Bài này dùng **GitLab CE** (Community Edition), bản miễn phí.
+
+GitLab khuyên dùng CPU 8 nhân, 16 GB bộ nhớ và 40 GB ổ đĩa. Khoảng năm người thì 8 GB bộ nhớ có thể đủ, với cấu hình ở phần "Giải thích code". Hãy dùng server đi thuê hoặc máy ảo vừa cài **Ubuntu 24.04**, chưa có gì khác. **Không có server** thì chỉ đọc bài này và bài sau.
+
+Đọc kỹ hơn: [GitLab: Installation requirements](https://docs.gitlab.com/install/requirements/#hardware)
+
+### Địa chỉ và port
+
+Mọi người vào GitLab bằng tên, ví dụ `gitlab.example.com`. **DNS** là danh sách cho biết tên nào ứng với địa chỉ IP nào. Chọn cách của bạn:
+
+- **Bạn có tên miền.** Trên website bán tên miền, thêm một record loại `A`: tên `gitlab` và địa chỉ IP server.
+- **Bạn chỉ luyện tập.** Dùng tên `gitlab.cafe.test`, và ghi nó vào file `hosts` trên máy bạn. Máy đọc file này trước DNS. Trên Linux và macOS, chạy `sudo nano /etc/hosts`. Trên Windows, bấm chuột phải vào Notepad, chọn **Run as administrator**, rồi mở `C:\Windows\System32\drivers\etc\hosts` (chọn **All files**):
+
+```text title="Một dòng trong hosts, với địa chỉ IP của server bạn"
+203.0.113.10 gitlab.cafe.test
+```
+
+Trên máy bạn, `ping` tên đó phải hiện địa chỉ server. Record vừa thêm có thể cần một tiếng: đừng cài GitLab khi `ping` chưa đúng.
+
+**Từ đây, bài viết `gitlab.cafe.test`. Nếu bạn có tên miền, hãy thay bằng tên server của bạn ở mọi chỗ.**
+
+Mọi lệnh chạy **trên server**, trừ khi bài ghi "trên máy bạn". Đăng nhập bằng `ssh <you>@<server>`. Chỉ mở các port GitLab cần. **Hãy cho phép port SSH trước khi gõ `enable`**, nếu không bạn tự khóa mình ở ngoài. Nếu SSH dùng port khác 22, hãy ghi port đó vào dòng đầu:
+
+```bash
+sudo ufw allow 22/tcp
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw enable
+sudo ufw status
+```
+
+`ufw`, **firewall** của Ubuntu, từ chối mọi port khác. 22 cho SSH, 80 cho HTTP, 443 cho HTTPS. Trả lời câu hỏi bằng `y`. `status` phải hiện `active` và ba port. Nếu nhà cung cấp có firewall riêng, hãy mở chúng cả ở đó.
+
+Đọc kỹ hơn: [GitLab: Enable SSH and open firewall ports](https://docs.gitlab.com/install/package/ubuntu/#enable-ssh-and-open-firewall-ports) và [DNS settings](https://docs.gitlab.com/omnibus/settings/dns/#use-a-name-registrar)
+
+### HTTPS: cần certificate trước
+
+Không có HTTPS, mật khẩu và code truyền đi không mã hóa. HTTPS cần **certificate**, file chứng minh với trình duyệt đây là server nào.
+
+- **Với tên miền thật**, chưa cần làm gì. Khi cài, GitLab lấy certificate miễn phí từ **Let's Encrypt**, sau này tự gia hạn. Việc này cần port 80 của server mở ra internet.
+- **Với `gitlab.cafe.test`**, hãy tự tạo certificate, loại **self-signed**: nó bảo vệ kết nối, nhưng trình duyệt và Git không tin nó khi bạn chưa cho phép. Trên máy bạn, trong `work/cafe`:
+
+```bash
+scp ../../examples/gitlab-install/make-certificate.sh <you>@<server>:
+ssh -t <you>@<server> sudo bash make-certificate.sh gitlab.cafe.test
+```
+
+<include cwd lang="bash">projects/ci-cd-exercises/examples/gitlab-install/make-certificate.sh#certificate</include>
+
+Hãy giữ kín file `.key`, còn `.crt` thì ai xem cũng được.
+
+<Advanced title="Các option, và certificate mới sau một năm">
+- GitLab tìm cả hai file trong thư mục này, với tên đúng y như tên server.
+- `-nodes` để key không có mật khẩu, vì không ai gõ được mật khẩu lúc GitLab khởi động.
+- `subjectAltName` là tên mà các chương trình đem so với địa chỉ.
+- `-days 365`: sau một năm, bạn cần certificate mới. Xóa cái cũ, chạy lại script, rồi cho nginx, web server bên trong GitLab, đọc nó:
+
+```bash
+sudo rm /etc/gitlab/ssl/gitlab.cafe.test.*
+sudo bash make-certificate.sh gitlab.cafe.test
+sudo gitlab-ctl hup nginx
+```
+
+Sau đó chép file `.crt` mới tới mọi máy và runner đã tin certificate cũ.
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Enable the Let's Encrypt integration](https://docs.gitlab.com/omnibus/settings/ssl/#enable-the-lets-encrypt-integration) và [Configure HTTPS manually](https://docs.gitlab.com/omnibus/settings/ssl/#configure-https-manually)
+
+### Cài đặt
+
+```bash
+curl --location "https://packages.gitlab.com/install/repositories/gitlab/gitlab-ce/script.deb.sh" -o script.deb.sh
+less script.deb.sh
+sudo bash script.deb.sh
+sudo EXTERNAL_URL="https://gitlab.cafe.test" apt install gitlab-ce
+```
+
+- Script cho Ubuntu biết tải GitLab ở đâu.
+- `EXTERNAL_URL` là địa chỉ mọi người gõ, có trong mọi link của GitLab. `https://` còn bật HTTPS.
+
+Sau vài phút, bạn thấy:
+
+```text title="Kết quả, rút gọn"
+gitlab Reconfigured!
+Thank you for installing GitLab!
+GitLab should be available at https://gitlab.cafe.test
+```
+
+Mở địa chỉ này trên máy bạn. Trang báo `502` nghĩa là GitLab đang khởi động: chờ vài phút rồi tải lại.
+
+- **Với tên miền thật**, trình duyệt không được hiện cảnh báo. Nếu có, hoặc không thấy `gitlab Reconfigured!`, Let's Encrypt đã thất bại. **Đừng nhập bất kỳ mật khẩu nào**, và xem khung "Các thông báo lỗi và cách sửa".
+- **Với `gitlab.cafe.test`**, trình duyệt cảnh báo, vì certificate do bạn tự tạo. Bấm **Advanced**, rồi đi tiếp.
+
+Đọc kỹ hơn: [GitLab: Install the package](https://docs.gitlab.com/install/package/ubuntu/#install-the-package)
+
+### Đăng nhập, và chặn người lạ
+
+User `root` là quản trị viên. Mật khẩu nằm trong một file trên server. Lần `reconfigure` đầu tiên sau 24 giờ sẽ xóa file đó:
+
+```bash
+sudo grep Password: /etc/gitlab/initial_root_password
+```
+
+Đăng nhập bằng `root`. GitLab mời bạn tạo project. Đừng tạo bằng `root`, hãy mở `https://gitlab.cafe.test/admin`. Trước khi cho ai biết địa chỉ:
+
+1. **Tắt đăng ký.** Mặc định, ai tìm thấy GitLab của bạn cũng có thể xin tài khoản. Bấm **Settings > General**, mở mục **New user account restrictions**, bỏ chọn **Allow new user accounts**, rồi bấm **Save changes**.
+2. Tạo user cho việc hằng ngày: **Instance overview > Users**, **New user**, rồi **Create user**. GitLab chưa gửi được e-mail, nên hãy bấm **Edit** cạnh user và đặt mật khẩu: ít nhất 8 ký tự, không chứa tên user hay từ như `gitlab`.
+3. Đổi mật khẩu `root`: bấm avatar, **Edit profile**, **Access > Password and authentication**, **Change password**, rồi đăng xuất.
+4. Đăng nhập với user mới. GitLab bắt đặt mật khẩu mới. Sau đó bấm **+** (**Create new**), **New group**, **Create group**, nhập tên, rồi bấm **Create group** lần nữa.
+
+Chỉ dùng `root` cho việc quản trị như vậy.
+
+<Advanced title="Quên mật khẩu của root">
+Trên server, lệnh này hỏi mật khẩu mới. Nó cần một phút để khởi động:
+
+```bash
+sudo gitlab-rake "gitlab:password:reset[root]"
+```
+
+Đọc kỹ hơn: [GitLab: Reset a user's password](https://docs.gitlab.com/security/reset_user_password/#use-a-rake-task)
+</Advanced>
+
+Đọc kỹ hơn: [GitLab: Disable new user account creation](https://docs.gitlab.com/administration/settings/sign_up_restrictions/#disable-new-user-account-creation), [Create a user in the Admin area](https://docs.gitlab.com/user/profile/account/create_accounts/#create-a-user-in-the-admin-area) và [Create a group](https://docs.gitlab.com/user/group/#create-a-group)
+
+## Cơ chế hoạt động
+
+<Uml kind="deployment" title="Một server, nhiều chương trình" caption="nginx là cửa vào duy nhất cho trình duyệt. Khi một chương trình phía sau nó ngừng chạy, nginx vẫn trả lời, bằng lỗi 502." code={`
+dir LR
+system server "Server GitLab của bạn"
+actor browser "Trình duyệt, git qua HTTPS"
+actor git "git qua SSH"
+component nginx "nginx, port 80 và 443" @server
+component sshd "SSH, port 22" @server
+component puma "Puma: trang web và API" @server
+component sidekiq "Sidekiq: việc chạy nền" @server
+component gitaly "Gitaly: repository" @server
+db pg "PostgreSQL: user, issue" @server
+browser -> nginx
+git -> sshd
+nginx -> puma
+sshd -> gitaly
+puma -> gitaly
+puma -> pg
+sidekiq -> pg
+`} />
+
+## Giải thích code
+
+GitLab gồm nhiều chương trình, mỗi chương trình có cài đặt riêng. Bạn chỉ sửa một file, `reconfigure` dựa vào đó ghi mọi file còn lại. Mở nó bằng `sudo nano /etc/gitlab/gitlab.rb`. Với server 8 GB, thêm vào cuối file:
+
+<include cwd lang="ruby">projects/ci-cd-exercises/examples/gitlab-install/gitlab.rb#memory</include>
+
+- **Puma** trả lời trang web. `0` nghĩa là một process thay vì nhiều.
+- **Sidekiq** làm các việc chạy nền, ví dụ gửi e-mail. Giờ là 10 việc cùng lúc thay vì 20.
+- **Prometheus** đo hoạt động của server. Team nhỏ không cần.
+
+```bash
+sudo gitlab-ctl reconfigure
+```
+
+Dòng cuối phải là `gitlab Reconfigured!`.
+
+**Địa chỉ sai, hoặc sau này có tên miền thật?** Sửa `external_url` trong file này, rồi chạy `reconfigure`. Với tên `.test` khác, hãy tạo certificate trước.
+
+Đọc kỹ hơn: [GitLab: Running in a memory-constrained environment](https://docs.gitlab.com/omnibus/settings/memory_constrained_envs/#configuration-with-all-the-changes)
+
+<Advanced title="Các lệnh để chăm sóc GitLab">
+| Lệnh | Cho xem gì, hoặc làm gì |
+|---|---|
+| `sudo gitlab-ctl status` | Mọi chương trình, kèm `run` hoặc `down` |
+| `sudo gitlab-ctl tail puma` | Log của một chương trình, hiện trực tiếp. Dừng bằng **Ctrl+C** |
+| `sudo gitlab-ctl restart` | Khởi động lại mọi chương trình |
+
+Đọc kỹ hơn: [GitLab: Maintenance commands](https://docs.gitlab.com/omnibus/maintenance/#get-service-status)
+</Advanced>
+
+<Advanced title="Git qua HTTPS với certificate tự tạo">
+Với certificate self-signed, trình duyệt hỏi bạn có tin nó không. Git không hỏi mà dừng luôn:
+
+```text title="git push qua HTTPS, trên Linux"
+fatal: unable to access 'https://gitlab.cafe.test/cafe-team/cafe.git/': server certificate verification failed. CAfile: none CRLfile: none
+```
+
+Trên Windows, thông báo kết thúc bằng `SEC_E_UNTRUSTED_ROOT` và lời giải thích của nó.
+
+Trên máy bạn, chép certificate từ server về, và bảo Git chỉ tin nó cho địa chỉ này:
+
+```bash
+scp <you>@<server>:/etc/gitlab/ssl/gitlab.cafe.test.crt ~/
+git config --global http.https://gitlab.cafe.test.sslCAInfo "$HOME/gitlab.cafe.test.crt"
+git config --global http.https://gitlab.cafe.test.schannelUseSSLCAInfo true
+```
+
+Dòng cuối dành cho Windows. Thiếu nó, Git trên Windows chỉ hỏi Windows xem nên tin certificate nào. Trên Linux, dòng này không thay đổi gì.
+
+Đừng bao giờ dùng `git config http.sslVerify false`, dù nhiều website bảo vậy. Khi đó Git chấp nhận mọi server, kể cả server giả làm server của bạn. Với SSH, bạn không cần làm gì trong khung này.
+
+Đọc kỹ hơn: [GitLab: Unable to perform Git operations due to a self-signed certificate](https://docs.gitlab.com/omnibus/settings/ssl/ssl_troubleshooting/#unable-to-perform-git-operations-due-to-an-internal-or-self-signed-certificate)
+</Advanced>
+
+<Advanced title="Nối runner của bài 10">
+Runner cũng phải tin certificate này, và phải biết tên `gitlab.cafe.test`. Trên server của runner:
+
+1. Thêm dòng có địa chỉ IP và tên vào `/etc/hosts`.
+2. Chép certificate từ máy bạn, nơi khung "Git qua HTTPS với certificate tự tạo" đã đặt nó, sang server của runner. Tên file phải là tên của server GitLab:
+
+```bash title="Trên máy bạn"
+scp ~/gitlab.cafe.test.crt <you>@<runner server>:
+```
+
+```bash title="Trên server của runner"
+sudo install -D -m 644 gitlab.cafe.test.crt /etc/gitlab-runner/certs/gitlab.cafe.test.crt
+```
+
+3. Đăng ký runner như ở [bài 10](/docs/ci-cd/gitlab-runner#đăng-ký-runner). Nó tự đưa certificate cho các job của mình.
+4. Container của job không đọc `/etc/hosts`. Trong `config.toml`, thêm dòng này dưới `[runners.docker]`:
+
+```toml
+extra_hosts = ["gitlab.cafe.test:203.0.113.10"]
+```
+
+Thiếu bước 2, việc đăng ký lỗi với `x509: certificate signed by unknown authority`. Thiếu bước 4, mọi job đều lỗi với `Could not resolve host: gitlab.cafe.test`. Với tên miền thật và Let's Encrypt, bạn chỉ cần bước 3.
+
+Đọc kỹ hơn: [GitLab: Self-signed certificates for the runner](https://docs.gitlab.com/runner/configuration/tls-self-signed/#supported-options-for-self-signed-certificates-targeting-the-gitlab-server)
+</Advanced>
+
+<Advanced title="SSH trên port khác, và e-mail">
+Git qua SSH dùng SSH bình thường của server, ở port 22. Nếu SSH của bạn dùng port khác, ví dụ 2222, hãy báo cho GitLab để nó hiện đúng địa chỉ cho `git clone`. Dòng này không tự đổi port của SSH:
+
+```ruby
+gitlab_rails['gitlab_shell_ssh_port'] = 2222
+```
+
+GitLab gửi e-mail khi có người quên mật khẩu và khi có review. Nó cần một hộp thư ở nhà cung cấp e-mail của bạn:
+
+<include cwd lang="ruby">projects/ci-cd-exercises/examples/gitlab-install/gitlab.rb#mail</include>
+
+Sau `sudo gitlab-ctl reconfigure`, hãy gửi thử. `sudo gitlab-rails console` mở một dòng lệnh bên trong GitLab, và cần một phút để khởi động. Gõ `Notify.test_email('you@example.com', 'Test', 'It works').deliver_now`, rồi `exit`.
+
+Đọc kỹ hơn: [GitLab: SMTP settings](https://docs.gitlab.com/omnibus/settings/smtp/#testing-the-smtp-configuration)
+</Advanced>
+
+<Advanced title="Các thông báo lỗi và cách sửa">
+| Bạn thấy gì | Nguyên nhân và cách sửa |
+|---|---|
+| `HTTP 502: Waiting for GitLab to boot`, ngay sau khi cài hoặc khởi động lại | Puma có thể cần vài phút để khởi động. Chờ, rồi tải lại trang |
+| Vẫn trang đó sau 10 phút | Puma không khởi động được. `sudo gitlab-ctl tail puma` cho biết vì sao. Thường là do thiếu bộ nhớ, hoặc do lỗi ở dòng tiếp theo của bảng này |
+| `Address already in use - bind(2) for "127.0.0.1" port 8080` trong log của Puma | Một chương trình khác đang dùng port này. `sudo ss -ltnp` cho biết đó là chương trình nào. Hãy để server chỉ chạy GitLab |
+| `SyntaxError: /etc/gitlab/gitlab.rb:3819: unterminated string meets end of file` | `reconfigure` dừng vì thiếu một dấu nháy. Con số sau tên file là số dòng. GitLab vẫn chạy với cài đặt cũ |
+| `Cannot issue for "gitlab.cafe.test": Domain name does not end with a valid public suffix` | GitLab không tìm thấy certificate nào của bạn, nên đã hỏi Let's Encrypt. Xóa những gì nó để lại bằng `sudo rm -r /etc/gitlab/ssl`, chạy `make-certificate.sh`, rồi `sudo gitlab-ctl reconfigure` |
+| Dùng tên miền thật, và thấy `Validation failed for domain`, `unable to request certificate`, hoặc cảnh báo trong trình duyệt | Let's Encrypt không tới được server của bạn. `ping` phải hiện địa chỉ của server, và port 80 cùng 443 phải mở, ở cả nhà cung cấp. Sau đó làm theo các bước bên dưới bảng này |
+| `forbidden by policy` | Let's Encrypt không cấp certificate cho tên này, ví dụ tên thuộc `example.com`. Sửa `external_url` |
+| `server certificate verification failed`, `SEC_E_UNTRUSTED_ROOT`, hoặc `SSL certificate problem: self-signed certificate` | Git hoặc `curl` không tin certificate. Xem khung "Git qua HTTPS với certificate tự tạo" |
+| `x509: certificate signed by unknown authority` từ runner | Xem khung "Nối runner của bài 10" |
+
+**Sau khi Let's Encrypt thất bại**, GitLab giữ một certificate tạm. Khi đó lần `reconfigure` thứ hai kết thúc bằng `gitlab Reconfigured!`, nhưng không xin certificate thật ở đâu cả. Hãy sửa nguyên nhân trước, vì Let's Encrypt giới hạn số lần thử. Sau đó xóa certificate tạm, **thay `gitlab.example.com` ở dòng đầu bằng tên server của bạn**, rồi thử lại. Chỉ làm vậy với file do GitLab tạo, đừng bao giờ làm với certificate bạn đã mua:
+
+```bash
+sudo rm /etc/gitlab/ssl/gitlab.example.com.*
+sudo gitlab-ctl reconfigure
+```
+
+Sau đó tải lại trang: trình duyệt không được hiện cảnh báo nào.
+
+Đọc kỹ hơn: [GitLab: Let's Encrypt fails on reconfigure](https://docs.gitlab.com/omnibus/settings/ssl/ssl_troubleshooting/#lets-encrypt-fails-on-reconfigure) và [Troubleshooting the Linux package](https://docs.gitlab.com/omnibus/troubleshooting/#tcp-ports-for-gitlab-services-are-already-taken)
+</Advanced>
+
+## Thực hành
+
+<Exercise title="Khởi động: xem lỗi 502 và lý do">
+Trên một GitLab không ai khác đang dùng:
+
+1. Chạy `sudo gitlab-ctl stop puma`, rồi mở trang đăng nhập.
+2. Dòng nào của `sudo gitlab-ctl status` khác đi?
+3. Chạy `sudo gitlab-ctl start puma`. Lỗi 502 còn bao lâu?
+
+<Solution>
+nginx vẫn chạy, nên bạn vẫn thấy một trang, nhưng với `HTTP 502: Waiting for GitLab to boot` (đang chờ GitLab khởi động). `status` hiện `down: puma`. Sau lệnh start, nó hiện `run: puma` ngay, nhưng lỗi 502 còn đó cho đến khi Puma nạp xong GitLab. Vậy `run` không có nghĩa là "đã sẵn sàng".
+</Solution>
+</Exercise>
+
+<Exercise title="GitLab cho cả team">
+Hoàn thiện GitLab của bạn:
+
+1. Nó trả lời qua HTTPS.
+2. Không ai tự tạo được tài khoản.
+3. Ngoài `root`, có user cho việc hằng ngày, và một group.
+4. Firewall đang bật, chỉ mở port SSH, 80 và 443.
+
+Trên máy bạn, trong `work/cafe`, chép script kiểm tra lên server rồi chạy ở đó:
+
+```bash
+scp ../../examples/gitlab-install/check-gitlab.py <you>@<server>:
+ssh -t <you>@<server> sudo python3 check-gitlab.py
+```
+
+5. Push cafe: tạo blank project `cafe` trong group, không có README. Thêm SSH key vào user mới. Trong `work/cafe`, chuyển sang `main`, và lấy phần đã merge trên gitlab.com bằng `git pull gitlab main`. Rồi chạy `git remote add company git@gitlab.cafe.test:<group>/cafe.git` và `git push company main`.
+
+<Hint title="Gợi ý">Dòng nào vẫn là `TODO` thì làm lại bước đó trong trình duyệt, và xem bạn đã bấm **Save changes** chưa.</Hint>
+<Solution>
+Mỗi điểm có một phần riêng ở trên. Điểm 5 không cần certificate, vì Git dùng SSH. Nếu Git hỏi mật khẩu của `git@...`, hoặc báo `Permission denied` (không có quyền), GitLab không biết key của bạn. Ở đây không mật khẩu nào dùng được: nhấn **Ctrl+C**, và xem key nằm ở user mới hay ở `root`. Nó phải ở user mới.
+</Solution>
+</Exercise>
+
+**Bạn chỉ luyện tập?** Sau bài 12, hãy xóa máy ảo, hoặc server ở nhà cung cấp để khỏi trả tiền. Rồi xóa dòng trong `hosts`.
+
+**Bạn giữ lại?** Chạy `sudo apt-mark hold gitlab-ce` để `apt upgrade` không đụng tới GitLab. Khi đó GitLab cũng không nhận bản vá bảo mật, cho đến khi bạn tự nâng cấp. [Bài 12](/docs/ci-cd/gitlab-backup) hướng dẫn việc này và backup. Đừng thêm project quan trọng trước lúc đó.
