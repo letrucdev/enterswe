@@ -25,6 +25,6 @@ no_copy() {
 /opt/gitlab/bin/gitlab-backup create CRON=1 || no_backup
 rsync --archive --ignore-existing --include='*_gitlab_backup.tar' --exclude='*' \
   -e "ssh -i /root/.ssh/gitlab_backup" ./ "$target:gitlab-backups/" || no_copy
-ls -1 *_gitlab_backup.tar | sort -r | tail -n +8 | xargs -r rm --
+ls -1 *_gitlab_backup.tar | sort -r | tail -n +8 | xargs -r -d '\n' rm --
 report "OK: the backup is on $target"
 # #endregion backup

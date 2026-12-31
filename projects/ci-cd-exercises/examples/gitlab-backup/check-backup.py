@@ -67,7 +67,7 @@ def last_report():
 
 def script_deletes_old_ones():
     with open(cron_line()[6]) as file:
-        return re.search(r"tail -n \+\d+ \| xargs -r rm", file.read())
+        return re.search(r"tail -n \+\d+ \| xargs .*rm", file.read())
 
 
 if os.geteuid() != 0:
