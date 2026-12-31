@@ -1,0 +1,51 @@
+questions:
+  - question: 'Mỗi đêm, dữ liệu của GitLab được chép sang một máy thứ hai. Một đồng nghiệp muốn chép cả file nén của `/etc/gitlab` sang chính máy đó. Bạn trả lời thế nào?'
+    options:
+      - text: Nên làm, vì restore cần cả hai phần
+        reason: Đúng là restore cần cả hai, nhưng hai phần có thể đến từ hai máy khác nhau.
+      - text: Không, hãy cất nó ở nơi khác, vì nó chứa key để đọc dữ liệu
+      - text: Không cần, vì `gitlab-backup create` đã lưu nó rồi
+        reason: Lệnh này lưu repository, issue, user, file và log. Nó không lưu `/etc/gitlab`.
+      - text: Không cần, vì server mới tự tạo `gitlab-secrets.json` của nó
+        reason: File mới có key khác. Chúng không đọc được variable và token của server cũ.
+    explanation: File `gitlab-secrets.json` mở được CI/CD variable, token của runner và xác thực hai lớp. Ai tìm thấy cả hai phần ở cùng một nơi thì đọc được tất cả.
+  - question: 'Server đã mất. Backup cuối cùng của nó là `1798677337_2026_12_31_19.4.13`, còn GitLab mới nhất là 19.7. Bạn cài gì trên server mới?'
+    options:
+      - text: Bản 19.7 mới nhất, vì nó có đủ các bản vá bảo mật
+        reason: Lệnh restore so sánh hai phiên bản, và sẽ từ chối bản này.
+      - text: Bản 19.5 mới nhất, vì đó là một required stop
+        reason: Required stop cần cho việc nâng cấp. Đây là restore.
+      - text: Phiên bản tùy ý, vì `gitlab-ctl reconfigure` sẽ điều chỉnh backup
+        reason: Lệnh này áp dụng cấu hình. Nó không chuyển đổi backup.
+      - text: Đúng bản 19.4.13
+    explanation: Phần cuối của backup ID là phiên bản, và server mới cần đúng phiên bản đó. Bạn có thể nâng cấp sau khi restore.
+  - question: 'Lệnh restore kết thúc với `Restore task is done.` Vài dòng phía trên, bạn thấy `gitaly-backup exit status 1`. Bạn làm gì?'
+    options:
+      - text: Xử lý nguyên nhân, rồi chạy lại lệnh restore
+      - text: Khởi động GitLab và báo cho team, vì dòng cuối nói đã xong
+        reason: Dòng cuối vẫn xuất hiện khi một phần của restore bị lỗi.
+      - text: Chạy `ANALYZE`, vì nó bù lại những gì còn thiếu
+        reason: '`ANALYZE` giúp database mới chạy nhanh. Nó không mang dữ liệu nào trở về.'
+      - text: Chỉ chạy `sudo gitlab-rake gitlab:doctor:secrets`, và làm tiếp nếu nó đếm 0
+        reason: Lệnh này kiểm tra xem có đọc được các giá trị mã hóa không. Nó không nói gì về lỗi này.
+    explanation: Hãy đọc cả những dòng phía trên dòng cuối. Khi restore không còn lỗi này, hãy kiểm tra secrets, đăng nhập, mở một issue và một variable, và clone một project.
+  - question: 'Server của bạn chạy GitLab 19.1, và bạn muốn lên 19.6. Bạn bắt buộc phải cài những phiên bản nào, theo thứ tự nào?'
+    options:
+      - text: Cài thẳng 19.6, vì cả hai đều là phiên bản 19
+        reason: Giữa hai phiên bản có cùng số đầu cũng có required stop.
+      - text: 19.5, 19.6
+        reason: Còn thiếu một required stop. Gói cài đặt sẽ từ chối ngay bước đầu.
+      - text: 19.2, 19.5, 19.6
+      - text: 19.2, 19.3, 19.4, 19.5, 19.6
+        reason: Không phải phiên bản nào ở đây cũng bắt buộc. Mỗi phiên bản tốn một lần backup và một lần chờ.
+    explanation: Các required stop là `x.2`, `x.5`, `x.8` và `x.11`. Giữa hai phiên bản, hãy chờ các background migration xong, kiểm tra GitLab, và tạo một backup mới.
+  - question: 'Bạn muốn nâng cấp từ 19.4 lên 19.5. Một đồng nghiệp nói: "Hôm nay không cần backup. Nếu hỏng thì mình cài lại 19.4." Vì sao nói vậy là sai?'
+    options:
+      - text: Vì `sudo apt-mark hold gitlab-ce` chặn mọi phiên bản cũ hơn
+        reason: Bạn có thể bỏ hold bất cứ lúc nào bằng `unhold`.
+      - text: Vì 19.4 không đọc được database sau khi 19.5 đã thay đổi nó
+      - text: Vì GitLab xóa các repository trong lúc nâng cấp
+        reason: Việc nâng cấp thay đổi database. Nó không xóa repository của bạn.
+      - text: Vì gói cài đặt từ chối nâng cấp khi không có backup của hôm nay
+        reason: Gói cài đặt từ chối khi bạn bỏ qua một required stop. Nó không đòi backup của bạn.
+    explanation: Đường lui là phiên bản cũ cùng với backup tạo trước khi nâng cấp. Backup do gói cài đặt tự tạo không có repository.
