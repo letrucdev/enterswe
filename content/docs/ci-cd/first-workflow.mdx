@@ -11,7 +11,7 @@ After this lesson, you can let GitHub run your tests on every push, find out why
 
 ### The problem that CI solves
 
-Duc changes a price and forgets to run the tests. Binh pulls the change, and now the app is broken for both. "Always run the tests" is an agreement, and people forget agreements.
+Duc changes a price and forgets to run the tests. Binh pulls the change, and now the app is broken for both.
 
 **CI** (continuous integration) gives this work to a machine: each time somebody pushes, a server gets the code and runs the tests. On GitHub, this service is **GitHub Actions**. You tell it what to do in a file called a **workflow**.
 
@@ -38,7 +38,7 @@ GitHub only looks in the folder `.github/workflows`. In another folder, the file
 - `steps` run from top to bottom. When one fails, the next ones are skipped.
 - `uses` runs an **action**, a finished program from another repository. `actions/checkout` gets your code, `actions/setup-node` installs Node.js. `@v7` is its version.
 - `with` gives an action its settings, here the version of Node.js.
-- `run` types a command into the terminal of the machine.
+- `run` types a command into the terminal of the machine. `npm ci` installs exactly the library versions of `package-lock.json`, so the machine tests the same versions as you have.
 
 Now send it to GitHub:
 
@@ -48,7 +48,7 @@ git commit -m "Test on every push"
 git push -u origin first-workflow
 ```
 
-On the page of your repository, click the tab **Actions**, then the run "Test on every push", then the job **test**. Each step is one line that you can open. The lines around your steps, such as **Set up job** and **Complete job**, come from GitHub. Open **Run npm test**:
+On the page of your repository, click the tab **Actions**, then the run "Test on every push", then the job **test**. Open **Run npm test**:
 
 ```text title="Log of the step Run npm test, shortened"
 > cafe@1.0.0 test
@@ -64,7 +64,7 @@ On the page of your repository, click the tab **Actions**, then the run "Test on
 
 A green check mark now stands next to your commit.
 
-Read more: [GitHub: Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows) and [The components of GitHub Actions](https://docs.github.com/en/actions/get-started/understand-github-actions#the-components-of-github-actions)
+Read more: [GitHub: Workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#about-yaml-syntax-for-workflows)
 
 ### Just enough YAML
 
@@ -88,9 +88,14 @@ Invalid workflow file: .github/workflows/test.yml#L1
 (Line: 9, Col: 14): Unexpected value '', (Line: 10, Col: 9): Unexpected value 'node-version'
 ```
 
-"Unexpected value" means that GitHub does not know this key in this place. Another message is `You have an error in your yaml syntax on line 5`: here a tab stood in line 5. The number can be too small: with one space too few before `steps:` in line 6, GitHub named line 3. So also read the lines after it.
+"Unexpected value" means that GitHub does not know this key in this place. The other common message is `You have an error in your yaml syntax on line 5`. The number is often too small, so also read the lines after it.
+
+<Advanced title="Two examples of the yaml syntax message">
+- A tab in line 5: the message names line 5.
+- One space too few before `steps:` in line 6: the message names line 3.
 
 Read more: [GitHub: Workflow syntax, steps](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idsteps)
+</Advanced>
 
 ### Read a red run
 
@@ -107,20 +112,22 @@ npm error later to generate a package-lock.json file, then try again.
 Error: Process completed with exit code 1.
 ```
 
-`package-lock.json` is in your repository, but nobody brought it to the machine. That is why almost every job starts with `actions/checkout`.
+The file is in your repository, but nobody brought it to the machine. That is why almost every job starts with `actions/checkout`.
 
-To find such an error: tab **Actions**, the red run, the red job. GitHub opens the failed step for you. Read upwards from the line `Process completed with exit code 1`: the reason is above it.
+To find such an error, click the tab **Actions**, the red run, then the red job. GitHub opens the failed step for you. Read upwards from the line `Process completed with exit code 1`: the reason is above it. Then correct the file or the code on your machine, commit and push. This starts a new run.
 
-Then repair it:
+Read more: [GitHub: Viewing logs to diagnose failures](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#viewing-logs-to-diagnose-failures)
 
-- **The file or the code is wrong**: correct it on your machine, commit and push. This starts a new run. **Re-run jobs** would test the old commit again.
-- **It was bad luck**, for example the network was down: click **Re-run jobs**, then **Re-run failed jobs**.
+<Advanced title="When your code is not the reason">
+Sometimes a run fails by bad luck, for example because the network was down. Then click **Re-run jobs**, and **Re-run failed jobs**. This tests the same commit again, so it does not help after you corrected a file: push instead.
 
-Read more: [GitHub: Viewing logs to diagnose failures](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#viewing-logs-to-diagnose-failures) and [Re-running failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs#re-running-failed-jobs-in-a-workflow)
+The lines around your steps in the log, such as **Set up job** and **Complete job**, come from GitHub.
 
-### Why npm ci and not npm install
+Read more: [GitHub: Re-running failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs#re-running-failed-jobs-in-a-workflow)
+</Advanced>
 
-`package-lock.json` holds the exact version of every library. `npm install` may change this file, so the machine could test other versions than you have. `npm ci` installs exactly what the file says. When somebody edits `package.json` by hand and forgets the lock file, it stops:
+<Advanced title="Why npm ci and not npm install">
+`package-lock.json` holds the exact version of every library. `npm install` may change this file, so the machine could test other versions than you have. `npm ci` never changes it. When somebody edits `package.json` by hand and forgets the lock file, it stops:
 
 ```text title="Log of the step Run npm ci, shortened"
 npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
@@ -131,6 +138,7 @@ npm error Missing: prettier@3.10.3 from lock file
 Run `npm install` on your machine, then commit `package-lock.json` too.
 
 Read more: [npm: npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci#description)
+</Advanced>
 
 ## How it works
 
@@ -155,7 +163,7 @@ github --> you : green check mark
 
 - `pull_request` starts the workflow when a pull request is opened, and after each new push to it. It tests your branch already merged with the target branch.
 - `push` with `branches: [main]` tests `main` after each merge. Without this filter, every push to an open pull request would start two runs. `[main]` is a list with one item, written in one line.
-- `workflow_dispatch` adds the button **Run workflow**, to start the workflow without a push. The `:` with nothing after it means "no more settings".
+- `workflow_dispatch` adds a button to start the workflow without a push.
 - `name` in a job or step replaces the raw command as the title in the log.
 
 Copy it over the first one, and open a pull request for your branch:
@@ -169,9 +177,15 @@ git push
 
 At the bottom of the pull request, you see the check **Unit tests**. When it is green, merge.
 
-Now click **Actions**, then the workflow **Test** on the left. The button **Run workflow** is there. It was missing before the merge: GitHub shows it only when the file is on the default branch, `main`.
+Read more: [GitHub: pull_request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)
 
-Read more: [GitHub: pull_request](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request) and [Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow#running-a-workflow)
+<Advanced title="Start the workflow by hand">
+After the merge, click **Actions**, then the workflow **Test** on the left. Click **Run workflow**, choose the branch, and click **Run workflow** again. Before the merge, this button was missing: GitHub shows it only when the file is on the default branch, `main`.
+
+In the file, the `:` with nothing after `workflow_dispatch` means "no more settings".
+
+Read more: [GitHub: Manually running a workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow#running-a-workflow)
+</Advanced>
 
 ### Block the merge while the tests fail
 
@@ -181,7 +195,11 @@ A red check is only a warning: you can still merge. To make it a rule, create a 
 2. Select **Require status checks to pass**.
 3. In "Additional settings", enter `Unit tests`, and click the plus sign to add it.
 
-The name is the `name` of the job, or its key when there is no `name`. If you rename the job later, change the ruleset too. Otherwise GitHub waits for a check that never comes. While the check is missing or red, the merge is blocked. In the terminal, GitHub CLI (`gh`) then says `the base branch policy prohibits the merge`.
+While the check is missing or red, the merge is blocked.
+
+<Advanced title="When you rename the job">
+`Unit tests` is the `name` of the job. A job without `name` uses its key, for example `test`. If you rename the job later, change the ruleset too: otherwise GitHub waits for a check that never comes.
+</Advanced>
 
 Read more: [GitHub: Require status checks to pass before merging](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets#require-status-checks-to-pass-before-merging)
 
@@ -193,7 +211,7 @@ In `work/cafe`, with your merged workflow:
 1. Run `git switch main`, `git pull`, then `git switch -c cheaper-coffee`.
 2. In `src/bill.js`, change the price of `Milk coffee` to `25000`. Commit, push, and open a pull request.
 3. Find the name of the failed test and the two numbers in the log.
-4. The new price is right, so the test is old. Correct `test/bill.test.js`, push, and wait for the green check.
+4. The new price is right, so the test is old. Correct `test/bill.test.js`, commit, push, and wait for the green check.
 5. Close the pull request without a merge, and run `git switch main`. The next lessons use the old price.
 
 <Solution>
@@ -211,7 +229,7 @@ cd work/cafe
 git push -u origin broken-first-workflow
 ```
 
-This makes the branch `broken-first-workflow`. Open a pull request for it. While the file is invalid, the pull request shows no check, so look for the red run in the tab **Actions**. Repair one error, push, and read the next one, until:
+Open a pull request for this new branch. While the file is invalid, the pull request shows no check, so look for the red run in the tab **Actions**. Repair one error, commit, push, and read the next one, until:
 
 1. The workflow is valid, and it runs for every push to `main` and for every pull request.
 2. It gets the code, installs Node.js 26, installs the libraries and runs the tests, in this order.
@@ -223,7 +241,7 @@ Check your files in the folder of `start.sh`:
 bash check.sh broken-first-workflow
 ```
 
-The check `test` of the pull request must be green too. If you made the ruleset, `Unit tests` keeps waiting next to it, because the job here has another name. That is fine: close the pull request without a merge, and run `git switch main`.
+The check `test` of the pull request must be green too. With the ruleset, `Unit tests` keeps waiting, because the job here has another name. That is fine: close the pull request without a merge, and run `git switch main`.
 
 <Hint title="Hint 1">There are five mistakes: four in the workflow and one in `src`. A step begins with `-`, and its other keys stand in the same column as the first key.</Hint>
 <Hint title="Hint 2">One mistake gives no error at all. Compare the name of the branch under `push` with the name of your default branch.</Hint>

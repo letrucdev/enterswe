@@ -19,7 +19,7 @@ The file `examples/test-workflow/two-jobs.yml` splits the work into two jobs, an
 
 The second job, `test`, is the same with `npm test` in the last line. Jobs start at the same time, each on its own new machine. That is why both need `actions/checkout` and `npm ci`: a job sees nothing of the other one.
 
-Sometimes a job must wait, such as a deployment. This is what `needs` is for. It is in the third job:
+Sometimes a job must wait, such as a deployment. For this, the third job has `needs`:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/two-jobs.yml#ready</include>
 
@@ -33,7 +33,7 @@ X test in 12s
 - ready in 0s
 ```
 
-`ready` was skipped, and lint still gave its result. Without `needs`, `ready` would start at once and say "Both checks passed" before any check has finished.
+`ready` was skipped, and `lint` still gave its result.
 
 Read more: [GitHub: Defining prerequisite jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-jobs#defining-prerequisite-jobs)
 
@@ -52,11 +52,15 @@ Cache restored from key: node-cache-Linux-x64-npm-bad69524b599...
 
 The long text is the **cache key**, the name of the saved copy. It contains the system and a code that is calculated from `package-lock.json`. When you change a library, this file changes, so the key changes too, and the next run downloads again and saves a new copy.
 
-Is it faster? Not for this small app. We measured the steps `setup-node` and `npm ci` together in four runs without the cache, and in three runs that restored it. They took 1.3 to 5.3 seconds without it, and 1.8 to 4.7 seconds with it. The libraries are only 3 MB, so loading the copy costs as much time as it saves. Measure your own project before you decide.
+For this small app, the cache saves no time: loading the copy takes as long as the download. It helps projects with many libraries, so measure your own. The job must also work without the cache, because GitHub may delete it.
 
-A cache never holds something that you need: GitHub may delete it, and the job must still work. It also skips only the download. `npm ci` still runs.
+<Advanced title="What we measured">
+We added the times of `setup-node` and `npm ci`, in four runs without the cache and in three runs that restored it. They took 1.3 to 5.3 seconds without it, and 1.8 to 4.7 seconds with it. The libraries are only 3 MB. The cache skips only the download: `npm ci` still runs.
 
-Read more: [GitHub: Dependency caching](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#about-workflow-dependency-caching) and [setup-node: Caching global packages data](https://github.com/actions/setup-node#caching-global-packages-data)
+Read more: [setup-node: Caching global packages data](https://github.com/actions/setup-node#caching-global-packages-data)
+</Advanced>
+
+Read more: [GitHub: Dependency caching](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#about-workflow-dependency-caching)
 
 ### Test on several versions: matrix
 
@@ -67,7 +71,7 @@ Read more: [GitHub: Dependency caching](https://docs.github.com/en/actions/conce
 - `strategy` holds the settings for running a job several times.
 - `node` is a name that you choose. The list has two values, so GitHub makes two jobs: `test (24)` and `test (26)`.
 - `${{ matrix.node }}` is an **expression**: GitHub replaces it with a value before the step runs, here `24` in one job and `26` in the other.
-- `fail-fast: false` lets the other jobs finish when one fails. The default is `true`: the first failure cancels the rest.
+- `fail-fast: false` lets the other jobs finish when one fails. The default is `true`: the first failure cancels the rest, and you do not learn whether the other version works.
 
 In this run, a new function of the app used `Temporal`, the date and time functions that Node.js 26 has and 24 does not:
 
@@ -80,9 +84,7 @@ X test (24) in 13s
       at isOpen (.../src/hours.js:3:15)
 ```
 
-You see at once that only the old version has the problem.
-
-With `fail-fast: true`, `test (26)` was cancelled after the failure of `test (24)`. You would not know whether version 26 works.
+Only the old version has the problem.
 
 Read more: [GitHub: Running variations of jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#adding-a-matrix-strategy-to-your-workflow-job) and [Handling failures](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#handling-failures)
 
@@ -92,24 +94,37 @@ The machine is deleted after the job, with every file on it. An **artifact** is 
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#report</include>
 
-- `|` starts a text of several lines, here one long command. `\` at the end of a line continues the command on the next line.
-- A **reporter** decides how the results are written. `spec` writes them to the screen (`stdout`), as before. `junit` writes `report.xml`, a format that many tools can read. The first `--` tells npm to pass the rest to the test program.
-- `if` decides whether a step runs. Normally a step is skipped after a failure, and then the report would be missing exactly when you need it. `!cancelled()` means "always, except when the run was cancelled". GitHub recommends it instead of `always()`, which also runs after you cancel. Keep the `${{ }}` around it: without them, the file is invalid, with the message `Unexpected tag '!cancelled()'`.
-- `name` contains the version. With the same name in both jobs, the run kept two files called `report`, and nothing showed which version each one came from.
+- The long command writes the results twice: to the screen, as before, and to the file `report.xml`. The box below explains its parts.
+- `if` decides whether a step runs. Normally a step is skipped after a failure, and then the report would be missing exactly when you need it. `!cancelled()` means "always, except when the run was cancelled". Keep the `${{ }}` around it: without them, the file is invalid.
+- `name` contains the version. With one name for both jobs, you could not see which version a file came from.
+
+<Advanced title="The parts of the long command, and the condition">
+- `|` starts a text of several lines. `\` at the end of a line continues the command on the next line.
+- The first `--` tells npm to pass the rest to the test program.
+- A **reporter** decides how the results are written. `spec` writes for people, here to the screen (`stdout`). `junit` is a format that many tools can read.
+- Without `${{ }}` around `!cancelled()`, the message is `Unexpected tag '!cancelled()'`.
+- The README of `upload-artifact` says that every name in a run must be unique, and warns of a conflict error. In our two runs there was no error: each run kept two files called `report`. Do not count on either, and give each job its own name.
+
+Read more: [GitHub: Status check functions, always](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always)
+</Advanced>
 
 You find the file on the page of the run, under **Artifacts**. GitHub deletes it after 90 days, unless you choose another number.
 
+<Advanced title="Cache or artifact">
 | | Cache | Artifact |
 |---|---|---|
 | Purpose | Make the next run faster | Keep a result of this run |
 | Example | Downloaded libraries | Test report, finished program |
 | If it is gone | The job downloads again | The result is lost |
 
-Read more: [GitHub: Uploading build and test artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data#uploading-build-and-test-artifacts), [Artifacts versus dependency caching](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#artifacts-versus-dependency-caching) and, for `!cancelled()`, [always](https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#always)
+Read more: [GitHub: Artifacts versus dependency caching](https://docs.github.com/en/actions/concepts/workflows-and-actions/dependency-caching#artifacts-versus-dependency-caching)
+</Advanced>
+
+Read more: [GitHub: Uploading build and test artifacts](https://docs.github.com/en/actions/tutorials/store-and-share-data#uploading-build-and-test-artifacts)
 
 ### Stop runs that nobody needs
 
-You push, see a mistake, and push again one minute later. Now two runs work, and the result of the first no longer matters. The start of `test.yml` cancels it:
+You push, see a mistake, and push again. Now two runs work, and the result of the first no longer matters. The start of `test.yml` cancels it:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#when</include>
 
@@ -117,14 +132,16 @@ You push, see a mistake, and push again one minute later. Now two runs work, and
 - The name of the group has the name of the workflow and `github.ref`, the branch or pull request. So a push to your branch never stops the run of a colleague.
 - `cancel-in-progress: true` stops the older run. Without it, the new run waits for the old one.
 
-```text title="Page of the older run, on the branch ci-a-slow, shortened"
+```text title="Page of the older run, after a second push to the branch ci-a-slow, shortened"
 Canceling since a higher priority waiting request for Test-refs/heads/ci-a-slow exists
 The operation was canceled.
 ```
 
+In a pull request, the name ends in `refs/pull/<number>/merge` instead.
+
 Use this for tests, not for deployments: a deployment that stops in the middle can leave a broken server.
 
-One more limit: a test that hangs keeps its job alive for up to 6 hours, and you wait for a result. `timeout-minutes: 10` in a job stops it after 10 minutes.
+A test that hangs keeps its job alive for up to 6 hours. `timeout-minutes: 10` in a job stops it after 10 minutes.
 
 Read more: [GitHub: Only cancel runs of the current workflow](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency#example-only-cancel-in-progress-jobs-or-runs-for-the-current-workflow) and [timeout-minutes](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes)
 
@@ -164,15 +181,11 @@ b -> rb
 
 ## Code explained
 
-`test.yml` puts everything together. You know its start, `when`, and the steps for the report. This is the job `lint`:
+`test.yml` puts everything together. You know its start, the matrix and the steps for the report. This is the job `lint`:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/test.yml#lint</include>
 
-- There is no `matrix`: the linter reads the code and does not run it, so one version is enough.
-
-The job `test` adds the matrix and the two steps for the report. No job has `needs`, so all three machines work at the same time.
-
-The checks of a pull request now have the names `lint`, `test (24)` and `test (26)`. A ruleset that requires `Unit tests` from lesson 1 would wait forever, so you change it in the exercise.
+There is no `matrix`: the linter reads the code and does not run it, so one version is enough.
 
 ## Practice
 
@@ -188,7 +201,7 @@ cp ../../examples/test-workflow/two-jobs.yml .github/workflows/test.yml
 
 1. In `src/bill.js`, change `cups >= 5` to `cups > 5`, a real mistake. Commit both files and push the branch.
 2. Before you look: which of the three jobs pass, fail, or do not start? Then open the run in the tab **Actions**.
-3. Undo the mistake, push again, and look at the new run.
+3. Undo the mistake, commit, push again, and look at the new run.
 4. Do not open a pull request, this branch was only to look at. Go back with `git switch main`.
 
 <Solution>
@@ -214,13 +227,13 @@ The new branch `faster-checks` has a workflow with one job, and a new function i
 5. A new push cancels the older run of the same branch or pull request.
 6. Every job stops after 10 minutes at the latest.
 
-Commit, push with `git push -u origin faster-checks`, and open a pull request. One of the two versions fails, although all tests may pass on your machine: that is why you test on two versions. Read the reason, and repair `src/hours.js`. Then check in the folder of `start.sh`:
+Commit, push with `git push -u origin faster-checks`, and open a pull request. One of the two versions fails, although all tests may pass on your machine. Read the reason, repair `src/hours.js`, commit and push. Then check in the folder of `start.sh`:
 
 ```bash
 bash check.sh faster-checks
 ```
 
-The names of the checks are new. If your ruleset still requires `Unit tests`, the pull request cannot be merged. Edit the ruleset: remove `Unit tests`, and add `lint`, `test (24)` and `test (26)`.
+The names of the checks are new. If your ruleset still requires `Unit tests` from lesson 1, GitHub waits for it forever. Edit the ruleset: remove `Unit tests`, and add `lint`, `test (24)` and `test (26)`.
 
 When all checks are green, merge the pull request. Then run `git switch main` and `git pull`: the next lessons need this workflow on `main`.
 
