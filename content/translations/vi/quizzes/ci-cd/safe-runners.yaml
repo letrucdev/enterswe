@@ -1,0 +1,51 @@
+questions:
+  - question: 'Bạn thêm `--ephemeral` cho runner trên server, nhưng chạy nó trực tiếp trên server, không có container. Một job ghi một file vào thư mục home. Sau job đó, điều nào đúng?'
+    options:
+      - text: File đã mất, vì runner chỉ làm một job
+        reason: Option này giới hạn số job. Nó không nói gì về file.
+      - text: Runner chờ job tiếp theo
+        reason: Runner có option này không nhận job thứ hai.
+      - text: GitHub đã quên runner, nhưng file vẫn còn trên server
+      - text: GitHub khởi động lại runner khi có job tiếp theo
+        reason: GitHub không khởi động được chương trình nào trên server của bạn. Server luôn là bên hỏi trước.
+    explanation: '`--ephemeral` cho bạn một runner chỉ làm một job, nhưng không dọn máy. Vì vậy bài học chạy mỗi runner trong một container mới, rồi xóa container đó.'
+  - question: 'Một job build image và lỗi với `permission denied` ở `/var/run/docker.sock`. Đồng nghiệp muốn thêm user `runner` vào group `docker`. Vì sao bạn không đồng ý?'
+    options:
+      - text: User `runner` cần có mật khẩu để vào group này
+        reason: Group của Docker không hỏi mật khẩu.
+      - text: Khi đó job nào cũng đọc và sửa được mọi file trên server
+      - text: Docker chỉ cho một user dùng mỗi lúc
+        reason: Nhiều user dùng Docker cùng lúc được.
+      - text: Image của các job sẽ thay thế image của server
+        reason: Image không thay thế một image khác có tên khác.
+    explanation: Docker chạy với quyền quản trị. Với `--volume /:/server`, container có cả ổ đĩa của server. Hãy build image trên máy của GitHub.
+  - question: '`one-job.sh` có thể truyền registration token vào container bằng `--env`. Vì sao nó lại dùng standard input và `read`?'
+    options:
+      - text: Docker không truyền được token vào container bằng `--env`
+        reason: Truyền được. Giá trị của variable có thể là đoạn text bất kỳ.
+      - text: Token quá dài so với một variable
+        reason: Với variable, độ dài này không thành vấn đề.
+      - text: Làm vậy thì token dùng được lâu hơn
+        reason: GitHub quyết định token dùng được bao lâu, không phải cách đưa nó vào container.
+      - text: Job có thể đọc variable của container
+    explanation: Variable của container còn đó suốt lúc container chạy, nên lệnh `env` trong một job có thể in chúng ra. Script chỉ đọc token một lần, trước khi job bắt đầu.
+  - question: 'Access token trong `/etc/cafe-runner/header` hết hạn tối qua. Giờ service làm gì?'
+    options:
+      - text: Hỏi lại GitHub sau mỗi lần chờ 5 phút, và không chạy container nào
+      - text: Chạy một container, container này chờ mà không có token
+        reason: Script phải có câu trả lời của GitHub rồi mới đi tới `docker run`.
+      - text: Cứ 5 giây hỏi GitHub một lần, cho đến khi token dùng được
+        reason: Hỏi nhiều như vậy thì chẳng bao lâu GitHub từ chối cả token đúng.
+      - text: Dừng hẳn sau lần từ chối đầu tiên
+        reason: Service có cài đặt `Restart=always`.
+    explanation: Bị từ chối, script chờ 5 phút rồi kết thúc, và service chạy lại nó. Hãy ghi token mới vào file, rồi khởi động lại service.
+  - question: 'Server khởi động lại. Mạng Docker `cafe-jobs` vẫn còn. Vì sao service lại chạy `limit-network.sh` lần nữa trước job tiếp theo?'
+    options:
+      - text: Không có nó thì container không vào được Internet
+        reason: Script này bớt quyền của container. Nó không phải thứ cho container vào Internet.
+      - text: GitHub cần địa chỉ mới của server
+        reason: Script không gửi gì cho GitHub. Nó chỉ làm việc trên server.
+      - text: Các rule của firewall đã mất sau khi khởi động lại
+      - text: Access token bị xóa mỗi lần khởi động lại
+        reason: Token nằm trong một file, và file vẫn còn sau khi khởi động lại.
+    explanation: Thiếu các rule này, job vẫn chạy bình thường nhưng còn tới được mạng nội bộ của bạn, ví dụ một database bên cạnh server. `ExecStartPre` đặt chúng trước mỗi lần chạy.
