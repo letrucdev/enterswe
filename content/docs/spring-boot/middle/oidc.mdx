@@ -67,7 +67,7 @@ false
 ```
 
 - `MessageDigest.getInstance("SHA-256")` hashes the string, and you cannot compute the string back from the hash.
-- `Base64.getUrlEncoder()` turns bytes into characters that can be put in a URL.
+- `Base64.getUrlEncoder()` turns bytes into characters that can be put in a URL. `withoutPadding()` leaves out the `=` at the end, because the standard does not allow it.
 
 The line `true` is the real client. The line `false` is a thief who guesses the wrong verifier, and in that case `middle-idp` answers with the error `400`, `invalid_grant`.
 
@@ -92,7 +92,7 @@ An error occurred while attempting to decode the Jwt: Signed JWT rejected: Inval
 ```
 
 - `NimbusJwtDecoder` is the kind of `JwtDecoder` that you used at Junior level. `withPublicKey` gives it the public key.
-- `JwtAudienceValidator("cafe-api")` only accepts a token that has `cafe-api` in `aud`.
+- `JwtAudienceValidator("cafe-api")` only accepts a token that has `cafe-api` in `aud`. Without the line `setJwtValidator`, the second token would also get `Hello an`.
 - `setJwtValidator` replaces all the default checks, so this example **does not look at the expiry time**. A real API must keep them, as in the JWT lesson, with `createDefaultWithValidators`.
 - `check` calls `api.decode(token)`, then returns a greeting or the error message.
 
@@ -166,6 +166,14 @@ This API shows and schedules work shifts. One thing is new: Spring Boot creates 
 The next part reads the roles. There is **no common standard** for the claim that holds the roles: Keycloak, Auth0 and other services put them in different places. Keep the code that reads it in one place. If you only need to change the claim name and the prefix, use `authorities-claim-name` and `authority-prefix`, as the Event tickets project does.
 
 Read more: [Spring Security: Extracting Authorities Manually](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-authorization-extraction)
+
+<Advanced title="What happens when a part of the configuration is left out?">
+| Part left out | Result |
+|---|---|
+| `audiences: cafe-api` | A token for another application gets 200 instead of 401 |
+| `setAuthoritiesClaimName("roles")` | Spring Security looks for the claim `scope` and finds no role, so the manager gets 403 |
+| `setAuthorityPrefix("ROLE_")` | The authority is called `SCOPE_MANAGER`. `hasRole('MANAGER')` looks for `ROLE_MANAGER`, so the manager gets 403 |
+</Advanced>
 
 ### Using the current user
 

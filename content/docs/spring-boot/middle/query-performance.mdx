@@ -85,7 +85,7 @@ Read more: [PostgreSQL: LIMIT and OFFSET](https://www.postgresql.org/docs/17/que
 
 Receipt 3 is not repeated, although receipt 5 has been added.
 
-`(paid_at, id) < ('09:00', 3)` compares pairs of values, like comparing two words in a dictionary: `paid_at` is compared first, and `id` only when the times are equal. You need `id` because receipts 2 and 3 have the same time. If you only compare `paid_at < '09:00'`, receipt 2 is missed. With both kinds of pagination, the sort order must be unique, or else pages repeat or miss rows.
+`(paid_at, id) < ('09:00', 3)` compares pairs of values, like comparing two words in a dictionary: `paid_at` is compared first, and `id` only when the times are equal. You need `id` because receipts 2 and 3 have the same time. If you only compare `paid_at < '09:00'`, receipt 2 is missed. If you compare `paid_at <= '09:00'`, receipt 3 is repeated. With both kinds of pagination, the sort order must be unique, or else pages repeat or miss rows.
 
 | | Offset | Keyset |
 |---|---|---|
@@ -109,15 +109,15 @@ A customer types `creme brulee` to find "Crème brûlée latte". `LIKE '%creme b
  'brulee':2 'creme':1 'latte':3
 ```
 
-- `unaccent` removes the accents.
+- `unaccent` removes the accents. Without it, the list holds `crème`, and a search for `creme` finds nothing.
 - `to_tsvector` splits the text into words, changes them to lower case and records the position of each word. The result has the type `tsvector`.
-- `'simple'` is a configuration that only splits into words and applies no rules of any language. It does not know which words belong together: "crème brûlée" is two words, "creme" and "brulee".
+- `'simple'` is a configuration that only splits into words and applies no rules of any language. With `'english'`, "the cakes are baked" becomes only `bake` and `cake`, which is good for English text but wrong for other languages. It does not know which words belong together: "crème brûlée" is two words, "creme" and "brulee".
 
 Then compare the result with the search words using `@@`, which you read as "matches":
 
 <include cwd lang="sql">projects/middle-exercises/sql/first-search.sql#match</include>
 
-The first statement returns `t` (true): both words are there, and their order does not matter. The second one returns `f` (false): the minus sign means that the word `latte` must not be there. `websearch_to_tsquery` turns the text that a user types into a search condition.
+The first statement returns `t` (true): both words are there, and their order does not matter. The second one returns `f` (false): the minus sign means that the word `latte` must not be there. `websearch_to_tsquery` turns the text that a user types into a search condition. The similar function `to_tsquery` expects operators between the words, so `latte creme` gives it a syntax error.
 
 Read more: PostgreSQL on [the @@ operator](https://www.postgresql.org/docs/17/textsearch-intro.html#TEXTSEARCH-MATCHING), [websearch_to_tsquery](https://www.postgresql.org/docs/17/textsearch-controls.html#TEXTSEARCH-PARSING-QUERIES) and [unaccent](https://www.postgresql.org/docs/17/unaccent.html#UNACCENT-FUNCTIONS)
 

@@ -65,7 +65,7 @@ Hai điều phải nhớ:
 
 ### Circuit breaker
 
-Vì sao cần thêm công cụ khi đã có timeout? Với timeout 2 giây và 100 request mỗi giây, lúc nào cũng có 200 request đang đợi một service đã chết. Chúng giữ bộ nhớ, kết nối và cả người dùng.
+Vì sao cần thêm công cụ khi đã có timeout? Với timeout 2 giây và 100 request mỗi giây, lúc nào cũng có 200 request đang đợi một service đã chết. Chúng giữ bộ nhớ, kết nối và người dùng.
 
 **Circuit breaker** giống cầu dao điện: đếm lỗi, và khi lỗi quá nhiều thì ngắt. Đang ngắt thì lời gọi bị từ chối ngay, không đợi gì cả. Khóa học dùng thư viện Resilience4j:
 
@@ -154,6 +154,16 @@ Test gọi 20 lần, nhưng nhà cung cấp giả chỉ chấp nhận 5 request:
 
 Resilience4j có thêm bản dùng annotation. Gọi thẳng như trên thì test không cần Spring.
 
+<Advanced title="Bỏ bớt một phần thì sao?">
+| Phần bị bỏ | Kết quả |
+|---|---|
+| `multiplier = 2` trong `MilkOrder` | Lần nào cũng nghỉ khoảng 200 ms, nên service cần lâu hơn một chút không có thêm thời gian |
+| `includes` trong `MilkOrder` | Exception nào cũng được thử lại, kể cả lỗi trong code của chính bạn, thử mấy lần cũng hỏng |
+| `minimumNumberOfCalls(4)` đổi thành 1 | Ngay lỗi đầu tiên đã làm cầu dao mở |
+| `CallNotPermittedException` trong `catch` của `BeanPrices` | Khi cầu dao mở, người gọi nhận exception này thay vì giá cũ |
+| `setIfAbsent` trong `TastingCounter` | `increment` tạo key không có hạn dùng, nên bộ đếm sống mãi |
+</Advanced>
+
 ### Dùng chung với retry
 
 Khi dùng cả hai, đặt circuit breaker **bên trong** retry: mỗi lần thử đều được đếm. Đừng ghi `CallNotPermittedException` vào `includes` của retry: cầu dao đã mở thì phải dừng thử.
@@ -175,7 +185,7 @@ Ai đó thử hàng nghìn mã khuyến mãi mỗi phút. Hãy giới hạn mỗ
 - Hai server dùng chung một bộ đếm.
 - Bộ đếm cũ tự biến mất. Key trong Redis bắt đầu bằng `limit:promo:`, vì test tìm theo tên đó.
 
-Mở [bộ bài tập](/downloads/middle-exercises.zip), package `promo`. Xóa phần thân của `RequestLimit.check` và `PromoController.redeem` rồi viết lại. `check` trả về thời gian phải đợi, hoặc `Optional.empty()` khi được phép. Lấy giờ từ `clock.millis()`, vì test tự chỉnh giờ. Project biên dịch được khi cả hai method đã trả về một giá trị. Bật Docker và kiểm tra:
+Mở [bộ bài tập](/downloads/middle-exercises.zip), package `promo`. Xóa phần thân của `RequestLimit.check` và `PromoController.redeem` rồi viết lại. `check` trả về thời gian phải đợi, hoặc `Optional.empty()` khi được phép. Lấy giờ từ `clock.millis()`, vì test tự chỉnh giờ. Dự án biên dịch được khi cả hai method đã trả về một giá trị. Bật Docker và kiểm tra:
 
 ```bash
 mvn test "-Dtest=PromoIT"

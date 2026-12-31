@@ -86,7 +86,7 @@ Hai người pha chế cùng lấy việc từ một danh sách. Nếu cả hai 
 
 <include cwd lang="sql">projects/middle-exercises/sql/two-windows.sql#skip</include>
 
-A nhận việc 1, `White coffee`. B nhận ngay việc 2, `Peach tea`, dù A chưa commit. `FOR UPDATE` là phần lock dòng vừa đọc.
+A nhận việc 1, `White coffee`. B nhận ngay việc 2, `Peach tea`, dù A chưa commit. `FOR UPDATE` là phần lock dòng vừa đọc. Thiếu `SKIP LOCKED` thì B phải đợi A commit. Thiếu `FOR UPDATE` thì B cũng nhận việc 1, và ly đó bị pha hai lần.
 
 Đọc kỹ hơn: [PostgreSQL: The Locking Clause](https://www.postgresql.org/docs/17/sql-select.html#SQL-FOR-UPDATE-SHARE)
 
@@ -135,7 +135,7 @@ Chọn cách bảo vệ theo số dòng mà luật cần nhìn:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/wallet/Wallets.java#transfer</include>
 
-Câu đó lock cả hai ví theo thứ tự id, rồi mới sửa. Chuyển chiều nào thì ví có id nhỏ cũng bị lock trước.
+Câu đó lock cả hai ví theo thứ tự id, rồi mới sửa. Chuyển chiều nào thì ví có id nhỏ cũng bị lock trước. Chúng tôi bỏ câu này rồi chạy 200 lượt chuyển cùng lúc: 56 lượt bị `deadlock detected`, 96 lượt khác bỏ cuộc vì các lượt kia giữ hết kết nối database.
 
 <Advanced title="Test với 200 lượt chuyển ngược chiều nhau">
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/wallet/WalletIT.java#opposite</include>
@@ -151,7 +151,7 @@ Danh sách việc pha chế là một bảng, và nhiều worker cùng lấy vi�
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/queue/BrewJobs.java#claim</include>
 
 - Câu `SELECT` bên trong chính là ví dụ `SKIP LOCKED`. `UPDATE` bên ngoài đánh dấu việc đã có người nhận.
-- `leased_until` là hạn thuê, ở đây 5 phút. Worker chết giữa chừng thì hết hạn, việc trở lại queue.
+- `leased_until` là hạn thuê, ở đây 5 phút. Worker chết giữa chừng thì hết hạn, việc trở lại queue. Không có cột này thì việc đó nằm mãi ở `BREWING`.
 - Vì vậy một việc có thể chạy hai lần, và nó phải chịu được điều đó.
 
 Queue trong database hợp với vài trăm việc mỗi giây và có lợi lớn: việc được ghi cùng transaction với dữ liệu. Cần nhiều hơn, hoặc nhiều nơi cùng nghe, thì dùng message broker ở [bài sau](/docs/spring-boot/middle/kafka).

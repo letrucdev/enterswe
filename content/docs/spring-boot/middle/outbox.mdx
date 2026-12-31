@@ -127,7 +127,7 @@ This part does the three steps above again, in Java. Two things are new: a calle
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/Outbox.java#add</include>
 
-**Propagation** decides what a method does with the transaction of its caller. By default, it opens a new one if there is none. `MANDATORY` does the opposite: if there is none, it throws `IllegalTransactionStateException`. This is what you need here, because when a caller forgets `@Transactional`, the order and the message are in two transactions again.
+**Propagation** decides what a method does with the transaction of its caller. By default, it opens a new one if there is none. `MANDATORY` does the opposite: if there is none, it throws `IllegalTransactionStateException`. This is what you need here, because when a caller forgets `@Transactional`, the order and the message are in two transactions again. With the default, that mistake reports nothing until the day a message is missing.
 
 Read more: [Spring Framework: Propagation.MANDATORY](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Propagation.html#MANDATORY)
 
@@ -135,9 +135,9 @@ Read more: [Spring Framework: Propagation.MANDATORY](https://docs.spring.io/spri
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/OutboxRelay.java#relay</include>
 
-1. `pg_try_advisory_xact_lock` asks for an **advisory lock**: a lock on a number that you choose, which you met in [lesson 6](/docs/spring-boot/middle/locking). If another server holds it, the function returns `false` at once, and this server does nothing in this round. If two servers send at the same time, the order gets mixed up.
+1. `pg_try_advisory_xact_lock` asks for an **advisory lock**: a lock on a number that you choose, which you met in [lesson 6](/docs/spring-boot/middle/locking). If another server holds it, the function returns `false` at once, and this server does nothing in this round. Without this lock, two servers would read the same unsent rows, so each message is sent twice, and the order can get mixed up.
 2. Read at most 100 unsent messages, in the order in which they were written.
-3. Send them and wait with `join()`. An error is thrown out of the method, and the whole transaction is rolled back: no message of this round is marked, not even those that have already been sent. The next run sends all of them again.
+3. Send them and wait with `join()`. Without waiting, a message could be marked as sent before Kafka has confirmed it. An error is thrown out of the method, and the whole transaction is rolled back: no message of this round is marked, not even those that have already been sent. The next run sends all of them again.
 
 Point 3 has a consequence: a message that can never be sent holds back the whole batch. In this test, the second message is 2 million characters long, while Kafka only accepts about 1 MB by default:
 
