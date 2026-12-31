@@ -24,7 +24,7 @@ Bean[gramPrice=450]
 ```
 
 - `RestClient.create(url)` creates a client that calls that address.
-- `get().uri(...)` chooses the HTTP method and the path. `{name}` is replaced with `"arabica"`, and special characters are encoded for you.
+- `get().uri(...)` chooses the HTTP method and the path. `{name}` is replaced with `"arabica"`, and special characters are encoded for you, so a name with a space or a `/` does not break the address.
 - `retrieve().body(Bean.class)` sends the request and turns the JSON `{"gramPrice": 450}` into the record `Bean(long gramPrice)`, which is declared in the same file.
 
 Read more: [Spring Framework: RestClient](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#rest-restclient)
@@ -53,7 +53,7 @@ To throw an exception of your own for a status code (the number of the response,
 No such coffee bean
 ```
 
-`onStatus` takes two lambdas: a condition on the status code, and what to do when the condition is true (it receives the request and the response).
+`onStatus` takes two lambdas: a condition on the status code, and what to do when the condition is true (it receives the request and the response). Without `onStatus`, this program stops with `NotFound`, and your code would have to know the exceptions of RestClient.
 
 Read more: [Spring Framework: Error handling](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#_error_handling)
 
@@ -67,7 +67,7 @@ A service that hangs reports no error. It just stays silent. If you set no limit
 Timed out: ResourceAccessException
 ```
 
-The path `/beans/slow` answers after 500 ms, but the client only waits 100 ms. `JdkClientHttpRequestFactory` is the part that really sends the request. In a Spring Boot application, you do not write this part. You only configure it:
+The path `/beans/slow` answers after 500 ms, but the client only waits 100 ms. Without `setReadTimeout`, the client waits until the answer arrives, however long that takes. `JdkClientHttpRequestFactory` is the part that really sends the request. In a Spring Boot application, you do not write this part. You only configure it:
 
 ```yaml title="application.yml"
 spring.http.clients.connect-timeout: 1s
@@ -104,7 +104,7 @@ Printed
 
 - `maxRetries = 2`: call at most 2 **more** times after the first call. The default is 3.
 - `delay = 50`: wait 50 ms between two calls. The default is 1 second.
-- `@EnableResilientMethods` turns this feature on. Without it, `@Retryable` is ignored.
+- `@EnableResilientMethods` turns this feature on. Without it, `@Retryable` is ignored: the output is `Call 1`, then the program stops with the exception.
 - Like `@Transactional`, it works through a **proxy**, so you have to call the method from another class.
 - When all attempts have failed, the last exception is thrown.
 
@@ -164,13 +164,13 @@ Calculate the worst case in advance: with a read timeout of 2 seconds and 3 atte
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/WeatherClient.java#client</include>
 
 - Returning `OptionalDouble` forces the caller to think about the case where there is no temperature.
-- `catch (RestClientException ex)` catches all three kinds of errors above, writes a warning to the log, and returns an empty value.
+- `catch (RestClientException ex)` catches all three kinds of errors above, writes a warning to the log, and returns an empty value. Without this `catch`, a broken weather service would break the drink suggestion too. Without the log line, nobody would notice that the service is broken.
 
 `@RestClientTest` loads only the classes that you list, a `RestClient.Builder` and a `MockRestServiceServer` that is already attached to that builder:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/weather/WeatherClientTest.java#test</include>
 
-`requestToUriTemplate` is like `requestTo`, but it fills in `{city}` for you. `withException` simulates a network error.
+`requestToUriTemplate` is like `requestTo`, but it fills in `{city}` for you. If you leave `DrinkSuggestion` out of the list, the test fails with `No qualifying bean`. `withException` simulates a network error.
 
 ## Practice
 

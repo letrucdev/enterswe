@@ -5,13 +5,13 @@ description: "Thiết kế REST API tốt hơn: đổi API mà không làm hỏn
 icon: Route
 ---
 
-Học xong bài này, bạn đổi được API mà không làm hỏng app cũ, trả danh sách theo từng trang, và giữ cho số dư không bị cộng hai lần khi client gửi lại yêu cầu.
+Sau bài này, bạn đổi được API mà không làm hỏng app cũ, trả danh sách theo từng trang, và giữ cho số dư không bị cộng hai lần khi client gửi lại yêu cầu.
 
 ## Lý thuyết
 
 ### Breaking change
 
-Khách chưa cập nhật app vẫn gọi API của bạn. Thay đổi làm client cũ chạy sai gọi là **breaking change**. Client dưới đây chỉ biết đồ uống có `name` và `price`:
+Khách chưa cập nhật app vẫn gọi API của bạn. Thay đổi làm hỏng client cũ gọi là **breaking change**. Client dưới đây chỉ biết đồ uống có `name` và `price`:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/apidesign/OldClient.java#main</include>
 
@@ -20,7 +20,7 @@ Drink[name=Latte, price=45000]
 Drink[name=Latte, price=null]
 ```
 
-`Drink` là record có hai trường trên. `JsonMapper` là class của thư viện Jackson, và `readValue` đổi JSON thành object. Thêm `size` không sao, vì Jackson 3 mặc định bỏ qua trường lạ. Đổi `price` thành `cost` thì client mất giá tiền.
+`Drink` là record có hai trường trên. `JsonMapper` là class của thư viện Jackson, và `readValue` đổi JSON thành object. Chuỗi `added` là response có thêm trường mới, còn `renamed` là response mà `price` đã bị đổi tên. Thêm `size` không sao, vì Jackson 3 mặc định bỏ qua trường lạ. Đổi `price` thành `cost` thì client mất giá tiền.
 
 | Thay đổi | Client cũ có hỏng không |
 |---|---|
@@ -29,7 +29,7 @@ Drink[name=Latte, price=null]
 | Đổi tên, đổi kiểu, bỏ trường | Có |
 | Thêm tham số bắt buộc | Có |
 
-Hai dòng đầu cứ làm. Hai dòng sau cần một **version** (phiên bản) mới chạy song song với bản cũ.
+Hai dòng đầu cứ làm. Hai dòng sau cần một **version** (phiên bản) mới chạy song song bản cũ.
 
 Đọc kỹ hơn: [Jackson: FAIL_ON_UNKNOWN_PROPERTIES](https://javadoc.io/static/tools.jackson.core/jackson-databind/3.1.0/tools.jackson.databind/tools/jackson/databind/DeserializationFeature.html)
 
@@ -46,7 +46,7 @@ spring.mvc.apiversion.use.header: API-Version
 spring.mvc.apiversion.default: "1"
 ```
 
-`@GetMapping(version = "2")` chỉ nhận request có version 2. `BranchV1`, `BranchV2` và `Address` là các record, tức hai hình dạng response. Khi gọi `/branches`:
+`@GetMapping(version = "2")` chỉ nhận request có version 2. `BranchV1`, `BranchV2` và `Address` là các record, tức hai hình dạng response. Hai method mà không ghi `version` thì ứng dụng không khởi động và báo `Ambiguous mapping` (hai method trùng đường dẫn): Spring không biết chọn method nào. Bỏ dòng `default` thì request không có header nhận 400, nên mọi client cũ đều hỏng. Khi gọi `/branches`:
 
 ```text title="Kết quả"
 Không có header:  [{"name":"District 1","address":"12 Le Loi, District 1"}]
@@ -54,7 +54,7 @@ API-Version: 2    [{"name":"District 1","address":{"street":"12 Le Loi","distric
 API-Version: 9    status 400
 ```
 
-Muốn tự gọi thử thì chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run`, và ở cửa sổ terminal khác gõ `curl.exe -H "API-Version: 2" http://localhost:8080/branches`.
+Muốn gọi thử thì chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run`, và ở cửa sổ terminal khác gõ `curl.exe -H "API-Version: 2" http://localhost:8080/branches`.
 
 Đọc kỹ hơn: [Spring Framework: API Version](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-requestmapping.html#mvc-ann-requestmapping-version) về `version` trên method, [Spring Boot: API Versioning](https://docs.spring.io/spring-boot/reference/web/servlet.html#web.servlet.spring-mvc.api-versioning) về cấu hình
 
@@ -72,12 +72,12 @@ Total: 3 reviews, 2 pages
 
 `Will come back` là "sẽ quay lại", `A bit sweet` là "hơi ngọt".
 
-- `PageRequest.of(0, 2, sort)`: trang đầu tiên (đếm từ 0), mỗi trang 2 dòng.
-- `Sort.by(Sort.Direction.DESC, "id")`: **sorting** theo `id`, lớn trước.
+- `PageRequest.of(0, 2, sort)`: trang đầu tiên (đếm từ 0), mỗi trang 2 dòng. Muốn lấy trang kế tiếp thì đổi `0` thành `1`.
+- `Sort.by(Sort.Direction.DESC, "id")`: **sorting** theo `id`, lớn trước. Không sắp xếp thì database trả dòng theo thứ tự bất kỳ.
 - `reviews` là repository của bảng đánh giá, giống các repository ở bài Spring Data JPA. `findAll(request)` có sẵn.
 - `getContent` là các dòng của trang. `getTotalElements` và `getTotalPages` là tổng số dòng, số trang.
 
-Test `ReviewPagingIT` chạy đoạn này với ba đánh giá.
+Test `ReviewPagingIT` chạy đoạn này.
 
 Ba quy tắc:
 
@@ -101,13 +101,13 @@ Một method là **idempotent** khi gửi một lần hay nhiều lần đều c
 250000
 ```
 
-`answers` là một `Map` từ key sang số dư đã trả lời. Lần thứ hai với `K1` không cộng tiền nữa. Bản này chỉ để hiểu ý: `Map` mất khi tắt ứng dụng, và hai thread cùng gọi có thể cộng hai lần.
+`answers` là một `Map` từ key sang số dư đã trả lời. Lần thứ hai với `K1` không cộng tiền nữa. Bỏ câu `if` thì khách trả tiền hai lần mà được cộng ba lần. Bản này chỉ để hiểu ý: `Map` mất khi tắt ứng dụng, hai thread cùng gọi có thể cộng hai lần.
 
 Đọc kỹ hơn: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) và bản nháp chuẩn [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2)
 
 ## Cơ chế hoạt động
 
-Ứng dụng thật giữ key trong database. Vẫn là 50.000 đồng và key `K1` như trên:
+Ứng dụng thật giữ key trong database. Vẫn 50.000 đồng và key `K1`:
 
 <Uml kind="sequence" title="Nạp tiền khi mạng đứt" caption="Lần gửi thứ hai nhận lại đúng kết quả của lần đầu, tiền chỉ cộng một lần." code={`
 actor app "Client"
@@ -140,7 +140,14 @@ Key và khoản tiền phải nằm **trong cùng một transaction**. Tách ra 
 - `RETURNING balance` trả luôn số dư mới.
 - Cùng key nhưng khác nội dung là lỗi của client, nên trả 422 thay vì im lặng trả kết quả cũ.
 
-Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID key`. `UUID` là mã dài 128 bit. `UUID.randomUUID()` lấy 122 bit ngẫu nhiên, nên hầu như không bao giờ trùng. Test gửi hai yêu cầu cùng lúc bằng hàm `twice` của project:
+<Advanced title="Bỏ bớt một phần của topUp thì sao?">
+| Phần bị bỏ | Kết quả khi hai yêu cầu cùng key tới cùng lúc |
+|---|---|
+| `ON CONFLICT ... DO NOTHING` | Yêu cầu thứ hai bị lỗi `DuplicateKeyException` (trùng key) thay vì nhận lại kết quả cũ |
+| `@Transactional` | Yêu cầu thứ hai không đợi số dư được lưu. Nó đọc phải `NULL` và bị lỗi |
+</Advanced>
+
+Controller đọc key từ header bằng `@RequestHeader("Idempotency-Key") UUID key`. `UUID` là mã dài 128 bit. `UUID.randomUUID()` lấy 122 bit ngẫu nhiên, nên hầu như không bao giờ trùng. Test gửi hai yêu cầu cùng lúc bằng hàm `twice` của dự án:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/topup/TopUpIT.java#repeat</include>
 

@@ -29,13 +29,13 @@ Time to brew tea
 
 - `fixedRate = 200`: cứ 200 ms gọi một lần.
 - `@EnableScheduling` bật tính năng. Thiếu nó thì `@Scheduled` không chạy.
-- `CountDownLatch(3)` là bộ đếm lùi: `await()` chờ tới khi `countDown()` được gọi đủ 3 lần. Ở đây nó chỉ để chương trình không thoát ngay.
+- `CountDownLatch(3)` là bộ đếm lùi: `await()` chờ tới khi `countDown()` được gọi đủ 3 lần. Ở đây nó chỉ để chương trình không thoát ngay: bỏ `await()` thì chương trình kết thúc sau dòng đầu tiên.
 
 Đọc kỹ hơn: [Spring Framework: The @Scheduled annotation](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-annotation-support-scheduled)
 
 ### Cron: hẹn giờ cụ thể
 
-"Mỗi ngày lúc 8 giờ" không viết được bằng `fixedRate`. **Cron expression** mô tả giờ chạy. Của Spring có **sáu** phần: giây, phút, giờ, ngày trong tháng, tháng, thứ. `*` là mọi giá trị, `*/30` là mỗi 30.
+"Mỗi ngày lúc 8 giờ" không viết được bằng `fixedRate`. **Cron expression** mô tả giờ chạy. Của Spring có **sáu** phần: giây, phút, giờ, ngày trong tháng, tháng, thứ. `*` là mọi giá trị, `*/30` là mỗi 30. Cron trên Linux có năm phần. Ở đây mà chỉ viết năm phần thì Spring báo `Cron expression must consist of 6 fields` (phải có đủ 6 phần).
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/CronDemo.java#cron</include>
 
@@ -67,7 +67,7 @@ Message sent on thread SimpleAsyncTaskExecutor-1
 Dòng đầu là trả lời khách, dòng sau báo tin đã gửi.
 
 - `CompletableFuture<String>` là "kết quả sẽ có sau". `completedFuture` gói sẵn một kết quả vào đó, còn `result.join()` đứng chờ kết quả.
-- `@EnableAsync` bật tính năng.
+- `@EnableAsync` bật tính năng. Thiếu nó thì không có báo lỗi nào: `send` chạy trên thread `main`, và khách phải chờ.
 - Giống `@Transactional`, `@Async` chạy qua proxy: gọi từ trong cùng class thì chạy ngay trên thread hiện tại.
 - Method `@Async` trả `void` mà ném exception thì người gọi không nhận được. Nó chỉ xuất hiện trong log.
 
@@ -86,7 +86,7 @@ Reported
 
 `Cleaning table 3` là đang dọn bàn 3, `Reported` là đã báo xong.
 
-`publishEvent` gọi mọi method `@EventListener` nhận đúng kiểu đó. Kết quả cho thấy mặc định nó chạy **ngay**, trên cùng thread, rồi người phát mới đi tiếp.
+`publishEvent` gọi mọi method `@EventListener` nhận đúng kiểu đó. Kết quả cho thấy mặc định nó chạy **ngay**, trên cùng thread, rồi người phát mới đi tiếp. Vì vậy, nếu method nghe ném exception thì người phát cũng nhận exception đó. Thiếu `@EventListener` thì chỉ in ra `Reported`: không ai nghe, và không có cảnh báo nào.
 
 Đọc kỹ hơn: [Spring Framework: Annotation-based Event Listeners](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation)
 
@@ -116,7 +116,7 @@ UPDATE 1
 UPDATE 0
 ```
 
-Lần thứ hai không còn dòng nào `UNPAID` nên không đổi gì.
+Lần thứ hai không còn dòng nào `UNPAID` nên không đổi gì. Bỏ `WHERE` thì cả hai câu đều báo `UPDATE 1`, và hóa đơn đã trả cũng bị hết hạn.
 
 Cách hai dùng primary key (cột định danh, không cho trùng) hoặc `UNIQUE`. Bảng `gift` có primary key `(member_id, year)`, và một người sinh ngày 01/03:
 
@@ -177,6 +177,14 @@ Trong test, đồng hồ đứng ở 08:00 ngày 01/03/2027, nên hạn 30 phút
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/ReceiptSender.java#async</include>
 
 `@TransactionalEventListener` khác `@EventListener` ở chỗ chờ transaction **commit** xong mới chạy. Dùng `@EventListener` thì có thể gửi biên nhận cho một khoản tiền sau đó bị rollback. `@Async` thêm việc chạy ở thread khác.
+
+<Advanced title="Bỏ bớt một phần của UnpaidSales thì sao?">
+| Phần bị bỏ | Kết quả |
+|---|---|
+| `status = 'UNPAID'` trong `expire` | Đơn 07:00 đã trả tiền cũng bị hủy, và cả hai lần gọi đều báo 2 đơn |
+| `if (paid)` trong `pay` | Khách bấm "Trả tiền" hai lần sẽ nhận hai biên nhận |
+| `@Transactional` trên `pay` | Không có commit nào để chờ, nên biên nhận không bao giờ được gửi, và không có báo lỗi nào |
+</Advanced>
 
 Đọc kỹ hơn: [Spring Framework: Transaction-bound Events](https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html)
 

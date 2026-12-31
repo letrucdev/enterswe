@@ -24,7 +24,7 @@ jdbc:postgresql://localhost:62570/test?loggerLevel=OFF
 ```
 
 - `postgres` is an object that stands for the container running the image `postgres:17-alpine`. An **image** is a package in which a program is already installed.
-- `start()` runs the container and waits until the database is ready. When you leave the `try` block, the container is deleted.
+- `start()` runs the container and waits until the database is ready. When you leave the `try` block, the container is deleted. Without `start()`, `getJdbcUrl` fails, because the container has no port yet.
 - `getJdbcUrl`, `getUsername` and `getPassword` give the address and the account.
 - `DriverManager` and `Connection` are how plain Java opens a JDBC connection.
 
@@ -47,7 +47,7 @@ A Spring application takes the address of the database from its configuration, b
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
 
 - `@TestConfiguration` is a `@Configuration` that is only for tests.
-- `@ServiceConnection` reads the address and the password from the container and configures the `DataSource`. You do not write them in any file.
+- `@ServiceConnection` reads the address and the password from the container and configures the `DataSource`. You do not write them in any file. Without this annotation, the container still starts, but Spring looks for a database at the address in `application.yml`, and the test fails with `Connection to localhost:5435 refused`.
 - State the version of the image, the same version as in the real environment. If you write `latest`, the tests may pass today and fail tomorrow although the code did not change.
 - `@Profile("!local-db")`: a **profile** is a named set of configuration. On a machine without Docker, turn on the profile `local-db`: this bean is then not created, and Spring uses the address in `application-local-db.yml`.
 
@@ -67,7 +67,7 @@ Read more: [Spring Boot: Service Connections](https://docs.spring.io/spring-boot
 
 A test of a repository needs no controller and no security. A **slice test** loads only one slice of the application. You have used `@WebMvcTest` for the web, and `@DataJpaTest` is the slice for the database: entities, repositories, Flyway.
 
-The class `RollbackIT` has `@DataJpaTest` and `@Import(TestcontainersConfiguration.class)`. Its two tests save the same tag through `tags`, a `TagRepository` that Spring passes in:
+The class `RollbackIT` has `@DataJpaTest` and `@Import(TestcontainersConfiguration.class)`. Without `@Import`, the test would look for the database on your machine. Its two tests save the same tag through `tags`, a `TagRepository` that Spring passes in:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/RollbackIT.java#rollback</include>
 
@@ -114,7 +114,7 @@ ctx --> junit : run the tests
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/tag/DrinkRepositoryIT.java#slice</include>
 
 - `@BeforeEach` creates the data before each test, and the rollback removes it afterwards.
-- `flush()` makes Hibernate send the `INSERT` statements to the database at once.
+- `flush()` makes Hibernate send the `INSERT` statements to the database at once. The test also passes without it, because Hibernate sends them before the query runs. With it, wrong test data fails here and not in the middle of a test.
 
 ## Practice
 

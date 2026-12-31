@@ -5,13 +5,13 @@ description: "Spring Security hoạt động thế nào: request đi qua những
 icon: ShieldCheck
 ---
 
-Spring Security là thư viện chặn hoặc cho qua từng request. Học xong bài này, bạn viết được luật cho từng đường dẫn và biết khi nào client nhận 401, khi nào nhận 403.
+Spring Security là thư viện chặn hoặc cho qua từng request. Sau bài này, bạn viết được luật cho từng đường dẫn và biết khi nào client nhận 401, khi nào nhận 403.
 
 ## Lý thuyết
 
 ### SecurityFilterChain
 
-Quán có ba thứ: bảng giờ mở cửa ai xem cũng được, lịch làm chỉ nhân viên xem, két tiền chỉ quản lý mở.
+Quán có bảng giờ mở cửa ai xem cũng được, lịch làm chỉ nhân viên xem, két tiền chỉ quản lý mở.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/door/DoorController.java#endpoints</include>
 
@@ -20,23 +20,23 @@ Quán có ba thứ: bảng giờ mở cửa ai xem cũng được, lịch làm c
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/door/DoorSecurity.java#chain</include>
 
 - `HttpSecurity http` là object Spring đưa vào để bạn khai báo luật.
-- `securityMatcher("/door/**")`: chain này lo mọi đường dẫn bắt đầu bằng `/door/`.
+- `securityMatcher("/door/**")`: chain này lo mọi đường dẫn bắt đầu bằng `/door/`. Bỏ dòng này thì chain khớp mọi đường dẫn. Các chain đứng sau không bao giờ được dùng, nên ứng dụng không khởi động.
 - `requestMatchers(...)`: luật cho một đường dẫn. `anyRequest()` là mọi request còn lại.
 - `permitAll` là ai cũng được. `authenticated` là phải đăng nhập. `hasRole("MANAGER")` là phải có role quản lý.
-- Luật **đầu tiên** khớp sẽ thắng, nên `anyRequest()` đặt cuối.
+- Luật **đầu tiên** khớp sẽ thắng, nên `anyRequest()` đặt cuối. Đặt nó lên đầu thì ứng dụng không khởi động và báo `Can't configure requestMatchers after anyRequest` (không thể thêm luật sau `anyRequest`).
 - `http.build()` tạo ra chain. `@Order(5)` giải thích ở phần "Nhiều chain" bên dưới.
 
 Đọc kỹ hơn: [Spring Security: Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html#authorizing-endpoints) và [Security Matchers](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html#security-matchers)
 
 ### Tài khoản và HTTP Basic
 
-`httpBasic` nghĩa là client gửi tên và mật khẩu trong header của **mỗi** request. Tên và mật khẩu chỉ được viết lại ở dạng Base64, ai cũng đổi ngược được, nên ngoài máy của bạn phải dùng HTTPS, tức HTTP mã hóa trên đường truyền. `Customizer.withDefaults()` là "dùng cấu hình mặc định".
+`httpBasic` nghĩa là client gửi tên và mật khẩu trong header của **mỗi** request. Tên và mật khẩu chỉ được viết lại ở dạng Base64, ai cũng đổi ngược được, nên ngoài máy của bạn phải dùng HTTPS, tức HTTP mã hóa trên đường truyền. `Customizer.withDefaults()` là cấu hình mặc định. Bỏ `httpBasic` thì chain không có cách đăng nhập: quản lý gửi đúng mật khẩu cũng nhận 403.
 
 Spring hỏi một bean `UserDetailsService` để biết có tài khoản nào:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/staff/StaffUsers.java</include>
 
-`roles("MANAGER")` cấp quyền tên `ROLE_MANAGER`: Spring tự thêm tiền tố `ROLE_`, và `hasRole` cũng tự thêm khi so.
+`roles("MANAGER")` cấp quyền tên `ROLE_MANAGER`: Spring tự thêm tiền tố `ROLE_`, và `hasRole` cũng tự thêm khi so. `{noop}` trước mật khẩu cho Spring biết mật khẩu được lưu kiểu gì. Thiếu tiền tố này thì mọi lần đăng nhập đều lỗi `IllegalArgumentException`.
 
 <Callout title="Chỉ để học">
 `{noop}` nghĩa là mật khẩu lưu nguyên văn. Ai đọc được code hay database là có mật khẩu. Ứng dụng thật lưu **hash** (bản băm: chuỗi tính từ mật khẩu, không đổi ngược lại được), ví dụ `{bcrypt}`, và không ghi tài khoản trong code.
@@ -58,9 +58,9 @@ Spring hỏi một bean `UserDetailsService` để biết có tài khoản nào:
 
 `Work schedule of barista` là lịch làm của barista, `Cash box` là két tiền.
 
-Muốn tự gọi thử thì chạy `docker compose up -d --wait` và `mvn spring-boot:run`, rồi ở terminal khác: `curl.exe -i -u barista:barista-pass http://localhost:8080/door/safe`.
+Muốn gọi thử thì chạy `docker compose up -d --wait` và `mvn spring-boot:run`, rồi ở terminal khác: `curl.exe -i -u barista:barista-pass http://localhost:8080/door/safe`.
 
-**401 Unauthorized** dễ gây hiểu lầm: nó nghĩa là "chưa biết bạn là ai", đăng nhập đúng thì có thể qua. **403 Forbidden** là "biết bạn là ai, và không được", đăng nhập lại cùng tài khoản cũng vô ích.
+**401 Unauthorized** dễ gây hiểu lầm: nó nghĩa là "chưa biết bạn là ai", đăng nhập đúng thì có thể qua. **403 Forbidden** là "biết bạn là ai, và không được", đăng nhập lại cũng vô ích.
 
 Đọc kỹ hơn: [RFC 9110: 401 Unauthorized](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.2) và [403 Forbidden](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.5.4)
 
@@ -72,10 +72,10 @@ Muốn tự gọi thử thì chạy `docker compose up -d --wait` và `mvn sprin
 
 ### Nhiều chain
 
-Project có nhiều chain. **Mỗi request chỉ đi qua một chain**: chain đầu tiên có `securityMatcher` khớp. `@Order` quyết định thứ tự xét, số nhỏ xét trước. Chain không có `securityMatcher` khớp mọi đường dẫn, nên phải đứng cuối.
+Dự án có nhiều chain. **Mỗi request chỉ đi qua một chain**: chain đầu tiên có `securityMatcher` khớp. `@Order` quyết định thứ tự xét, số nhỏ xét trước. Chain không có `securityMatcher` khớp mọi đường dẫn, nên phải đứng cuối.
 
 <Callout title="OpenSecurity: chain cho qua mọi request">
-Để các bài không nói về bảo mật chạy được, project có `OpenSecurity`: chain đứng cuối, `permitAll` mọi thứ. Ứng dụng thật không được làm vậy, vì endpoint nào chưa có chain riêng sẽ mở cho cả internet.
+Để các bài không nói về bảo mật chạy được, dự án có `OpenSecurity`: chain đứng cuối, `permitAll` mọi thứ. Ứng dụng thật không được làm vậy, vì endpoint nào chưa có chain riêng sẽ mở cho cả internet.
 </Callout>
 
 Đọc kỹ hơn: [Spring Security: SecurityFilterChain](https://docs.spring.io/spring-security/reference/servlet/architecture.html#servlet-securityfilterchain) và [Multiple HttpSecurity Instances](https://docs.spring.io/spring-security/reference/servlet/configuration/java.html#_multiple_httpsecurity_instances)
@@ -126,7 +126,7 @@ Filter authentication ghi người dùng vào `SecurityContext`, nơi giữ ngư
 
 ## Giải thích code
 
-Chain của bếp làm thêm ba việc: luật theo HTTP method (`HttpMethod.DELETE`), không tạo session, và tắt CSRF.
+Chain của bếp làm thêm ba việc: luật theo HTTP method (`HttpMethod.DELETE`), không tạo session, và tắt CSRF. Bỏ dòng `csrf` thì quản lý gọi `DELETE` cũng nhận 403, vì công cụ dòng lệnh không có CSRF token.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/kitchen/KitchenSecurity.java#chain</include>
 

@@ -5,13 +5,13 @@ description: JWT là gì, token chứa gì, vì sao sửa một ký tự là h�
 icon: KeyRound
 ---
 
-Học xong bài này, bạn đăng nhập được bằng token, biết token chứa gì, vì sao không sửa được nó, và làm gì khi nó bị đánh cắp.
+Sau bài này, bạn đăng nhập được bằng token, biết token chứa gì, vì sao không sửa được nó, và làm gì khi nó bị đánh cắp.
 
 ## Lý thuyết
 
 ### JWT
 
-Gửi mật khẩu theo từng request thì mật khẩu đi khắp nơi. Thay vào đó, client đổi mật khẩu một lần lấy một **token**: một chuỗi có hạn dùng, rồi gửi token. **JWT** (JSON Web Token) là một định dạng token. Đoạn này in một token và hai phần đầu của nó:
+Gửi mật khẩu theo từng request thì mật khẩu đi khắp nơi. Thay vào đó, client đổi mật khẩu một lần lấy **token**: chuỗi có hạn dùng, rồi gửi token. **JWT** (JSON Web Token) là một định dạng token. Đoạn này in một token và hai phần đầu:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/ReadToken.java#main</include>
 
@@ -55,7 +55,7 @@ An error occurred while attempting to decode the Jwt: Signed JWT rejected: Inval
 An error occurred while attempting to decode the Jwt: Jwt expired at 2020-01-01T00:00:00Z
 ```
 
-`decode` trả về nội dung khi mọi kiểm tra đạt, không thì ném `JwtException`. `plusSeconds(900)` là 15 phút nữa.
+`decode` trả nội dung khi mọi kiểm tra đạt, không thì ném `JwtException`. `plusSeconds(900)` là 15 phút nữa.
 
 Đọc kỹ hơn: [Spring Security: Trusting a Single Symmetric Key](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-decoder-secret-key) và [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) về hạn và độ lệch đồng hồ
 
@@ -72,7 +72,7 @@ An error occurred while attempting to decode the Jwt: an has left
 - `OAuth2TokenValidator<Jwt>` nhận token, trả `success` hoặc `failure`. `OAuth2Error` gồm mã lỗi và mô tả.
 - `token -> ... ? ... : ...` là lambda: nếu `sub` là `an` thì từ chối, không thì cho qua.
 - `Tokens.decoder()` trả `NimbusJwtDecoder`, một loại `JwtDecoder`. `setJwtValidator` thay bộ kiểm tra của nó.
-- `createDefaultWithValidators` giữ các kiểm tra mặc định và thêm kiểm tra của bạn.
+- `createDefaultWithValidators` giữ kiểm tra mặc định và thêm kiểm tra của bạn. Chỉ đưa `stillWorksHere` thì token hết hạn từ 2020 vẫn được nhận.
 
 Đọc kỹ hơn: [Spring Security: Configuring a Custom Validator](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-custom)
 
@@ -90,7 +90,7 @@ R2 differs from R1: true
 401
 ```
 
-`rotate` tạo token mới. `use` nhận token hiện tại thì trả token mới, nhận chuỗi khác thì trả `401` và hủy cả phiên đăng nhập. Token cũ quay lại thì có thể đã có người chép nó. Client gửi lại vì mạng đứt cũng trông y hệt. Server không phân biệt được, nên hủy cho an toàn.
+`rotate` tạo token mới. `use` nhận token hiện tại thì trả token mới, nhận chuỗi khác thì trả `401` và hủy cả phiên đăng nhập. Token cũ quay lại thì có thể nó đã bị chép. Client gửi lại vì mạng đứt cũng trông y hệt. Server không phân biệt được, nên hủy cho an toàn.
 
 Server chỉ lưu **hash** (bản băm) của token, một chuỗi tính từ token và không đổi ngược lại được: lộ database thì không có token để dùng.
 
@@ -98,6 +98,8 @@ Server chỉ lưu **hash** (bản băm) của token, một chuỗi tính từ to
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/RefreshSession.java#rotate</include>
 
 `Base64StringKeyGenerator(32)` tạo chuỗi từ 32 byte ngẫu nhiên, như dự án cuối level.
+
+Bỏ dòng `open = false` thì kẻ trộm có thể thắng: nếu kẻ trộm dùng R1 trước, người dùng nhận `401`, còn kẻ trộm đi tiếp với token dùng được.
 
 `hash` là SHA-256, một hàm băm nhanh. Mật khẩu thì không dùng được: người ta đặt mật khẩu dễ đoán, và hàm nhanh cho kẻ trộm database thử rất nhiều mật khẩu mỗi giây. Mật khẩu cần hàm băm chậm có salt (chuỗi ngẫu nhiên trộn thêm), như bcrypt ở bài 2. Refresh token là chuỗi ngẫu nhiên dài, không đoán được, nên hàm nhanh là đủ.
 
@@ -124,7 +126,7 @@ u -> s : use(R2)
 s --> u : 401, phải đăng nhập lại
 `} />
 
-Server không biết ai là kẻ trộm, chỉ biết token cũ được dùng lại. Người dùng thật đăng nhập lại được, kẻ trộm thì không. [Dự án cuối level](/docs/spring-boot/junior/project/source) làm đúng cách này với database.
+Server không biết ai là kẻ trộm, chỉ biết token cũ được dùng lại. Người dùng thật đăng nhập lại được. [Dự án cuối level](/docs/spring-boot/junior/project/source) làm đúng cách này với database.
 
 Access token đã phát vẫn dùng được tới khi hết hạn, vì server không tra database. Muốn chặn ngay thì làm như bài thực hành.
 
@@ -136,7 +138,7 @@ Access token đã phát vẫn dùng được tới khi hết hạn, vì server k
 
 - `@Value("${cafe.token-secret}")` đọc khóa từ cấu hình.
 - `macAlgorithm(HS256)` chốt thuật toán được chấp nhận, không tin thuật toán ghi trong token.
-- Kiểm tra cả `iss` và `aud`. Thiếu `aud` thì token phát cho ứng dụng khác, ký cùng khóa, cũng dùng được ở đây.
+- Kiểm tra cả `iss` và `aud`. Thiếu `aud` thì token của ứng dụng khác, ký cùng khóa, cũng dùng được ở đây.
 - `JwtTimestampValidator` cho đồng hồ các máy lệch nhau 60 giây. `Clock` được đưa vào để test tua được thời gian.
 - `revoked` là phần bạn viết ở bài thực hành.
 
@@ -156,8 +158,16 @@ Test sửa `barista` thành `manager` trong payload:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/token/TokenIT.java#tamper</include>
 
+<Advanced title="Bỏ bớt một phần thì sao?">
+| Phần bị bỏ | Kết quả |
+|---|---|
+| `.filter(... "ROLE_")` trong `issue` | Token chứa cả `FACTOR_PASSWORD`, một quyền Spring Security thêm vào để cho biết người dùng đăng nhập bằng cách nào. Đó không phải role |
+| `jwtAuthenticationConverter(rolesFromToken())` | Spring không đọc claim `roles`. Người dùng vẫn đăng nhập được nhưng không có role nào, nên luật như `hasRole` trả 403 |
+| `httpBasic` trong chain `/token` | Không ai đăng nhập được, nên không ai lấy được token |
+</Advanced>
+
 <Callout title="Khóa ký token">
-Ai có khóa thì tự phát được token cho bất kỳ ai. Khóa phải là chuỗi ngẫu nhiên, ít nhất 32 byte với `HS256`, và không nằm trong Git. Project bài tập ghi khóa trong file cấu hình chỉ cho dễ học. Dự án cuối level đọc nó từ biến môi trường, không có giá trị mặc định, và từ chối khởi động khi thiếu.
+Ai có khóa thì phát được token cho bất kỳ ai. Khóa phải là chuỗi ngẫu nhiên, ít nhất 32 byte với `HS256`, và không nằm trong Git. Dự án bài tập ghi khóa trong file cấu hình chỉ cho dễ học. Dự án cuối level đọc nó từ biến môi trường, không có giá trị mặc định, và từ chối khởi động khi thiếu.
 </Callout>
 
 Đọc kỹ hơn: [RFC 8725: Algorithm Verification](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.1), [Audience](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.9), [Key Entropy](https://www.rfc-editor.org/rfc/rfc8725.html#section-3.5), [RFC 7518: khóa cho HS256](https://www.rfc-editor.org/rfc/rfc7518.html#section-3.2), [Customizing Timestamp Validation](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-clockskew) và [Spring Security: @AuthenticationPrincipal](https://docs.spring.io/spring-security/reference/servlet/integrations/mvc.html#mvc-authentication-principal)

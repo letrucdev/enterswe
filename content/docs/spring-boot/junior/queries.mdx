@@ -38,7 +38,7 @@ One drink has many tags ("cold", "less sugar"), and one tag is attached to many 
  Iced coffee | cold
 ```
 
-`drink_tag` is the join table. The two `JOIN` clauses go from the drink through the join table to the tag.
+`drink_tag` is the join table. The two `JOIN` clauses go from the drink through the join table to the tag. The primary key of `drink_tag` is the pair of ids, so the same tag cannot be attached to a drink twice.
 
 <Advanced title="@ManyToMany or a separate entity for the join table">
 In JPA, use `@ManyToMany` when the join table has only the two foreign keys. Use a separate entity when the link has data of its own: a quantity, a unit price, the date it was added. If you are not sure, choose the separate entity: a link often gains more columns later, and you cannot add columns with `@ManyToMany`.
@@ -72,7 +72,7 @@ A customer wants a drink that is both "cold" and "less sugar". `WHERE t.name IN 
  Peach tea |       2
 ```
 
-`Iced coffee` matches only one tag, so `HAVING` removes it.
+`Iced coffee` matches only one tag, so `HAVING` removes it. Without `HAVING`, `Iced coffee` is in the result too, with `matched` 1.
 
 Read more: [PostgreSQL: The GROUP BY and HAVING Clauses](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-GROUP)
 
@@ -84,7 +84,7 @@ A **report** combines many rows into a few rows. The database does the combining
 
 - `"""` opens a **text block**: a string over several lines.
 - `sql` takes the statement, and `param` fills in the value of `:minimum`. Do not join values into the string: that is an SQL injection hole.
-- `query(TagCount.class)` turns each row into a record `TagCount(String tag, long drinks)`, matched by column name.
+- `query(TagCount.class)` turns each row into a record `TagCount(String tag, long drinks)`, matched by column name. That is why the SQL has `AS drinks`: without this name, the call fails with `BadSqlGrammarException`, because no column is called `drinks`.
 - `list` runs the statement and returns the list.
 
 With the same data, `atLeast(2)` returns `[TagCount[tag=cold, drinks=2]]`.
@@ -106,7 +106,7 @@ When you group sales by day, a day without any sale disappears from the report, 
 ```
 
 - `WITH sold (...) AS (VALUES ...)` creates a temporary table with two rows for the example.
-- `::date` converts to the date type. `coalesce(x, 0)` returns 0 when `x` is `NULL`.
+- `::date` converts to the date type. `coalesce(x, 0)` returns 0 when `x` is `NULL`. Without it, the total of 2 February is empty.
 
 Read more: [PostgreSQL: Set Returning Functions](https://www.postgresql.org/docs/17/functions-srf.html)
 
@@ -207,6 +207,14 @@ The repository finds the drinks that have **all** of the tags, like the SQL exam
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/revenue/RevenueReport.java#daily</include>
 
 Each row is a `DailyRevenue(LocalDate day, long sales, long total)`.
+
+<Advanced title="What happens when a part of this query is changed?">
+| Change | Result |
+|---|---|
+| `s.status = 'PAID'` in `WHERE` instead of `ON` | 2 February disappears. `WHERE` runs after the join, and a day without a sale has no status |
+| `count(*)` instead of `count(s.id)` | 2 February reports 1 sale. `count(*)` also counts the row that holds only the day |
+| `sum(s.total)` without `coalesce` | The call fails: `NULL` cannot become a `long` |
+</Advanced>
 
 The two conditions `sold_at >=` and `sold_at <` look unnecessary, but they are what allows the index to be used. `startOf` turns a date into the point in time that is passed to the query:
 

@@ -72,7 +72,7 @@ An error occurred while attempting to decode the Jwt: an has left
 - `OAuth2TokenValidator<Jwt>` receives the token and returns `success` or `failure`. An `OAuth2Error` has an error code and a description.
 - `token -> ... ? ... : ...` is a lambda: if `sub` is `an`, reject the token, otherwise let it through.
 - `Tokens.decoder()` returns a `NimbusJwtDecoder`, which is one kind of `JwtDecoder`. `setJwtValidator` replaces its set of checks.
-- `createDefaultWithValidators` keeps the default checks and adds yours.
+- `createDefaultWithValidators` keeps the default checks and adds yours. If you pass only `stillWorksHere`, the default checks are gone, and a token that expired in 2020 is accepted.
 
 Read more: [Spring Security: Configuring a Custom Validator](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-validation-custom)
 
@@ -98,6 +98,8 @@ The server only stores a **hash** of the token, a string computed from it that c
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jwtbasics/RefreshSession.java#rotate</include>
 
 `Base64StringKeyGenerator(32)` creates a string from 32 random bytes, as the level project does.
+
+Without the line `open = false`, the thief can win: if the thief uses R1 first, the user gets `401`, but the thief continues with a working token.
 
 `hash` uses SHA-256, a fast hash function. It cannot be used for passwords: people choose passwords that are easy to guess, and a fast function lets someone who stole the database try a very large number of passwords per second. Passwords need a slow hash function with a salt (a random string mixed in), such as bcrypt in lesson 2. A refresh token is a long random string that cannot be guessed, so a fast function is enough.
 
@@ -155,6 +157,14 @@ Two chains separate two jobs: one accepts the password, the other only accepts t
 The test changes `barista` to `manager` in the payload:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/token/TokenIT.java#tamper</include>
+
+<Advanced title="What happens when a part is left out?">
+| Part left out | Result |
+|---|---|
+| `.filter(... "ROLE_")` in `issue` | The token also holds `FACTOR_PASSWORD`, an authority that Spring Security adds to say how the user logged in. It is not a role |
+| `jwtAuthenticationConverter(rolesFromToken())` | Spring does not read the claim `roles`. The user is logged in, but has no role, so a rule such as `hasRole` answers 403 |
+| `httpBasic` in the chain `/token` | Nobody can log in, so nobody gets a token |
+</Advanced>
 
 <Callout title="The signing key">
 Anyone who has the key can issue a token for anyone. The key must be a random string of at least 32 bytes for `HS256`, and it must not be in Git. The exercise project writes the key in the configuration file only to make learning easy. The level project reads it from an environment variable, has no default value, and refuses to start without it.

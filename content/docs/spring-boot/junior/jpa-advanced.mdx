@@ -43,9 +43,9 @@ false
 Left: 7
 ```
 
-`milk` and `version` of `row` stand for the row in the database. Binh is rejected instead of overwriting An's change.
+`milk` and `version` of `row` stand for the row in the database. Binh is rejected instead of overwriting An's change. Without the `if`, both calls would return `true`, and the stock would be 5 again.
 
-With JPA, you do not write this `if`. You only mark one field with `@Version`. `take` is the method that subtracts grams of beans:
+With JPA, you do not write this `if`. You only mark one field with `@Version`. If you remove this annotation, no error is reported, but updates get lost again. `take` is the method that subtracts grams of beans:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#version</include>
 
@@ -53,7 +53,7 @@ Read more: [Hibernate: Dedicated version number](https://docs.hibernate.org/orm/
 
 ### Specification
 
-The search screen for bean lots has several boxes, and each of them can be left empty. A **Specification** is a `WHERE` condition written as an object, and such objects can be combined:
+The search screen for bean lots has several boxes, and each of them can be left empty. With three boxes, you would need a separate query for each of the eight combinations. A **Specification** is a `WHERE` condition written as an object, and such objects can be combined:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/LotSpecs.java#specs</include>
 
@@ -78,7 +78,7 @@ A **projection** reads a few values directly into a record, without creating an 
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLotRepository.java</include>
 
-`LotSummary` is the record `(origin, lots, grams)`. `select new ...` calls its constructor with the full class name. `group by` groups the lots with the same origin: two Cau Dat lots of 1000 g and 500 g become `LotSummary[origin=Cau Dat, lots=2, grams=1500]`.
+`LotSummary` is the record `(origin, lots, grams)`. `select new ...` calls its constructor with the full class name. With only `LotSummary(...)`, Hibernate does not find the class, and the application does not start (`Query validation failed`). `group by` groups the lots with the same origin: two Cau Dat lots of 1000 g and 500 g become `LotSummary[origin=Cau Dat, lots=2, grams=1500]`.
 
 Read more: [Spring Data JPA: Projections, JPQL Queries](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html#_jpql_queries)
 
@@ -113,7 +113,7 @@ When beans are taken out for roasting, the subtraction is still correct on the n
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/RoastingService.java#roast</include>
 
-- `@Retryable` runs the method again when an exception listed in `includes` occurs. `maxRetries` is the number of extra attempts, and `delay` is the number of milliseconds to wait. `jitter` adds a random extra wait, here up to 20 milliseconds, so that the two sides do not collide again.
+- `@Retryable` runs the method again when an exception listed in `includes` occurs. Without it, when two people take beans from one lot at the same moment, one of them gets `ObjectOptimisticLockingFailureException`. `maxRetries` is the number of extra attempts, and `delay` is the number of milliseconds to wait. `jitter` adds a random extra wait, here up to 20 milliseconds, so that the two sides do not collide again.
 - It needs `@EnableResilientMethods`, which the project has turned on in `BackgroundConfig`.
 - Spring wraps the retry **outside** `@Transactional`, although both are on the same method, so every attempt is a new transaction and reads the data again from the start.
 
