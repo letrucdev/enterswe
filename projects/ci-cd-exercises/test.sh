@@ -13,7 +13,7 @@ lint_workflows() {
   files="$(cd "$ROOT" && find examples scenarios \( -path '*/.github/workflows/*.yml' -o -path 'examples/*' -name '*.yml' \) ! -name '*gitlab*' ! -path '*gitlab*' ! -path '*/actions/*' ! -path 'scenarios/broken-*/files/*' ! -name 'compose*.yml' | sort)"
   [ -n "$files" ] || return 0
   # shellcheck disable=SC2086
-  if (cd "$ROOT" && tar -cf - $files) | docker run --rm -i -u 0 --entrypoint sh rhysd/actionlint:1.7.12 -c "mkdir /w && cd /w && tar -xf - && actionlint -no-color $(echo $files)"; then
+  if (cd "$ROOT" && tar -cf - $files) | docker run --rm -i -u 0 --entrypoint sh rhysd/actionlint:1.7.12 -c "mkdir /w && cd /w && tar -xf - && printf 'self-hosted-runner:\n  labels: [cafe]\n' > /labels.yaml && actionlint -config-file /labels.yaml -no-color $(echo $files)"; then
     echo "ok      syntax of $(echo "$files" | wc -l | tr -d ' ') workflows"
   else
     echo "FAILED  syntax of the workflows"; return 1
