@@ -232,4 +232,5 @@ rollback, log, script, server, executor, YAML, linter, volume, hidden job, insta
 | Phiên bản trước | The previous version |
 | Địa chỉ nội bộ, mạng nội bộ | Private address, private network |
 | Tên miền | Domain |
+| Certificate, self-signed, firewall (stay in English) | Certificate, self-signed, firewall |
 | Biến môi trường (what `env` or `--env` sets; Variable is the setting of GitHub or GitLab) | Environment variable |
