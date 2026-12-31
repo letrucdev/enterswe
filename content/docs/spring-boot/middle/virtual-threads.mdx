@@ -30,7 +30,7 @@ barista: VirtualThread[#36]/runnable@ForkJoinPool-1-worker-1
 
 The thread numbers and the milliseconds in the examples of this lesson will be different on your machine.
 
-- `Thread.startVirtualThread` creates a virtual thread and runs the code that you pass in at once. `join()` waits until it is done.
+- `Thread.startVirtualThread` creates a virtual thread and runs the code that you pass in at once. `join()` waits until it is done. Without `join()`, this program usually ends before the second line is printed, because the JVM does not wait for virtual threads.
 - `main` is a platform thread. The second line is virtual thread number 36, which is running on the platform thread called `ForkJoinPool-1-worker-1`. A platform thread that is lent like this is called a **carrier**.
 
 Your code does not change: you still call a method and wait for the result. Only the kind of thread underneath changes.
@@ -49,7 +49,7 @@ Coffee and Cake
 ```
 
 - An `ExecutorService` is a place that accepts tasks and gives them to threads. This kind creates **a new virtual thread for each task**.
-- `submit` hands over a task and goes on at once. It returns a `Future`, a result that arrives later.
+- `submit` hands over a task and goes on at once. It returns a `Future`, a result that arrives later. Both tasks must be handed over before the first `get()`. If you call `coffee.get()` before you submit the cake, the tasks run one after the other again, and the program takes about 600 ms.
 - `get()` waits until the task is done and takes the result. If the task threw an error, `get()` throws `ExecutionException`.
 - `try (...)` closes `threads` at the end, and closing waits until all tasks are done. No thread is forgotten.
 
@@ -72,11 +72,11 @@ One cake done after 618 ms
 
 Each line says after how many milliseconds a cake was baked.
 
-A **semaphore** holds a number of permits, here 2. `acquire()` takes one permit, and waits when there is none left. `release()` gives it back. So the last two cakes have to wait until the first two are done.
+A **semaphore** holds a number of permits, here 2. `acquire()` takes one permit, and waits when there is none left. `release()` gives it back. So the last two cakes have to wait until the first two are done. Without `acquire()`, all four cakes bake at the same time and are done after 314 ms, although there are only two ovens.
 
-`release()` is in `finally`, so that it is always called, even when the baking fails.
+`release()` is in `finally`, so that it is always called, even when the baking fails. Without `release()`, the first two cakes keep the permits, and the program waits forever.
 
-`bake` returns `Void`, which means nothing, so you have to write `return null`. Because it returns a result, Java treats it as a `Callable`. This kind of task may throw `InterruptedException`, and a `Runnable` may not.
+`bake` returns `Void`, which means nothing, so you have to write `return null`. Because it returns a result, Java treats it as a `Callable`. This kind of task may throw `InterruptedException`. A `Runnable`, a task without a result, may not.
 
 Read more: [Oracle: Use Semaphores to Limit Concurrency](https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html#JSCOR-GUID-E695A4C5-D335-4FA4-B886-FEB88C73F23E)
 

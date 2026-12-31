@@ -50,7 +50,7 @@ You mark a step with an `Observation`. Here, taking an order contains the brewin
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/meters/CounterOrder.java#spans</include>
 
-`createNotStarted` takes the name of the step and an `ObservationRegistry`, a ready-made bean of Spring Boot. `observe` runs the code and measures from its start to its end.
+`createNotStarted` takes the name of the step and an `ObservationRegistry`, a ready-made bean of Spring Boot. `observe` runs the code and measures from its start to its end. `brew` runs inside `order`, so its span belongs to the same trace.
 
 Spring Boot adds two ids to every log line by itself, in the form `[trace id-span id]`. The time, the thread name and the package name are left out here:
 
@@ -104,7 +104,7 @@ Spring Boot already measures HTTP requests, outgoing calls, database connections
 One measurement gives **both** a metric and a span. The metric here is a **timer**: it counts how many times the work runs and adds up the time. The new part is the two kinds of labels:
 
 - `lowCardinalityKeyValue`: few values, such as the roast level. It appears on both the metric and the span.
-- `highCardinalityKeyValue`: many values, such as the batch number. It appears only on the span.
+- `highCardinalityKeyValue`: many values, such as the batch number. It appears only on the span. If you use `lowCardinalityKeyValue` for the batch number, the two batches of the test below become two series, and the test fails.
 
 The test proves that two batches with different numbers are still one series, counted 2 times. The first three lines connect by hand the parts that Spring Boot connects for you in an application:
 
@@ -114,7 +114,7 @@ Read more: [Micrometer: DefaultMeterObservationHandler](https://docs.micrometer.
 
 ### Through Kafka
 
-`application.yml` turns on `observation-enabled: true` for both `spring.kafka.template` (the sending side) and `spring.kafka.listener` (the receiving side). This test takes the trace id at the time of sending, then compares it with the trace id that the receiver sees:
+`application.yml` turns on `observation-enabled: true` for both `spring.kafka.template` (the sending side) and `spring.kafka.listener` (the receiving side). If the sending side is off, no error is reported: the receiver starts a new trace with another id, and you cannot follow the request any further. This test takes the trace id at the time of sending, then compares it with the trace id that the receiver sees:
 
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/roast/TraceIT.java#kafka</include>
 

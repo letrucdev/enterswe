@@ -127,7 +127,7 @@ Phần này làm lại ba bước trên bằng Java. Điểm mới: chặn ngư�
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/Outbox.java#add</include>
 
-**Propagation** quyết định method làm gì với transaction của người gọi. Mặc định, chưa có thì mở mới. `MANDATORY` thì ngược lại: chưa có là ném `IllegalTransactionStateException`. Ở đây cần như vậy, vì người gọi quên `@Transactional` thì đơn và message lại nằm ở hai transaction.
+**Propagation** quyết định method làm gì với transaction của người gọi. Mặc định, chưa có thì mở mới. `MANDATORY` thì ngược lại: chưa có là ném `IllegalTransactionStateException`. Ở đây cần như vậy, vì người gọi quên `@Transactional` thì đơn và message lại nằm ở hai transaction. Nếu để mặc định, việc quên đó không gây báo lỗi nào, và bạn chỉ biết vào ngày thiếu một message.
 
 Đọc kỹ hơn: [Spring Framework: Propagation.MANDATORY](https://docs.spring.io/spring-framework/docs/current/javadoc-api/org/springframework/transaction/annotation/Propagation.html#MANDATORY)
 
@@ -135,9 +135,9 @@ Phần này làm lại ba bước trên bằng Java. Điểm mới: chặn ngư�
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/outbox/OutboxRelay.java#relay</include>
 
-1. `pg_try_advisory_xact_lock` xin một **advisory lock**: lock trên một con số do bạn chọn, đã gặp ở [bài 6](/docs/spring-boot/middle/locking). Server khác đang giữ thì hàm trả về `false` ngay, và lượt này nghỉ. Hai server cùng gửi thì thứ tự bị xáo.
+1. `pg_try_advisory_xact_lock` xin một **advisory lock**: lock trên một con số do bạn chọn, đã gặp ở [bài 6](/docs/spring-boot/middle/locking). Server khác đang giữ thì hàm trả về `false` ngay, và lượt này nghỉ. Không có lock này, hai server chạy cùng lúc sẽ đọc cùng những dòng chưa gửi. Khi đó mỗi message bị gửi hai lần, và thứ tự có thể bị xáo.
 2. Đọc tối đa 100 message chưa gửi, theo thứ tự ghi vào.
-3. Gửi và đợi bằng `join()`. Lỗi thì ném ra ngoài, và cả transaction bị rollback: không message nào của lượt này được đánh dấu, kể cả những message đã gửi xong. Lần chạy sau gửi lại tất cả.
+3. Gửi và đợi bằng `join()`. Không đợi thì message có thể bị đánh dấu đã gửi trong khi Kafka chưa xác nhận. Khi gửi bị lỗi, method ném exception ra ngoài, và cả transaction bị rollback: không message nào của lượt này được đánh dấu, kể cả những message đã gửi xong. Lần chạy sau gửi lại tất cả.
 
 Điểm 3 có một hệ quả: message không bao giờ gửi được sẽ giữ cả lô lại. Ở test này, message thứ hai dài 2 triệu ký tự, còn Kafka mặc định chỉ nhận khoảng 1 MB:
 
@@ -186,7 +186,7 @@ Khách mới đăng ký thành viên thì nhận một phiếu chào mừng. B�
 - Đăng ký trùng email bị từ chối bằng `DuplicateKeyException`, lỗi mà Spring ném khi vi phạm `UNIQUE`, và không phát message nào.
 - Message không chứa email.
 
-Mở [bộ bài tập](/downloads/middle-exercises.zip), package `member`. Trong `MemberService`, xóa phần thân của `join`. Trong `WelcomeCoupons`, xóa `@KafkaListener` và phần thân của `on`. Giữ lại tên method, tham số và record `MemberJoined`, vì test dùng tới. Project chưa biên dịch được cho tới khi `join` trả về một giá trị. Viết xong thì bật Docker và chạy:
+Mở [bộ bài tập](/downloads/middle-exercises.zip), package `member`. Trong `MemberService`, xóa phần thân của `join`. Trong `WelcomeCoupons`, xóa `@KafkaListener` và phần thân của `on`. Giữ lại tên method, tham số và record `MemberJoined`, vì test dùng tới. Dự án chưa biên dịch được cho tới khi `join` trả về một giá trị. Viết xong thì bật Docker và chạy:
 
 ```bash
 mvn test "-Dtest=MemberIT"

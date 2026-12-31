@@ -5,13 +5,13 @@ description: "OAuth 2.0 và OpenID Connect là gì: để một nơi chuyên lo 
 icon: LogIn
 ---
 
-Học xong bài này, bạn giải thích được vì sao ứng dụng không cần giữ mật khẩu, và API phải kiểm tra gì ở một token.
+Sau bài này, bạn giải thích được vì sao ứng dụng không cần giữ mật khẩu, và API phải kiểm tra gì ở token.
 
 ## Lý thuyết
 
 ### Đăng nhập ở một nơi duy nhất
 
-Ở level Junior, API tự giữ mật khẩu và tự phát token. Quán có thêm ứng dụng thì bạn phải bảo vệ nhiều kho mật khẩu.
+Ở level Junior, API tự giữ mật khẩu và tự phát token. Thêm ứng dụng thì phải bảo vệ thêm một kho mật khẩu.
 
 Cách giải quyết: một server riêng lo việc đăng nhập cho mọi ứng dụng, theo hai chuẩn:
 
@@ -67,19 +67,19 @@ false
 ```
 
 - `MessageDigest.getInstance("SHA-256")` băm chuỗi, và không tính ngược lại được.
-- `Base64.getUrlEncoder()` đổi byte thành chữ đặt được trong URL.
+- `Base64.getUrlEncoder()` đổi byte thành chữ đặt được trong URL. `withoutPadding()` bỏ dấu `=` ở cuối, vì PKCE cấm dấu này.
 
-Dòng `true` là client thật. Dòng `false` là kẻ trộm đoán sai verifier, `middle-idp` trả lời bằng lỗi `400`, `invalid_grant`.
+Dòng `true` là client thật. Dòng `false` là kẻ trộm đoán sai verifier: `middle-idp` trả lỗi `400`, `invalid_grant`.
 
-Ứng dụng không giữ được bí mật, như trang web chạy trong trình duyệt hay app di động, bắt buộc dùng PKCE. Ứng dụng có server riêng cũng nên dùng.
+Ứng dụng không giữ được bí mật, như trang chạy trong trình duyệt hay app di động, bắt buộc dùng PKCE. Ứng dụng có server riêng cũng nên dùng.
 
 Đọc kỹ hơn: RFC 7636 về [verifier](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.1) và [challenge](https://www.rfc-editor.org/rfc/rfc7636.html#section-4.2), [RFC 9700: Authorization Code Grant](https://www.rfc-editor.org/rfc/rfc9700.html#section-2.1.1) về việc ứng dụng nào phải dùng PKCE
 
 ### Public key
 
-Ở Junior, một khóa bí mật vừa ký vừa kiểm tra token. Nếu đưa khóa đó cho mọi API thì API nào cũng tự ký được token.
+Ở Junior, một khóa bí mật vừa ký vừa kiểm tra. Nếu đưa khóa đó cho mọi API thì API nào cũng tự ký được token.
 
-Vì vậy identity provider dùng một cặp khóa. **Private key** để ký, chỉ mình nó giữ. **Public key** chỉ để kiểm tra, nên đưa cho ai cũng được.
+Vì vậy identity provider dùng một cặp khóa. **Private key** để ký, chỉ nơi này giữ. **Public key** chỉ để kiểm tra, ai giữ cũng được.
 
 Ví dụ này có thêm một người lạ với khóa riêng. `token` ký một token cho `an`:
 
@@ -92,11 +92,11 @@ An error occurred while attempting to decode the Jwt: Signed JWT rejected: Inval
 ```
 
 - `NimbusJwtDecoder` là loại `JwtDecoder` bạn đã dùng ở Junior. `withPublicKey` cho nó public key.
-- `JwtAudienceValidator("cafe-api")` chỉ nhận token có `cafe-api` trong `aud`.
-- `setJwtValidator` thay cả bộ kiểm tra mặc định, nên ví dụ này **không xem hạn dùng**. API thật phải giữ chúng như ở bài JWT, bằng `createDefaultWithValidators`.
-- `check` gọi `api.decode(token)`, rồi trả về lời chào hoặc nội dung lỗi.
+- `JwtAudienceValidator("cafe-api")` chỉ nhận token có `cafe-api` trong `aud`. Bỏ dòng `setJwtValidator` thì token thứ hai cũng nhận được `Hello an`.
+- `setJwtValidator` thay cả bộ kiểm tra mặc định, nên ví dụ này **không xem hạn dùng**. API thật phải giữ bộ đó như bài JWT, bằng `createDefaultWithValidators`.
+- `check` gọi `api.decode(token)`, trả về lời chào hoặc lỗi.
 
-Token thứ hai dành cho API khác. Token thứ ba do người lạ ký.
+Token thứ hai cho API khác, token thứ ba do người lạ ký.
 
 <Advanced title="Hai method check và token">
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/pkce/TokenDemo.java#check</include>
@@ -121,7 +121,7 @@ Mỗi identity provider công bố một tài liệu cấu hình. Trong đó có
 {"issuer":"http://localhost:9000", "jwks_uri":"http://localhost:9000/oauth2/jwks", ...}
 ```
 
-Đọc kỹ hơn: Spring Security về [chữ ký, hạn dùng và iss](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_runtime_expectations), về [aud](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_supplying_audiences), và [OpenID Connect Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) về tài liệu cấu hình
+Đọc kỹ hơn: Spring Security về [chữ ký, hạn dùng và iss](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_runtime_expectations), [aud](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#_supplying_audiences), và [OpenID Connect Discovery](https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig) về tài liệu cấu hình
 
 ## Cơ chế hoạt động
 
@@ -163,9 +163,19 @@ API này xem và xếp ca làm. Điểm mới: Spring Boot tạo `JwtDecoder` t�
 
 `oauth2ResourceServer` bảo filter chain này nhận token.
 
-Phần sau đọc role. Claim chứa role **không có chuẩn chung**: Keycloak, Auth0 và các dịch vụ khác đặt ở những chỗ khác nhau. Hãy gom việc đọc nó vào một chỗ. Chỉ cần đổi tên claim và tiền tố thì dùng `authorities-claim-name` và `authority-prefix`, như dự án bán vé.
+Phần sau đọc role. Claim chứa role **không có chuẩn chung**: Keycloak, Auth0 đặt mỗi nơi một kiểu. Hãy gom code đọc role vào một chỗ. Chỉ đổi tên claim và tiền tố thì dùng `authorities-claim-name` và `authority-prefix`, như dự án bán vé.
 
 Đọc kỹ hơn: [Spring Security: Extracting Authorities Manually](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html#oauth2resourceserver-jwt-authorization-extraction)
+
+<Advanced title="Bỏ bớt một phần của cấu hình thì sao?">
+`ShiftController` bên dưới chỉ cho quản lý xếp ca, bằng `hasRole('MANAGER')`.
+
+| Phần bị bỏ | Kết quả |
+|---|---|
+| `audiences: cafe-api` | Token dành cho ứng dụng khác nhận 200 thay vì 401 |
+| `setAuthoritiesClaimName("roles")` | Spring Security tìm claim `scope` và không thấy role nào, nên quản lý nhận 403 |
+| `setAuthorityPrefix("ROLE_")` | Quyền có tên `SCOPE_MANAGER`. `hasRole('MANAGER')` tìm `ROLE_MANAGER`, nên quản lý nhận 403 |
+</Advanced>
 
 ### Dùng người dùng hiện tại
 

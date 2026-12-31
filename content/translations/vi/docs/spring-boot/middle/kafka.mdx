@@ -5,21 +5,21 @@ description: "Kafka với Spring Boot: gửi việc cho nơi khác làm sau, gi�
 icon: MessagesSquare
 ---
 
-Học xong bài này, bạn gửi được một việc cho nơi khác làm sau, và viết được bên nhận không làm sai khi một message tới hai lần hoặc bị hỏng.
+Sau bài này, bạn gửi được việc cho nơi khác làm sau, và viết được bên nhận không làm sai khi message tới hai lần hoặc bị hỏng.
 
 ## Lý thuyết
 
 ### Message broker
 
-Khi hóa đơn được trả tiền, quán cần cộng doanh thu, trừ kho, tích điểm. Gọi lần lượt thì chậm, và một nơi hỏng là hỏng hết.
+Hóa đơn được trả tiền thì quán cần cộng doanh thu, trừ kho, tích điểm. Gọi lần lượt thì chậm, và một nơi hỏng là hỏng hết.
 
-**Message broker** là một server đứng giữa để giữ và chuyển message. Bên gửi ghi lại một lần: "hóa đơn đã trả". Ai cần thì tự đọc, vào lúc của mình. Bên gửi gọi là **producer**, bên nhận gọi là **consumer**. Khóa học dùng broker tên là **Kafka**.
+**Message broker** là một server đứng giữa để giữ và chuyển message. Bên gửi ghi lại một lần: "hóa đơn đã trả". Ai cần thì tự đọc, vào lúc của mình. Bên gửi gọi là **producer**, bên nhận gọi là **consumer**. Khóa học dùng broker tên **Kafka**.
 
 Đọc kỹ hơn: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology)
 
 ### Topic và cách gửi
 
-**Topic** là nơi chứa một loại message, như một cuốn sổ chỉ ghi thêm vào cuối. Ở ví dụ này, quầy thu ngân ghi món khách gọi vào topic `drink-calls`:
+**Topic** là nơi chứa một loại message, như một cuốn sổ chỉ ghi thêm vào cuối. Ở đây, quầy thu ngân ghi món khách gọi vào topic `drink-calls`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/DrinkCaller.java#send</include>
 
@@ -37,7 +37,7 @@ Lúc đó chính `send` đợi tối đa `max.block.ms` rồi ném lỗi, chưa 
 
 ### Partition, key và offset
 
-Nếu chỉ một người đọc cuốn sổ, việc xử lý không thể nhanh hơn người đó. Vì vậy Kafka chia topic thành nhiều **partition**, để nhiều server cùng đọc. Bạn khai báo topic và số partition trong một bean, Spring Boot tạo chúng lúc khởi động:
+Chỉ một người đọc sổ thì việc xử lý bị người đó giới hạn. Vì vậy Kafka chia topic thành nhiều **partition**, để nhiều server cùng đọc. Bạn khai báo topic và số partition trong một bean, Spring Boot tạo chúng lúc khởi động:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/CallTopics.java#topics</include>
 
@@ -45,7 +45,7 @@ Nếu chỉ một người đọc cuốn sổ, việc xử lý không thể nhan
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/calls/Bar.java#make</include>
 
-`ConsumerRecord` là message kèm thông tin của nó: `key()`, `value()` là nội dung, `partition()` và `offset()`. Phần `isBlank` dùng ở mục "Dead letter topic". `q1` gọi White coffee và Peach tea, `q2` gọi Cold brew:
+`ConsumerRecord` là message kèm thông tin của nó: `key()`, `value()` là nội dung, `partition()` và `offset()`. `isBlank` dùng ở mục "Dead letter topic". `q1` gọi White coffee và Peach tea, `q2` gọi Cold brew:
 
 ```text title="Kết quả"
 Making White coffee for q1, partition 2, offset 0
@@ -57,7 +57,7 @@ Tự chạy bằng `mvn test "-Dtest=DrinkCallsIT"` trong [bộ bài tập](/dow
 
 - Cùng key thì vào cùng partition, miễn là số partition không đổi: hai món của `q1` đều ở partition 2.
 - **Offset** là số thứ tự của message trong partition, bắt đầu từ 0.
-- Kafka chỉ giữ thứ tự **trong một partition**. Món của `q1` được pha đúng thứ tự gọi, còn giữa `q1` và `q2` thì không có gì bảo đảm. Vì vậy hãy chọn key là thứ cần giữ thứ tự.
+- Kafka chỉ giữ thứ tự **trong một partition**. Món của `q1` được pha đúng thứ tự gọi, còn giữa `q1` và `q2` thì không có gì bảo đảm. Vì vậy key phải là thứ cần giữ thứ tự.
 
 Đọc kỹ hơn: [Apache Kafka: Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) về partition và key, [Spring Kafka: Configuring Topics](https://docs.spring.io/spring-kafka/reference/kafka/configuring-topics.html) về `TopicBuilder`
 
@@ -78,7 +78,7 @@ Màn hình trong quán cũng cần biết món vừa gọi. Nó đọc cùng top
 - **Khác nhóm**: mỗi nhóm nhận đủ mọi message. Cả `bar` và `screen` đều thấy ba món.
 - **Cùng nhóm**: các server chia nhau partition, mỗi partition chỉ giao cho một server. Ba partition thì tối đa ba server làm việc, server thứ tư ngồi chơi.
 
-Kafka không xóa message sau khi đọc, mà giữ theo thời hạn đặt cho topic. Mỗi nhóm nhớ offset của riêng mình. Nhóm mới chưa có offset thì đọc từ message cũ nhất còn giữ, nhờ dòng `auto-offset-reset: earliest` trong `application.yml`.
+Kafka không xóa message sau khi đọc, mà giữ theo thời hạn của topic. Mỗi nhóm nhớ offset riêng. Nhóm mới chưa có offset thì đọc từ message cũ nhất còn giữ, nhờ dòng `auto-offset-reset: earliest` trong `application.yml`.
 
 Đọc kỹ hơn: [Apache Kafka: Consumer Position](https://kafka.apache.org/44/design/design/#consumer-position) về nhóm và offset, [auto.offset.reset](https://kafka.apache.org/44/configuration/consumer-configs/#auto.offset.reset) về nhóm mới, [Main Concepts and Terminology](https://kafka.apache.org/intro/#main-concepts-and-terminology) về thời hạn giữ message
 
@@ -104,7 +104,7 @@ Số cuối là số dòng đã thêm. Lần hai là 0, vì primary key `(consum
 
 ### Dead letter topic
 
-Kafka giữ thứ tự, nên một message không xử lý được sẽ chặn mọi message sau nó trong partition. Cách thoát: thử vài lần, vẫn lỗi thì chuyển sang một topic riêng cho con người xem, gọi là **dead letter topic**. Theo quy ước của Spring, tên topic đó thêm đuôi `-dlt`. Nó phải có ít nhất số partition như topic gốc, vì message được chuyển sang partition cùng số.
+Kafka giữ thứ tự, nên một message không xử lý được sẽ chặn mọi message sau nó trong partition. Cách thoát: thử vài lần, vẫn lỗi thì chuyển sang một topic riêng cho con người xem, gọi là **dead letter topic**. Theo quy ước của Spring, tên topic đó thêm đuôi `-dlt`. Nó cần ít nhất số partition như topic gốc, vì message được chuyển sang partition cùng số.
 
 `make` ném lỗi khi tên món trống. Method này đọc những message bị chuyển đi:
 
@@ -142,7 +142,7 @@ p1 -> b1
 p2 -> b1
 `} />
 
-Hình bỏ partition 0, vì chưa có key nào rơi vào đó.
+Hình bỏ partition 0, vì chưa có key nào ở đó.
 
 ## Giải thích code
 
@@ -154,7 +154,7 @@ Topic `sales` chứa hóa đơn đã trả. Điểm mới so với ví dụ nh�
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/sales/SaleProducer.java#send</include>
 
-`json.writeValueAsString` đổi object thành chuỗi JSON. Trong `application.yml`, `acks: all` nói khi nào thì tính là gửi được. Kafka giữ mỗi partition thành nhiều bản sao trên các server khác nhau, gọi là **replica**, và phải đợi mọi replica đang theo kịp nhận xong.
+`json.writeValueAsString` đổi object thành chuỗi JSON. Trong `application.yml`, `acks: all` nói khi nào thì tính là gửi được. Kafka giữ mỗi partition thành nhiều bản sao trên các server khác nhau, gọi là **replica**. `all` là đợi mọi replica đang theo kịp nhận xong.
 
 Đọc kỹ hơn: [Apache Kafka: acks](https://kafka.apache.org/44/configuration/producer-configs/#acks)
 
@@ -170,16 +170,26 @@ Hai câu lệnh nằm trong **một transaction**. Tách ra thì có lúc nhớ 
 
 Đọc kỹ hơn: [Spring Kafka: Message Conversion](https://docs.spring.io/spring-kafka/reference/kafka/serdes.html#messaging-message-conversion) về JSON, [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
+<Advanced title="Bỏ bớt một phần của consumer thì sao?">
+Test gửi một hóa đơn 35.000 hai lần và một hóa đơn 45.000. Tổng đúng là 80.000.
+
+| Phần bị bỏ | Kết quả |
+|---|---|
+| `if (added == 0) return` | Tổng là 115.000: hóa đơn lặp bị cộng hai lần |
+| `ON CONFLICT DO NOTHING` | `INSERT` thứ hai bị lỗi `duplicate key value` (trùng key), nên một message lặp vô hại lại thành lỗi trong dead letter topic |
+| Bean `RecordMessageConverter` | Không cộng được gì: Spring không đổi được chuỗi JSON thành `SalePaid` |
+</Advanced>
+
 ### Khi message hỏng
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/KafkaConfig.java#errors</include>
 
-`ExponentialBackOff(100, 2)` nghỉ 100 ms, rồi mỗi lần nghỉ gấp đôi. `setMaxAttempts(3)` cho thử thêm ba lần. Sau đó `DeadLetterPublishingRecoverer` gửi message sang topic có đuôi `-dlt`. JSON hỏng thì chuyển ngay, vì thử lại cũng vô ích.
+`ExponentialBackOff(100, 2)` nghỉ 100 ms, rồi mỗi lần nghỉ gấp đôi. `setMaxAttempts(3)` cho thử thêm ba lần. Sau đó `DeadLetterPublishingRecoverer` gửi message sang topic có đuôi `-dlt`. JSON hỏng thì chuyển ngay, vì thử lại cũng vô ích. Thiếu bean `errorHandler`, Spring thử 10 lần liền, ghi log rồi bỏ qua message đó.
 
 Đọc kỹ hơn: [Spring Kafka: DefaultErrorHandler](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#default-eh)
 
 <Callout title="Dead letter topic cần người đọc">
-Đặt cảnh báo khi nó có message mới, nếu không nó chỉ là chỗ giấu lỗi.
+Đặt cảnh báo khi có message mới, nếu không topic này chỉ giấu lỗi.
 </Callout>
 
 <Advanced title="Hai test cho message lặp và message hỏng">

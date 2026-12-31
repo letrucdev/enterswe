@@ -30,7 +30,7 @@ barista: VirtualThread[#36]/runnable@ForkJoinPool-1-worker-1
 
 Số thread và số mili giây trong các ví dụ của bài này sẽ khác trên máy bạn.
 
-- `Thread.startVirtualThread` tạo một virtual thread và chạy ngay đoạn code bạn đưa vào. `join()` đợi nó xong.
+- `Thread.startVirtualThread` tạo một virtual thread và chạy ngay đoạn code bạn đưa vào. `join()` đợi nó xong. Thiếu `join()` thì chương trình thường kết thúc trước khi in dòng thứ hai, vì JVM không đợi virtual thread.
 - `main` là platform thread. Dòng thứ hai là virtual thread số 36, đang chạy nhờ platform thread tên `ForkJoinPool-1-worker-1`. Platform thread cho mượn như vậy gọi là **carrier**.
 
 Code của bạn không đổi: vẫn gọi method rồi đợi kết quả. Chỉ loại thread bên dưới thay đổi.
@@ -49,7 +49,7 @@ Coffee and Cake
 ```
 
 - `ExecutorService` là nơi nhận việc và giao cho thread. Loại này tạo **một virtual thread mới cho mỗi việc**.
-- `submit` giao việc rồi đi tiếp ngay. Nó trả về `Future`, tức kết quả sẽ có sau.
+- `submit` giao việc rồi đi tiếp ngay. Nó trả về `Future`, tức kết quả sẽ có sau. Phải giao cả hai việc trước lần `get()` đầu tiên. Nếu gọi `coffee.get()` rồi mới giao việc lấy bánh, chương trình lại mất hơn 600 ms như khi làm lần lượt.
 - `get()` đợi việc đó xong và lấy kết quả. Việc ném lỗi thì `get()` ném `ExecutionException`.
 - `try (...)` đóng `threads` ở cuối, và việc đóng đợi mọi việc xong. Không thread nào bị bỏ quên.
 
@@ -72,11 +72,11 @@ One cake done after 618 ms
 
 Mỗi dòng báo một bánh đã nướng xong sau bao nhiêu mili giây.
 
-**Semaphore** giữ một số giấy phép, ở đây là 2. `acquire()` lấy một giấy phép, hết thì đợi. `release()` trả lại. Vì vậy hai bánh sau phải đợi hai bánh đầu xong.
+**Semaphore** giữ một số giấy phép, ở đây là 2. `acquire()` lấy một giấy phép, hết thì đợi. `release()` trả lại. Vì vậy hai bánh sau phải đợi hai bánh đầu xong. Thiếu `acquire()` thì cả bốn bánh cùng xong sau 314 ms, tức là đã nướng bốn bánh một lúc trong khi chỉ có hai lò.
 
-`release()` nằm trong `finally` để luôn được gọi, kể cả khi nướng hỏng.
+`release()` nằm trong `finally` để luôn được gọi, kể cả khi nướng hỏng. Thiếu `release()` thì hai bánh đầu giữ luôn giấy phép, và chương trình đợi mãi.
 
-`bake` trả về `Void`, tức không có gì, nên phải viết `return null`. Nhờ có kết quả trả về, Java coi nó là `Callable`. Loại việc này được ném `InterruptedException`, còn `Runnable` thì không.
+`bake` trả về `Void`, tức không có gì, nên phải viết `return null`. Nhờ có kết quả trả về, Java coi nó là `Callable`. Loại việc này được ném `InterruptedException`, còn `Runnable`, tức việc không trả kết quả, thì không.
 
 Đọc kỹ hơn: [Oracle: Use Semaphores to Limit Concurrency](https://docs.oracle.com/en/java/javase/21/core/virtual-threads.html#JSCOR-GUID-E695A4C5-D335-4FA4-B886-FEB88C73F23E)
 
@@ -164,7 +164,7 @@ Tìm giá thấp nhất trong 500 nhà cung cấp. Mỗi lần hỏi mất vài 
 
 Bạn sẽ giới hạn bằng pool 20 thread hay bằng cách khác?
 
-Mở [bộ bài tập](/downloads/middle-exercises.zip), file `PriceCheck.java` trong package `pricecheck`. Xóa phần thân của `lowest` và `ask` rồi viết lại. `priceOf.applyAsLong(tên)` hỏi giá một nhà cung cấp, constructor đã tạo sẵn `permits`. Project biên dịch được khi cả hai method đã trả về một giá trị. Bài này không cần Docker:
+Mở [bộ bài tập](/downloads/middle-exercises.zip), file `PriceCheck.java` trong package `pricecheck`. Xóa phần thân của `lowest` và `ask` rồi viết lại. `priceOf.applyAsLong(tên)` hỏi giá một nhà cung cấp, constructor đã tạo sẵn `permits`. Dự án biên dịch được khi cả hai method đã trả về một giá trị. Bài này không cần Docker:
 
 ```bash
 mvn test "-Dtest=PriceCheckTest"

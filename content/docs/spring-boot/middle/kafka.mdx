@@ -170,11 +170,21 @@ The two statements are in **one transaction**. If you split them, the id is some
 
 Read more: [Spring Kafka: Message Conversion](https://docs.spring.io/spring-kafka/reference/kafka/serdes.html#messaging-message-conversion) on JSON, [PostgreSQL: ON CONFLICT](https://www.postgresql.org/docs/17/sql-insert.html#SQL-ON-CONFLICT)
 
+<Advanced title="What happens when a part of the consumer is left out?">
+The test sends one sale of 35,000 twice and one sale of 45,000. The right total is 80,000.
+
+| Part left out | Result |
+|---|---|
+| `if (added == 0) return` | The total is 115,000: the repeated sale is counted twice |
+| `ON CONFLICT DO NOTHING` | The second `INSERT` fails with `duplicate key value`, so a harmless repeat ends as an error in the dead letter topic |
+| The bean `RecordMessageConverter` | The total stays empty: Spring cannot turn the JSON text into a `SalePaid` |
+</Advanced>
+
 ### When a message is broken
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/KafkaConfig.java#errors</include>
 
-`ExponentialBackOff(100, 2)` waits 100 ms, then twice as long each time. `setMaxAttempts(3)` allows three more tries. After that, `DeadLetterPublishingRecoverer` sends the message to the topic with the suffix `-dlt`. Broken JSON is moved at once, because trying again is useless.
+`ExponentialBackOff(100, 2)` waits 100 ms, then twice as long each time. `setMaxAttempts(3)` allows three more tries. After that, `DeadLetterPublishingRecoverer` sends the message to the topic with the suffix `-dlt`. Broken JSON is moved at once, because trying again is useless. Without the bean `errorHandler`, Spring tries 10 times in a row, logs the error and goes on, so this group never handles the message.
 
 Read more: [Spring Kafka: DefaultErrorHandler](https://docs.spring.io/spring-kafka/reference/kafka/annotation-error-handling.html#default-eh)
 

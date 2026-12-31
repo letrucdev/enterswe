@@ -52,7 +52,7 @@ Milk ordered
 
 - `includes`: retry only for this error, which means that the connection failed, or the answer took too long.
 - `maxRetries = 3`: at most three **more** attempts, four calls in total.
-- `delay = 200`, `multiplier = 2`: pause about 200, 400, then 800 ms.
+- `delay = 200`, `multiplier = 2`: pause about 200, 400, then 800 ms. Without `multiplier`, every pause is about 200 ms. All four attempts are then over in about 0.7 seconds instead of 1.3, so the service has less time to recover.
 - `jitter = 50`: the random part, which also doubles each time. So your numbers will be different.
 - The class has `@EnableResilientMethods`, which you met at Junior level. Without it, `@Retryable` is ignored.
 
@@ -83,7 +83,7 @@ A **circuit breaker** is like the switch that cuts the power in your home: it co
 - `executeSupplier` runs your call and counts the result. By default, every exception counts as a failure.
 - `slidingWindowSize(4)`: look only at the last 4 calls.
 - `failureRateThreshold(50)`: cut the connection when 50% or more of them fail.
-- `minimumNumberOfCalls(4)`: do not cut before there are 4 calls. So a single error at a quiet time does not open the breaker.
+- `minimumNumberOfCalls(4)`: do not cut before there are 4 calls. So a single error at a quiet time does not open the breaker. With the value 1, the first error of this example would already open it.
 - `CallNotPermittedException`: the call was rejected (`blocked`). On calls 5 and 6, `askSupplier` does not run at all.
 
 The names of the states come from electric circuits: `CLOSED` means that the circuit is complete, and calls go through as normal. `OPEN` means that the circuit is cut.
@@ -153,6 +153,14 @@ The test calls 20 times, but the fake supplier only accepts 5 requests: one succ
 <include cwd lang="java">projects/middle-exercises/src/test/java/com/example/cafe/examples/supplier/BeanPricesTest.java#open</include>
 
 Resilience4j also has a version with annotations. When you call it directly as above, the tests do not need Spring.
+
+<Advanced title="What happens when a part is left out?">
+| Part left out | Result |
+|---|---|
+| `CallNotPermittedException` in the `catch` of `BeanPrices` | Once the breaker is open, the caller gets this exception and not the old price |
+| `setIfAbsent` in `TastingCounter` | `increment` creates the key without an expiry time, so the counter lives forever |
+| `includes` in `MilkOrder` | Every exception is retried, also a mistake in your own code that fails each time |
+</Advanced>
 
 ### Using it together with retry
 

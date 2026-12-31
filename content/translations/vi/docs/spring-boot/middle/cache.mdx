@@ -5,7 +5,7 @@ description: "Cache trong Spring Boot với Redis: cache-aside, xóa đúng lúc
 icon: Zap
 ---
 
-Học xong bài này, bạn dùng Redis để đọc nhanh hơn mà không trả về dữ liệu cũ quá lâu, và ứng dụng vẫn chạy khi Redis ngừng.
+Sau bài này, bạn dùng Redis để đọc nhanh hơn mà không trả về dữ liệu cũ quá lâu, và ứng dụng vẫn chạy khi Redis ngừng.
 
 ## Lý thuyết
 
@@ -41,9 +41,9 @@ Spring viết sẵn đoạn `if` ở trên. Bạn chỉ đánh dấu:
 
 - `@Cacheable`: có trong cache thì trả về luôn. Không có thì chạy method rồi cất kết quả.
 - `@CacheEvict`: chạy method xong thì xóa mục đó khỏi cache.
-- `cacheNames` là tên của cache, như tên một ngăn tủ. `key` là tên của mục trong ngăn. `#drink` là giá trị của tham số `drink`.
+- `cacheNames` là tên cache, như tên một ngăn tủ. `key` là tên mục trong ngăn. `#drink` là giá trị của tham số `drink`.
 
-Thử đọc hai lần, đổi giá, rồi đọc lần nữa. `@EnableCaching` bật các annotation trên, `ConcurrentMapCacheManager` giữ cache trong bộ nhớ:
+Chương trình đọc hai lần, đổi giá, rồi đọc lại. `@EnableCaching` bật các annotation trên, `ConcurrentMapCacheManager` giữ cache trong bộ nhớ:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/CacheDemo.java#main</include>
 
@@ -55,9 +55,13 @@ Asking the database
 39000
 ```
 
-Đổi giá xong, mục cũ bị xóa nên lần sau hỏi lại database. Giống `@Transactional`, việc này do proxy làm: gọi method từ trong cùng class thì cache không có tác dụng.
+Đổi giá xong, mục cũ bị xóa nên lần sau hỏi lại database. Thiếu `@CacheEvict` thì dòng cuối vẫn là 35000. Giống `@Transactional`, việc này do proxy làm: gọi từ trong cùng class thì cache không có tác dụng.
 
 Đọc kỹ hơn: Spring Framework về [@Cacheable](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotations-cacheable), [@CacheEvict](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotations-evict) và [@EnableCaching](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotation-enable)
+
+<Advanced title="Thiếu @EnableCaching thì sao?">
+Không có báo lỗi nào. Các annotation bị bỏ qua, nên chương trình in `Asking the database` trước mỗi giá: ba lần thay vì hai. Giá vẫn đúng, chỉ chậm, nên lỗi này rất dễ bị bỏ sót.
+</Advanced>
 
 ### Redis và hạn dùng
 
@@ -81,13 +85,13 @@ OK
 
 ### Cache stampede
 
-Một mục hết hạn đúng lúc mười người cùng đọc. Cả mười không thấy gì trong cache, nên cả mười cùng hỏi database. Đó là **cache stampede**, hay dồn tải. Với nghìn người thì database có thể gục.
+Một mục hết hạn đúng lúc mười người cùng đọc. Cả mười không thấy gì trong cache, nên cả mười cùng hỏi database. Đó là **cache stampede**, hay dồn tải. Nghìn người thì database có thể gục.
 
 Cách chữa: một người đi hỏi, số còn lại đợi. Spring có sẵn lựa chọn `sync`:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/examples/firstcache/SlowPrices.java#slow</include>
 
-`@Cacheable("slow")` là cách viết ngắn của `cacheNames = "slow"`. Không ghi `key` thì Spring dùng tham số của method. `askDatabase` mất 200 mili giây và đếm số lần bị hỏi. Cho 10 thread cùng đọc:
+`@Cacheable("slow")` là cách viết ngắn của `cacheNames = "slow"`. Không ghi `key` thì Spring dùng tham số của method. `askDatabase` mất 200 mili giây và đếm số lần bị hỏi. 10 thread cùng đọc:
 
 ```text title="Kết quả"
 Without sync: 10
@@ -169,7 +173,7 @@ Redis giờ chứa:
 
 ### Chống dồn tải với Redis
 
-`sync = true` đã đủ với cache trong bộ nhớ. Nhưng với cấu hình mặc định của Redis nó **không có tác dụng**: 50 thread cùng đọc một mục vừa hết hạn thì có đủ 50 câu `SELECT`. Phải dùng writer có lock:
+`sync = true` đã đủ với cache trong bộ nhớ. Nhưng cấu hình Redis mặc định khiến `sync` **không có tác dụng**: 50 thread cùng đọc một mục vừa hết hạn thì có đủ 50 câu `SELECT`. Phải dùng writer có lock:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/CacheConfig.java#writer</include>
 
@@ -191,7 +195,7 @@ Redis giờ chứa:
 
 <include cwd lang="java">projects/middle-exercises/src/main/java/com/example/cafe/CacheConfig.java#down</include>
 
-Mặc định, lỗi của Redis bay thẳng tới người dùng. `LoggingCacheErrorHandler` chỉ ghi log, rồi ứng dụng hỏi database như khi không có cache. Hãy đặt timeout của Redis thật ngắn (dự án dùng 200 ms). Nếu không, một Redis bị treo sẽ làm mọi trang treo theo.
+Mặc định, lỗi của Redis bay thẳng tới người dùng. `LoggingCacheErrorHandler` chỉ ghi log, rồi ứng dụng hỏi database như khi không có cache. Hãy đặt timeout của Redis thật ngắn (dự án dùng 200 ms). Nếu không, Redis bị treo sẽ làm mọi trang treo theo.
 
 Đọc kỹ hơn: [Spring Framework: Enabling Caching Annotations](https://docs.spring.io/spring-framework/reference/integration/cache/annotations.html#cache-annotation-enable), dòng `error-handler` trong bảng
 
@@ -208,7 +212,7 @@ Lỗi này khó thấy, vì chạy lại test thường lại xanh. Nếu test �
 </Advanced>
 
 <Callout title="Vẫn còn một khe hở">
-Một request đọc database ngay trước khi commit có thể cất giá cũ vào cache ngay sau khi mục bị xóa. Khe này rất hẹp và hạn dùng sẽ dọn nó. Đừng dựa vào cache ở nơi không chấp nhận được, như số vé còn lại khi bán.
+Một request đọc database ngay trước khi commit có thể cất giá cũ vào cache ngay sau khi mục bị xóa. Khe này rất hẹp và hạn dùng sẽ dọn nó. Đừng dùng cache ở nơi dữ liệu cũ gây hại, như số vé còn lại khi bán.
 </Callout>
 
 ## Thực hành
