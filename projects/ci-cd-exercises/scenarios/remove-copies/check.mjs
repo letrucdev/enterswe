@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { events, expect, finish, list, readYaml } from '../../lib/check.mjs';
 
 const WORKFLOWS = '.github/workflows';
@@ -15,7 +15,8 @@ const checks = readYaml(`${WORKFLOWS}/checks.yml`);
 const oldNode = readYaml(`${WORKFLOWS}/old-node.yml`);
 const hanoi = readYaml(`${WORKFLOWS}/menu-hanoi.yml`);
 const hue = readYaml(`${WORKFLOWS}/menu-hue.yml`);
-const everyWorkflow = readdirSync(WORKFLOWS).filter((file) => /\.ya?ml$/.test(file)).map((file) => readYaml(`${WORKFLOWS}/${file}`));
+// Workflows of earlier lessons may be there too. They are not part of the exercise.
+const everyWorkflow = [checks, oldNode, hanoi, hue, sender];
 
 /** Replaces `${{ inputs.name }}` and `${{ secrets.name }}` by the values that the caller gives. */
 const fill = (value, scope, values) => String(value ?? '').replace(/\$\{\{\s*(\w+)\.([\w-]+)\s*\}\}/g, (all, kind, name) => (kind === scope ? values[name] ?? '' : all));
@@ -59,7 +60,7 @@ expect('setup-cafe installs Node.js with the npm cache, then runs npm ci', () =>
   const node = steps.findIndex((step) => step.uses?.startsWith('actions/setup-node@') && step.with.cache === 'npm');
   return node >= 0 && steps.findIndex((step) => runs(step, 'npm ci')) > node;
 });
-expect('No workflow installs Node.js or the libraries by itself', () => everyWorkflow.every((workflow) => Object.values(workflow.jobs).every((job) => stepsOf(job).every((step) => !step.uses?.startsWith('actions/setup-node@') && !runs(step, 'npm ci')))));
+expect('None of the five workflows installs Node.js or the libraries by itself', () => everyWorkflow.every((workflow) => Object.values(workflow.jobs).every((job) => stepsOf(job).every((step) => !step.uses?.startsWith('actions/setup-node@') && !runs(step, 'npm ci')))));
 expect('checks.yml: npm run lint on Node.js 26, after the checkout and setup-cafe', () => Object.values(checks.jobs).some((job) => nodeVersion(job, 'npm run lint') === '26'));
 expect('checks.yml: npm test on Node.js 26, after the checkout and setup-cafe', () => Object.values(checks.jobs).some((job) => nodeVersion(job, 'npm test') === '26'));
 expect('checks.yml: still two jobs, so that they run at the same time', () => Object.keys(checks.jobs).length === 2 && Object.values(checks.jobs).every((job) => !job.needs));

@@ -41,6 +41,7 @@ Try it on a new branch. Run this in `work/cafe`:
 
 ```bash
 git switch main
+git pull
 git switch -c reuse
 mkdir -p .github/workflows .github/actions
 cp -R ../../examples/reuse-workflows/actions/setup-cafe .github/actions/
@@ -63,7 +64,7 @@ The cafe sends its menu to two kitchens, with another address and another token 
 
 - `workflow_call` is the event "another workflow calls me". A push does not start this file.
 - Each input needs a `type`: `string`, `number` or `boolean` (true or false). `required: true` means that the run does not start without it.
-- `secrets` lists the secrets that the caller must pass. GitHub hides them in the log. An input is not hidden, so never pass a token as an input.
+- `secrets` lists the secrets that the caller must pass. GitHub hides them in the log. An input of a reusable workflow is not hidden, so never pass a token as one.
 - `outputs` are values that go back to the caller. The next section explains them.
 
 Another workflow calls it. This is one job of `.github/workflows/kitchens.yml`:
@@ -80,7 +81,7 @@ A job at the end reports when Hanoi got the menu. But each job has its own machi
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/reuse-workflows/send-to-kitchen.yml#job</include>
 
-The value goes up in three steps:
+The long text after `actions/checkout@` pins it to a commit, as in [lesson 3](/docs/ci-cd/secrets-and-environments#pin-an-action-to-a-commit), because this job has a token. The value goes up in three steps:
 
 1. **Step.** `$GITHUB_OUTPUT` is the path of a file that GitHub reads after the step. `echo "time=..." >> "$GITHUB_OUTPUT"` adds the line `time=05:12` to it. `date -u +%H:%M` prints the hour and minute in UTC. The step needs an `id`, here `sent`, so that others can name it.
 2. **Job.** `outputs` of the job takes the value from `steps.sent.outputs.time`.
@@ -102,13 +103,12 @@ Read more: [GitHub: Defining and using job outputs](https://docs.github.com/en/a
 | Contains | Steps | One or more whole jobs |
 | Used in | A step, with other steps before and after it | A job, alone |
 | Machine | The one of your job | Its own `runs-on` |
-| Secrets | Cannot read them, only through an input | Has its own `secrets` |
+| Secrets | Has no `secrets`. The job passes the value with `with`, such as `token: ${{ secrets.X }}` | Has its own `secrets` |
 | In the log | One step | Every job and step |
 
 Read more: [GitHub: Reusable workflows versus composite actions](https://docs.github.com/en/actions/concepts/workflows-and-actions/reusing-workflow-configurations#reusable-workflows-versus-composite-actions)
 
-### Use one from another repository
-
+<Advanced title="Use one from another repository">
 `actions/checkout@v7` is an action in the repository `actions/checkout`. Yours work in the same way, for example from a repository `cafe-actions`:
 
 {/* UNVERIFIED: both forms with owner, repository and version. Run 52849658311, jobs action and hanoi */}
@@ -123,6 +123,7 @@ After `@` comes the version: a tag, a branch or a commit id. With `@main`, each 
 The other repository must be public, or its settings must allow access.
 
 Read more: [GitHub: Calling a reusable workflow](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows#calling-a-reusable-workflow) and [Access to reusable workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations#access-to-reusable-workflows)
+</Advanced>
 
 ### Actions by other people
 
@@ -153,7 +154,8 @@ k ->> k : job report prints the time
 Now run the kitchens. First add two repository secrets, as in [lesson 3](/docs/ci-cd/secrets-and-environments): `HANOI_TOKEN` with the value `hanoi-practice`, and `HUE_TOKEN` with `hue-practice`. Then, on the branch `reuse` in `work/cafe`:
 
 ```bash
-cp ../../examples/reuse-workflows/{send-to-kitchen,kitchens}.yml .github/workflows/
+cp ../../examples/reuse-workflows/send-to-kitchen.yml .github/workflows/
+cp ../../examples/reuse-workflows/kitchens.yml .github/workflows/
 git add .github
 git commit -m "Send the menu to two kitchens"
 git push
@@ -203,6 +205,7 @@ Work on the branch `reuse`, in `work/cafe`.
 1. Delete the line `shell: bash` in `.github/actions/setup-cafe/action.yml`. Commit, push, and read the error of the job `test`. Then put the line back.
 2. Add a third kitchen to `kitchens.yml`: the job `danang` with the address `https://danang.example`. Use the secret `HUE_TOKEN` again.
 3. Make the job `report` wait for `danang` too, and print a second line with the time of Da Nang.
+4. Do not merge this branch, it was only to try. Go back with `git switch main`.
 
 <Hint title="Hint 1">`needs` can be a list, as in lesson 2: `needs: [hanoi, danang]`.</Hint>
 <Solution>
@@ -220,7 +223,7 @@ In the folder that contains `start.sh`, run:
 bash start.sh remove-copies
 ```
 
-This makes the branch `remove-copies` in `work/cafe`, with four workflows. Read them first: their steps are almost the same, and each difference has a reason.
+This makes the branch `remove-copies` in `work/cafe`, with four new workflows: `checks.yml`, `old-node.yml`, `menu-hanoi.yml` and `menu-hue.yml`. Leave your older files as they are. Read the four first: their steps are almost the same, and each difference has a reason.
 
 1. The steps that install Node.js, with the npm cache, and the libraries are only in `.github/actions/setup-cafe/action.yml`. The jobs of `checks.yml` and `old-node.yml` use this action.
 2. The job that sends the menu is only in the reusable workflow `.github/workflows/send-to-kitchen.yml`. `menu-hanoi.yml` and `menu-hue.yml` call it. The token is passed as a secret, not as an input.
@@ -232,7 +235,7 @@ Commit, then check in the folder of `start.sh`:
 bash check.sh remove-copies
 ```
 
-At the end, run `git push -u origin remove-copies` in `work/cafe`. The runs of **Checks** and **Menu for Hanoi** must be green. GitHub shows the button to start the other two by hand only after their files are on `main`.
+At the end, run `git push -u origin remove-copies` in `work/cafe`. The runs of **Checks** and **Menu for Hanoi** must be green. GitHub shows the button to start the other two by hand only after their files are on `main`. Do not merge, because `main` already has its own checks. Run `git switch main`.
 
 <Hint title="Hint 1">Start with `cp` of the examples of this lesson, then compare them with the task.</Hint>
 <Hint title="Hint 2">`old-node.yml` uses another version of Node.js than the default of the action.</Hint>

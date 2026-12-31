@@ -24,6 +24,8 @@ if [ -n "$(git status --porcelain)" ]; then echo "Commit or stash your changes i
 if git show-ref -q --verify "refs/heads/$name"; then echo "The branch $name exists already. Continue on it, or delete it to start over."; exit 1; fi
 
 git switch -q -c "$name" main
+# A file of an earlier lesson that would solve the exercise already.
+if [ -f "$ROOT/scenarios/$name/remove.txt" ]; then xargs git rm -q --ignore-unmatch < "$ROOT/scenarios/$name/remove.txt"; fi
 if [ -d "$ROOT/scenarios/$name/files" ]; then
   cp -R "$ROOT/scenarios/$name/files/." .
   git add .

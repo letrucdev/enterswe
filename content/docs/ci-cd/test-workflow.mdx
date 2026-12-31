@@ -13,13 +13,13 @@ After this lesson, you can show every problem of a change in one run, test on tw
 
 In lesson 1, everything was in one job. Suppose you add `npm run lint` before `npm test`. If the linter finds a mistake, the job stops, and you learn only after the next push that a test fails too.
 
-The file `two-jobs.yml` has two jobs instead. This is the first:
+The file `examples/test-workflow/two-jobs.yml` splits the work into two jobs, and a third one waits for them. This is the first:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/two-jobs.yml#lint</include>
 
 The second job, `test`, is the same with `npm test` in the last line. Jobs start at the same time, each on its own new machine. That is why both need `actions/checkout` and `npm ci`: a job sees nothing of the other one.
 
-Sometimes a job must wait, such as a deployment. This is what `needs` is for. The same file has a third job:
+Sometimes a job must wait, such as a deployment. This is what `needs` is for. It is in the third job:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/two-jobs.yml#ready</include>
 
@@ -174,6 +174,7 @@ cp ../../examples/test-workflow/two-jobs.yml .github/workflows/test.yml
 1. In `src/bill.js`, change `cups >= 5` to `cups > 5`, a real mistake. Commit both files and push the branch.
 2. Before you look: which of the three jobs pass, fail, or do not start? Then open the run in the tab **Actions**.
 3. Undo the mistake, push again, and look at the new run.
+4. Do not open a pull request, this branch was only to look at. Go back with `git switch main`.
 
 <Solution>
 {/* UNVERIFIED: runs 52849940263 (with the mistake) and 52849940810 (without). */}
@@ -199,13 +200,15 @@ The new branch `faster-checks` has a workflow with one job, and a new function i
 5. A new push cancels the older run of the same branch or pull request.
 6. Every job stops after 10 minutes at the latest.
 
-Commit, push with `git push -u origin faster-checks`, and open a pull request. One of the two versions fails: read why, and repair `src/hours.js`. Then check in the folder of `start.sh`:
+Commit, push with `git push -u origin faster-checks`, and open a pull request. One of the two versions fails, although all tests may pass on your machine: that is why you test on two versions. Read the reason, and repair `src/hours.js`. Then check in the folder of `start.sh`:
 
 ```bash
 bash check.sh faster-checks
 ```
 
 The names of the checks are new. If your ruleset still requires `Unit tests`, the pull request cannot be merged. Edit the ruleset: remove `Unit tests`, and add `lint`, `test (24)` and `test (26)`.
+
+When all checks are green, merge the pull request. Then run `git switch main` and `git pull`: the next lessons need this workflow on `main`.
 
 <Hint title="Hint 1">Copy the job `test`, rename it, and delete the command that it does not need. Then add one requirement after the other.</Hint>
 <Hint title="Hint 2">Times such as `07:30` always have five characters, so `time >= '07:00'` compares them correctly as text.</Hint>
