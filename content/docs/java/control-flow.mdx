@@ -21,7 +21,7 @@ When the same calculation is used in many places, you give it a name: that is a 
 latte: 35000
 ```
 
-- `long withTopping(long price)`: takes a `long` and **returns** a `long`. `return` gives the result to the caller and ends the method.
+- `long withTopping(long price)`: takes a `long` and **returns** a `long`. `return` gives the result to the caller and ends the method. If you forget it, the code does not compile: `missing return statement`.
 - `void printPrice(...)`: `void` means that nothing is returned. The method only does one job, here printing. It gives no result that you can assign to a variable.
 - `static`: you can call the method without creating an object. [Lesson 3](/docs/java/classes) explains this.
 
@@ -37,7 +37,7 @@ The cafe needs to show whether a drink is still available. `if` runs a block of 
 sold out, almost sold out, available
 ```
 
-Java checks from top to bottom: if the first condition is true, the method returns at once and the later branches do not run. The comparison operators are `==`, `!=`, `<`, `<=`, `>` and `>=`. Combine conditions with `&&` (and), `||` (or) and `!` (not).
+Java checks from top to bottom: if the first condition is true, the method returns at once and the later branches do not run. So the order matters: with `cups < 5` first, `status(0)` would answer `almost sold out`, because 0 is also less than 5. The comparison operators are `==`, `!=`, `<`, `<=`, `>` and `>=`. Combine conditions with `&&` (and), `||` (or) and `!` (not).
 
 Read more: [dev.java: The If-Then-Else Statement](https://dev.java/learn/language/constructs/basics/controlling-flow/#if-then-else)
 
@@ -53,7 +53,7 @@ When a variable has a few fixed values, a chain of `if else` becomes long. A **s
 
 - `case "S" -> 25_000`: if `size` is `"S"`, the result is 25000. No `break` is needed, and execution does not continue into the branch below.
 - `case "M", "MEDIUM"`: two values share one branch.
-- `default`: all other values. With `String`, a switch expression must have it, so that no value is left out.
+- `default`: all other values. With `String`, a switch expression must have it, so that no value is left out. Without it, the code does not compile: `the switch expression does not cover all possible input values`.
 
 Read more: [dev.java: Modifying the Switch Syntax](https://dev.java/learn/language/constructs/basics/switch-expression/#switch-syntax) and [Adding a Default Clause](https://dev.java/learn/language/constructs/basics/switch-expression/#default)
 
@@ -74,7 +74,8 @@ Item 2: 30000
 ```
 
 - `for (long price : prices)`: **for-each**, takes each element in turn. Use it when you do not need the position.
-- `for (int i = 0; i < prices.length; i++)`: the start value, the condition to keep looping, and the step after each round. `i++` adds 1, and `sum += price` adds to the running total.
+- `for (int i = 0; i < prices.length; i++)`: the start value, the condition to keep looping, and the step after each round. `i++` adds 1, and `sum += price` adds to the running total. Write `<`, not `<=`: the last position is `length - 1`, and one step more stops the program with `Index 2 out of bounds for length 2`.
+- `(i + 1)` needs its parentheses. Without them, `+` joins `i` and `1` to the text one after the other, and you see `Item 01`.
 
 There is also `while (condition)`, which loops as long as the condition is true. `break` leaves the loop, and `continue` skips the rest of the current round.
 
@@ -105,9 +106,11 @@ Can a method change a variable of its caller? Java always uses **pass by value**
 1 mocha
 ```
 
-- `addCup` only changes its copy of the number, so `cups` is still 1.
+- `addCup` only changes its copy of the number, so `cups` is still 1. If the caller needs the new number, change `void` to `int`, end the method with `return cups;`, and write `cups = addCup(cups);`.
 - `rename` receives a copy of the **reference**. Both copies point to the same array, so `menu[0] = "mocha"` is visible outside.
 - `new String[] {"tea"}` creates a new array that contains `"tea"`. Assigning it to `menu` only changes the variable inside the method. The variable outside still points to the old array.
+
+This is why you must know the type before you pass something to a method: your number is safe, but the content of your array can change.
 
 Read more: [dev.java: Passing Primitive Data Type Arguments](https://dev.java/learn/language/oop/classes-objects/calling-methods-constructors/#passing-primitives) and [Passing Reference Data Type Arguments](https://dev.java/learn/language/oop/classes-objects/calling-methods-constructors/#passing-references)
 
@@ -139,8 +142,8 @@ At the end of a shift, the cafe shares out the money in the tip box. This code c
 
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/flow/TipBox.java#shares</include>
 
-- `sum` uses `continue` to skip amounts that are not valid.
-- `printShares` checks the bad case first and then uses `return;` without a value. This is called a **guard clause**: the rest of the method does not have to be nested inside an `else`.
+- `sum` uses `continue` to skip amounts that are not valid. Without it, the `-1` would make the total too small.
+- `printShares` checks the bad case first and then uses `return;` without a value. This is called a **guard clause**: the rest of the method does not have to be nested inside an `else`. Without this check, 0 people stop the program with `ArithmeticException: / by zero`.
 - With whole numbers, `/` drops the fraction and `%` gives the remainder. 25000 shared by 3 people is 8333, remainder 1.
 
 ```text title="Output with tips {10000, -1, 15000} and 3 people, then with 0 people"

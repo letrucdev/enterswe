@@ -24,7 +24,7 @@ LATTE
 4
 ```
 
-`Box<String>` đọc là "hộp đựng String": mọi chỗ `T` thành `String`, nên `item()` trả về `String` và gọi được `toUpperCase`. `<>` để compiler tự suy ra kiểu. Kiểu trong `< >` phải là reference type, nên số nguyên dùng `Integer`, bản object của `int`. Java tự đổi qua lại.
+`Box<String>` đọc là "hộp đựng String": mọi chỗ `T` thành `String`, nên `item()` trả về `String` và gọi được `toUpperCase`. Nếu field có kiểu `Object` thay vì `T`, hộp vẫn đựng được mọi thứ, nhưng `toUpperCase` không biên dịch được, vì Java không còn biết bên trong là chuỗi. `<>` để compiler tự suy ra kiểu. Kiểu trong `< >` phải là reference type, nên số nguyên dùng `Integer`, bản object của `int`. Java tự đổi qua lại.
 
 `Integer` là reference type: so bằng `equals`, không dùng `==`. Đổi `null` sang `int` thì gặp `NullPointerException`.
 
@@ -41,7 +41,9 @@ Danh sách món theo thứ tự gọi, được phép trùng: dùng **`List`**. 
 tea, 3
 ```
 
-`add` thêm vào cuối, `get(1)` lấy vị trí thứ hai vì đánh số từ 0, `size` là số phần tử. Thử `orders.add(3)` thì không biên dịch được: `incompatible types: int cannot be converted to java.lang.String`. Đó là lợi ích của `<String>`: lỗi bị bắt trước khi chạy.
+`add` thêm vào cuối, `get(1)` lấy vị trí thứ hai vì đánh số từ 0, `size` là số phần tử. Thử `orders.add(3)` thì không biên dịch được: `incompatible types: int cannot be converted to java.lang.String`. Đó là lợi ích của `<String>`: lỗi bị bắt trước khi chạy. `get(3)` thì vẫn biên dịch được, nhưng làm chương trình dừng với `Index 3 out of bounds for length 3`.
+
+Biến có kiểu `List`, không phải `ArrayList`, vì lý do ở [bài 4](/docs/java/interfaces): sau này bạn chọn loại danh sách khác, phần code còn lại vẫn chạy.
 
 `import java.util.List;` ở đầu file cho phép viết tên ngắn ([bài 3](/docs/java/classes)).
 
@@ -60,7 +62,7 @@ false
 [latte, tea] true
 ```
 
-`add` trả `false` khi phần tử đã có, và không thêm lần nữa. `contains` hỏi có phần tử đó không. `HashSet` và `HashMap` là hai class hay dùng nhất, không giữ thứ tự. `LinkedHashSet` và `LinkedHashMap` là bản giữ thứ tự thêm vào.
+`add` trả `false` khi phần tử đã có, và không thêm lần nữa. `contains` hỏi có phần tử đó không. `HashSet` và `HashMap` là hai class hay dùng nhất, không giữ thứ tự. `LinkedHashSet` và `LinkedHashMap` là bản giữ thứ tự thêm vào. Các ví dụ dùng hai class này để kết quả in ra đúng thứ tự thêm vào. Với `HashSet`, ví dụ này có thể in `[tea, latte]`.
 
 Đọc kỹ hơn: [dev.java: Exploring the Set Interface](https://dev.java/learn/api/collections-and-streams/collections-framework/sets/#exploring)
 
@@ -97,6 +99,8 @@ null
 latte
 ```
 
+`PlainKey` là nested class ([bài 3](/docs/java/classes)). `static` nghĩa là tạo được nó mà không cần object của `HashKeys`. Thiếu chữ này, `new PlainKey(5)` trong `main` không biên dịch được. `record` nằm trong class thì luôn là `static`.
+
 `PlainKey` không viết lại `equals` và `hashCode`, nên key mới số 5 khác key cũ số 5: không tìm thấy. `record` sinh sẵn cả hai method nên tìm được. `HashSet` cũng dựa vào hai method này. Đừng sửa dữ liệu của một object đang làm key: `hashCode` đổi thì map không tìm ra nó nữa.
 
 Đọc kỹ hơn: [Java 21 API: HashMap](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/HashMap.html#class-description) về bucket, [Object.hashCode](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/lang/Object.html#hashCode%28%29) về quy tắc, và [key sửa được](https://dev.java/learn/api/collections-and-streams/collections-framework/choosing-keys/#no-mutable-keys)
@@ -112,7 +116,7 @@ latte
 Exception in thread "main" java.lang.UnsupportedOperationException
 ```
 
-`copy` không đổi khi `draft` đổi, vì là bản sao. Gọi `add` trên nó thì chương trình dừng với lỗi. `new ArrayList<>(List.of(...))` tạo danh sách sửa được có sẵn phần tử.
+`copy` không đổi khi `draft` đổi, vì là bản sao. Gọi `copy.add` thì chương trình dừng với lỗi, vì `List.copyOf` tạo danh sách không sửa được. Nếu viết `List<String> copy = draft;`, hai biến cùng trỏ tới một danh sách: `copy` cũng có `tea`, và `copy.add` chạy được. `new ArrayList<>(List.of(...))` tạo danh sách sửa được có sẵn phần tử.
 
 Đọc kỹ hơn: [Java 21 API: Unmodifiable Lists](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/util/List.html#unmodifiable)
 
@@ -159,7 +163,7 @@ Lịch trực của quán: mỗi ngày một danh sách tên.
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/collections/StaffSchedule.java#schedule</include>
 
 - Value của map lại là một `List`.
-- `computeIfAbsent(day, key -> new ArrayList<>())`: nếu ngày chưa có thì tạo danh sách rỗng và lưu vào, rồi trả về danh sách của ngày đó.
+- `computeIfAbsent(day, key -> new ArrayList<>())`: nếu ngày chưa có thì tạo danh sách rỗng và lưu vào, rồi trả về danh sách của ngày đó. Nếu chỉ dùng `get(day)`, tên đầu tiên của mỗi ngày làm chương trình dừng với `NullPointerException`, vì chưa có danh sách nào.
 - `staffOn` trả bản sao, nên bên ngoài không sửa được lịch. Ngày chưa có người thì trả danh sách rỗng, không trả `null`.
 
 Phân An, Binh, rồi An lần nữa vào thứ hai (`"Mon"`): `staffOn("Mon")` là `[An, Binh]`.

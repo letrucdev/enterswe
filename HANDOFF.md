@@ -121,13 +121,13 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 | Sự cố | Trong từng bài, thêm một trang tra cứu theo thông báo lỗi cho mỗi mảng, và script tạo repo bị hỏng để người học tự sửa |
 | Mẫu bài | Giữ mẫu hiện tại của `write-lesson` |
 | Quy tắc "vì sao" | Mỗi ví dụ nêu vấn đề cần giải quyết, từng phần làm gì, bỏ đi thì sao. Đã thêm vào `write-lesson` |
-| Bài cũ | Rà hơn 90 bài theo quy tắc "vì sao" sau khi xong hai mảng này, mỗi mảng một lần duyệt |
+| Bài cũ | Rà hơn 90 bài theo quy tắc "vì sao" sau khi xong hai mảng này, mỗi mảng một lần duyệt. Java (6 bài) xong trên nhánh `docs/java-why`, chờ duyệt. Còn lại: javascript, spring-boot, nodejs, agent-skills, ai-agent, sdd. Cách làm: bỏ từng phần của ví dụ, chạy thật để lấy lỗi, thêm một câu nói bỏ đi thì sao; đặt câu mới sau câu dùng "nó", không chen vào giữa |
 | Công cụ | Dòng lệnh là chính. VS Code chỉ cho conflict và xem diff |
 | Thực hành cuối mảng | Tình huống như đi làm, không phải dự án có đặc tả. Script tự chấm phần chấm được |
 | GitLab CI | Runner có sẵn của GitLab.com đòi thẻ thanh toán, nên bài đầu cho người học tự chạy runner |
 | Tự host GitLab | Chỉ trên server Linux, cài bằng Linux package trên Ubuntu. Người học dùng VPS hoặc máy ảo từ 8 GB RAM. Docker trên Windows không được GitLab hỗ trợ |
 | Kiểm chứng GitLab | Máy ảo Ubuntu trên máy chủ dự án, dùng cho mọi bài GitLab. HTTPS thử bằng chứng chỉ tự ký, Let's Encrypt viết theo tài liệu và ghi là chưa kiểm tra |
-| Kiểm chứng runner GitHub | Repo riêng tư `letrucdev/runner-lesson-lab` (chủ dự án đồng ý, tạo ngày 2026-12-31), runner trong container. Hỏi trước khi xóa repo. Không gắn runner vào repo công khai như `enterswe` |
+| Kiểm chứng runner GitHub | Repo riêng tư `letrucdev/runner-lesson-lab` (chủ dự án đồng ý, tạo ngày 2026-12-31), runner trong container. Chủ dự án đã xóa repo sau khi thử xong, muốn thử lại thì tạo repo riêng tư mới. Không gắn runner vào repo công khai như `enterswe` |
 | Deploy | Lên một server Linux bằng Docker, có rollback. Không dùng Kubernetes |
 | Ngoài phạm vi | Runner trên Kubernetes, GitLab nhiều máy, tính năng GitLab trả phí, Bitbucket, Jenkins |
 | Thứ tự | Phần 1: mảng Git, trên branch `feat/git-track`. Phần 2: GitHub Actions và GitLab CI. Phần 3: tự host, thực hành, tra cứu. Duyệt xong mới sang phần kế. Làm song song với Node.js Senior |
@@ -136,7 +136,7 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 
 - Đã kiểm chứng: mọi ví dụ và bài tập với Git 2.56 trên Windows, bài tập với Git 2.43 trên Ubuntu; pull request, ruleset, tag, release trên repo công khai `letrucdev/git-lesson-sandbox`; vai trò, protected branch, merge request trên GitLab CE 19.7 chạy trong WSL (`gitlab-lab`). Mọi trang tiếng Anh và tiếng Việt đã qua người đọc thử như người mới, và đọc lại sau khi sửa. Đã thử thêm: phím bấm trong Vim, nano trên Ubuntu, `>` của PowerShell 5.1.
 - Chưa kiểm chứng: thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu), người thứ hai duyệt pull request, CODEOWNERS tự mời người review, push protection và câu chữ nó in ra, nhãn Verified, lỗi file quá 100 MB, fork, Git LFS, ký commit, macOS, các bước trong VS Code, vị trí mục "Open Git Bash here" trong menu Windows 11.
-- Không gắn runner vào `git-lesson-sandbox`. Hỏi chủ dự án trước khi xóa repo này.
+- Chủ dự án đã xóa `git-lesson-sandbox` sau khi thử xong. Muốn thử lại thì tạo repo mới.
 - Git mỗi phiên bản in chữ hơi khác nhau, nên `test.sh` có thể báo ví dụ sai khi không dùng Git 2.56. Xem README của dự án bài tập.
 
 **Phần 2 và 3 viết xong trên branch `feat/ci-cd-track` ngày 2026-12-31, đã merge vào `main` cùng ngày.** 13 bài và trang tra cứu ở `content/docs/ci-cd`, bản Việt ở `content/translations/vi/docs/ci-cd`, mỗi bài 5 câu trắc nghiệm. Ví dụ và bài tập ở `projects/ci-cd-exercises`: `bash test.sh` kiểm tra cú pháp workflow, chạy từng bài tập trước và sau lời giải, rồi chạy mọi bài tập theo thứ tự bài học trong cùng một repo.
@@ -144,9 +144,9 @@ Link GitHub trên nhãn ô code trỏ vào `main`, nên file mới trên branch 
 - Quyết định thêm khi viết: bài 8 dùng user riêng không có quyền quản trị và không thuộc group `docker`; bài 9 chạy mỗi job trong một container mới; bài 10 tách runner build image, để protected; bài 12 không dùng `backup_keep_time`, vì một lần backup hỏng vẫn để lại file trông bình thường rồi GitLab xóa các bản tốt. Trang tra cứu không giới hạn số từ.
 - Đã kiểm chứng: workflow trên `git-lesson-sandbox` bằng máy của GitHub; runner GitHub trong container với `runner-lesson-lab`, gồm việc **Re-run failed jobs** dùng giá trị mới của secret; pipeline và runner trên GitLab CE 19.7; cài GitLab với certificate tự ký; backup, khôi phục trên server trống, nâng cấp 19.4 lên 19.5 rồi quay về, và nâng cấp hỏng giữa chừng, trong container có systemd, dữ liệu khoảng 1 MB.
 - Chưa kiểm chứng: VPS hay server thật (kể cả 8 GB RAM và dữ liệu lớn); Let's Encrypt cấp và gia hạn thành công; bản ghi DNS, firewall của nhà cung cấp, e-mail; thao tác bấm trên web GitHub và GitLab (tên nút lấy từ tài liệu); fine-grained token thật cho runner dùng một lần; các mốc 24 giờ, 14 ngày của runner; ARM64, macOS, sửa file `hosts` trên Windows; hai backup cùng lúc; nhiều đêm backup liên tiếp; **Re-run failed jobs** với variable.
-- Không gắn runner vào repo công khai. Hỏi chủ dự án trước khi xóa `git-lesson-sandbox` và `runner-lesson-lab`.
+- Không gắn runner vào repo công khai. Chủ dự án đã xóa cả hai repo thử `git-lesson-sandbox` và `runner-lesson-lab`, nên không xem lại được các lượt chạy cũ.
 - Đã dọn: máy WSL `gitlab-lab`, các container và volume `cid-*`, các image chỉ dùng để thử (gitlab-runner, actions-runner, docker dind, actionlint, ubuntu 24.04...), file tạm. `test.sh` tự tải lại `rhysd/actionlint:1.7.12` khi chạy. Muốn thử lại GitLab thì phải cài mới theo bài 11.
-- Còn lại: hai repo thử (0 runner, 0 secret, 0 variable, 0 deploy key). Trên Docker có 7 volume không tên, gần như trống, và các image `gliderlabs/herokuish`, `postgres:9.6.16`, `alpine/git`, `alpine`, `docker:29.1.4`: chưa chứng minh được phiên nào tạo, nên không xóa.
+- Còn lại trên Docker: 7 volume không tên, gần như trống, và các image `gliderlabs/herokuish`, `postgres:9.6.16`, `alpine/git`, `alpine`, `docker:29.1.4`: chưa chứng minh được phiên nào tạo, nên không xóa.
 
 ### Ôn tập bằng trắc nghiệm (chốt ngày 2026-12-31)
 

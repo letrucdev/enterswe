@@ -50,7 +50,11 @@ Order closed
 
 `Order closed` nghĩa là đóng đơn, `Not a number` nghĩa là không phải số.
 
-`catch (NumberFormatException exception)` chỉ bắt đúng loại đó và class con của nó. Khi lỗi, các dòng còn lại trong `try` bị bỏ qua. `finally` chạy trong cả hai trường hợp. Chỉ bắt lỗi mà bạn xử lý được, và đừng để `catch` trống: lỗi sẽ biến mất không dấu vết.
+- `catch (NumberFormatException exception)` chỉ bắt đúng loại đó và class con của nó. Đừng viết `catch (Exception exception)` cho chắc: nó bắt cả lỗi trong code của chính bạn, rồi cũng in `Not a number`.
+- Khi có lỗi, các dòng còn lại trong `try` bị bỏ qua.
+- `finally` chạy cả khi có lỗi lẫn khi không có lỗi. Nó chạy cả khi một exception loại khác thoát khỏi method. Một dòng đặt sau cả khối `try` thì không chạy trong trường hợp đó.
+
+Chỉ bắt lỗi mà bạn xử lý được, và đừng để `catch` trống: lỗi sẽ biến mất không dấu vết.
 
 Đọc kỹ hơn: [dev.java: The Catch Blocks](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#catch-block) và [The Finally Block](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#finally)
 
@@ -66,7 +70,7 @@ Cups must be at least 1: 0
 
 Thông báo nghĩa là số ly phải từ 1, còn giá trị nhận được là 0.
 
-`new IllegalArgumentException(...)` tạo lỗi "parameter không hợp lệ", `throw` ném nó đi. `getMessage` lấy thông báo. Thông báo nên chứa giá trị sai để người đọc log hiểu ngay.
+`new IllegalArgumentException(...)` tạo lỗi "parameter không hợp lệ", `throw` ném nó đi. `getMessage` lấy thông báo. Thông báo nên chứa giá trị sai để người đọc log hiểu ngay. Không kiểm tra như vậy, `total` trả về 0, và quán nhận một đơn không có gì.
 
 Đọc kỹ hơn: [dev.java: The Throw Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#throw-statement)
 
@@ -75,7 +79,7 @@ Thông báo nghĩa là số ly phải từ 1, còn giá trị nhận được l�
 Java chia exception làm hai nhóm:
 
 - **Unchecked**: `RuntimeException` và class con của nó, thường do lỗi lập trình hay dữ liệu sai. Compiler không bắt bạn làm gì.
-- **Checked**: các exception còn lại, trừ `Error`: lỗi nặng của JVM (chương trình chạy code Java của bạn), ví dụ hết bộ nhớ. Ví dụ `IOException` khi đọc file. Compiler bắt bạn `catch` nó, hoặc khai báo `throws` để đẩy cho nơi gọi.
+- **Checked**: các exception còn lại, ví dụ `IOException` khi đọc file. Compiler bắt bạn `catch` nó, hoặc khai báo `throws` để đẩy cho nơi gọi. Riêng `Error` không thuộc nhóm này: đó là lỗi nặng của JVM (chương trình chạy code Java của bạn), ví dụ hết bộ nhớ.
 
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/CheckedDemo.java#main</include>
 
@@ -101,7 +105,7 @@ Sold out: latte
 
 `Sold out` nghĩa là hết món.
 
-`extends RuntimeException` làm nó thành unchecked. `super(...)` đưa thông báo cho class cha giữ. Tên class nên kết thúc bằng `Exception`.
+`extends RuntimeException` làm exception mới thành unchecked. `super(...)` đưa thông báo cho class cha giữ. Thiếu `super(...)`, `getMessage` trả `null`. Tên class nên kết thúc bằng `Exception`.
 
 Đọc kỹ hơn: [dev.java: Creating Exception Classes](https://dev.java/learn/language/annotations-exceptions/exceptions/throwing/#creating-exceptions)
 
@@ -120,7 +124,7 @@ Out of water
 
 Bốn dòng nghĩa là: bật máy, pha cà phê, tắt máy, hết nước.
 
-`Machine` `implements AutoCloseable`, interface có method `close`. Máy được tắt **trước** khi `catch` chạy. Không cần viết `finally`. `IllegalStateException` nghĩa là "sai trạng thái".
+`Machine` là nested class `static`, như ở [bài 5](/docs/java/collections). Nó `implements AutoCloseable`, interface có method `close`. Máy được tắt **trước** khi `catch` chạy. Không cần viết `finally`. Nếu bạn tạo máy bên trong khối lệnh thay vì trong ngoặc, không ai gọi `close`, và kết quả thiếu dòng `Machine off`. `IllegalStateException` nghĩa là "sai trạng thái".
 
 Đọc kỹ hơn: [dev.java: The Try-with-resources Statement](https://dev.java/learn/language/annotations-exceptions/exceptions/catching-handling/#try-with-resources)
 
@@ -148,10 +152,10 @@ jvm ->> jvm : in stack trace, dừng
 
 <include cwd lang="java">projects/java-exercises/src/main/java/com/example/cafe/examples/exceptions/SafeMenuLoader.java#loader</include>
 
-- `BufferedReader` đọc từng dòng bằng `readLine`, hết file thì trả `null`. `isBlank` trả `true` khi chuỗi rỗng hoặc chỉ toàn khoảng trắng.
+- `BufferedReader` đọc từng dòng bằng `readLine`, hết file thì trả `null`. Lệnh `readLine` thứ hai, ở cuối vòng lặp, chuyển sang dòng tiếp theo. Thiếu nó, vòng lặp chạy mãi. `isBlank` trả `true` khi chuỗi rỗng hoặc chỉ toàn khoảng trắng.
 - `try (...)` tự đóng file.
 - `IOException` là checked. Method bọc nó trong `UncheckedIOException`, bản unchecked có sẵn, để nơi gọi không buộc phải `throws`.
-- Parameter thứ hai, `exception`, là **cause**: stack trace sẽ có thêm phần `Caused by` chỉ lỗi gốc. Đừng bỏ nó.
+- Parameter thứ hai, `exception`, là **cause**: stack trace sẽ có thêm phần `Caused by` chỉ lỗi gốc. `UncheckedIOException` thiếu cause thì không biên dịch được. Class exception của riêng bạn có thể cho phép thiếu, nhưng cũng đừng bỏ cause: bạn sẽ chỉ biết là có lỗi, không biết vì sao.
 
 Với file có ba dòng `latte`, dòng trống, `tea`, method trả 2. Không có file thì ném `UncheckedIOException`.
 
