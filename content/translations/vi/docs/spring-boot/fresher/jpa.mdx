@@ -9,7 +9,7 @@ icon: Layers
 
 ## Lý thuyết
 
-Database lưu **dòng**, Java làm việc với **object**. **ORM** (object-relational mapping) chuyển đổi giữa hai thứ đó.
+Database lưu **dòng**, Java dùng **object**. **ORM** (object-relational mapping) chuyển đổi giữa hai thứ.
 
 | Tên | Là gì |
 |---|---|
@@ -17,7 +17,7 @@ Database lưu **dòng**, Java làm việc với **object**. **ORM** (object-rela
 | Hibernate | Thư viện thực hiện JPA, sinh ra SQL |
 | Spring Data JPA | Tự viết phần đọc ghi từ interface của bạn |
 
-Ví dụ nằm trong package `examples.topping` của [bộ bài tập](/downloads/fresher-exercises.zip), các món thêm như ở bài 6. Chạy chúng:
+Ví dụ nằm trong package `examples.topping` của [bộ bài tập](/downloads/fresher-exercises.zip), dùng các món thêm ở bài 6. Chạy:
 
 ```bash
 docker compose up -d --wait
@@ -35,7 +35,7 @@ Trong log có mọi câu SQL, nhờ dòng `logging.level.org.hibernate.SQL=debug
 - `@Entity`: class này ứng với bảng `topping`, mỗi object là một dòng.
 - `@Id` đánh dấu primary key. `GenerationType.IDENTITY` để database cấp `id`, như `AS IDENTITY` ở bài 6.
 - Constructor không tham số là yêu cầu của JPA: Hibernate dùng nó khi đọc dữ liệu. `protected` để code khác không gọi nhầm.
-- Khác record ở bài 1, entity có định danh và thay đổi theo thời gian.
+- Khác record ở bài 1, entity có định danh và thay đổi được.
 
 Tên được đổi từ kiểu `camelCase` sang `snake_case`: field `customerName` ứng với cột `customer_name`.
 
@@ -47,13 +47,13 @@ Entity không tạo bảng. **Flyway** chạy các file SQL đánh số trong `d
 
 <include cwd lang="sql">projects/fresher-exercises/src/main/resources/db/migration/V3__create_topping_tables.sql</include>
 
-Test chạy đạt nghĩa là Flyway đã tạo xong hai bảng. Trong `application.yml`, `ddl-auto: validate` bảo Hibernate chỉ kiểm tra entity có khớp bảng không, không tự sửa bảng.
+Test đạt nghĩa là Flyway đã tạo hai bảng. Trong `application.yml`, `ddl-auto: validate` bảo Hibernate chỉ kiểm tra entity có khớp bảng không, không tự sửa bảng.
 
 Đọc kỹ hơn: [Spring Boot: Flyway](https://docs.spring.io/spring-boot/how-to/data-initialization.html#howto.data-initialization.migration-tool.flyway) và [ddl-auto](https://docs.spring.io/spring-boot/how-to/data-initialization.html#howto.data-initialization.using-hibernate)
 
 ### Repository
 
-Viết `INSERT` và `SELECT` cho từng bảng rất lặp. Bạn chỉ khai báo một interface, gọi là **repository**, Spring Data tạo phần thực hiện lúc khởi động:
+Viết `INSERT` và `SELECT` cho từng bảng rất lặp. Bạn chỉ khai báo interface, gọi là **repository**, Spring Data tạo phần thực hiện lúc khởi động:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingRepository.java#repository</include>
 
@@ -61,7 +61,7 @@ Viết `INSERT` và `SELECT` cho từng bảng rất lặp. Bạn chỉ khai bá
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/topping/ToppingIT.java#setup</include>
 
-`@SpringBootTest` chạy cả ứng dụng, `webEnvironment = NONE` là không mở server web, `@Autowired` đưa bean vào field. Một test trong đó lưu một món rồi đọc lại:
+`@SpringBootTest` chạy cả ứng dụng, `webEnvironment = NONE` là không mở server web, `@Autowired` đưa bean vào field. Một test lưu một món rồi đọc lại:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/topping/ToppingIT.java#save</include>
 
@@ -99,7 +99,7 @@ select ... from topping t1_0 where t1_0.id=?
 update topping set group_id=?,name=?,price=? where id=?
 ```
 
-Trong transaction, Hibernate giữ một **persistence context**: tập các entity đang theo dõi, gọi là Managed. Khi commit (xác nhận transaction), nó so từng entity với bản lúc đọc và tự sinh `UPDATE` cho entity đã đổi. Cơ chế này là **dirty checking**.
+Trong transaction, Hibernate giữ một **persistence context**: tập các entity đang theo dõi, gọi là Managed. Khi commit (xác nhận transaction), nó so từng entity với bản lúc đọc và tự sinh `UPDATE` cho entity đã đổi. Cơ chế này là **dirty checking**. Thiếu `@Transactional`, entity không còn được theo dõi sau `findById`: giá mới bị mất mà không có lỗi nào báo.
 
 Đọc kỹ hơn: [Hibernate: Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state)
 
@@ -132,7 +132,7 @@ select ... from topping t1_0 where t1_0.group_id=?
 select ... from topping t1_0 where t1_0.group_id=?
 ```
 
-Một câu cho danh sách, thêm một câu cho mỗi nhóm: lỗi **N+1**. Đổi sang `EAGER` không sửa được, `findAll` vẫn sinh thêm câu SQL, và từ đó mọi chỗ khác đều phải tải thừa. Hãy giữ `LAZY` và nói rõ ở từng query cần tải thêm gì:
+Một câu cho danh sách, thêm một câu cho mỗi nhóm: lỗi **N+1**. Đổi sang `EAGER` không sửa được: `findAll` vẫn sinh thêm câu SQL, và mọi chỗ khác đều phải tải thừa. Hãy giữ `LAZY` và nói rõ ở từng query cần tải thêm gì:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/topping/ToppingGroupRepository.java#fetch</include>
 
@@ -143,9 +143,25 @@ Một câu cho danh sách, thêm một câu cho mỗi nhóm: lỗi **N+1**. Đ�
 
 Đọc kỹ hơn: [Hibernate: Fetching associations](https://docs.hibernate.org/orm/7.4/userguide/html_single/#best-practices-fetching-associations) về `LAZY`, `EAGER` và N+1, [Spring Data JPA: @Query](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.at-query) và [@EntityGraph](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.entity-graph)
 
+<Advanced title="Bỏ bớt một phần thì sao?">
+
+| Bỏ hoặc đổi trong ví dụ ở trên | Kết quả |
+|---|---|
+| `@Id` | Ứng dụng không khởi động: entity `has no identifier` (không có định danh) |
+| Constructor không tham số | `save` vẫn chạy, nhưng khi đọc thì dừng với `No default constructor for entity` (entity thiếu constructor không tham số) |
+| Field tên `cost`, trong khi cột tên `price` | Ứng dụng không khởi động: `missing column [cost] in table [topping]` (bảng thiếu cột `cost`). Đây là việc của `ddl-auto: validate` |
+| Sửa file `V3` sau khi nó đã chạy | Ứng dụng không khởi động: `Migration checksum mismatch` (nội dung file khác với lúc đã chạy). Hãy để nguyên file cũ và viết file mới với số tiếp theo |
+| `mappedBy` | Ứng dụng không khởi động: `missing table [topping_group_toppings]` (thiếu bảng này). Hibernate không biết foreign key nằm ở `topping`, nên đi tìm một bảng thứ ba |
+| `cascade` | Nhóm được lưu, các món thì không, và không có lỗi nào báo |
+| `orphanRemoval` | `remove` gỡ món khỏi danh sách, nhưng dòng của món vẫn còn trong database |
+| `fetch` sau `join` | Query vẫn ghép hai bảng nhưng không tải các món: N+1 quay lại |
+| Gõ sai tên field trong tên method, như `findByPriseLessThan` | Ứng dụng không khởi động: `No property 'prise' found` (không có field `prise`) |
+
+</Advanced>
+
 ## Cơ chế hoạt động
 
-Đây là những gì xảy ra khi đọc ba nhóm bằng `findAll`:
+Khi đọc ba nhóm bằng `findAll`:
 
 <Uml kind="sequence" title="N+1 với 3 nhóm" caption="Bốn câu SQL cho một màn hình. Với 200 nhóm là 201 câu." code={`
 control test "ToppingIT"

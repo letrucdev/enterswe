@@ -15,8 +15,8 @@ Another application, called the **client**, talks to your application over **HTT
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/HelloController.java#controller</include>
 
-- `@RestController`: Spring creates this bean, and the value that a method returns becomes the body of the response.
-- `@GetMapping("/api/hello")`: this method handles `GET /api/hello`.
+- `@RestController`: Spring creates this bean, and the value that a method returns becomes the body of the response. With `@Controller` instead, Spring takes `Hello` for the name of a page. There is no such page, so the client gets `404` (not found).
+- `@GetMapping("/api/hello")`: this method handles `GET /api/hello`. Another method on the same path, such as `POST`, gets `405` (method not allowed).
 
 Open a terminal in the exercise project, run `docker compose up -d --wait` (it starts the database that the application needs), then `mvn spring-boot:run`. In another terminal:
 
@@ -39,8 +39,8 @@ Read more: [Spring Framework: Annotated Controllers](https://docs.spring.io/spri
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/CupController.java#controller</include>
 
-- `{size}` is a placeholder in the path, and `@PathVariable` takes the value at that place. Use it to identify one specific thing.
-- `@RequestParam` takes a value from the **query string**, the part after the `?`. Use it for filters or options. `defaultValue` is used when the client does not send the value.
+- `{size}` is a placeholder in the path, and `@PathVariable` takes the value at that place. Use it to identify one specific thing. If you forget this annotation, no error is reported: `size` is `null`, and the response starts with `Cup null`.
+- `@RequestParam` takes a value from the **query string**, the part after the `?`. Use it for filters or options. `defaultValue` is used when the client does not send the value. Without it, a request without `sugar` gets `400`.
 
 | Request | Response |
 |---|---|
@@ -57,8 +57,8 @@ Structured data is sent as **JSON**, such as `{"text": "Buy milk"}`. The Jackson
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#create</include>
 
 - This class also has `@RequestMapping("/api/notes")`: the common path of all methods inside it.
-- `@RequestBody`: reads the JSON body into a `NoteRequest`.
-- `ResponseEntity` lets you choose the status code and the headers. `created` returns `201` with a `Location` header that holds the address of the new thing.
+- `@RequestBody`: reads the JSON body into a `NoteRequest`. If you forget it, no error is reported here either: `text` is `null`, and an empty note is created.
+- `ResponseEntity` lets you choose the status code and the headers. `created` returns `201` with a `Location` header that holds the address of the new thing. If the method returned only the `Note`, the status code would be `200`, and the client would not get the address.
 - `URI.create` turns a string into an address.
 - `notes` and `nextId` are two fields of the class. `notes` keeps the notes in memory, and `nextId` provides the next `id`, starting from 1: `getAndIncrement()` returns the current number, then adds 1 to it.
 
@@ -79,7 +79,7 @@ Content-Type: application/json
 {"id":1,"text":"Buy milk"}
 ```
 
-`-X` chooses the method, `-H` adds a header, and `-d` is the body.
+`-X` chooses the method, `-H` adds a header, and `-d` is the body. Without the header, the server answers `415`: `curl` then does not say that the body is JSON, so Spring refuses to read it.
 
 Read more: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/requestbody.html) and [ResponseEntity](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-controller/ann-methods/responseentity.html)
 
@@ -88,7 +88,7 @@ Read more: [Spring Framework: @RequestBody](https://docs.spring.io/spring-framew
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/web/NoteController.java#read</include>
 
 - `@DeleteMapping` handles the `DELETE` method.
-- `ResponseEntity.of(optional)` returns `200` when there is a value and `404` when it is empty. `Optional.ofNullable` turns `null` into an empty `Optional`.
+- `ResponseEntity.of(optional)` returns `200` when there is a value and `404` when it is empty. `Optional.ofNullable` turns `null` into an empty `Optional`. If the method returned `null` itself, the client would get `200` with an empty body, as if everything were fine.
 - `noContent` is `204`: done, with no body. `notFound` is `404`. `ResponseEntity<Void>` is a response without a body.
 
 After you create note 1: `GET /api/notes/1` returns `200`, `DELETE` returns `204`, and another `GET` returns `404`.
@@ -142,7 +142,7 @@ ds --> client : 201 Created
 
 Read more: [Spring Framework: DispatcherServlet](https://docs.spring.io/spring-framework/reference/web/webmvc/mvc-servlet.html)
 
-Tomcat gives each request to a thread. A controller is a singleton (one single object, see [lesson 2](/docs/spring-boot/fresher/dependency-injection)), so many threads run in it at the same time. That is why shared data must be thread-safe: `ConcurrentHashMap` is a map of this kind, and `AtomicLong` is a counter that never gives out the same number twice.
+Tomcat gives each request to a thread. A controller is a singleton (one single object, see [lesson 2](/docs/spring-boot/fresher/dependency-injection)), so many threads run in it at the same time. That is why shared data must be thread-safe: `ConcurrentHashMap` is a map of this kind, and `AtomicLong` is a counter that never gives out the same number twice. With an ordinary `long` and `nextId++`, two requests could get the same number, and one note would overwrite the other.
 
 Read more: [Apache Tomcat: The HTTP Connector](https://tomcat.apache.org/tomcat-11.0-doc/config/http.html)
 
@@ -152,7 +152,7 @@ This API shows the tables of a cafe and marks them as occupied or free. `FloorPl
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/table/TableController.java#controller</include>
 
-Two things are new compared with the small examples: `@PutMapping` handles `PUT`, and the controller receives `FloorPlan` through its constructor. The controller holds no business rules: it translates HTTP into method calls, and results back into HTTP.
+Two things are new compared with the small examples: `@PutMapping` handles `PUT`, and the controller receives `FloorPlan` through its constructor. The controller holds no business rules: it translates HTTP into method calls, and results back into HTTP. The body says `true` and not "change the state", so the `PUT` is idempotent: when the client sends it again, the table is still occupied.
 
 ```bash
 curl "http://localhost:8080/api/tables?guests=4"

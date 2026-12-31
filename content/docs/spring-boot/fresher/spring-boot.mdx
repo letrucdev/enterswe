@@ -16,7 +16,7 @@ You cannot put `@Component` on a class from a library, for example the `Clock` c
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ClockConfiguration.java#config</include>
 
 - `@Configuration`: this class says how to create beans.
-- `@Bean`: the object that the method returns becomes a bean.
+- `@Bean`: the object that the method returns becomes a bean. Without it, `clock()` is an ordinary method, and the program below stops with `No qualifying bean of type 'java.time.Clock'`.
 - `Clock.systemUTC()`: a real clock, in UTC.
 
 Run a small application that has only this class:
@@ -29,7 +29,7 @@ Z
 
 `Z` is the symbol for UTC. `SpringApplication.run` creates the `ApplicationContext`, like `new AnnotationConfigApplicationContext` in lesson 2, but it also adds the features of Boot. `app.run(args)` does the same job, but it lets you set options before the run: `WebApplicationType.NONE` says not to start a web server. `try (...)` closes the context when the work is done. A banner and some log lines appear before the line `Z`.
 
-This is useful in tests: a class that needs the time receives a `Clock` through its constructor, and a test passes in a clock that stands still. `Clock.fixed` always returns the same moment (`Instant`):
+This is useful in tests: a class that needs the time receives a `Clock` through its constructor, and a test passes in a clock that stands still. With the real clock, the result would be different in every run. `Clock.fixed` always returns the same moment (`Instant`):
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/boot/BootExamplesTest.java#fixed-clock</include>
 
@@ -88,7 +88,7 @@ When you read keys one at a time, a typing mistake is easy to make and the value
 
 - `@ConfigurationProperties("shop")`: the key `shop.name` goes into `name`, and `shop.seats` goes into `seats` and is converted to `int`.
 - `@DefaultValue`: the value when nobody sets one.
-- `@Validated`: checks the **constraints** (rules that the data must satisfy). `@NotBlank` forbids a blank string, and `@Positive` requires a number greater than 0.
+- `@Validated`: checks the **constraints** (rules that the data must satisfy). `@NotBlank` forbids a blank string, and `@Positive` requires a number greater than 0. Without `@Validated`, these two have no effect, and the application starts even with `--shop.seats=0`.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ShopDemo.java#main</include>
 
@@ -110,6 +110,16 @@ APPLICATION FAILED TO START
 The way to read a single value is `@Value("${shop.seats}")`, an annotation that puts the value of one key in one place. Compared with that way, `@ConfigurationProperties` keeps related keys together, with types and validation.
 
 Read more: [Spring Boot: Enabling @ConfigurationProperties-annotated Types](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.enabling-annotated-types) and [Validation](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.validation)
+
+<Advanced title="More mistakes with ShopProperties">
+
+| Mistake | What you get |
+|---|---|
+| The key `shop.seat` instead of `shop.seats` | No error: no field is called `seat`, so the value is ignored and `seats` stays 20 |
+| `--shop.seats=many` | The application does not start: `many` cannot be converted to `int` |
+| No `@EnableConfigurationProperties` and no `@ConfigurationPropertiesScan` | The record is not a bean, so `getBean` stops with `No qualifying bean` |
+
+</Advanced>
 
 ### Auto-configuration and conditions
 

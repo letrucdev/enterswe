@@ -25,9 +25,9 @@ true
 
 - `(String drink, long price)` declares two fields. They are `final`, so they cannot change after the record is created. Many **threads** (flows that run in parallel inside one program) can share one record if the values in the fields cannot change either, as with a `String` or a number.
 - `cup.price()` is the accessor method, with the same name as the field.
-- `equals` compares the values of the fields: two separate objects with the same values are equal.
+- `equals` compares the values of the fields: two separate objects with the same values are equal. In an ordinary class that does not write `equals` and `toString`, the last line would be `false`, and the first line would show only a class name and a code, such as `...Cup@36b4091c`.
 - `45_000` is 45000. The `_` is only there to make the number easier to read.
-- The block `public Cup { ... }` is a **compact constructor**: it runs before the fields are assigned. Because of this, a `Cup` with a price of 0 can never exist.
+- The block `public Cup { ... }` is a **compact constructor**: it runs before the fields are assigned. Because of this, a `Cup` with a price of 0 can never exist. `new Cup("Peach tea", 0)` stops at once with `IllegalArgumentException`.
 
 Spring often uses records for the data that goes into and out of an API.
 
@@ -63,8 +63,8 @@ You need the names of the drinks that cost 30,000 or less. A **stream** describe
 ```
 
 - `List.of(...)` creates a list that cannot be modified. `stream()` opens a stream on it.
-- `filter` keeps the elements for which the lambda returns `true`. `map` turns each element into something else, here into its name.
-- `toList()` collects the results into a new list. The original list still has all 3 drinks.
+- `filter` keeps the elements for which the lambda returns `true`. `map` turns each element into something else, here into its name. The order matters: after `map`, only the names are left, so `filter` could no longer ask for the price.
+- `toList()` collects the results into a new list. Without it, `cheap` would be a stream, not a list, and the code does not compile. The original list still has all 3 drinks.
 
 `filter` and `map` are intermediate operations. They run nothing when they are declared. Only a **terminal operation** such as `toList()` makes the whole chain run. The How it works section shows you this.
 
@@ -82,7 +82,7 @@ Here, `sold` is three cups that were sold (two `Iced black coffee` at 25,000 and
 Iced black coffee
 ```
 
-- `mapToLong` turns the stream into a stream of `long` numbers, so `sum()` is available.
+- `mapToLong` turns the stream into a stream of `long` numbers, so `sum()` is available. After an ordinary `map(Cup::price)`, there is no `sum()`.
 - `collect` is a terminal operation that gathers the results the way you want. `groupingBy(Cup::drink, ...)` splits the cups by name, and `summingLong(Cup::price)` adds up the prices in each group. With `counting()` instead, it counts the cups.
 - `TreeMap::new` chooses a kind of map that orders the names by their character codes (so `I` comes before `P`), so that every run prints the same order. You can leave this parameter out.
 - `entrySet()` is the pairs of a name and its total. `max` takes the largest pair according to `comparingLong(Map.Entry::getValue)`, and `map` takes the name of that pair. `orElse` is explained right below.
@@ -91,7 +91,7 @@ Read more: [dev.java: Collecting in a Map with Grouping By](https://dev.java/lea
 
 ### Optional
 
-A search for a drink may find nothing. If it returns `null`, the caller can easily forget to check. **`Optional`** says in the return type itself that there may be no result:
+A search for a drink may find nothing. If it returns `null`, the caller can easily forget to check, and the program stops with a `NullPointerException`. **`Optional`** says in the return type itself that there may be no result:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/menuboard/OptionalDemo.java#main</include>
 
@@ -104,8 +104,8 @@ Iced black coffee
 
 - `MENU` is a list with only one drink, `Iced black coffee` at 25,000. `0L` is the number 0 as a `long`.
 - `findFirst()` returns an `Optional` that holds the first element, or an empty one.
-- `map` transforms the value if there is one. `orElse` gives a replacement value when the `Optional` is empty.
-- `orElseThrow()` takes the value, and throws an exception when the `Optional` is empty. Use it when the value must be there.
+- `map` transforms the value if there is one. `orElse` gives a replacement value when the `Optional` is empty. Without `orElse`, you still have an `Optional`, not a number.
+- `orElseThrow()` takes the value, and throws an exception when the `Optional` is empty. Use it when the value must be there. For `Yogurt`, it would throw `NoSuchElementException`.
 
 Do not call `get()` directly, because it makes you forget the empty case. `Optional` is meant for return types, not for fields or parameters.
 
@@ -124,9 +124,9 @@ PT11H
 BAR
 ```
 
-- An `enum` is a type that has only a few predefined values.
+- An `enum` is a type that has only a few predefined values. A typing mistake such as `Station.BARR` does not compile. In the text `"BARR"`, nobody would notice it.
 - `LocalTime` is a time of day, and `Duration` is a length of time. `PT5H` means 5 hours.
-- `reduce` starts from `Duration.ZERO` and then adds the elements one by one, so an empty list gives 0.
+- `reduce` starts from `Duration.ZERO` and then adds the elements one by one, so an empty list gives 0. Without this starting value, `reduce` returns an `Optional`, because the list may be empty.
 
 Read more: [dev.java: What are enums?](https://dev.java/learn/language/oop/classes-objects/enums/#intro), [LocalTime](https://dev.java/learn/api/date-time-regex/date-time/local-time/), [Duration](https://dev.java/learn/api/date-time-regex/date-time/period-duration/) and [Reducing](https://dev.java/learn/api/collections-and-streams/streams/map-filter-reduce/#reducing)
 

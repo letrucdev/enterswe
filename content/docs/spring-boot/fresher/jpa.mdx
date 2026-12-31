@@ -99,7 +99,7 @@ select ... from topping t1_0 where t1_0.id=?
 update topping set group_id=?,name=?,price=? where id=?
 ```
 
-Inside a transaction, Hibernate keeps a **persistence context**: the set of entities that it is tracking, which are called Managed. On commit (when the transaction is confirmed), it compares each entity with the version that it read, and generates an `UPDATE` by itself for each entity that has changed. This mechanism is **dirty checking**.
+Inside a transaction, Hibernate keeps a **persistence context**: the set of entities that it is tracking, which are called Managed. On commit (when the transaction is confirmed), it compares each entity with the version that it read, and generates an `UPDATE` by itself for each entity that has changed. This mechanism is **dirty checking**. Without `@Transactional`, the entity is no longer tracked after `findById`: the new price is lost, and no error tells you.
 
 Read more: [Hibernate: Modifying managed state](https://docs.hibernate.org/orm/7.4/userguide/html_single/#pc-managed-state)
 
@@ -142,6 +142,22 @@ One query for the list, plus one query for each group: this is the **N+1** probl
 `findAllWithToppings` sends only one statement, with a `left join`.
 
 Read more: [Hibernate: Fetching associations](https://docs.hibernate.org/orm/7.4/userguide/html_single/#best-practices-fetching-associations) about `LAZY`, `EAGER` and N+1, [Spring Data JPA: @Query](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.query-methods.at-query) and [@EntityGraph](https://docs.spring.io/spring-data/jpa/reference/jpa/query-methods.html#jpa.entity-graph)
+
+<Advanced title="What happens when a part is left out?">
+
+| Left out or changed in the examples above | What you get |
+|---|---|
+| `@Id` | The application does not start: the entity `has no identifier` |
+| The constructor without parameters | `save` still works, but reading stops with `No default constructor for entity` |
+| The field is called `cost`, but the column is `price` | The application does not start: `missing column [cost] in table [topping]`. This is the work of `ddl-auto: validate` |
+| `V3` is edited after it has run | The application does not start: `Migration checksum mismatch`. Leave the old file as it is, and write a new file with the next number |
+| `mappedBy` | The application does not start: `missing table [topping_group_toppings]`. Hibernate does not know that the foreign key is in `topping`, so it looks for a third table |
+| `cascade` | The group is saved and its extras are not, without an error |
+| `orphanRemoval` | `remove` takes the extra out of the list, but its row stays in the database |
+| `fetch` after `join` | The query still joins the tables, but it does not load the extras: N+1 is back |
+| A field name is mistyped in a method name, as in `findByPriseLessThan` | The application does not start: `No property 'prise' found` |
+
+</Advanced>
 
 ## How it works
 

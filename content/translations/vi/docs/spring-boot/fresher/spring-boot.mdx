@@ -5,7 +5,7 @@ description: "Spring Boot hoạt động thế nào: starter, auto-configuration
 icon: Power
 ---
 
-Học xong bài này, bạn trả lời được: vì sao thêm một dependency là đã có server, và một giá trị cấu hình đến từ đâu. Ở [bài 2](/docs/spring-boot/fresher/dependency-injection), Spring tạo và nối các object. **Spring Boot** là lớp nằm trên Spring Framework, giúp bạn khỏi phải tự lắp ráp ứng dụng.
+Học xong bài này, bạn trả lời được: vì sao thêm một dependency là đã có server, và một giá trị cấu hình đến từ đâu. Ở [bài 2](/docs/spring-boot/fresher/dependency-injection), Spring tạo và nối các object. **Spring Boot** là lớp nằm trên Spring Framework, giúp bạn khỏi tự lắp ráp ứng dụng.
 
 ## Lý thuyết
 
@@ -16,7 +16,7 @@ Bạn không đặt được `@Component` lên class của thư viện, ví dụ
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ClockConfiguration.java#config</include>
 
 - `@Configuration`: class này chứa cách tạo bean.
-- `@Bean`: object mà method trả về trở thành bean.
+- `@Bean`: object mà method trả về trở thành bean. Thiếu nó, `clock()` chỉ là method thường, và chương trình bên dưới dừng với `No qualifying bean of type 'java.time.Clock'`.
 - `Clock.systemUTC()`: đồng hồ thật, theo giờ UTC.
 
 Chạy ứng dụng nhỏ chỉ có class này:
@@ -27,9 +27,9 @@ Chạy ứng dụng nhỏ chỉ có class này:
 Z
 ```
 
-`Z` là ký hiệu của UTC. `SpringApplication.run` tạo `ApplicationContext`, giống `new AnnotationConfigApplicationContext` ở bài 2 nhưng có thêm những thứ của Boot. `app.run(args)` cũng là việc đó, nhưng cho bạn đặt thêm tùy chọn trước khi chạy: `WebApplicationType.NONE` bảo đừng mở web server. `try (...)` đóng context khi xong. Trước dòng `Z` còn có banner và log.
+`Z` là ký hiệu của UTC. `SpringApplication.run` tạo `ApplicationContext`, giống `new AnnotationConfigApplicationContext` ở bài 2 nhưng có thêm phần của Boot. `app.run(args)` cũng vậy, nhưng cho đặt thêm tùy chọn trước khi chạy: `WebApplicationType.NONE` bảo đừng mở web server. `try (...)` đóng context khi xong. Trước dòng `Z` còn có banner và log.
 
-Lợi ích: class cần giờ thì nhận `Clock` qua constructor, và test đưa vào một đồng hồ đứng yên. `Clock.fixed` luôn trả về cùng một thời điểm (`Instant`):
+Lợi ích: class cần giờ thì nhận `Clock` qua constructor, và test đưa vào đồng hồ đứng yên. Với đồng hồ thật, mỗi lần chạy ra một kết quả khác. `Clock.fixed` luôn trả về cùng một thời điểm (`Instant`):
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/boot/BootExamplesTest.java#fixed-clock</include>
 
@@ -37,7 +37,7 @@ Lợi ích: class cần giờ thì nhận `Clock` qua constructor, và test đư
 
 ### Starter
 
-Một web server cần nhiều thư viện, và phiên bản của chúng phải hợp nhau. **Starter** là một dependency kéo theo cả nhóm đã chọn sẵn phiên bản. Trong `pom.xml` của bộ bài tập:
+Web server cần nhiều thư viện với phiên bản hợp nhau. **Starter** là một dependency kéo theo cả nhóm đã chọn sẵn phiên bản. Trong `pom.xml` của bộ bài tập:
 
 ```xml
 <artifactId>spring-boot-starter-webmvc</artifactId>
@@ -49,7 +49,7 @@ Một dòng này mang về Spring MVC (phần xử lý request web), Tomcat (web
 
 ### Cấu hình bên ngoài
 
-Máy của bạn và máy chủ thật dùng địa chỉ database khác nhau. Vì vậy giá trị cấu hình nằm ngoài code, và cùng một file jar (file đóng gói code đã biên dịch) chạy được ở mọi nơi. Mỗi giá trị có một **khóa**, ví dụ `shop.greeting`:
+Máy của bạn và máy chủ thật dùng địa chỉ database khác nhau. Vì vậy giá trị cấu hình nằm ngoài code, và một file jar (gói code đã biên dịch) chạy được ở mọi nơi. Mỗi giá trị có một **khóa**, ví dụ `shop.greeting`:
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/GreetingDemo.java#main</include>
 
@@ -88,11 +88,11 @@ Nhờ vậy mật khẩu database thật nằm trong biến môi trường, khô
 
 - `@ConfigurationProperties("shop")`: khóa `shop.name` vào `name`, `shop.seats` vào `seats` và được đổi sang `int`.
 - `@DefaultValue`: giá trị khi không ai đặt.
-- `@Validated`: kiểm tra các **constraint** (quy tắc mà dữ liệu phải thỏa). `@NotBlank` cấm chuỗi trống, `@Positive` đòi số lớn hơn 0.
+- `@Validated`: kiểm tra các **constraint** (quy tắc mà dữ liệu phải thỏa). `@NotBlank` cấm chuỗi trống, `@Positive` đòi số lớn hơn 0. Thiếu `@Validated`, hai quy tắc này vô hiệu, ứng dụng vẫn chạy với `--shop.seats=0`.
 
 <include cwd lang="java">projects/fresher-exercises/src/main/java/com/example/cafe/examples/boot/ShopDemo.java#main</include>
 
-`@EnableConfigurationProperties` đăng ký record này thành bean. Ứng dụng thật thường đặt `@ConfigurationPropertiesScan` ở class chính, như `CafeApplication`, để Spring tự tìm mọi record như vậy.
+`@EnableConfigurationProperties` đăng ký record này thành bean. Ứng dụng thật thường đặt `@ConfigurationPropertiesScan` ở class chính, như `CafeApplication`, để Spring tự tìm các record như vậy.
 
 ```text title="Kết quả với --shop.seats=8"
 ShopProperties[name=Corner Cafe, seats=8]
@@ -107,9 +107,19 @@ APPLICATION FAILED TO START
     Reason: must be greater than 0
 ```
 
-Cách đọc lẻ là `@Value("${shop.seats}")`, annotation đưa giá trị của một khóa vào một chỗ. So với cách đó, `@ConfigurationProperties` gom các khóa liên quan vào một chỗ, có kiểu và có validation.
+Cách đọc lẻ là `@Value("${shop.seats}")`, annotation đưa giá trị của một khóa vào một chỗ. `@ConfigurationProperties` thì gom các khóa liên quan, có kiểu và có validation.
 
 Đọc kỹ hơn: [Spring Boot: Enabling @ConfigurationProperties-annotated Types](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.enabling-annotated-types) và [Validation](https://docs.spring.io/spring-boot/reference/features/external-config.html#features.external-config.typesafe-configuration-properties.validation)
+
+<Advanced title="Vài lỗi khác với ShopProperties">
+
+| Lỗi | Kết quả |
+|---|---|
+| Khóa `shop.seat` thay cho `shop.seats` | Không có lỗi nào báo: không field nào tên `seat`, nên giá trị bị bỏ qua và `seats` vẫn là 20 |
+| `--shop.seats=many` | Ứng dụng không khởi động: `many` không đổi được sang `int` |
+| Không có `@EnableConfigurationProperties` lẫn `@ConfigurationPropertiesScan` | Record không phải là bean, nên `getBean` dừng với `No qualifying bean` (không có bean phù hợp) |
+
+</Advanced>
 
 ### Auto-configuration và điều kiện
 
@@ -135,7 +145,7 @@ Chạy lại với `--shop.music=true` thì in `true`. `@ConditionalOnProperty` 
 
 ## Cơ chế hoạt động
 
-Đây là những gì `SpringApplication.run` làm. Với `MusicDemo`, điều kiện là khóa `shop.music`:
+`SpringApplication.run` làm những việc sau. Với `MusicDemo`, điều kiện là khóa `shop.music`:
 
 <Uml kind="activity" title="SpringApplication.run()" caption="Bean của bạn được đăng ký trước. Auto-configuration chạy sau và nhường cho chúng." code={`
 dir TB
@@ -161,7 +171,7 @@ create -> server
 server -> e
 `} />
 
-Ứng dụng có database còn chạy Flyway, công cụ tạo và cập nhật bảng, trước khi mở cổng. Bạn học nó ở [bài 7](/docs/spring-boot/fresher/jpa).
+Ứng dụng có database còn chạy Flyway (công cụ tạo và cập nhật bảng, xem [bài 7](/docs/spring-boot/fresher/jpa)) trước khi mở cổng.
 
 <Advanced title="Xem Boot đã quyết định gì">
 Chạy ứng dụng với `--debug` để in báo cáo từng điều kiện đạt hay không và vì sao. Trích từ bộ bài tập:
@@ -189,7 +199,7 @@ Mới so với ví dụ nhỏ:
 - Method `receiptPrinter` có parameter, Spring đưa bean `ReceiptProperties` vào.
 - `proxyBeanMethods = false`: tùy chọn tắt một xử lý chỉ cần khi các method `@Bean` gọi nhau.
 
-Test tạo một container nhỏ cho từng bộ cấu hình. `runner` là `ApplicationContextRunner`, `withPropertyValues` đặt khóa cho lần chạy đó:
+Test tạo container nhỏ cho từng bộ cấu hình. `runner` là `ApplicationContextRunner`, `withPropertyValues` đặt khóa cho lần chạy đó:
 
 <include cwd lang="java">projects/fresher-exercises/src/test/java/com/example/cafe/examples/receipt/ReceiptConfigurationTest.java#conditions</include>
 
