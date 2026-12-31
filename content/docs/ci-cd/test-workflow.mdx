@@ -25,7 +25,13 @@ Sometimes a job must wait, such as a deployment. This is what `needs` is for. It
 
 `needs: [lint, test]` means: start when both have passed. With a failed test, the run ends like this:
 
-{/* UNVERIFIED: insert the job list with lint passed, test failed, ready skipped, from sandbox run 52849940263 (ci-a-tworaed). */}
+```text title="Jobs of the run, printed by gh run view, shortened"
+X test in 12s
+  ✓ Run npm ci
+  X Run npm test
+✓ lint in 12s
+- ready in 0s
+```
 
 `ready` was skipped, and lint still gave its result. Without `needs`, `ready` would start at once and say "Both checks passed" before any check has finished.
 
@@ -37,11 +43,16 @@ Every job starts on an empty machine, so `npm ci` downloads the same libraries a
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/test-workflow/cache.yml#cache</include>
 
-{/* UNVERIFIED: insert the cache lines of setup-node: cache not found and saved, from run 52849940549 (ci-a-cache); cache restored, from a second run of the same branch. The key described below comes from the README of setup-node. */}
+```text title="Log of actions/setup-node in the first run, then in the second, shortened"
+npm cache is not found
+Cache saved with the key: node-cache-Linux-x64-npm-bad69524b599...
+
+Cache restored from key: node-cache-Linux-x64-npm-bad69524b599...
+```
 
 The long text is the **cache key**, the name of the saved copy. It contains the system and a code that is calculated from `package-lock.json`. When you change a library, this file changes, so the key changes too, and the next run downloads again and saves a new copy.
 
-{/* UNVERIFIED: measure the step npm ci without the cache (run 52849940810, ci-a-two), with an empty cache and with a full cache (ci-a-cache), then write here if it is faster. Say so if the gain is small. */}
+Is it faster? Not for this small app. We measured the steps `setup-node` and `npm ci` together in four runs without the cache, and in three runs that restored it. They took 1.3 to 5.3 seconds without it, and 1.8 to 4.7 seconds with it. The libraries are only 3 MB, so loading the copy costs as much time as it saves. Measure your own project before you decide.
 
 A cache never holds something that you need: GitHub may delete it, and the job must still work. It also skips only the download. `npm ci` still runs.
 
@@ -60,11 +71,18 @@ Read more: [GitHub: Dependency caching](https://docs.github.com/en/actions/conce
 
 In this run, a new function of the app used `Temporal`, the date and time functions that Node.js 26 has and 24 does not:
 
-{/* UNVERIFIED: insert the job list and the error "Temporal is not defined" of test (24), from run 52849939747 (ci-a-matrix). Local proof: Node.js 24.24.0 has no Temporal, 26.13.1 has it. */}
+```text title="Jobs of the run, then the log of test (24), shortened"
+✓ test (26) in 8s
+X test (24) in 13s
+
+✖ the cafe is open from 07:00 to 21:30 (0.553918ms)
+  ReferenceError [Error]: Temporal is not defined
+      at isOpen (.../src/hours.js:3:15)
+```
 
 You see at once that only the old version has the problem.
 
-{/* UNVERIFIED: add one sentence on what happened with fail-fast true, from run 52849940833 (ci-a-nocache). */}
+With `fail-fast: true`, `test (26)` was cancelled after the failure of `test (24)`. You would not know whether version 26 works.
 
 Read more: [GitHub: Running variations of jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#adding-a-matrix-strategy-to-your-workflow-job) and [Handling failures](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations#handling-failures)
 
@@ -77,11 +95,8 @@ The machine is deleted after the job, with every file on it. An **artifact** is 
 - `|` starts a text of several lines, here one long command. `\` at the end of a line continues the command on the next line.
 - A **reporter** decides how the results are written. `spec` writes them to the screen (`stdout`), as before. `junit` writes `report.xml`, a format that many tools can read. The first `--` tells npm to pass the rest to the test program.
 - `if` decides whether a step runs. Normally a step is skipped after a failure, and then the report would be missing exactly when you need it. `!cancelled()` means "always, except when the run was cancelled". GitHub recommends it instead of `always()`, which also runs after you cancel. Keep the `${{ }}` around it: without them, the file is invalid, with the message `Unexpected tag '!cancelled()'`.
-- `name` contains the version, because each name can exist only once in a run. With the same name twice, the second job fails:
+- `name` contains the version. With the same name in both jobs, the run kept two files called `report`, and nothing showed which version each one came from.
 
-{/* UNVERIFIED: insert the conflict error of upload-artifact, from run 52849942687 (ci-a-samename). */}
-
-{/* UNVERIFIED: place of the artifact and 90 days: from docs, not seen. Upload after a failed test: run 52851959614 (ci-a-ex2-red). */}
 You find the file on the page of the run, under **Artifacts**. GitHub deletes it after 90 days, unless you choose another number.
 
 | | Cache | Artifact |
@@ -102,9 +117,9 @@ You push, see a mistake, and push again one minute later. Now two runs work, and
 - The name of the group has the name of the workflow and `github.ref`, the branch or pull request. So a push to your branch never stops the run of a colleague.
 - `cancel-in-progress: true` stops the older run. Without it, the new run waits for the old one.
 
-{/* UNVERIFIED: seen when the older run was still queued (run 52849941078). The message of a run that already works may differ. */}
-```text title="The page of an older run that was still waiting for a machine"
-Canceling since a higher priority waiting request for Test-refs/heads/ci-a-full exists
+```text title="Page of the older run, on the branch ci-a-slow, shortened"
+Canceling since a higher priority waiting request for Test-refs/heads/ci-a-slow exists
+The operation was canceled.
 ```
 
 Use this for tests, not for deployments: a deployment that stops in the middle can leave a broken server.
@@ -177,7 +192,6 @@ cp ../../examples/test-workflow/two-jobs.yml .github/workflows/test.yml
 4. Do not open a pull request, this branch was only to look at. Go back with `git switch main`.
 
 <Solution>
-{/* UNVERIFIED: runs 52849940263 (with the mistake) and 52849940810 (without). */}
 2. `lint` passes, because the code is well written, only wrong. `test` fails. `ready` is skipped, because it needs both.
 3. All three are green, and `ready` started last.
 </Solution>
@@ -213,7 +227,6 @@ When all checks are green, merge the pull request. Then run `git switch main` an
 <Hint title="Hint 1">Copy the job `test`, rename it, and delete the command that it does not need. Then add one requirement after the other.</Hint>
 <Hint title="Hint 2">Times such as `07:30` always have five characters, so `time >= '07:00'` compares them correctly as text.</Hint>
 <Solution>
-{/* UNVERIFIED: message from run 52851959614 (ci-a-ex2-red); the repaired version is run 52851973236 (ci-a-ex2-green). */}
 `test (24)` fails with `Temporal is not defined`. This is the function without `Temporal`:
 
 <include cwd lang="js">projects/ci-cd-exercises/scenarios/faster-checks/solution/src/hours.js</include>
