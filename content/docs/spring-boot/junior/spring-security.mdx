@@ -20,23 +20,23 @@ The cafe has three things: a sign with opening hours that anyone may read, a wor
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/door/DoorSecurity.java#chain</include>
 
 - `HttpSecurity http` is an object that Spring passes in so that you can declare rules.
-- `securityMatcher("/door/**")`: this chain handles every path that starts with `/door/`.
+- `securityMatcher("/door/**")`: this chain handles every path that starts with `/door/`. Without this line, the chain would match every path, and the application does not start: the project has other chains after this one, and they could never be used (see "Multiple chains" below).
 - `requestMatchers(...)`: a rule for one path. `anyRequest()` means all other requests.
 - `permitAll` means anyone may do it. `authenticated` means the user must log in. `hasRole("MANAGER")` means the user must have the manager role.
-- The **first** rule that matches wins, so `anyRequest()` comes last.
+- The **first** rule that matches wins, so `anyRequest()` comes last. If you put it first, the application does not start and reports `Can't configure requestMatchers after anyRequest`.
 - `http.build()` creates the chain. `@Order(5)` is explained in the section "Multiple chains" below.
 
 Read more: [Spring Security: Authorize HttpServletRequests](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html#authorizing-endpoints) and [Security Matchers](https://docs.spring.io/spring-security/reference/servlet/authorization/authorize-http-requests.html#security-matchers)
 
 ### Accounts and HTTP Basic
 
-`httpBasic` means that the client sends the name and password in a header of **every** request. The name and password are only rewritten as Base64, which anyone can reverse, so outside your own machine you must use HTTPS, which is HTTP that is encrypted while it travels over the network. `Customizer.withDefaults()` means "use the default configuration".
+`httpBasic` means that the client sends the name and password in a header of **every** request. The name and password are only rewritten as Base64, which anyone can reverse. So outside your own machine you must use HTTPS: HTTP that is encrypted while it travels over the network. `Customizer.withDefaults()` means "use the default configuration". Without `httpBasic`, this chain has no way to log in: even the manager with the right password is refused.
 
 Spring asks a `UserDetailsService` bean which accounts exist:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/staff/StaffUsers.java</include>
 
-`roles("MANAGER")` grants an authority named `ROLE_MANAGER`: Spring adds the prefix `ROLE_` by itself, and `hasRole` also adds it when it compares.
+`roles("MANAGER")` grants an authority named `ROLE_MANAGER`: Spring adds the prefix `ROLE_` by itself, and `hasRole` also adds it when it compares. `{noop}` in front of the password tells Spring how the password is stored. Without `{noop}`, even the right password gives status 500, and the log shows an `IllegalArgumentException`.
 
 <Callout title="For learning only">
 `{noop}` means that the password is stored as plain text. Anyone who can read the code or the database has the password. A real application stores a **hash** (a string computed from the password that cannot be turned back into it), for example `{bcrypt}`, and does not write accounts in the code.
@@ -124,7 +124,7 @@ The authentication filter writes the user into the `SecurityContext`, which keep
 
 ## Code explained
 
-The chain of the kitchen does three more things: rules by HTTP method (`HttpMethod.DELETE`), no session, and CSRF protection turned off.
+The chain of the kitchen does three more things: rules by HTTP method (`HttpMethod.DELETE`), no session, and CSRF protection turned off. Without the line `.csrf(...)` below, even the manager gets 403 on `DELETE`, because a command line tool has no CSRF token.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/kitchen/KitchenSecurity.java#chain</include>
 

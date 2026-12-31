@@ -27,13 +27,13 @@ Time to brew tea
 
 - `fixedRate = 200`: call the method every 200 ms.
 - `@EnableScheduling` turns the feature on. Without it, `@Scheduled` does not run.
-- `CountDownLatch(3)` is a countdown: `await()` waits until `countDown()` has been called 3 times. Here it only keeps the program from exiting at once.
+- `CountDownLatch(3)` is a countdown: `await()` waits until `countDown()` has been called 3 times. Here it only keeps the program from exiting at once: without `await()`, this program usually ends after the first line of output.
 
 Read more: [Spring Framework: The @Scheduled annotation](https://docs.spring.io/spring-framework/reference/integration/scheduling.html#scheduling-annotation-support-scheduled)
 
 ### Cron: running at specific times
 
-"Every day at 8 o'clock" cannot be written with `fixedRate`. A **cron expression** describes when to run. In Spring, it has **six** parts: second, minute, hour, day of month, month, day of week. `*` means every value, and `*/30` means every 30.
+"Every day at 8 o'clock" cannot be written with `fixedRate`. A **cron expression** describes when to run. In Spring, it has **six** parts: second, minute, hour, day of month, month, day of week. `*` means every value, and `*/30` means every 30. Cron on Linux has five parts. If you write only five here, Spring reports `Cron expression must consist of 6 fields`.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/schedule/CronDemo.java#cron</include>
 
@@ -65,7 +65,7 @@ Message sent on thread SimpleAsyncTaskExecutor-1
 The first line is the reply to the customer, and the second line reports that the message has been sent.
 
 - `CompletableFuture<String>` is "a result that will exist later". `completedFuture` wraps a ready result in it, and `result.join()` waits for the result.
-- `@EnableAsync` turns the feature on.
+- `@EnableAsync` turns the feature on. Without it, no error is reported: `send` runs on the thread `main`, and the customer waits.
 - Like `@Transactional`, `@Async` works through a proxy: a call from inside the same class runs at once on the current thread.
 - When an `@Async` method that returns `void` throws an exception, the caller does not receive it. It only appears in the log.
 
@@ -82,7 +82,7 @@ Cleaning table 3
 Reported
 ```
 
-`publishEvent` calls every `@EventListener` method that accepts exactly that type. The output shows that by default the listener runs **at once**, on the same thread, and only then does the publisher continue.
+`publishEvent` calls every `@EventListener` method that accepts exactly that type. The output shows that by default the listener runs **at once**, on the same thread, and only then does the publisher continue. So if a listener throws an exception, the publisher gets it too. Without `@EventListener`, the output is only `Reported`: nobody listens, and there is no warning.
 
 Read more: [Spring Framework: Annotation-based Event Listeners](https://docs.spring.io/spring-framework/reference/core/beans/context-introduction.html#context-functionality-events-annotation)
 
@@ -112,7 +112,7 @@ UPDATE 1
 UPDATE 0
 ```
 
-The second time, no `UNPAID` row is left, so nothing changes.
+The second time, no `UNPAID` row is left, so nothing changes. Without the `WHERE`, both statements would report `UPDATE 1`, and if the table had a paid bill, that bill would expire too.
 
 The second way uses a primary key (the identifying column, which does not allow duplicates) or `UNIQUE`. The table `gift` has the primary key `(member_id, year)`, and one person was born on 1 March:
 
@@ -173,6 +173,14 @@ In the test, the clock stands at 08:00 on 1 March 2027, so the 30 minute limit i
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/expiry/ReceiptSender.java#async</include>
 
 `@TransactionalEventListener` differs from `@EventListener` because it waits until the transaction has **committed** before it runs. With `@EventListener`, you could send a receipt for a payment that is rolled back afterwards. `@Async` also makes it run on another thread.
+
+<Advanced title="What happens when a part of UnpaidSales is left out?">
+| Part left out | Result |
+|---|---|
+| `status = 'UNPAID'` in `expire` | The paid sale of 07:00 is cancelled as well, and both calls report 2 sales |
+| `if (paid)` in `pay` | A customer who clicks "Pay" twice gets two receipts |
+| `@Transactional` on `pay` | There is no commit to wait for, so the receipt is never sent, and no error is reported |
+</Advanced>
 
 Read more: [Spring Framework: Transaction-bound Events](https://docs.spring.io/spring-framework/reference/data-access/transaction/event.html)
 

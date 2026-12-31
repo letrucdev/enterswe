@@ -43,9 +43,9 @@ false
 Left: 7
 ```
 
-`milk` và `version` của `row` đóng vai dòng trong database. Binh bị từ chối thay vì đè mất phần của An.
+`milk` và `version` của `row` đóng vai dòng trong database. Binh bị từ chối thay vì đè mất phần của An. Bỏ câu `if` thì cả hai lần gọi đều trả `true`, và kho lại còn 5.
 
-Với JPA, bạn không viết `if` này. Chỉ cần đánh dấu một trường bằng `@Version`. `take` là method trừ số gram hạt:
+Với JPA, bạn không viết `if` này. Chỉ cần đánh dấu một trường bằng `@Version`. Bỏ annotation này thì không có báo lỗi nào, nhưng lost update quay lại: người ghi sau đè mất phần của người ghi trước. `take` là method trừ số gram hạt:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLot.java#version</include>
 
@@ -53,7 +53,7 @@ Với JPA, bạn không viết `if` này. Chỉ cần đánh dấu một trườ
 
 ### Specification
 
-Màn hình tìm lô hạt có nhiều ô, ô nào cũng có thể bỏ trống. **Specification** là một điều kiện `WHERE` viết thành object, ghép được với nhau:
+Màn hình tìm lô hạt có nhiều ô, ô nào cũng có thể bỏ trống. Với ba ô, mỗi ô điền hoặc bỏ trống, có tám cách kết hợp, và bạn phải viết một query riêng cho mỗi cách. **Specification** là một điều kiện `WHERE` viết thành object, ghép được với nhau:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/jpabasics/LotSpecs.java#specs</include>
 
@@ -78,7 +78,7 @@ Tài liệu còn có `PredicateSpecification`, lambda chỉ có hai tham số v�
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/BeanLotRepository.java</include>
 
-`LotSummary` là record `(origin, lots, grams)`. `select new ...` gọi constructor của nó với tên class đầy đủ. `group by` gộp các lô cùng nơi trồng: hai lô Cau Dat 1000 g và 500 g thành `LotSummary[origin=Cau Dat, lots=2, grams=1500]`.
+`LotSummary` là record `(origin, lots, grams)`. `select new ...` gọi constructor của nó với tên class đầy đủ. Chỉ ghi `LotSummary(...)` thì Hibernate không tìm ra class, và ứng dụng không khởi động (`Query validation failed`: query không hợp lệ). `group by` gộp các lô cùng nơi trồng: hai lô Cau Dat 1000 g và 500 g thành `LotSummary[origin=Cau Dat, lots=2, grams=1500]`.
 
 Đọc kỹ hơn: [Spring Data JPA: Projections, JPQL Queries](https://docs.spring.io/spring-data/jpa/reference/repositories/projections.html#_jpql_queries)
 
@@ -113,8 +113,8 @@ Lấy hạt đi rang thì phép trừ vẫn đúng trên dữ liệu mới, nên
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/lot/RoastingService.java#roast</include>
 
-- `@Retryable` chạy lại method khi có lỗi trong `includes`. `maxRetries` là số lần thử thêm, `delay` là số mili giây chờ. `jitter` cộng thêm một khoảng chờ ngẫu nhiên, ở đây tới 20 mili giây, để hai bên không va nhau lần nữa.
-- Cần `@EnableResilientMethods`, project đã bật trong `BackgroundConfig`.
+- `@Retryable` chạy lại method khi có lỗi trong `includes`. Thiếu `@Retryable`, khi hai người cùng lúc lấy hạt từ một lô, một người sẽ nhận lỗi `ObjectOptimisticLockingFailureException`. `maxRetries` là số lần thử thêm, `delay` là số mili giây chờ. `jitter` cộng thêm một khoảng chờ ngẫu nhiên, ở đây tới 20 mili giây, để hai bên không va nhau lần nữa.
+- `@Retryable` cần `@EnableResilientMethods`, dự án đã bật trong `BackgroundConfig`.
 - Spring xếp retry bọc **bên ngoài** `@Transactional`, dù cả hai nằm trên cùng một method, nên mỗi lần thử là một transaction mới và đọc lại từ đầu.
 
 Đọc kỹ hơn: [Spring Framework: @Retryable](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable) và [@Retryable với @Transactional](https://docs.spring.io/spring-framework/reference/core/resilience.html#resilience-annotations-retryable-combining-transactional)

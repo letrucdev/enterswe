@@ -32,7 +32,7 @@ ERROR ... c.example.cafe.examples.logs.LevelsDemo  : Could not print order 42
 ```
 
 - `log` is created with `LoggerFactory.getLogger(LevelsDemo.class)`.
-- `{}` is a place where a value is filled in. Do not join strings with `+`.
+- `{}` is a place where a value is filled in. Do not join strings with `+`: the string would be built even when the line is not printed, as with `debug` here.
 - The first lines of `main` start a Spring Boot application without a web server, so that the logs look the way Spring Boot writes them.
 
 The `debug` line does not appear, because by default only `INFO` and higher are printed.
@@ -62,13 +62,13 @@ INFO ... [] c.example.cafe.examples.logs.FieldsDemo  : Free again
 
 `putCloseable` puts the pair `requestId` and `a1b2` into the MDC. `atInfo()...log(...)` is a way to build a log line piece by piece, which the next section explains. `putCloseable` inside `try` removes the id by itself when the block ends, even when an exception is thrown. The box `[...]` appears because of `logging.pattern.correlation` in the `application.yml` of the project.
 
-`Free again` is written after the id has been removed, so the box is empty. You must remove the id when you are done. The thread is reused for another request, and an old id that is left behind would mislead you. Work that runs on another thread, such as `@Async`, does **not** get this id by itself.
+`Free again` is written after the id has been removed, so the box is empty. With a plain `MDC.put` and no removal, `Free again` would still show `[a1b2]`. Always remove the id when you are done: the thread is reused for another request, and an old id that is left behind would mislead you. Work that runs on another thread, such as `@Async`, does **not** get this id by itself.
 
 Read more: [SLF4J: MDC](https://www.slf4j.org/manual.html#mdc), [reused threads](https://logback.qos.ch/manual/mdc.html#autoMDC) and [other threads do not get a copy](https://logback.qos.ch/manual/mdc.html#managedThreads)
 
 ### Structured logs
 
-Searching in millions of lines of free text is very hard. A **structured log** writes each line as a JSON object, so a machine can search by field. The `addKeyValue("orderId", 42)` in the example above adds a field of its own. Run `FieldsDemo` again with the program argument `--logging.structured.format.console=ecs`:
+Searching in millions of lines of free text is very hard. A **structured log** writes each line as a JSON object, so a machine can search by field. The `addKeyValue("orderId", 42)` in the example above adds a field of its own. You did not see it in the plain output, because the plain format prints only the message, not the extra fields. Run `FieldsDemo` again with the program argument `--logging.structured.format.console=ecs`:
 
 ```text title="Output, first line, shortened"
 {"@timestamp":"2026-12-29T12:06:46.921964100Z","log":{"level":"INFO",...},"message":"Order received","requestId":"a1b2","orderId":42,"ecs":{"version":"8.11"}}
@@ -88,7 +88,7 @@ Counting the printed tickets by reading the logs is slow. A **counter** is a num
 2.0
 ```
 
-`SimpleMeterRegistry` is a register that keeps the metrics in memory. In an application, Spring Boot gives you a ready `MeterRegistry`. This library is called Micrometer.
+`SimpleMeterRegistry` is a register that keeps the metrics in memory. In an application, Spring Boot gives you a ready `MeterRegistry`. This library is called Micrometer. `register(meters)` adds the counter to the register, and in an application, Actuator (below) shows the counters of the register to outside systems.
 
 Read more: [Spring Boot: Registering Custom Metrics](https://docs.spring.io/spring-boot/reference/actuator/metrics.html#actuator.metrics.registering-custom)
 
@@ -153,7 +153,7 @@ f --> c : 202, X-Request-Id
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/trace/RequestIdFilter.java#filter</include>
 
-`OncePerRequestFilter` is the parent class for a filter that runs exactly once per request. `chain.doFilter` passes the request on. `UUID.randomUUID()` creates a random id. `@Order(Ordered.HIGHEST_PRECEDENCE)` on the class makes this filter run before the other filters.
+`OncePerRequestFilter` is the parent class for a filter that runs exactly once per request. `chain.doFilter` passes the request on. Without this line, the controller never runs, and the client gets 200 with an empty body. `UUID.randomUUID()` creates a random id. `@Order(Ordered.HIGHEST_PRECEDENCE)` on the class makes this filter run before the other filters.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/trace/TicketController.java#log</include>
 

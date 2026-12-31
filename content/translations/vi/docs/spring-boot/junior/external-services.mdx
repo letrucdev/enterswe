@@ -24,7 +24,7 @@ Bean[gramPrice=450]
 ```
 
 - `RestClient.create(url)` tạo client gọi tới địa chỉ đó.
-- `get().uri(...)` chọn cách gọi và đường dẫn. `{name}` được thay bằng `"arabica"`, và ký tự đặc biệt được mã hóa giúp bạn.
+- `get().uri(...)` chọn HTTP method và đường dẫn. `{name}` được thay bằng `"arabica"`, và ký tự đặc biệt được mã hóa giúp bạn, nên tên có dấu cách không làm hỏng địa chỉ.
 - `retrieve().body(Bean.class)` gửi request rồi đổi JSON `{"gramPrice": 450}` thành record `Bean(long gramPrice)` khai báo trong cùng file.
 
 Đọc kỹ hơn: [Spring Framework: RestClient](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#rest-restclient)
@@ -55,7 +55,7 @@ No such coffee bean
 
 `No such coffee bean` nghĩa là không có loại hạt này.
 
-`onStatus` nhận hai lambda: điều kiện trên status code, và việc cần làm khi điều kiện đúng (nhận request và response).
+`onStatus` nhận hai lambda: điều kiện trên status code, và việc cần làm khi điều kiện đúng (nhận request và response). Bỏ `onStatus` thì chương trình này dừng với `NotFound`, và code của bạn phải biết các exception của RestClient.
 
 Đọc kỹ hơn: [Spring Framework: Error handling](https://docs.spring.io/spring-framework/reference/integration/rest-clients.html#_error_handling)
 
@@ -71,7 +71,7 @@ Timed out: ResourceAccessException
 
 `Timed out` nghĩa là hết thời gian chờ.
 
-Đường dẫn `/beans/slow` trả lời sau 500 ms, còn client chỉ chờ 100 ms. `JdkClientHttpRequestFactory` là phần thật sự gửi request. Trong ứng dụng Spring Boot bạn không viết nó, chỉ cấu hình:
+Đường dẫn `/beans/slow` trả lời sau 500 ms, còn client chỉ chờ 100 ms. Bỏ `setReadTimeout` thì client chờ tới khi có câu trả lời, dù lâu đến đâu. `JdkClientHttpRequestFactory` là phần thật sự gửi request. Trong ứng dụng Spring Boot bạn không viết nó, chỉ cấu hình:
 
 ```yaml title="application.yml"
 spring.http.clients.connect-timeout: 1s
@@ -110,8 +110,8 @@ Printed
 
 - `maxRetries = 2`: gọi **thêm** tối đa 2 lần sau lần đầu. Mặc định là 3.
 - `delay = 50`: nghỉ 50 ms giữa hai lần. Mặc định là 1 giây.
-- `@EnableResilientMethods` bật tính năng này. Thiếu nó thì `@Retryable` bị bỏ qua.
-- Giống `@Transactional`, nó chạy qua **proxy**, nên phải gọi method từ class khác.
+- `@EnableResilientMethods` bật tính năng này. Thiếu nó thì `@Retryable` bị bỏ qua: chỉ in ra `Call 1` rồi chương trình dừng vì exception.
+- Giống `@Transactional`, `@Retryable` chạy qua **proxy**, nên phải gọi method từ class khác.
 - Hết lượt mà vẫn lỗi thì exception cuối cùng được ném ra.
 
 Ở hệ thống thật, lần nghỉ sau nên lâu hơn lần trước (`multiplier`), cộng một khoảng ngẫu nhiên (`jitter`). Một nghìn client cùng thử lại đúng một thời điểm sẽ làm sập service vừa hồi phục.
@@ -165,18 +165,18 @@ Tính trước thời gian xấu nhất: read timeout 2 giây, thử 3 lần là
 
 ## Giải thích code
 
-`WeatherClient` là class mà `DrinkSuggestion` gọi để hỏi nhiệt độ. Khác ví dụ nhỏ ở ba chỗ: builder do Spring đưa vào, địa chỉ lấy từ cấu hình, và có fallback.
+`WeatherClient` là class mà `DrinkSuggestion` gọi để hỏi nhiệt độ. Class này khác các ví dụ nhỏ ở ba chỗ: builder do Spring đưa vào, địa chỉ lấy từ cấu hình, và có fallback.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/weather/WeatherClient.java#client</include>
 
 - Trả `OptionalDouble` buộc người gọi nghĩ tới trường hợp không có nhiệt độ.
-- `catch (RestClientException ex)` bắt cả ba loại lỗi ở trên, ghi log cảnh báo, rồi trả rỗng.
+- `catch (RestClientException ex)` bắt cả ba loại lỗi ở trên, ghi log cảnh báo, rồi trả rỗng. Thiếu `catch` này thì service thời tiết hỏng sẽ làm hỏng luôn phần gợi ý món. Không ghi log thì không ai biết service đang hỏng.
 
 `@RestClientTest` chỉ nạp các class bạn liệt kê, `RestClient.Builder` và một `MockRestServiceServer` gắn sẵn vào builder đó:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/weather/WeatherClientTest.java#test</include>
 
-`requestToUriTemplate` giống `requestTo` nhưng điền `{city}` cho bạn. `withException` giả lập lỗi mạng.
+`requestToUriTemplate` giống `requestTo` nhưng điền `{city}` cho bạn. Bỏ `DrinkSuggestion` khỏi `@RestClientTest` thì test lỗi `No qualifying bean` (không có bean phù hợp). `withException` giả lập lỗi mạng.
 
 ## Thực hành
 

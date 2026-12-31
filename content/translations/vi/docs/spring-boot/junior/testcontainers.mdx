@@ -24,7 +24,7 @@ jdbc:postgresql://localhost:62570/test?loggerLevel=OFF
 ```
 
 - `postgres` là object đại diện cho container chạy image `postgres:17-alpine`. **Image** là gói cài sẵn của một chương trình.
-- `start()` chạy container và chờ database sẵn sàng. Ra khỏi `try` thì container bị xóa.
+- `start()` chạy container và chờ database sẵn sàng. Thiếu `start()` thì `getJdbcUrl` báo lỗi, vì container chưa có cổng. Ra khỏi `try` thì container bị xóa.
 - `getJdbcUrl`, `getUsername`, `getPassword` cho địa chỉ và tài khoản.
 - `DriverManager` và `Connection` là cách Java thuần mở kết nối JDBC.
 
@@ -47,7 +47,7 @@ Chạy bằng `mvn test -Dtest=FirstContainerIT`, hoặc bấm Run trong IDE. L�
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/TestcontainersConfiguration.java</include>
 
 - `@TestConfiguration` là `@Configuration` dành riêng cho test.
-- `@ServiceConnection` đọc địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Bạn không ghi chúng vào file nào.
+- `@ServiceConnection` đọc địa chỉ và mật khẩu từ container rồi cấu hình `DataSource`. Bạn không ghi chúng vào file nào. Thiếu annotation này thì container vẫn chạy, nhưng Spring dùng địa chỉ trong `application.yml`. Ở đó không có database nào chạy thì test lỗi `Connection to localhost:5435 refused` (không kết nối được). Nếu bạn đang chạy `docker compose` thì lỗi này khó thấy hơn: test vẫn đạt, nhưng chạy trên database `cafe` của máy bạn, không phải trong container.
 - Ghi rõ phiên bản image, cùng phiên bản với môi trường thật. Ghi `latest` thì hôm nay đạt, mai có thể đỏ dù code không đổi.
 - `@Profile("!local-db")`: **profile** là tên một bộ cấu hình. Máy không có Docker thì bật profile `local-db`, bean này không được tạo và Spring dùng địa chỉ trong `application-local-db.yml`.
 
@@ -67,13 +67,13 @@ Database: test
 
 Test repository không cần controller hay security. **Slice test** chỉ nạp một lát của ứng dụng. Bạn đã dùng `@WebMvcTest` cho web, còn `@DataJpaTest` là lát cho database: entity, repository, Flyway.
 
-Class `RollbackIT` mang `@DataJpaTest` và `@Import(TestcontainersConfiguration.class)`. Hai test của nó lưu cùng một nhãn qua `tags`, một `TagRepository` được Spring đưa vào:
+Class `RollbackIT` mang `@DataJpaTest` và `@Import(TestcontainersConfiguration.class)`. Thiếu `@Import` thì test sẽ tìm database trên máy bạn. Hai test của class này lưu cùng một nhãn qua `tags`, một `TagRepository` được Spring đưa vào:
 
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/containers/RollbackIT.java#rollback</include>
 
 Cả hai đều đạt. Mỗi test của `@DataJpaTest` nằm trong một transaction và bị **rollback** ở cuối, nên test sau thấy bảng trống. Bạn không cần dọn bảng.
 
-Cấu hình test của project có `spring.test.database.replace: none`, để Spring không thay database của bạn bằng database trong bộ nhớ.
+Cấu hình test của dự án có `spring.test.database.replace: none`, để Spring không thay database của bạn bằng database trong bộ nhớ.
 
 <Callout title="Khi rollback che mất lỗi">
 Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra lúc commit không được kiểm tra: `@TransactionalEventListener`, constraint (quy tắc database bắt buộc) kiểu `DEFERRED`, tức kiểm tra lúc commit, và hai transaction chạy song song. Với các trường hợp đó hãy dùng `@SpringBootTest` không có `@Transactional`, và tự dọn bảng.
@@ -85,7 +85,7 @@ Test bị rollback thì không bao giờ commit, nên những gì chỉ xảy ra
 
 Khởi động container mất vài giây. Spring giữ lại context giữa các class test có **cùng cấu hình**, và container là bean nên sống theo context. `ServiceConnectionIT` (`@SpringBootTest`) và `RollbackIT` (`@DataJpaTest`) khác cấu hình, nên chạy chung sẽ thấy hai container.
 
-Vì vậy, class test nào thêm một `@MockitoBean` hay một property khác thì Spring phải tạo thêm một context, kèm một container. Gom cấu hình vào một class cha, như `IntegrationTest` của project, thì cả bộ test dùng chung.
+Vì vậy, class test nào thêm một `@MockitoBean` hay một property khác thì Spring phải tạo thêm một context, kèm một container. Gom cấu hình vào một class cha, như `IntegrationTest` của dự án, thì cả bộ test dùng chung.
 
 Đọc kỹ hơn: [Spring Framework: Context Caching](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html)
 
@@ -114,7 +114,7 @@ ctx --> junit : chạy test
 <include cwd lang="java">projects/junior-exercises/src/test/java/com/example/cafe/examples/tag/DrinkRepositoryIT.java#slice</include>
 
 - `@BeforeEach` tạo dữ liệu trước mỗi test, và rollback xóa nó sau đó.
-- `flush()` bắt Hibernate gửi các câu `INSERT` xuống database ngay.
+- `save` đã thêm món và nhãn vào database rồi, vì `id` của chúng do database cấp. `flush()` bắt Hibernate gửi nốt phần đang chờ, ở đây là các dòng của `drink_tag`. Bỏ `flush()` thì test vẫn đạt, vì Hibernate tự gửi các dòng này trước khi chạy query.
 
 ## Thực hành
 

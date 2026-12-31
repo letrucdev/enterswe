@@ -20,7 +20,7 @@ Drink[name=Latte, price=45000]
 Drink[name=Latte, price=null]
 ```
 
-`Drink` is a record with the two fields above. `JsonMapper` is a class of the Jackson library, and `readValue` turns JSON into an object. Adding `size` is harmless, because Jackson 3 ignores unknown fields by default. If you rename `price` to `cost`, the client loses the price.
+`Drink` is a record with the two fields above. `JsonMapper` is a class of the Jackson library, and `readValue` turns JSON into an object. The string `added` is a response with a new field, and `renamed` is a response in which `price` has a new name. Adding `size` is harmless, because Jackson 3 ignores unknown fields by default. If you rename `price` to `cost`, the client loses the price.
 
 | Change | Does the old client break? |
 |---|---|
@@ -46,7 +46,11 @@ spring.mvc.apiversion.use.header: API-Version
 spring.mvc.apiversion.default: "1"
 ```
 
-`@GetMapping(version = "2")` only receives requests with version 2. `BranchV1`, `BranchV2` and `Address` are records, which are the two shapes of the response. When you call `/branches`:
+- `@GetMapping(version = "2")` only receives requests with version 2. Without `version` on the two methods, the application does not start and reports `Ambiguous mapping`: Spring cannot choose between them.
+- `default`: without this line, a request without the header gets 400, so every old client would break.
+- `BranchV1`, `BranchV2` and `Address` are records, which are the two shapes of the response.
+
+With both parts in place, `/branches` answers:
 
 ```text title="Output"
 No header:        [{"name":"District 1","address":"12 Le Loi, District 1"}]
@@ -70,8 +74,8 @@ A bit sweet
 Total: 3 reviews, 2 pages
 ```
 
-- `PageRequest.of(0, 2, sort)`: the first page (counting from 0), with 2 rows per page.
-- `Sort.by(Sort.Direction.DESC, "id")`: **sorting** by `id`, largest first.
+- `PageRequest.of(0, 2, sort)`: the first page (counting from 0), with 2 rows per page. For the next page, change `0` to `1`.
+- `Sort.by(Sort.Direction.DESC, "id")`: **sorting** by `id`, largest first. Without a sort, the database may return the rows in any order, so "newest" means nothing.
 - `reviews` is the repository of the review table, like the repositories in the Spring Data JPA lesson. `findAll(request)` is already there.
 - `getContent` returns the rows of the page. `getTotalElements` and `getTotalPages` return the total number of rows and of pages.
 
@@ -99,7 +103,7 @@ An **idempotency key** is a code that the client creates for each request and ke
 250000
 ```
 
-`answers` is a `Map` from a key to the balance that was answered. The second request with `K1` does not add money again. This version only shows the idea: the `Map` is lost when the application stops, and two threads that call at the same time can add the money twice.
+`answers` is a `Map` from a key to the balance that was answered. The second request with `K1` does not add money again. Without the `if`, the output would be 150000, 250000, 350000: three top-ups for two payments. This version only shows the idea: the `Map` is lost when the application stops, and two threads that call at the same time can add the money twice.
 
 Read more: [RFC 9110: Idempotent Methods](https://www.rfc-editor.org/rfc/rfc9110.html#section-9.2.2) and the draft standard [The Idempotency-Key HTTP Header Field](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header#section-2)
 
@@ -137,6 +141,13 @@ This is `TopUpByHand` written again with a database. `JdbcClient` runs SQL that 
 - When two requests with the same key run in parallel, the second `INSERT` **waits** until the first transaction ends. That is why `replay` can read the finished result.
 - `RETURNING balance` returns the new balance at once.
 - The same key with different content is a mistake of the client, so the answer is 422 instead of silently returning the old result.
+
+<Advanced title="What happens when a part of topUp is left out?">
+| Part left out | Result when two requests with the same key arrive together |
+|---|---|
+| `ON CONFLICT ... DO NOTHING` | The second request fails with `DuplicateKeyException` instead of getting the old result. The controller then gives a wrong answer: 404 `Card not found` |
+| `@Transactional` | The second request does not wait for the first one. It often finds `NULL` as the balance and fails. If the application stops in between, the key is saved without the money |
+</Advanced>
 
 The controller reads the key from the header with `@RequestHeader("Idempotency-Key") UUID key`. A `UUID` is a code that is 128 bits long. `UUID.randomUUID()` takes 122 random bits, so two codes are practically never the same. The test sends two requests at the same time with the `twice` function of the project:
 

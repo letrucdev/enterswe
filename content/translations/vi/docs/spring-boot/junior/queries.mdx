@@ -5,11 +5,11 @@ description: Quan hệ nhiều nhiều, báo cáo theo ngày không sai múi gi�
 icon: ChartColumn
 ---
 
-Học xong bài này, bạn nối được hai bảng theo quan hệ nhiều nhiều, viết được báo cáo theo ngày không sai múi giờ, và đọc được kế hoạch của một câu query để biết vì sao nó chậm.
+Học xong bài này, bạn nối được hai bảng theo quan hệ nhiều nhiều, viết được báo cáo theo ngày không sai múi giờ, và đọc được kế hoạch của query để biết vì sao nó chậm.
 
 ## Lý thuyết
 
-Các ví dụ SQL nằm trong `sql/report/examples.sql` của [bộ bài tập](/downloads/junior-exercises.zip). File này tự thêm dữ liệu rồi hủy hết ở cuối (`ROLLBACK`).
+Các ví dụ SQL nằm trong `sql/report/examples.sql` của [bộ bài tập](/downloads/junior-exercises.zip). File tự thêm dữ liệu rồi hủy hết ở cuối (`ROLLBACK`).
 
 Muốn chạy, database cần có bảng: chạy `docker compose up -d --wait`, rồi `mvn spring-boot:run` một lần để Flyway tạo bảng, và tắt ứng dụng (Ctrl+C). Sau đó chạy file (Git Bash, macOS, Linux):
 
@@ -26,7 +26,7 @@ docker compose exec postgres psql -U cafe -d cafe -f /tmp/examples.sql
 
 ### Quan hệ nhiều nhiều
 
-Một món có nhiều nhãn ("cold" là lạnh, "less sugar" là ít đường), và một nhãn gắn cho nhiều món. Đó là quan hệ **many-to-many**. Một cột foreign key (cột trỏ tới dòng của bảng khác) chỉ trỏ được tới một dòng, nên database cần thêm **bảng nối**: mỗi dòng là một cặp (món, nhãn).
+Một món có nhiều nhãn ("cold" là lạnh, "less sugar" là ít đường), một nhãn gắn cho nhiều món: quan hệ **many-to-many**. Một cột foreign key (cột trỏ tới dòng của bảng khác) chỉ trỏ được tới một dòng, nên database cần thêm **bảng nối**: mỗi dòng là một cặp (món, nhãn).
 
 <include cwd lang="sql">projects/junior-exercises/sql/report/examples.sql#join-table</include>
 
@@ -38,7 +38,7 @@ Một món có nhiều nhãn ("cold" là lạnh, "less sugar" là ít đường)
  Iced coffee | cold
 ```
 
-`drink_tag` là bảng nối. Hai lần `JOIN` đi từ món qua bảng nối tới nhãn.
+`drink_tag` là bảng nối. Hai lần `JOIN` đi từ món qua bảng nối tới nhãn. Primary key của bảng là cặp hai `id`, nên một nhãn không gắn trùng cho một món.
 
 <Advanced title="@ManyToMany hay entity riêng cho bảng nối">
 Trong JPA, dùng `@ManyToMany` khi bảng nối chỉ có hai foreign key. Dùng entity riêng khi mối nối có dữ liệu của nó: số lượng, đơn giá, ngày thêm. Khi phân vân, chọn entity riêng: mối nối thường mọc thêm cột, mà `@ManyToMany` không thêm cột được.
@@ -48,7 +48,7 @@ Trong JPA, dùng `@ManyToMany` khi bảng nối chỉ có hai foreign key. Dùng
 
 ### JPQL và @Query
 
-Bạn đã dùng repository với các method có sẵn. Khi cần một câu hỏi riêng, bạn viết nó bằng **JPQL**: ngôn ngữ giống SQL nhưng nói về class và field thay vì bảng và cột. `@Query` gắn câu đó vào một method.
+Repository có sẵn vài method. Khi cần query riêng, bạn viết bằng **JPQL**: ngôn ngữ giống SQL nhưng nói về class và field thay vì bảng và cột. `@Query` gắn câu đó vào một method.
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/report/DrinkNames.java#query</include>
 
@@ -62,7 +62,7 @@ Với dữ liệu trên, `withTag("cold")` trả về `[Iced coffee, Peach tea]`
 
 ### Đủ mọi điều kiện: GROUP BY và HAVING
 
-Khách muốn món vừa "cold" vừa "less sugar". `WHERE t.name IN (...)` giữ cả món chỉ có một trong hai. Cách làm: lọc, gom theo món, rồi giữ nhóm có đủ số nhãn.
+Khách muốn món vừa "cold" vừa "less sugar". `WHERE t.name IN (...)` giữ cả món chỉ có một nhãn. Cách làm: lọc, gom theo món, rồi giữ nhóm có đủ số nhãn.
 
 <include cwd lang="sql">projects/junior-exercises/sql/report/examples.sql#all-tags</include>
 
@@ -72,20 +72,20 @@ Khách muốn món vừa "cold" vừa "less sugar". `WHERE t.name IN (...)` gi�
  Peach tea |       2
 ```
 
-`Iced coffee` chỉ khớp một nhãn nên bị `HAVING` loại.
+`Iced coffee` chỉ khớp một nhãn nên bị `HAVING` loại. Bỏ `HAVING` thì kết quả có cả món này.
 
 Đọc kỹ hơn: [PostgreSQL: The GROUP BY and HAVING Clauses](https://www.postgresql.org/docs/17/queries-table-expressions.html#QUERIES-GROUP)
 
 ### JdbcClient: chạy SQL từ Java
 
-**Báo cáo** gom nhiều dòng thành ít dòng. Database lo việc gom, Java chỉ gọi và nhận kết quả. Khi đó SQL thẳng thường dễ đọc hơn JPQL. **JdbcClient** là class của Spring để làm việc này:
+**Báo cáo** gom nhiều dòng thành ít dòng. Database gom, Java chỉ nhận kết quả. Khi đó SQL thường dễ đọc hơn JPQL. **JdbcClient** của Spring làm việc này:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/report/DrinksPerTag.java#count</include>
 
 - `"""` mở một **text block**: chuỗi nhiều dòng.
 - `sql` nhận câu lệnh, `param` điền giá trị cho `:minimum`. Đừng ghép giá trị vào chuỗi: đó là lỗ hổng SQL injection.
-- `query(TagCount.class)` đổi mỗi dòng thành một record `TagCount(String tag, long drinks)`, khớp theo tên cột.
-- `list` chạy câu lệnh và trả về danh sách.
+- `query(TagCount.class)` đổi mỗi dòng thành một record `TagCount(String tag, long drinks)`, khớp theo tên cột. Bỏ `AS drinks` thì lỗi `BadSqlGrammarException`, vì không có cột `drinks`.
+- `list` trả về danh sách.
 
 Với cùng dữ liệu, `atLeast(2)` trả về `[TagCount[tag=cold, drinks=2]]`.
 
@@ -93,7 +93,7 @@ Với cùng dữ liệu, `atLeast(2)` trả về `[TagCount[tag=cold, drinks=2]]
 
 ### Ngày không có dữ liệu
 
-Gom lần bán theo ngày thì ngày không bán gì biến mất khỏi báo cáo, vì không có dòng nào để gom. `generate_series` tạo sẵn danh sách ngày, rồi `LEFT JOIN` doanh thu vào.
+Gom lần bán theo ngày thì ngày không bán gì biến mất, vì không có dòng nào để gom. `generate_series` tạo sẵn danh sách ngày, rồi `LEFT JOIN` doanh thu vào.
 
 <include cwd lang="sql">projects/junior-exercises/sql/report/examples.sql#calendar</include>
 
@@ -106,7 +106,7 @@ Gom lần bán theo ngày thì ngày không bán gì biến mất khỏi báo c�
 ```
 
 - `WITH sold (...) AS (VALUES ...)` tạo một bảng tạm hai dòng cho ví dụ.
-- `::date` đổi kiểu sang ngày. `coalesce(x, 0)` trả 0 khi `x` là `NULL`.
+- `::date` đổi kiểu sang ngày. `coalesce(x, 0)` trả 0 khi `x` là `NULL`. Thiếu `coalesce` thì tổng ngày 02/02 trống.
 
 Đọc kỹ hơn: [PostgreSQL: Set Returning Functions](https://www.postgresql.org/docs/17/functions-srf.html)
 
@@ -122,7 +122,7 @@ Gom lần bán theo ngày thì ngày không bán gì biến mất khỏi báo c�
  2027-01-31 23:30:00+00 | 2027-01-31 | 2027-02-01
 ```
 
-`SET LOCAL TIME ZONE 'UTC'` giả lập server giờ UTC. Lần bán lúc 06:30 sáng ở Việt Nam bị tính vào hôm trước nếu quên đổi múi giờ.
+`SET LOCAL TIME ZONE 'UTC'` giả lập server giờ UTC. Quên đổi múi giờ thì lần bán lúc 06:30 ở Việt Nam bị tính vào hôm trước.
 
 Đọc kỹ hơn: [PostgreSQL: AT TIME ZONE](https://www.postgresql.org/docs/17/functions-datetime.html#FUNCTIONS-DATETIME-ZONECONVERT)
 
@@ -138,9 +138,9 @@ Trước khi chạy, PostgreSQL lập một **kế hoạch** (query plan), dựa
 | `Filter` | Điều kiện kiểm tra trên từng dòng đã đọc |
 | `Rows Removed by Filter` | Số dòng đọc lên rồi bỏ đi |
 
-`Rows Removed by Filter` lớn nghĩa là database đang đọc thừa.
+`Rows Removed by Filter` lớn nghĩa là database đọc thừa.
 
-File `sql/explain.sql` tạo 200.000 lần bán, trên cột `sold_at` đã có index. Câu hỏi: doanh thu ngày 15/12/2026. Chạy nó giống file ví dụ, trên database chưa có lần bán nào. Số đo trên máy bạn sẽ khác. Cách viết thứ nhất:
+File `sql/explain.sql` tạo 200.000 lần bán, trên cột `sold_at` đã có index. Câu hỏi: doanh thu ngày 15/12/2026. Chạy nó giống file ví dụ, trên database chưa có lần bán nào. Số đo trên máy bạn sẽ khác. Cách một:
 
 <include cwd lang="sql">projects/junior-exercises/sql/explain.sql#wrapped</include>
 
@@ -151,7 +151,7 @@ Parallel Seq Scan on sale (actual rows=144 loops=2)
 Execution Time: 59.102 ms
 ```
 
-`loops=2`: hai process chia nhau đọc bảng, các số dòng là trung bình mỗi process. Vậy là đọc 200.000 dòng để lấy 288. Cách thứ hai:
+`loops=2`: hai process chia nhau đọc bảng, các số dòng là trung bình mỗi process. Vậy là đọc 200.000 dòng để lấy 288. Cách hai:
 
 <include cwd lang="sql">projects/junior-exercises/sql/explain.sql#range</include>
 
@@ -161,9 +161,9 @@ Index Scan using ix_sale_sold_at on sale (actual rows=288 loops=1)
 Execution Time: 0.088 ms
 ```
 
-PostgreSQL trong container in giờ theo UTC: `2026-12-14 17:00:00+00` chính là 00:00 ngày 15/12 ở Việt Nam.
+PostgreSQL trong container in giờ UTC: `2026-12-14 17:00:00+00` là 00:00 ngày 15/12 ở Việt Nam.
 
-Index lưu giá trị của `sold_at`, không lưu kết quả của biểu thức bọc quanh nó. Bọc cột trong phép tính là index trên cột mất tác dụng. Hãy đổi **giá trị so sánh**, để nguyên cột.
+Index lưu giá trị của `sold_at`, không lưu kết quả của biểu thức bọc quanh nó. Bọc cột trong phép tính thì index mất tác dụng. Hãy đổi **giá trị so sánh**, để nguyên cột.
 
 <Advanced title="Khi có index mà database vẫn đọc cả bảng">
 Câu thứ ba trong file lấy phần lớn bảng, và PostgreSQL chọn `Seq Scan` dù có index: đọc thẳng rẻ hơn.
@@ -196,7 +196,7 @@ jdbc --> app : [TagCount cold, 2]
 
 `@JoinTable` chỉ tên bảng nối và hai cột của nó. Dùng `Set`, không dùng `List`: với `List`, bớt một nhãn khiến Hibernate xóa hết các dòng nối của món đó rồi chèn lại.
 
-Repository tìm món có **đủ** mọi nhãn, giống ví dụ SQL ở trên:
+Repository tìm món có **đủ** mọi nhãn:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/tag/DrinkRepository.java</include>
 
@@ -208,11 +208,21 @@ Repository tìm món có **đủ** mọi nhãn, giống ví dụ SQL ở trên:
 
 Mỗi dòng là một `DailyRevenue(LocalDate day, long sales, long total)`.
 
-Hai điều kiện `sold_at >=` và `sold_at <` trông thừa, nhưng chính chúng cho phép dùng index. `startOf` đổi một ngày thành thời điểm truyền cho câu query:
+<Advanced title="Đổi một phần của query này thì sao?">
+Ví dụ: báo cáo từ 01/02 đến 03/02, và ngày 02/02 không bán gì.
+
+| Thay đổi | Kết quả |
+|---|---|
+| `s.status = 'PAID'` nằm ở `WHERE` thay vì `ON` | Ngày 02/02 biến mất. `WHERE` chạy sau khi nối, mà ngày không bán gì thì không có trạng thái |
+| `count(*)` thay cho `count(s.id)` | Ngày 02/02 báo có 1 lần bán. `count(*)` đếm cả dòng chỉ có ngày |
+| `sum(s.total)` không có `coalesce` | Lời gọi báo lỗi: `NULL` không đổi thành `long` được |
+</Advanced>
+
+Hai điều kiện `sold_at >=` và `sold_at <` trông thừa, nhưng nhờ chúng database mới dùng được index. `startOf` đổi một ngày thành thời điểm truyền cho câu query:
 
 <include cwd lang="java">projects/junior-exercises/src/main/java/com/example/cafe/examples/revenue/RevenueReport.java#start-of</include>
 
-Bean `Clock` của project mang múi giờ của quán (`cafe.time-zone: Asia/Ho_Chi_Minh`). `day.atStartOfDay(clock.getZone())` là 00:00 của ngày đó theo giờ quán, còn `toOffsetDateTime()` đổi nó sang kiểu JDBC nhận được.
+Bean `Clock` của dự án mang múi giờ của quán (`cafe.time-zone: Asia/Ho_Chi_Minh`). `day.atStartOfDay(clock.getZone())` là 00:00 của ngày đó theo giờ quán, còn `toOffsetDateTime()` đổi nó sang kiểu JDBC nhận được.
 
 ## Thực hành
 
