@@ -19,7 +19,7 @@ JavaScript lets you pass a string where a number is needed, and you notice the m
 Peach tea 1 70000
 ```
 
-`string[]` is an array of strings. `: number` after `( )` is the return type of the function. A function that returns nothing has the type `void`, and its `async` version is `Promise<void>` (the `<>` notation is explained in the Generics section). TypeScript can find many types by itself: writing `const cups = 2` is enough. For parameters, you should write the type.
+`string[]` is an array of strings. `: number` after `( )` is the return type of the function. A function that returns nothing has the type `void`, and its `async` version is `Promise<void>` (the `<>` notation is explained in the Generics section). TypeScript can find many types by itself: writing `const cups = 2` is enough. For parameters, you should write the type, because TypeScript cannot know what callers will pass.
 
 A callback also has a type, written like an arrow function: `(amount: number) => number` means "takes a number, returns a number".
 
@@ -46,6 +46,11 @@ Found 1 error in src/examples/06-typescript/annotations.ts:10
 ```
 
 The first line gives the file, line 10, column 18, the error code and the reason, and the `~` signs point at the exact wrong place. When there is no error, `tsc` prints nothing. Delete the line that you added when you are done. The configuration is in `tsconfig.json`. `strict: true` turns on the strict checks, including the one that catches `null` and `undefined`.
+
+`tsc` finds two more mistakes in examples like the ones above:
+
+- A parameter without a type. With `strict`, `tsc` reports `Parameter 'price' implicitly has an 'any' type`. `any` means "no checks", and the next section shows why that is dangerous.
+- A callback that returns the wrong type. For `apply(35000, (amount) => 'free')`, `tsc` reports `Type 'string' is not assignable to type 'number'`.
 
 Read more: [TypeScript: tsc](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#tsc-the-typescript-compiler) and [Strictness](https://www.typescriptlang.org/docs/handbook/2/basic-types.html#strictness)
 
@@ -75,7 +80,9 @@ Give a name to the shape of an object so that you can use it again. `interface` 
 Iced black coffee L
 ```
 
-Leaving out `price`, or writing `size: 'XL'`, is an error when `tsc` runs. For objects, you can use either of the two in almost every case. The main difference is that you can declare an `interface` a second time to add properties.
+Leaving out `price`, or writing `size: 'XL'`, is an error when `tsc` runs. With `type Size = string`, `tsc` would accept `'XL'`, and you would find the mistake only when the cafe has no such cup.
+
+For objects, you can use `interface` or `type` in almost every case. The main difference is that you can declare an `interface` a second time to add properties.
 
 Read more: [TypeScript: Literal types](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types), [Interfaces](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#interfaces) and [differences between type and interface](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#differences-between-type-aliases-and-interfaces)
 
@@ -90,7 +97,7 @@ Iced black coffee, less ice
 Peach tea, no note
 ```
 
-The type of `note` is `string | undefined`. If you write `note.toLowerCase()`, `tsc` reports `'note' is possibly 'undefined'`, so you have to use `?.`.
+The type of `note` is `string | undefined`. If you write `note.toLowerCase()`, `tsc` reports `'note' is possibly 'undefined'`, so you have to use `?.`. If you leave out the `?` after `note`, the second order is an error, because it has no note.
 
 Read more: [TypeScript: Optional properties](https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#optional-properties)
 
@@ -107,6 +114,8 @@ Transfer: FT123
 
 `method` is a fixed string that is different for each type, so comparing it is enough: inside the `if` there is `received`, and after it only `reference` remains. For primitives, such as `number | string`, use `typeof x === 'string'`.
 
+Why not one type where `received` and `reference` are both optional? Then `tsc` would accept a cash payment without an amount, and the program would print `Cash: undefined VND`.
+
 Read more: [TypeScript: Discriminated unions](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#discriminated-unions) and [typeof type guards](https://www.typescriptlang.org/docs/handbook/2/narrowing.html#typeof-type-guards)
 
 ### Generics
@@ -120,7 +129,9 @@ PEACH TEA 35000
 undefined
 ```
 
-When you pass an array of strings, `T` is `string`, so `drink` has the type `string | undefined`. With an array of numbers, `price` is `number | undefined`. You will also see `Promise<string>`: a Promise that gives a string.
+When you pass an array of strings, `T` is `string`, so `drink` has the type `string | undefined`. With an array of numbers, `price` is `number | undefined`. `undefined` is there because an empty array has no last element. You will also see `Promise<string>`: a Promise that gives a string.
+
+With `any` instead of `T`, the function also accepts every array, but it forgets the type: `tsc` would allow `price.toUpperCase()`, and the program would stop with a `TypeError`.
 
 Read more: [TypeScript: Hello world of generics](https://www.typescriptlang.org/docs/handbook/2/generics.html#hello-world-of-generics)
 
