@@ -8,13 +8,17 @@ const isTags = (job, tag) => {
   const tags = list(setting(job, 'tags'));
   return tags.length === 1 && tags[0] === tag;
 };
-const text = (condition) => String(condition).replace(/["'\s]/g, '');
-const ONLY_MAIN = new Set(['$CI_COMMIT_BRANCH==$CI_DEFAULT_BRANCH', '$CI_COMMIT_BRANCH==main', '$CI_COMMIT_REF_NAME==$CI_DEFAULT_BRANCH', '$CI_COMMIT_REF_NAME==main']);
+// The value of a variable, or the text main. GitLab wants quotes around a text.
+const IS_MAIN = /^\$CI_COMMIT_(BRANCH|REF_NAME)==(\$CI_DEFAULT_BRANCH|"main"|'main')$/;
+const asksForMain = (rule) => IS_MAIN.test(String(rule.if).replace(/\s/g, ''));
 const runsOnlyOnMain = (job) => {
-  // A rule with `when: never` adds nothing. Every other rule must ask for main.
-  const adding = list(job.rules).filter((rule) => rule.when !== 'never');
-  return adding.length > 0 && adding.every((rule) => ONLY_MAIN.has(text(rule.if)));
+  const rules = list(job.rules);
+  // The first rule that fits decides. On main, that must be a rule that adds the job.
+  const first = rules.find((rule) => rule.if === undefined || asksForMain(rule));
+  const adding = rules.filter((rule) => rule.when !== 'never');
+  return first !== undefined && first.when !== 'never' && adding.every(asksForMain);
 };
+const imageName = (job) => setting(job, 'image')?.name ?? setting(job, 'image');
 
 expect('test asks for the runner with the tag linux, written as on the runner', () => isTags(test, 'linux'));
 expect('test runs on every branch', () => !test.rules && !test.only && !test.except && !pipeline.workflow);
@@ -24,4 +28,6 @@ expect('build-image exists only in pipelines of main', () => runsOnlyOnMain(buil
 expect('build-image has the service docker:29-dind', () =>
   list(setting(build, 'services')).some((service) => (service.name ?? service) === 'docker:29-dind'));
 expect('The tag of the image is the commit id', () => /docker (image )?build[^\n]*(--tag|-t)[= ]"?[a-z0-9./_-]+:"?\$\{?CI_COMMIT_(SHORT_)?SHA\}?/.test(commands(build)));
+expect('build-image runs in an image that has the command docker', () => /^docker:/.test(imageName(build) ?? 'docker:29-cli'));
+expect('docker build gets the folder of the project, written as a dot', () => /docker (image )?build[^\n]* \.\/?(\s|$)/.test(commands(build)));
 finish();

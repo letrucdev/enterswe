@@ -5,7 +5,7 @@ description: "Install GitLab Runner on a Linux server as a service, limit what a
 icon: ServerCog
 ---
 
-After this lesson, you can run the GitLab jobs of a team on your own server, keep a bad job from taking down that server, and repair a runner that takes no jobs.
+After this lesson, you can run the GitLab jobs of a team on your own server, limit them, and repair a runner that takes no jobs.
 
 ## Theory
 
@@ -15,7 +15,7 @@ In [lesson 6](/docs/ci-cd/gitlab-first-pipeline), the runner lived on your compu
 
 You need Ubuntu 24.04 with SSH, on a server that does **not** run GitLab or your website, because a heavy job slows down everything else.
 
-**Without a server**, only read this lesson. Then do steps 4 to 6 of the last exercise without `git push`: `check.sh` needs no server.
+**Without a server**, only read this lesson. Then do the pipeline part of the last exercise without `git push`.
 
 Every command until "Send a job to it" runs **on the server**. Log in with `ssh <you>@<server>`.
 
@@ -32,7 +32,7 @@ sudo bash script.deb.sh
 sudo apt install gitlab-runner
 ```
 
-- The script tells Ubuntu where the packages of GitLab are. `less` shows it before you run it. Leave it with `q`.
+- The script tells Ubuntu where the packages of GitLab are. `less` shows it first. Leave it with `q`.
 
 ```text title="sudo gitlab-runner status, last line"
 gitlab-runner: Service is running
@@ -63,16 +63,16 @@ Verifying runner... is valid
 Runner registered successfully. Feel free to start it, but if it's running already the config should be automatically reloaded!
 ```
 
-Do not forget `sudo`. Without it, the answers go into a file in your home folder, which the service never reads.
+Do not forget `sudo`. Without it, the answers go into a file that the service never reads.
 
 Read more: [GitLab: Register with a runner authentication token](https://docs.gitlab.com/runner/register/#register-with-a-runner-authentication-token)
 
 ### Why Docker and not shell
 
-The **executor** decides where the commands of a job run. `shell` runs them directly on the server, as the user `gitlab-runner`. The folder of this user holds the code of every project that used the runner, so one project can read the code of another. With `docker`, each job gets a new container and sees only its own project.
+The **executor** decides where the commands of a job run. `shell` runs them directly on the server, where one project can read the code of another. With `docker`, each job gets a new container and sees only its own project.
 
 <Advanced title="See it on a runner with shell">
-We ran this job on a runner with the executor `shell`:
+We ran this job on a runner with the executor `shell`. The folder in the log holds the code of every project that used the runner:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-runner/where.gitlab-ci.yml</include>
 
@@ -114,27 +114,39 @@ Read more: [GitLab: How the runner uses tags](https://docs.gitlab.com/ci/runners
 
 ### Limit what a job may use
 
-Without limits, one broken test can take all the memory of the server. There, open the settings with `sudo nano /etc/gitlab-runner/config.toml`. Change or add these lines, and leave the others as they are:
+Without limits, one broken test can take all the memory of the server. **On the server**, open `config.toml` with `sudo nano /etc/gitlab-runner/config.toml`. It needs these lines:
 
 <include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#limits</include>
 
+- `concurrent` is already there: change its number. It counts the jobs at the same time on the whole server.
+- Write the lines from `memory` on under the existing `[runners.docker]`. Leave all others as they are.
+
 | Line | Meaning |
 |---|---|
-| `concurrent` | Jobs at the same time on the whole server. It needs this many times `memory`, and some for itself |
-| `limit` | The same for this runner |
-| `memory`, `memory_swap` | A job gets 1 GB, and no **swap**, the slow memory on the disk |
-| `cpus` | A job gets one processor |
-| `pull_policy` | `if-not-present` downloads an image only when the server does not have it |
+| `memory`, `memory_swap`, `cpus` | A job gets 1 GB, no **swap** (slow memory on the disk), and one processor |
+| `service_...` | The same for each **service**, a second container next to the job, such as a database |
 
-Save with **Ctrl+O**, **Enter**, and leave with **Ctrl+X**. The runner reads the file again by itself. A job that needs more memory is now stopped:
+Save with **Ctrl+O**, **Enter**, leave with **Ctrl+X**, and check the file:
+
+```bash
+sudo gitlab-runner lint
+```
+
+```text title="Last line, when all is well"
+Configuration file is valid.
+```
+
+Otherwise, the message names the wrong line, and the old settings stay. The runner reads a valid file by itself. A job that needs more memory is now stopped:
 
 ```text title="Log of a job that fills the memory, shortened"
 Killed
 ERROR: Job failed: exit code 137
 ```
 
-<Advanced title="When to keep pull_policy on always">
-The default, `always`, looks for a newer image before each job. Keep it when teams with private images share the runner. Otherwise a job can use a private image that another project downloaded.
+<Advanced title="Faster, but only for your own projects: pull_policy">
+Before each job, the runner asks the registry for a newer image. With `pull_policy = "if-not-present"` under `[runners.docker]`, it uses the image that the server already has. Do not set this when several teams share the runner: a job could then use a private image that another project downloaded.
+
+Read more: [GitLab: Usage of private Docker images with if-not-present](https://docs.gitlab.com/runner/security/#usage-of-private-docker-images-with-if-not-present-pull-policy)
 </Advanced>
 
 Read more: [GitLab: The global section](https://docs.gitlab.com/runner/configuration/advanced-configuration/#the-global-section) and [The `[runners.docker]` section](https://docs.gitlab.com/runner/configuration/advanced-configuration/#the-runnersdocker-section)
@@ -145,36 +157,35 @@ Read more: [GitLab: The global section](https://docs.gitlab.com/runner/configura
 |---|---|---|
 | Project runner | The projects that you choose | Project: **Settings > CI/CD > Runners** |
 | Group runner | All projects of a group | Group: **Build > Runners** |
-| Instance runner | Every project of your own GitLab server | **Admin > CI/CD > Runners** |
 
-Choose the smallest kind that is enough: all these projects can run commands on your server.
+Choose the smallest one: all its projects can run commands on your server.
 
 A **protected** runner takes only jobs of protected branches and tags, such as `main`. In **Settings > CI/CD > Runners**, click **Edit** (the pencil) next to the runner, select **Protected**, and click **Save changes**.
+
+<Advanced title="Your own GitLab: instance runners">
+An **instance runner** takes the jobs of every project on your own GitLab server. The administrator creates it with **Admin > CI/CD > Runners**.
+</Advanced>
 
 Read more: [GitLab: Manage runners](https://docs.gitlab.com/ci/runners/runners_scope/#group-runners) and [Prevent runners from revealing sensitive information](https://docs.gitlab.com/ci/runners/configure_runners/#prevent-runners-from-revealing-sensitive-information)
 
 ### Build images without opening the server
 
-A job with `docker build` fails on this runner, because its container has no Docker inside:
+`docker build` fails on this runner, because the container of the job has no Docker inside. Do not set `privileged = true`, and do not add `docker.sock` to `volumes`, although many websites say so. A **privileged** container can open the disks of the server, and `docker.sock` lets a job start one.
 
-```text title="Log of the job"
-$ docker build -t cafe .
-ERROR: failed to connect to the docker API at tcp://docker:2375: lookup docker on 192.168.65.7:53: no such host
-```
-
-Many websites tell you to set `privileged = true`, or to add `docker.sock` to `volumes`. Both give the job the whole server: a **privileged** container can open its disks, and `docker.sock` lets a job start one.
-
-So make a second runner only for images. Create it with the tag `image`, and make it **protected**. Register it with the name `image-builder` and the image `docker:29-cli`. Then change its part of `config.toml`:
+So make a second runner only for images, best on a server of its own. Create it with the tag `image`, and make it **protected**. **On the server**, register it with the name `image-builder` and the image `docker:29-cli`, change its part of `config.toml`, and check the file:
 
 <include cwd lang="toml">projects/ci-cd-exercises/examples/gitlab-runner/config.toml#image</include>
 
-- In a pipeline, a **service** is a second container next to the job. `docker:29-dind` ("Docker in Docker") is a complete Docker, and needs privileges.
-- `services_privileged` gives them only to services, and `allowed_privileged_services` only to this image.
-- `/certs/client` is a folder that both containers share, with the certificate for their connection.
+- The build runs in the service `docker:29-dind` ("Docker in Docker"), a complete Docker. It needs privileges.
+- `services_privileged` gives privileges only to services, and `allowed_privileged_services` only to this image.
+- `volumes` is already there: add `/certs/client`, which holds the certificate for the connection between both containers.
+- `limit = 1` allows one build at a time.
 
 <include cwd lang="yaml">projects/ci-cd-exercises/examples/gitlab-runner/build-image.gitlab-ci.yml</include>
 
-This is safer, not safe. In our test, a job saw the disks of the server through this Docker. So the runner is protected, only for reviewed code on `main`.
+The image is gone after the job, unless the job also pushes it to a registry, as in [lesson 5](/docs/ci-cd/deploy#push-the-image-to-a-registry).
+
+This is safer, not safe: in our test, a job saw the disks of the server through this Docker. Because the runner is protected, only people who may push or merge to `main` can use it.
 
 <Advanced title="Building without any privileges">
 Buildah and rootless BuildKit build images without Docker. On our runner, with the default settings, both failed:
@@ -193,7 +204,7 @@ Read more: [GitLab: Docker-in-Docker with TLS enabled](https://docs.gitlab.com/c
 
 ## How it works
 
-<Uml kind="flow" title="Which runner takes the job" caption="Each no leaves the job waiting. It is not red, so nobody notices it at once." code={`
+<Uml kind="flow" title="Which runner takes the job" caption="Each no leaves the job waiting. It turns red only after an hour or more, so nobody notices it at once." code={`
 dir TB
 start job "New job"
 decision scope "Runner belongs to this project, group or instance?"
@@ -215,29 +226,39 @@ free -> wait : no
 
 ## Code explained
 
-Old images fill the disk of the server. **cron** starts commands at fixed times. Give it a file:
+Old images and caches fill the disk. **cron** starts commands at fixed times. **On the server**, give it a file:
 
 ```bash
-echo '0 4 * * 0 root docker system prune --all --force' | sudo tee /etc/cron.d/runner-cleanup
+echo '0 4 * * 0 root docker system prune --all --force && /usr/share/gitlab-runner/clear-docker-cache' | sudo tee /etc/cron.d/runner-cleanup
 ```
 
-- `0 4 * * 0` means minute 0, hour 4, any day, any month, on Sunday. `root`, the administrator of the server, runs the command.
-- `prune --all` deletes all stopped containers and unused images, also those of other programs. `--force` does not ask first.
+- `0 4 * * 0` means minute 0, hour 4, any day, any month, on Sunday. `root`, the administrator, runs the command.
+- `docker system prune` deletes stopped containers and unused images, also those of other programs. `--force` does not ask first.
+- `clear-docker-cache` comes with the runner, and deletes the old code and caches. Neither command stops a running job.
 
-Read more: [Docker: docker system prune](https://docs.docker.com/reference/cli/docker/system/prune/#description)
+Read more: [GitLab: Clear the Docker cache](https://docs.gitlab.com/runner/executors/docker/#clear-the-docker-cache) and [Docker: docker system prune](https://docs.docker.com/reference/cli/docker/system/prune/#description)
 
-<Advanced title="Commands to look after the runner">
+<Advanced title="Look after the runner: log, update, remove">
 These commands run on the server:
 
 | Task | Command or click |
 |---|---|
 | Read what it does | `sudo journalctl -u gitlab-runner -n 50` |
 | Check the connection | `sudo gitlab-runner verify` |
-| Pause it, for example before an update | **Settings > CI/CD > Runners**, **Pause from accepting jobs** |
-| Update it | `sudo apt update`, then `sudo apt install gitlab-runner` |
-| Remove it | `sudo gitlab-runner unregister --name linux-docker`, then delete it on the website too |
+| See how full the disk is | `sudo docker system df` |
+| Pause it | **Settings > CI/CD > Runners**, **Pause from accepting jobs** |
+| Update it | Pause it, and wait until no job runs, because an update stops them. Then `sudo apt update`, `sudo apt install gitlab-runner`, and **Resume accepting jobs** |
+| Remove one runner | `sudo gitlab-runner unregister --name linux-docker`, then delete it on the website too |
 
 Keep the runner on the same version as GitLab, for example both 19.7. `unregister` changes only the server. On the website, the runner stays until you click **Delete runner**.
+
+**To remove everything**, delete the runners on the website, then on the server:
+
+```bash
+sudo gitlab-runner unregister --all-runners
+sudo rm /etc/cron.d/runner-cleanup
+sudo apt remove gitlab-runner
+```
 
 Read more: [GitLab: Upgrade GitLab Runner](https://docs.gitlab.com/runner/install/linux-repository/#upgrade-gitlab-runner) and [gitlab-runner unregister](https://docs.gitlab.com/runner/commands/#gitlab-runner-unregister)
 </Advanced>
@@ -246,6 +267,11 @@ Read more: [GitLab: Upgrade GitLab Runner](https://docs.gitlab.com/runner/instal
 | Message | Cause and fix |
 |---|---|
 | `This job is stuck because no runner can pick it up`, then the tags | No runner has all these tags, or the runner is paused, offline or protected. Compare them letter by letter |
+| `The job was stuck in pending state with no matching runners available` | The same reason. The job waited for more than an hour, so GitLab stopped it. Repair the reason, then click **Retry** |
+| `lint`: `Key 'concurrent' has already been defined` | The line stands twice in `config.toml`. Delete one |
+| `lint`: `unknown key`, then the name | The name is misspelled, or the line stands under the wrong heading |
+| `lint`: `strings cannot contain newlines` | A quotation mark is missing in the line that the message names |
+| `failed to connect to the docker API at tcp://docker:2375` in the log of a job | The job runs `docker`, but has no service `docker:29-dind` |
 | Status **Offline** on the website | No contact for more than 2 hours. Run `sudo systemctl status gitlab-runner`, then `sudo gitlab-runner verify` |
 | `Verifying runner... is not valid` | The token is wrong, or the runner was deleted on the website |
 | `no such host`, `connection refused` | The address or the port of GitLab is wrong. Correct `url` in `config.toml` |
@@ -253,7 +279,7 @@ Read more: [GitLab: Upgrade GitLab Runner](https://docs.gitlab.com/runner/instal
 | `x509: certificate signed by unknown authority` | The server does not trust the certificate of your GitLab. See [lesson 11](/docs/ci-cd/gitlab-install) |
 | `permission denied while trying to connect to the docker API at unix:///var/run/docker.sock` | You typed `docker` without `sudo`, or a job runs with the executor `shell`. Do not open the socket for everybody: use the executor `docker` |
 | `Is the docker daemon running?` in the log of the job | Docker has stopped. `sudo systemctl start docker` |
-| `no space left on device` | The disk is full. Look with `df -h`, then run the `prune` command above with `sudo` |
+| `no space left on device` | The disk is full. Look with `df -h`, then run both cleanup commands from "Code explained" with `sudo` |
 
 Read more: [GitLab: Runner statuses](https://docs.gitlab.com/ci/runners/runners_scope/#runner-statuses) and [GitLab Runner FAQ](https://docs.gitlab.com/runner/faq/#general-troubleshooting-tips)
 </Advanced>
@@ -261,9 +287,7 @@ Read more: [GitLab: Runner statuses](https://docs.gitlab.com/ci/runners/runners_
 ## Practice
 
 <Exercise title="Warm-up: find the reason why it waits">
-Use the runner `linux-docker` and the branch `linux-runner`.
-
-1. Pause the runner on the website. On your computer, push an empty commit: `git commit --allow-empty -m "Try again"`, then `git push gitlab linux-runner`. What does the page of the job say?
+1. Pause the runner `linux-docker` on the website. On your computer, run `git commit --allow-empty -m "Try again"` and `git push gitlab linux-runner`. What does the page of the job say?
 2. Click **Resume accepting jobs**. What happens?
 3. On the server, stop Docker with `sudo systemctl stop docker.socket docker`, and push again. What is different? Start Docker with `sudo systemctl start docker`, and click **Retry** in the job.
 
@@ -275,11 +299,7 @@ Use the runner `linux-docker` and the branch `linux-runner`.
 </Exercise>
 
 <Exercise title="A runner for the team">
-**On the server**, prepare `linux-docker`:
-
-1. Two jobs at the same time, each with at most 1 GB of memory, no swap, and one processor.
-2. Only the executor `docker`, not privileged, and without `docker.sock`.
-3. The file `/etc/cron.d/runner-cleanup` deletes unused images every Sunday.
+**First the server.** Set the limits from "Limit what a job may use", and the cleanup from "Code explained".
 
 On your computer, in `work/cafe`, copy the checking script to the server and run it there:
 
@@ -288,9 +308,7 @@ scp ../../examples/gitlab-runner/check-runner.py <you>@<server>:
 ssh -t <you>@<server> sudo python3 check-runner.py
 ```
 
-`scp` copies a file over SSH, here to your home folder on the server. `-t` lets `sudo` ask for your password.
-
-Duc wrote a pipeline for it, but its jobs wait forever. Commit your work, then in the folder of `start.sh`:
+**Then the pipeline.** Duc wrote one for your runners, but its jobs only wait. Commit your work, then in the folder of `start.sh`:
 
 ```bash
 bash start.sh broken-gitlab-runner
@@ -298,11 +316,11 @@ bash start.sh broken-gitlab-runner
 
 Repair `.gitlab-ci.yml` in `work/cafe`:
 
-4. `test` runs on `linux-docker`, on every branch.
-5. `build-image` asks for a runner with the tag `image`, and exists only in pipelines of `main`.
-6. `build-image` has the service `docker:29-dind`, and the tag of the image is the commit id.
+1. `test` runs on `linux-docker`, on every branch.
+2. `build-image` asks for a runner with the tag `image`, and exists only in pipelines of `main`.
+3. `build-image` has the service `docker:29-dind`, and the tag of the image is the commit id.
 
-Check with `bash check.sh broken-gitlab-runner`, and push the branch to `gitlab`. `test` must be green.
+Check with `bash check.sh broken-gitlab-runner`, and push the branch to `gitlab`. `test` must be green. Then merge it into `main` on GitLab. Now `build-image` runs too, and its log shows `naming to docker.io/library/cafe:` with the commit id.
 
 <Hint title="Hint">Why does `build-image` wait on a branch, even when the tag is right? Look at "Who may use the runner".</Hint>
 <Solution>
@@ -310,6 +328,6 @@ The lines for the server are above. This is the pipeline:
 
 <include cwd lang="yaml">projects/ci-cd-exercises/scenarios/broken-gitlab-runner/solution/.gitlab-ci.yml</include>
 
-`Linux` is not `linux`. The runner for images is protected, so without the rule, `build-image` waits forever on other branches.
+`Linux` is not `linux`. The runner for images is protected, so without the rule, `build-image` waits on every other branch, until GitLab stops it.
 </Solution>
 </Exercise>
