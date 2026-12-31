@@ -117,7 +117,7 @@ service ->> service : chạy lại sau 5 giây
 
 <include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#token</include>
 
-`--header "@$HEADER_FILE"` đọc access token từ file. `jq` lấy giá trị `token` trong câu trả lời.
+`--header "@$HEADER_FILE"` đọc access token từ file.
 
 Nếu GitHub từ chối, ví dụ vì access token hết hạn, script chờ 5 phút. Không chờ thì cứ 5 giây nó lại hỏi, và sau nhiều lần sai, GitHub chặn cả token đúng.
 
@@ -125,7 +125,7 @@ Container chạy các lệnh này:
 
 <include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#inside</include>
 
-- `read` nhận registration token từ input. Nếu truyền bằng `--env`, job vẫn đọc được nó.
+- `read` nhận registration token từ **standard input**, tức những gì dấu `|` gửi vào. Nếu truyền bằng `--env`, job vẫn đọc được nó.
 - `$1` là địa chỉ ở cuối lệnh tiếp theo. Có `--disableupdate` vì image mới đã mang theo bản cập nhật.
 
 <include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/one-job.sh#container</include>
@@ -136,11 +136,11 @@ Container chạy các lệnh này:
 
 ### Chặn đường vào mạng nội bộ
 
-Job cần Internet, nhưng không cần database của bạn. `limit-network.sh` tạo mạng Docker `cafe-jobs`, rồi đặt rule cho firewall:
+Job cần Internet, nhưng không cần database của bạn. `limit-network.sh` tạo mạng Docker `cafe-jobs`, rồi đặt rule cho **firewall**, phần của Linux quyết định kết nối nào được đi qua:
 
 <include cwd lang="bash">projects/ci-cd-exercises/examples/safe-runners/limit-network.sh#rules</include>
 
-`DOCKER-USER` là danh sách rule cho container, `INPUT` cho chính server. `DROP` chặn mọi thứ gửi tới các địa chỉ nội bộ này. Khi chúng tôi thử, container tới được GitHub, không tới được database bên cạnh server.
+`DOCKER-USER` là danh sách rule cho container, `INPUT` cho chính server. `DROP` chặn mọi thứ gửi tới các địa chỉ nội bộ này.
 
 ### Chạy lại sau mỗi job
 
@@ -148,14 +148,14 @@ Job cần Internet, nhưng không cần database của bạn. `limit-network.sh`
 
 <include cwd lang="ini">projects/ci-cd-exercises/examples/safe-runners/cafe-runner.service#service</include>
 
-`Restart=always` tạo ra vòng lặp: script kết thúc sau một job, và 5 giây sau Linux chạy lại nó. Server khởi động lại thì các rule của firewall mất, nên `ExecStartPre` đặt lại chúng trước mỗi lần chạy.
+`Restart=always` tạo ra vòng lặp: script kết thúc sau một job, và 5 giây sau Linux chạy lại nó. Server khởi động lại thì mất các rule của firewall, nên `ExecStartPre` đặt lại chúng trước mỗi lần chạy.
 
 ### Cài đặt
 
-Server cần [Docker](https://docs.docker.com/engine/install/ubuntu/) và `jq` (`sudo apt install jq`). Trước hết, [gỡ runner của bài 8](/docs/ci-cd/github-runner#gỡ-runner), vì nó có cùng label.
+Server cần [Docker](https://docs.docker.com/engine/install/ubuntu/) và `jq` để đọc token trong câu trả lời của GitHub (`sudo apt install jq`). Trước hết, [gỡ runner của bài 8](/docs/ci-cd/github-runner#gỡ-runner), vì nó có cùng label.
 
 1. Trên GitHub, mở trang [tạo fine-grained token](https://github.com/settings/personal-access-tokens/new). Nhập tên, ví dụ `cafe-runner`, và chọn ngày hết hạn. Ở **Repository access**, chọn **Only select repositories** và `cafe-private`. Ở **Permissions**, cho **Administration** quyền **Read and write**. Bấm **Generate token** và chép token ngay: GitHub chỉ hiện nó một lần.
-2. Trên server, tạo một thư mục chỉ quản trị viên mở được, và một file có một dòng, `Authorization: Bearer <token>`. Trong `nano`, lưu bằng `Ctrl+O` và Enter, thoát bằng `Ctrl+X`:
+2. Trên server, tạo một thư mục chỉ quản trị viên mở được, và một file có một dòng, `Authorization: Bearer <token>`. Trong `nano`, `Ctrl+O` rồi Enter để lưu, `Ctrl+X` để thoát:
 
    ```bash
    sudo mkdir -m 700 /etc/cafe-runner
@@ -172,7 +172,7 @@ Server cần [Docker](https://docs.docker.com/engine/install/ubuntu/) và `jq` (
    sudo systemctl enable --now cafe-runner
    ```
 
-Một phút sau, trang **Runners** hiện một runner tên ngẫu nhiên, **Idle** (đang rảnh).
+Một phút sau, trang **Runners** hiện runner tên ngẫu nhiên, **Idle** (đang rảnh).
 
 Đọc kỹ hơn: [GitHub: Creating a fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens#creating-a-fine-grained-personal-access-token)
 
@@ -345,7 +345,7 @@ Trang **Runners** có thể hiện runner cũ là **Offline**, ví dụ sau khi 
 Commit phần đang làm trước. Trong thư mục chứa `start.sh`, chạy `bash start.sh broken-one-time-runner`. Trong `work/cafe`, sửa `runner/one-job.sh` và `runner/cafe-runner.service`:
 
 1. Access token trong `HEADER_FILE` không bao giờ vào container. Container chỉ nhận registration token, qua standard input.
-2. Runner làm một job. Sau đó container của nó bị xóa.
+2. Runner chỉ làm một job. Sau đó container của nó bị xóa.
 3. Container không nhận thư mục, thiết bị hay Docker nào của server, và không có nhiều quyền hơn hiện tại.
 4. Job dùng mạng `cafe-jobs`, và service chạy `/opt/cafe-runner/limit-network.sh` trước mỗi lần khởi động.
 5. Service khởi động runner mới 5 giây sau mỗi job.
@@ -360,6 +360,6 @@ Một đồng nghiệp tìm thấy script này trên một website. Nó truyền
 
 <include cwd lang="bash">projects/ci-cd-exercises/scenarios/broken-one-time-runner/solution/runner/one-job.sh</include>
 
-Trong service, thêm `ExecStartPre=/opt/cafe-runner/limit-network.sh` và `RestartSec=5`, và đổi `Restart=no` thành `Restart=always`. Thiếu `RestartSec`, Linux chỉ chờ một phần mười giây, và bỏ cuộc sau năm lần lỗi liên tiếp quá nhanh.
+Trong service, thêm `ExecStartPre=/opt/cafe-runner/limit-network.sh` và `RestartSec=5`, và đổi `Restart=no` thành `Restart=always`. Thiếu `RestartSec`, Linux chỉ chờ một phần mười giây, và bỏ cuộc sau năm lần lỗi liền nhau trong vài giây.
 </Solution>
 </Exercise>
